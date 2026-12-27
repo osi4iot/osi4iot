@@ -61,29 +61,29 @@ const groupsOfItem = async (kind: ItemKind, column: string, value: string | numb
 	let sql: string;
 	switch (kind) {
 		case "asset":
-			sql = `SELECT group_id AS "groupId" FROM grafanadb.asset WHERE ${column} = $1`;
+			sql = `SELECT group_id AS "groupId" FROM platform.asset WHERE ${column} = $1`;
 			break;
 		case "digitalTwin":
-			sql = `SELECT group_id AS "groupId" FROM grafanadb.digital_twin WHERE ${column} = $1`;
+			sql = `SELECT group_id AS "groupId" FROM platform.digital_twin WHERE ${column} = $1`;
 			break;
 		case "mlModel":
-			sql = `SELECT group_id AS "groupId" FROM grafanadb.ml_model WHERE ${column} = $1`;
+			sql = `SELECT group_id AS "groupId" FROM platform.ml_model WHERE ${column} = $1`;
 			break;
 		case "topic":
-			sql = `SELECT group_id AS "groupId" FROM grafanadb.topic WHERE ${column} = $1`;
+			sql = `SELECT group_id AS "groupId" FROM platform.topic WHERE ${column} = $1`;
 			break;
 		case "sensor":
-			sql = `SELECT grafanadb.asset.group_id AS "groupId" FROM grafanadb.sensor
-				INNER JOIN grafanadb.asset ON grafanadb.sensor.asset_id = grafanadb.asset.id
-				WHERE grafanadb.sensor.${column} = $1`;
+			sql = `SELECT platform.asset.group_id AS "groupId" FROM platform.sensor
+				INNER JOIN platform.asset ON platform.sensor.asset_id = platform.asset.id
+				WHERE platform.sensor.${column} = $1`;
 			break;
 		case "s3Folder":
-			sql = `SELECT group_id AS "groupId" FROM grafanadb.s3_folder WHERE ${column} = $1`;
+			sql = `SELECT group_id AS "groupId" FROM platform.s3_folder WHERE ${column} = $1`;
 			break;
 		case "dashboard":
-			sql = `SELECT grafanadb.group.id AS "groupId" FROM grafanadb.dashboard
+			sql = `SELECT platform.group.id AS "groupId" FROM grafanadb.dashboard
 				INNER JOIN grafanadb.dashboard_acl ON grafanadb.dashboard.folder_id = grafanadb.dashboard_acl.dashboard_id
-				INNER JOIN grafanadb.group ON grafanadb.dashboard_acl.team_id = grafanadb.group.team_id
+				INNER JOIN platform.group ON grafanadb.dashboard_acl.team_id = platform.group.team_id
 				WHERE grafanadb.dashboard.${column} = $1`;
 			break;
 	}

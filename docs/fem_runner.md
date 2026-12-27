@@ -169,7 +169,7 @@ iot_data.fem_runner_usage (
 La cola no tiene límite: lo que se limita es **cuántas réplicas usa a la vez** cada cuenta, organización y grupo.
 JetStream no sabe de quién es un mensaje, así que el reparto lo hace admin_api:
 
-- Un trabajo enviado queda `queued` en `grafanadb.fem_job` y **no** se publica en `FEM_JOBS`.
+- Un trabajo enviado queda `queued` en `platform.fem_job` y **no** se publica en `FEM_JOBS`.
 - Una sola réplica de admin_api, la que tiene el candado del repartidor (`pg_try_advisory_lock`; si cae, otra lo toma),
   publica en `FEM_JOBS` los que caben: los de las cuentas, organizaciones y grupos por debajo de su límite de trabajos
   **en curso** (publicados y todavía sin terminar). Repasa al llegar un trabajo, al terminar uno y cada pocos segundos.
@@ -363,7 +363,7 @@ La lista de trabajos de la pestaña Files crecía sin límite y solo se guardaba
 - **fem_runner** (`joblog.go`): cada evento lleva las líneas nuevas del log (`lines`) y el número de la primera en su
   intento (`linesFrom`), cada 3 s. Las de un evento que no se pudo publicar van en el siguiente. Máximo 200 líneas y
   100 KB por evento; tras 5000 líneas de un intento, solo la última de cada evento. `log` sigue siendo la última línea.
-- **admin_api**: las guarda en `grafanadb.fem_job_log` (clave: trabajo, intento y primera línea, así que un evento
+- **admin_api**: las guarda en `platform.fem_job_log` (clave: trabajo, intento y primera línea, así que un evento
   repetido no las duplica) durante 30 días. `GET /fem_job_log/:groupId/:jobId?after=<id>` da las partes posteriores a
   `after` (Viewer).
 - **frontend** (`Workspace/FemRunnerPanel.tsx`, tipo de panel `femRunnerLogs`, uno por diapositiva): pestaña *Logs* con
@@ -415,7 +415,7 @@ envía el nodo FEM Runner, 9.1) y se prevé el autoescalado (6.6).
 
 Cómo se ha concretado lo que el diseño dejaba abierto:
 
-- **Sin KV.** El estado de un trabajo vive en `grafanadb.fem_job`, que admin_api actualiza con los eventos. Los eventos
+- **Sin KV.** El estado de un trabajo vive en `platform.fem_job`, que admin_api actualiza con los eventos. Los eventos
   van al stream `FEM_JOB_EVENTS` (lo crea admin_api) y los toma un consumidor durable compartido por sus réplicas: cada
   evento se aplica una vez. La CPU de cada intento se guarda aparte (`attempt_cpu`), así que un evento repetido o
   desordenado no cuenta dos veces.

@@ -339,10 +339,10 @@ export const getUsageSummary = async (orgId: number, from: Date, to: Date): Prom
 	const dtUids = byDigitalTwin.rows.map((row) => String(row.digital_twin_uid));
 	const [groupNames, dtNames] = await Promise.all([
 		groupIds.length
-			? readQuery("SELECT id, name FROM grafanadb.group WHERE id = ANY($1::bigint[]);", [groupIds])
+			? readQuery("SELECT id, name FROM platform.group WHERE id = ANY($1::bigint[]);", [groupIds])
 			: Promise.resolve({ rows: [] as Record<string, unknown>[] }),
 		dtUids.length
-			? readQuery("SELECT digital_twin_uid, description FROM grafanadb.digital_twin WHERE digital_twin_uid = ANY($1::text[]);", [dtUids])
+			? readQuery("SELECT digital_twin_uid, description FROM platform.digital_twin WHERE digital_twin_uid = ANY($1::text[]);", [dtUids])
 			: Promise.resolve({ rows: [] as Record<string, unknown>[] }),
 	]);
 	const groupName = new Map(groupNames.rows.map((row) => [Number(row.id), String(row.name ?? "")]));
@@ -483,7 +483,7 @@ export interface IGroupTokenStatus {
 // Groups of older versions: the columns of the limit (every replica, before serving)
 export const ensureGroupTokenLimitColumns = async (): Promise<void> => {
 	await pool.query(
-		`ALTER TABLE grafanadb.group ADD COLUMN IF NOT EXISTS llm_monthly_token_limit BIGINT NOT NULL DEFAULT 0,
+		`ALTER TABLE platform.group ADD COLUMN IF NOT EXISTS llm_monthly_token_limit BIGINT NOT NULL DEFAULT 0,
 		ADD COLUMN IF NOT EXISTS llm_token_notified VARCHAR(20) NOT NULL DEFAULT ''`
 	);
 };
@@ -510,7 +510,7 @@ export const updateGroupTokenStatus = async (groupIds: number[] | null): Promise
 		await client.query("BEGIN");
 		const groups = await client.query(
 			`SELECT g.id, g.org_id, g.llm_monthly_token_limit, g.llm_token_notified, o.llm_token_warning_percent
-			 FROM grafanadb.group g INNER JOIN grafanadb.org o ON o.id = g.org_id
+			 FROM platform.group g INNER JOIN grafanadb.org o ON o.id = g.org_id
 			 WHERE g.llm_monthly_token_limit > 0 AND ($1::bigint[] IS NULL OR g.id = ANY($1::bigint[]))
 			 FOR UPDATE OF g;`,
 			[groupIds]
@@ -529,7 +529,7 @@ export const updateGroupTokenStatus = async (groupIds: number[] | null): Promise
 			if (monthTokens >= limit && levelThisMonth !== "limit") notify = "limit";
 			else if (monthTokens >= (limit * warningPercent) / 100 && monthTokens < limit && levelThisMonth === "") notify = "warning";
 			if (notify) {
-				await client.query("UPDATE grafanadb.group SET llm_token_notified = $1 WHERE id = $2;", [`${month}:${notify}`, groupId]);
+				await client.query("UPDATE platform.group SET llm_token_notified = $1 WHERE id = $2;", [`${month}:${notify}`, groupId]);
 			}
 			status.push({
 				groupId,
@@ -563,7 +563,7 @@ export interface IGroupTokenUsage {
 // The groups of an organization with their tokens this month and their limits (or one group)
 export const getGroupsTokenUsage = async (orgId: number, groupId?: number): Promise<IGroupTokenUsage[]> => {
 	const groups = await readQuery(
-		`SELECT id, name, acronym, llm_monthly_token_limit FROM grafanadb.group
+		`SELECT id, name, acronym, llm_monthly_token_limit FROM platform.group
 		 WHERE org_id = $1 AND ($2::bigint IS NULL OR id = $2) ORDER BY name;`,
 		[orgId, groupId ?? null]
 	);
@@ -581,7 +581,7 @@ export const getGroupsTokenUsage = async (orgId: number, groupId?: number): Prom
 // A new limit is notified again when it is crossed: the month's notification is cleared
 export const updateGroupTokenLimit = async (orgId: number, groupId: number, monthlyTokenLimit: number): Promise<boolean> => {
 	const result = await pool.query(
-		`UPDATE grafanadb.group SET llm_monthly_token_limit = $1, llm_token_notified = '' WHERE id = $2 AND org_id = $3;`,
+		`UPDATE platform.group SET llm_monthly_token_limit = $1, llm_token_notified = '' WHERE id = $2 AND org_id = $3;`,
 		[monthlyTokenLimit, groupId, orgId]
 	);
 	return (result.rowCount ?? 0) > 0;

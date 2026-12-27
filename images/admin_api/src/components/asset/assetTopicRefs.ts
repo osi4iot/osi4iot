@@ -75,13 +75,13 @@ export const assetTopicDescription = (topicType: string, topicRef: string, descr
 // it through the admin events (asset_topic delete + create).
 export const migrateAssetDeviceTopicRefs = async (): Promise<void> => {
 	const result = await readQuery(
-		`SELECT grafanadb.asset_topic.asset_id AS "assetId", grafanadb.asset_topic.topic_id AS "topicId",
-			grafanadb.asset_topic.topic_ref AS "topicRef", grafanadb.topic.topic_type AS "topicType",
-			grafanadb.topic.description, grafanadb.asset.asset_uid AS "assetUid", grafanadb.asset.group_id AS "groupId"
-		FROM grafanadb.asset_topic
-		INNER JOIN grafanadb.topic ON grafanadb.topic.id = grafanadb.asset_topic.topic_id
-		INNER JOIN grafanadb.asset ON grafanadb.asset.id = grafanadb.asset_topic.asset_id
-		ORDER BY grafanadb.asset_topic.asset_id, grafanadb.asset_topic.topic_id`,
+		`SELECT platform.asset_topic.asset_id AS "assetId", platform.asset_topic.topic_id AS "topicId",
+			platform.asset_topic.topic_ref AS "topicRef", platform.topic.topic_type AS "topicType",
+			platform.topic.description, platform.asset.asset_uid AS "assetUid", platform.asset.group_id AS "groupId"
+		FROM platform.asset_topic
+		INNER JOIN platform.topic ON platform.topic.id = platform.asset_topic.topic_id
+		INNER JOIN platform.asset ON platform.asset.id = platform.asset_topic.asset_id
+		ORDER BY platform.asset_topic.asset_id, platform.asset_topic.topic_id`,
 		[]
 	);
 	const rows = result.rows as {
@@ -111,7 +111,7 @@ export const migrateAssetDeviceTopicRefs = async (): Promise<void> => {
 			refs.delete(r.topicRef);
 			refs.add(ref);
 			await pool.query(
-				"UPDATE grafanadb.asset_topic SET topic_ref = $1 WHERE asset_id = $2 AND topic_id = $3",
+				"UPDATE platform.asset_topic SET topic_ref = $1 WHERE asset_id = $2 AND topic_id = $3",
 				[ref, r.assetId, r.topicId]
 			);
 			await natsClient.jsPublish("asset_topic", "delete", r.assetId, { topicRef: r.topicRef, topicId: r.topicId });
@@ -120,7 +120,7 @@ export const migrateAssetDeviceTopicRefs = async (): Promise<void> => {
 		}
 		const description = assetTopicDescription(r.topicType, ref, r.description, r.assetUid);
 		if (description !== r.description) {
-			await pool.query("UPDATE grafanadb.topic SET description = $1, updated = NOW() WHERE id = $2", [
+			await pool.query("UPDATE platform.topic SET description = $1, updated = NOW() WHERE id = $2", [
 				description,
 				r.topicId,
 			]);

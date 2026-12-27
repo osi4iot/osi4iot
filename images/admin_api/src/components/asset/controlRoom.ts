@@ -1,7 +1,7 @@
 // The control rooms: a digital twin whose asset is not a real one but a virtual asset of a group ("group": the
 // group's control room, with the state, alarms, approvals, health… of all its assets) or of an organization
 // ("organization": its overview, in the organization's default group, where its BI panels go). The context of
-// an asset says which (grafanadb.asset.context; "asset", a real asset, by default); it is set when the asset is
+// an asset says which (platform.asset.context; "asset", a real asset, by default); it is set when the asset is
 // created and never changes. At most one virtual asset of each kind per group (a unique partial index).
 //
 // A virtual asset has its own asset type (one per organization and kind, predefined: not editable nor deletable),
@@ -36,25 +36,25 @@ export const isVirtualContext = (context: unknown): context is VirtualContext =>
 // The schema of the context, for the existing databases (migration.ts creates the column for the new ones):
 // it can run again
 export const ensureAssetContextColumn = async (): Promise<void> => {
-	await pool.query(`ALTER TABLE grafanadb.asset
+	await pool.query(`ALTER TABLE platform.asset
 		ADD COLUMN IF NOT EXISTS context VARCHAR(16) NOT NULL DEFAULT 'asset'`);
 	await pool.query(`DO $$ BEGIN
-		ALTER TABLE grafanadb.asset ADD CONSTRAINT chk_asset_context CHECK (context IN ('asset', 'group', 'organization'));
+		ALTER TABLE platform.asset ADD CONSTRAINT chk_asset_context CHECK (context IN ('asset', 'group', 'organization'));
 	EXCEPTION WHEN duplicate_object THEN NULL; END $$`);
 	// one control room per group, one overview per organization (in its default group)
 	await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS uq_asset_virtual_context
-		ON grafanadb.asset (group_id, context) WHERE context <> 'asset'`);
+		ON platform.asset (group_id, context) WHERE context <> 'asset'`);
 };
 
 // The control rooms of older versions were physical assets, in the middle of the area of their group: conceptual, without
 // position nor place (their templates too). How many were changed. After the nature, template and place columns.
 export const makeControlRoomsConceptual = async (): Promise<number> => {
 	await pool.query(
-		`UPDATE grafanadb.asset_type SET nature = 'conceptual' WHERE type = ANY($1::text[]) AND is_predefined AND nature <> 'conceptual'`,
+		`UPDATE platform.asset_type SET nature = 'conceptual' WHERE type = ANY($1::text[]) AND is_predefined AND nature <> 'conceptual'`,
 		[CONTROL_ROOM_TYPE_NAMES]
 	);
 	const changed = await pool.query(
-		`UPDATE grafanadb.asset SET nature = 'conceptual', geolocation = NULL, floor_id = NULL, space_id = NULL, updated = NOW()
+		`UPDATE platform.asset SET nature = 'conceptual', geolocation = NULL, floor_id = NULL, space_id = NULL, updated = NOW()
 		WHERE context <> 'asset' AND (nature <> 'conceptual' OR geolocation IS NOT NULL)`
 	);
 	return changed.rowCount ?? 0;
@@ -103,7 +103,7 @@ export const controlRoomAssetType = async (orgId: number, context: VirtualContex
 		return await insert;
 	} catch (error) {
 		// created at the same time by another request (UNIQUE (org_id, type)): that one
-		const again = await pool.query<{ id: number }>(`SELECT id FROM grafanadb.asset_type WHERE org_id = $1 AND type = $2`, [
+		const again = await pool.query<{ id: number }>(`SELECT id FROM platform.asset_type WHERE org_id = $1 AND type = $2`, [
 			orgId,
 			kind.type,
 		]);
@@ -119,7 +119,7 @@ interface AssetIdRow {
 // The virtual asset of a kind in a group (null: none)
 export const virtualAssetOfGroup = async (groupId: number, context: VirtualContext): Promise<IAsset | null> => {
 	const result = await pool.query<AssetIdRow>(
-		`SELECT id FROM grafanadb.asset WHERE group_id = $1 AND context = $2`,
+		`SELECT id FROM platform.asset WHERE group_id = $1 AND context = $2`,
 		[groupId, context]
 	);
 	const id = result.rows[0]?.id;
@@ -216,8 +216,8 @@ interface AssetTopicRefRow {
 export const virtualAssetSensorProblem = async (assetId: number, topicId: unknown): Promise<string> => {
 	const result = await pool.query<AssetTopicRefRow>(
 		`SELECT COALESCE(at.topic_ref, '') AS "topicRef", a.context
-		 FROM grafanadb.asset a
-		 LEFT JOIN grafanadb.asset_topic at ON at.asset_id = a.id AND at.topic_id = $2
+		 FROM platform.asset a
+		 LEFT JOIN platform.asset_topic at ON at.asset_id = a.id AND at.topic_id = $2
 		 WHERE a.id = $1`,
 		[assetId, Number(topicId) || 0]
 	);

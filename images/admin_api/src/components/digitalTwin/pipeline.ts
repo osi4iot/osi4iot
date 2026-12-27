@@ -219,7 +219,7 @@ export const withSubassetsListener = (nodes: PipelineNodeDto[]): PipelineNodeDto
 export const migrateDefaultPipelines = async (log: (message: string) => void): Promise<number> => {
 	const twins = await pool.query<{ id: string; groupId: string; name: string; data: string }>(
 		`SELECT id, group_id AS "groupId", pipeline_file_name AS name, pipeline_file_data AS data
-		FROM grafanadb.digital_twin WHERE pipeline_file_name = $1 AND pipeline_file_data NOT LIKE $2 ORDER BY id`,
+		FROM platform.digital_twin WHERE pipeline_file_name = $1 AND pipeline_file_data NOT LIKE $2 ORDER BY id`,
 		[DEFAULT_PIPELINE_FILE_NAMES[0], `%${SUBASSETS_TOPIC_REF}%`]
 	);
 	let changed = 0;

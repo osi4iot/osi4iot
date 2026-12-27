@@ -94,7 +94,7 @@ class FemJobController implements IController {
 			let assetId: number | null = null;
 			if (request.digitalTwinId !== null) {
 				const twin = await pool.query(
-					`SELECT asset_id AS "assetId" FROM grafanadb.digital_twin WHERE id = $1 AND group_id = $2`,
+					`SELECT asset_id AS "assetId" FROM platform.digital_twin WHERE id = $1 AND group_id = $2`,
 					[request.digitalTwinId, req.group.id]
 				);
 				if (!twin.rows[0]) throw new HttpException(req, res, 404, "The digital twin is not in this group");
@@ -185,7 +185,7 @@ class FemJobController implements IController {
 			if (!Number.isSafeInteger(digitalTwinId) || digitalTwinId <= 0) {
 				throw new HttpException(req, res, 400, "The id of the digital twin is a number");
 			}
-			const twin = await pool.query(`SELECT 1 FROM grafanadb.digital_twin WHERE id = $1 AND group_id = $2`, [
+			const twin = await pool.query(`SELECT 1 FROM platform.digital_twin WHERE id = $1 AND group_id = $2`, [
 				digitalTwinId,
 				req.group.id,
 			]);
@@ -205,7 +205,7 @@ class FemJobController implements IController {
 					finished_at >= (date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC')), 0) AS cpu,
 				COUNT(*) FILTER (WHERE state IN ('queued', 'running') AND dispatch = 'sent') AS running,
 				COUNT(*) FILTER (WHERE state = 'queued' AND dispatch <> 'sent') AS waiting
-				FROM grafanadb.fem_job WHERE org_id = $1`,
+				FROM platform.fem_job WHERE org_id = $1`,
 				[orgId]
 			);
 			res.status(200).json({

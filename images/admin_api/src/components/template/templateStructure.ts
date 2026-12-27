@@ -215,7 +215,7 @@ export const structureProblems = async (structure: ITemplateStructure, orgId: nu
 	const types = [...new Set(structure.sensorsRef.filter((s) => !isCustomSensorRef(s)).map((s) => s.sensorType))];
 	if (types.length) {
 		const known = await pool.query<{ type: string }>(
-			`SELECT type FROM grafanadb.sensor_type WHERE org_id = $1 AND type = ANY($2::text[])`,
+			`SELECT type FROM platform.sensor_type WHERE org_id = $1 AND type = ANY($2::text[])`,
 			[orgId, types]
 		);
 		const have = new Set(known.rows.map((r) => r.type));
@@ -300,7 +300,7 @@ export const structureOfAsset = async (groupId: number, assetId: number, withSub
 	const topics = await pool.query<ITemplateTopic & { messageSchema: unknown }>(
 		`SELECT at.topic_ref AS "topicRef", t.topic_type AS "topicType", t.description,
 			t.nats_access_control AS "natsAccessControl", t.message_schema AS "messageSchema"
-		FROM grafanadb.asset_topic at JOIN grafanadb.topic t ON t.id = at.topic_id
+		FROM platform.asset_topic at JOIN platform.topic t ON t.id = at.topic_id
 		WHERE at.asset_id = $1 ORDER BY at.topic_ref`,
 		[assetId]
 	);
@@ -308,8 +308,8 @@ export const structureOfAsset = async (groupId: number, assetId: number, withSub
 		`SELECT s.sensor_ref AS "sensorRef", at.topic_ref AS "topicRef", COALESCE(s.type_name, '') AS "sensorType",
 			s.description, s.measurements,
 			CASE WHEN s.sensor_type_id IS NULL THEN s.icon_svg_string END AS "iconSvgString"
-		FROM grafanadb.sensor s
-		JOIN grafanadb.asset_topic at ON at.topic_id = s.topic_id AND at.asset_id = s.asset_id
+		FROM platform.sensor s
+		JOIN platform.asset_topic at ON at.topic_id = s.topic_id AND at.asset_id = s.asset_id
 		WHERE s.asset_id = $1 ORDER BY s.sensor_ref`,
 		[assetId]
 	);
@@ -362,7 +362,7 @@ export const structureOfAsset = async (groupId: number, assetId: number, withSub
 						const type = await pool.query<{ typeName: string | null; iconSvgString: string | null; geolocationMode: string }>(
 							`SELECT type_name AS "typeName", geolocation_mode AS "geolocationMode",
 								CASE WHEN asset_type_id IS NULL THEN icon_svg_string END AS "iconSvgString"
-							FROM grafanadb.asset WHERE id = $1`,
+							FROM platform.asset WHERE id = $1`,
 							[n.assetId]
 						);
 						const ownLook = type.rows[0];
@@ -413,7 +413,7 @@ export const applyTemplateSubtree = async (
 			warnings.push(`Folder ${f.path.join(" / ")}: ${e instanceof Error ? e.message : String(e)}`);
 		}
 	}
-	const taken = await pool.query<{ d: string }>(`SELECT lower(trim(description)) AS d FROM grafanadb.asset WHERE group_id = $1`, [groupId]);
+	const taken = await pool.query<{ d: string }>(`SELECT lower(trim(description)) AS d FROM platform.asset WHERE group_id = $1`, [groupId]);
 	const descriptions = new Set(taken.rows.map((r) => r.d));
 	for (const s of structure.subassets ?? []) {
 		// its name, as the pipelines of the twin may name it ("Taxi 01"); "<asset> · <name>" when the group has one
@@ -508,7 +508,7 @@ export const templateFromAsset = async (groupId: number, orgId: number, assetId:
 		`SELECT icon_svg_file_name AS "iconSvgFileName", icon_svg_string AS "iconSvgString",
 			geolocation_mode AS "geolocationMode", marker_svg_file_name AS "markerSvgFileName",
 			marker_svg_string AS "markerSvgString", asset_state_format AS "assetStateFormat", nature
-		FROM grafanadb.asset WHERE id = $1`,
+		FROM platform.asset WHERE id = $1`,
 		[assetId]
 	);
 	const a = look.rows[0];
@@ -537,7 +537,7 @@ export const templateFromAsset = async (groupId: number, orgId: number, assetId:
 			const { files, savedFrom, savedAt, description } = snapshot;
 			template.twinSummary = { files, savedFrom, savedAt, description, slides: snapshot.slideModels.length };
 		} catch (error) {
-			await pool.query(`DELETE FROM grafanadb.asset_type WHERE id = $1`, [template.id]);
+			await pool.query(`DELETE FROM platform.asset_type WHERE id = $1`, [template.id]);
 			await removeTemplateTwinFiles(orgId, template.assetTypeUid).catch((): void => undefined);
 			throw error;
 		}

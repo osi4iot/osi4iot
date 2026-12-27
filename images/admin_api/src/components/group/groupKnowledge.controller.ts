@@ -33,7 +33,7 @@ import {
 // with the search-knowledge tool.
 //
 // They live in the bucket under org_data/org_<org>/group_<group>/knowledge/,
-// and each one has a row in grafanadb.knowledge_document with its title
+// and each one has a row in platform.knowledge_document with its title
 // (optional; the file name is shown without one). Each digital twin
 // chooses which of them its agents may read (none unless chosen).
 //

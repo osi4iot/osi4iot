@@ -1,6 +1,6 @@
 // The dispatcher of the FEM jobs (docs/fem_runner.md, 6.3). The queue has no limit: what is limited is how many
 // replicas of fem_runner each organization and group use at once. JetStream does not know whose a message is, so the
-// jobs wait in grafanadb.fem_job (dispatch 'waiting') and one replica of admin_api, the one that holds the dispatcher's
+// jobs wait in platform.fem_job (dispatch 'waiting') and one replica of admin_api, the one that holds the dispatcher's
 // advisory lock, publishes in FEM_JOBS those that fit in the limits of the jobs running (sent and not ended). Among
 // those that fit, the organizations take turns (the one with fewest running first; within each, by arrival).
 //
@@ -136,7 +136,7 @@ const endLostJobs = async (): Promise<void> => {
 	if (Date.now() - lostLookedAt < LOST_EVERY_MS) return;
 	lostLookedAt = Date.now();
 	const sent = await pool.query(
-		`SELECT id, stream_seq AS "streamSeq" FROM grafanadb.fem_job WHERE dispatch = 'sent' AND state IN ('queued', 'running')
+		`SELECT id, stream_seq AS "streamSeq" FROM platform.fem_job WHERE dispatch = 'sent' AND state IN ('queued', 'running')
 		AND stream_seq IS NOT NULL AND updated_at < NOW() - make_interval(secs => $1) ORDER BY updated_at LIMIT $2`,
 		[LOST_SILENT_MS / 1000, LOST_LOOKED]
 	);
@@ -163,7 +163,7 @@ const toWaiting = (r: Record<string, unknown>): IWaitingJob => ({
 const sendFemJob = async (jobId: string): Promise<void> => {
 	const job = await getFemJobById(jobId);
 	if (!job) return;
-	const group = await pool.query(`SELECT group_uid AS "groupUid" FROM grafanadb.group WHERE id = $1`, [job.groupId]);
+	const group = await pool.query(`SELECT group_uid AS "groupUid" FROM platform.group WHERE id = $1`, [job.groupId]);
 	const groupUid = String(group.rows[0]?.groupUid ?? "");
 	const subject =
 		job.pool === "shared"
@@ -230,7 +230,7 @@ const pass = async (): Promise<void> => {
 	await endLostJobs();
 	await cancelOrphanJobs();
 	const lost = await pool.query(
-		`SELECT id FROM grafanadb.fem_job WHERE state = 'queued' AND dispatch = 'sent' AND stream_seq IS NULL AND attempt = 0
+		`SELECT id FROM platform.fem_job WHERE state = 'queued' AND dispatch = 'sent' AND stream_seq IS NULL AND attempt = 0
 		AND dispatched_at < NOW() - make_interval(secs => $1)`,
 		[RESEND_MS / 1000]
 	);
@@ -238,13 +238,13 @@ const pass = async (): Promise<void> => {
 
 	const waiting = await pool.query(
 		`SELECT j.id, j.org_id AS "orgId", j.group_id AS "groupId", j.pool, o.fem_max_running_org AS "maxRunningOrg",
-		o.fem_max_running_group AS "maxRunningGroup" FROM grafanadb.fem_job j JOIN grafanadb.org o ON o.id = j.org_id
+		o.fem_max_running_group AS "maxRunningGroup" FROM platform.fem_job j JOIN grafanadb.org o ON o.id = j.org_id
 		WHERE j.state = 'queued' AND j.dispatch = 'waiting' AND NOT j.cancel_requested ORDER BY j.created_at, j.id LIMIT $1`,
 		[MAX_LOOKED]
 	);
 	if (waiting.rows.length === 0) return;
 	const running = await pool.query(
-		`SELECT org_id AS "orgId", group_id AS "groupId", pool, COUNT(*) AS n FROM grafanadb.fem_job
+		`SELECT org_id AS "orgId", group_id AS "groupId", pool, COUNT(*) AS n FROM platform.fem_job
 		WHERE dispatch = 'sent' AND state IN ('queued', 'running') GROUP BY org_id, group_id, pool`
 	);
 	// by pool: each one has its own replicas (runningKey)

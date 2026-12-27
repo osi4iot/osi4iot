@@ -34,19 +34,19 @@ Estado: G1 escrita (§17); G1b, los assets físicos y conceptuales y las carpeta
 
 ## 2. Lo que existe hoy
 
-- `grafanadb.asset`: `group_id`, `asset_uid`, `asset_type_id`, `description` (única en el grupo), `geolocation POINT`
+- `platform.asset`: `group_id`, `asset_uid`, `asset_type_id`, `description` (única en el grupo), `geolocation POINT`
   (su posición fija), `icon_radio`, `icon_size_factor` y `context` (`asset`, o el asset virtual de una sala de control:
   `group`, `organization`; `components/asset/controlRoom.ts`). No hay relación entre assets.
-- `grafanadb.asset_type`: icono, marcador, `geolocation_mode` (`static` / `dynamic`), `asset_state_format` (el formato
+- `platform.asset_type`: icono, marcador, `geolocation_mode` (`static` / `dynamic`), `asset_state_format` (el formato
   del estado del asset), `is_predefined`; por organización. Los tipos de las salas de control son predefinidos y no se
   editan.
-- `grafanadb.sensor_type`: icono, `default_measurements` (los campos que mide), refresco y ventana de su dashboard de
+- `platform.sensor_type`: icono, `default_measurements` (los campos que mide), refresco y ventana de su dashboard de
   Grafana; por organización.
-- `grafanadb.topic`: del grupo, con `topic_type` (`dev2pdb`, `dtm2pdb`, `sim2dtm`…), su esquema de mensaje y su
-  control de acceso NATS. `grafanadb.asset_topic` los ata a un asset con una referencia (`topic_ref`).
-- `grafanadb.sensor`: de un asset (`asset_id`, el que mide) y de un topic (`topic_id`, el que lee), con su tipo, sus
+- `platform.topic`: del grupo, con `topic_type` (`dev2pdb`, `dtm2pdb`, `sim2dtm`…), su esquema de mensaje y su
+  control de acceso NATS. `platform.asset_topic` los ata a un asset con una referencia (`topic_ref`).
+- `platform.sensor`: de un asset (`asset_id`, el que mide) y de un topic (`topic_id`, el que lee), con su tipo, sus
   `measurements` y su dashboard.
-- `grafanadb.digital_twin` (uno por asset, `asset_id`), con los topics y sensores que usa (`digital_twin_topic`,
+- `platform.digital_twin` (uno por asset, `asset_id`), con los topics y sensores que usa (`digital_twin_topic`,
   `digital_twin_sensor`).
 - No hay dispositivos: un equipo publica con las credenciales de un usuario de la plataforma (`auth_callout`,
   `user.go`), o como servicio NATS (`svc_<hash>`, `svc.go`). Las partes antiguas del `README.md` (§ MQTT, el formato
@@ -94,10 +94,10 @@ leyendo las mismas tablas, y el grafo se añade sin reescribirla.
 | Tipo | Apunta a | Lo propio del nodo |
 |---|---|---|
 | `folder` | nada | su nombre; color, icono y orden (`props`) |
-| `asset` | `grafanadb.asset` | icono, color y orden en el árbol (`props`) |
-| `device` | `grafanadb.device` (nueva, §11) | íd. |
-| `topic` | `grafanadb.topic` | íd. |
-| `sensor` | `grafanadb.sensor` | íd. |
+| `asset` | `platform.asset` | icono, color y orden en el árbol (`props`) |
+| `device` | `platform.device` (nueva, §11) | íd. |
+| `topic` | `platform.topic` | íd. |
+| `sensor` | `platform.sensor` | íd. |
 
 ### 3.2 Las aristas
 
@@ -185,15 +185,15 @@ datos medidos; el grafo solo añade los nodos que caen con cada cosa.
 ## 5. El esquema
 
 ```sql
-CREATE TABLE IF NOT EXISTS grafanadb.asset_graph_node (
+CREATE TABLE IF NOT EXISTS platform.asset_graph_node (
     id          bigserial    PRIMARY KEY,
-    group_id    bigint       NOT NULL REFERENCES grafanadb.group(id) ON DELETE CASCADE,
+    group_id    bigint       NOT NULL REFERENCES platform.group(id) ON DELETE CASCADE,
     node_uid    varchar(40)  NOT NULL UNIQUE,
     kind        varchar(16)  NOT NULL CHECK (kind IN ('folder', 'asset', 'device', 'topic', 'sensor')),
-    asset_id    bigint       REFERENCES grafanadb.asset(id)  ON DELETE CASCADE,
-    device_id   bigint       REFERENCES grafanadb.device(id) ON DELETE CASCADE,
-    topic_id    bigint       REFERENCES grafanadb.topic(id)  ON DELETE CASCADE,
-    sensor_id   bigint       REFERENCES grafanadb.sensor(id) ON DELETE CASCADE,
+    asset_id    bigint       REFERENCES platform.asset(id)  ON DELETE CASCADE,
+    device_id   bigint       REFERENCES platform.device(id) ON DELETE CASCADE,
+    topic_id    bigint       REFERENCES platform.topic(id)  ON DELETE CASCADE,
+    sensor_id   bigint       REFERENCES platform.sensor(id) ON DELETE CASCADE,
     name        varchar(190),                 -- solo folder
     props       jsonb        NOT NULL DEFAULT '{}'::jsonb,
     created     timestamptz  NOT NULL DEFAULT now(),
@@ -207,17 +207,17 @@ CREATE TABLE IF NOT EXISTS grafanadb.asset_graph_node (
         (kind = 'sensor' AND sensor_id IS NOT NULL AND num_nonnulls(asset_id, device_id, topic_id) = 0))
 );
 -- un nodo por cosa
-CREATE UNIQUE INDEX IF NOT EXISTS uq_graph_node_asset  ON grafanadb.asset_graph_node (asset_id)  WHERE asset_id  IS NOT NULL;
-CREATE UNIQUE INDEX IF NOT EXISTS uq_graph_node_device ON grafanadb.asset_graph_node (device_id) WHERE device_id IS NOT NULL;
-CREATE UNIQUE INDEX IF NOT EXISTS uq_graph_node_topic  ON grafanadb.asset_graph_node (topic_id)  WHERE topic_id  IS NOT NULL;
-CREATE UNIQUE INDEX IF NOT EXISTS uq_graph_node_sensor ON grafanadb.asset_graph_node (sensor_id) WHERE sensor_id IS NOT NULL;
-CREATE INDEX IF NOT EXISTS idx_graph_node_group ON grafanadb.asset_graph_node (group_id, kind);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_graph_node_asset  ON platform.asset_graph_node (asset_id)  WHERE asset_id  IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_graph_node_device ON platform.asset_graph_node (device_id) WHERE device_id IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_graph_node_topic  ON platform.asset_graph_node (topic_id)  WHERE topic_id  IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_graph_node_sensor ON platform.asset_graph_node (sensor_id) WHERE sensor_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_graph_node_group ON platform.asset_graph_node (group_id, kind);
 
-CREATE TABLE IF NOT EXISTS grafanadb.asset_graph_edge (
+CREATE TABLE IF NOT EXISTS platform.asset_graph_edge (
     id          bigserial    PRIMARY KEY,
-    group_id    bigint       NOT NULL REFERENCES grafanadb.group(id) ON DELETE CASCADE,
-    parent_id   bigint       NOT NULL REFERENCES grafanadb.asset_graph_node(id) ON DELETE CASCADE,
-    child_id    bigint       NOT NULL REFERENCES grafanadb.asset_graph_node(id) ON DELETE CASCADE,
+    group_id    bigint       NOT NULL REFERENCES platform.group(id) ON DELETE CASCADE,
+    parent_id   bigint       NOT NULL REFERENCES platform.asset_graph_node(id) ON DELETE CASCADE,
+    child_id    bigint       NOT NULL REFERENCES platform.asset_graph_node(id) ON DELETE CASCADE,
     relation    varchar(32)  NOT NULL DEFAULT 'contains',
     position    integer      NOT NULL DEFAULT 0,
     created     timestamptz  NOT NULL DEFAULT now(),
@@ -225,9 +225,9 @@ CREATE TABLE IF NOT EXISTS grafanadb.asset_graph_edge (
     UNIQUE (parent_id, child_id, relation)
 );
 -- hoy: un solo padre contains (el árbol) y un solo measures por sensor; quitar estos índices relaja la regla
-CREATE UNIQUE INDEX IF NOT EXISTS uq_graph_edge_one_parent   ON grafanadb.asset_graph_edge (child_id)  WHERE relation = 'contains';
-CREATE UNIQUE INDEX IF NOT EXISTS uq_graph_edge_one_measures ON grafanadb.asset_graph_edge (parent_id) WHERE relation = 'measures';
-CREATE INDEX IF NOT EXISTS idx_graph_edge_child ON grafanadb.asset_graph_edge (child_id, relation);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_graph_edge_one_parent   ON platform.asset_graph_edge (child_id)  WHERE relation = 'contains';
+CREATE UNIQUE INDEX IF NOT EXISTS uq_graph_edge_one_measures ON platform.asset_graph_edge (parent_id) WHERE relation = 'measures';
+CREATE INDEX IF NOT EXISTS idx_graph_edge_child ON platform.asset_graph_edge (child_id, relation);
 ```
 
 - En `measures` el origen (`parent_id`) es el sensor y el destino (`child_id`) el asset: el índice único dice un
@@ -332,7 +332,7 @@ resultados), en inglés.
 
 - **Posición**: la de cada subasset en su fila de `iot_data.assetState`, sección `geolocation`, como hoy la del asset
   del gemelo.
-- **Posición fija**: la de `grafanadb.asset.geolocation`, que tiene todo asset, también un subasset: su base (el
+- **Posición fija**: la de `platform.asset.geolocation`, que tiene todo asset, también un subasset: su base (el
   aparcamiento de cada camión, el hangar de cada avión). Se edita como hoy en *Edit asset*. El panel Map la usa
   mientras el subasset no tiene posición viva (aún no ha enviado ninguna) y puede mostrarla como una marca de base,
   más discreta, unida a la posición viva; el agente la ve en `get-node` («¿qué camiones están fuera de su base?»).
@@ -351,12 +351,12 @@ resultados), en inglés.
 
 ## 11. El dispositivo como identidad
 
-`grafanadb.device`:
+`platform.device`:
 
 ```sql
-CREATE TABLE IF NOT EXISTS grafanadb.device (
+CREATE TABLE IF NOT EXISTS platform.device (
     id            bigserial    PRIMARY KEY,
-    group_id      bigint       NOT NULL REFERENCES grafanadb.group(id) ON DELETE CASCADE,
+    group_id      bigint       NOT NULL REFERENCES platform.group(id) ON DELETE CASCADE,
     device_uid    varchar(40)  NOT NULL UNIQUE,
     name          varchar(190) NOT NULL,
     description   text         NOT NULL DEFAULT '',
@@ -409,7 +409,7 @@ CREATE TABLE IF NOT EXISTS grafanadb.node_template (
   el nodo es independiente y cambiar la plantilla no cambia lo creado (como hoy no lo hacen los sensores ya creados al
   cambiar `default_measurements`). También se puede crear un nodo sin plantilla, eligiendo solo el icono.
 - Lo que era de los tipos pasa a la cosa:
-  - asset: `icon_svg`, `marker_svg`, `geolocation_mode`, `state_format` (columnas nuevas de `grafanadb.asset`);
+  - asset: `icon_svg`, `marker_svg`, `geolocation_mode`, `state_format` (columnas nuevas de `platform.asset`);
   - sensor: `icon_svg` y sus `measurements` (que ya tiene); el refresco y la ventana del dashboard **no pasan**: los
     dashboards de Grafana por sensor desaparecen en G2 (§15), como pide la arquitectura de cuentas
     (`docs/arquitectura_cuentas.md`);
@@ -468,7 +468,7 @@ Idempotente, en `REPLICA === "1"`, una etapa cada vez:
 
 ### G2. Dispositivos, topics y sensores en el grafo
 
-- `grafanadb.device`, los nodos `device`, `topic` y `sensor`, las aristas `measures`, la migración.
+- `platform.device`, los nodos `device`, `topic` y `sensor`, las aristas `measures`, la migración.
 - `auth_callout`: `dev_<uid>`, sus permisos por los topics de su subárbol; la regeneración y la desactivación.
 - Frontend: los dispositivos en el editor del árbol (crear, ver sus credenciales una vez, regenerarlas), los topics y
   sensores bajo ellos; la creación de un asset con sus topics pasa a crear su dispositivo.
@@ -541,7 +541,7 @@ grado de libertad, la barra) son sus subassets, en carpetas.
 | `physical` | una cosa en un sitio: lo de hasta ahora (y el valor por defecto) | fija, y viva si se mueve |
 | `conceptual` | el marco de un contenido: un tema, una práctica, un caso de estudio | ninguna |
 
-- Una columna nueva `grafanadb.asset.nature` (`text NOT NULL DEFAULT 'physical'`, `CHECK (nature IN ('physical',
+- Una columna nueva `platform.asset.nature` (`text NOT NULL DEFAULT 'physical'`, `CHECK (nature IN ('physical',
   'conceptual'))`), con su `ensure…` idempotente en todas las réplicas; los assets que hay quedan físicos.
 - Separada de `context`, que dice qué cubre una sala de control (`asset`, `group`, `organization`): una sala de
   control es una vista sobre otros assets, ni física ni conceptual, y sigue como hoy (§4.1, regla 7). Sus assets
@@ -705,7 +705,7 @@ Escrita entera, sin probar todavía en una plataforma.
 
 G2 se entrega en cuatro partes, cada una desplegable por sí sola:
 
-- **G2a** (escrita, sin probar en una plataforma): `grafanadb.device` (sin credenciales) y los nodos `device`, `topic`
+- **G2a** (escrita, sin probar en una plataforma): `platform.device` (sin credenciales) y los nodos `device`, `topic`
   y `sensor` con sus aristas `measures`, hechos por admin_api de lo que tiene cada asset (§14): al arrancar
   (`REPLICA === "1"`), al leer el grafo, al escribir en él y al crear un asset o un sensor (`createMissingGraphNodes`,
   `syncGroupNodes`, con el bloqueo del grupo). Un dispositivo por asset con topics de dispositivo, "<asset> · device";

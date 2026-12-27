@@ -1,6 +1,6 @@
 // The FEM jobs that fem_runner calculates (docs/fem_runner.md), their limits and their usage.
 //
-// - grafanadb.fem_job (platform database): one row per job, from its submission to its end. Its state follows the
+// - platform.fem_job (platform database): one row per job, from its submission to its end. Its state follows the
 //   events of the replicas (femJobEvents.ts): queued, running, and the four that end it (done, failed, cancelled,
 //   timeout). The CPU of each attempt is kept apart (attempt_cpu), so that events that arrive twice or out of order
 //   count once; cpu_seconds is their sum.
@@ -42,7 +42,7 @@ export const ensureFemJobTables = async (): Promise<void> => {
 		`ALTER TABLE grafanadb.org DROP COLUMN IF EXISTS fem_max_jobs_org, DROP COLUMN IF EXISTS fem_max_jobs_group`
 	);
 	await pool.query(
-		`CREATE TABLE IF NOT EXISTS grafanadb.fem_job (
+		`CREATE TABLE IF NOT EXISTS platform.fem_job (
 			id VARCHAR(64) PRIMARY KEY,
 			org_id BIGINT NOT NULL,
 			group_id BIGINT NOT NULL,
@@ -81,36 +81,36 @@ export const ensureFemJobTables = async (): Promise<void> => {
 			finished_at TIMESTAMPTZ,
 			updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 			CONSTRAINT fk_fem_job_org FOREIGN KEY(org_id) REFERENCES grafanadb.org(id) ON DELETE CASCADE,
-			CONSTRAINT fk_fem_job_group FOREIGN KEY(group_id) REFERENCES grafanadb.group(id) ON DELETE CASCADE
+			CONSTRAINT fk_fem_job_group FOREIGN KEY(group_id) REFERENCES platform.group(id) ON DELETE CASCADE
 		)`
 	);
 	// the models of a study (parametric, reduced) done so far, and the points of the last partial set saved in the slide
 	await pool.query(
-		`ALTER TABLE grafanadb.fem_job ADD COLUMN IF NOT EXISTS points_done INTEGER NOT NULL DEFAULT 0,
+		`ALTER TABLE platform.fem_job ADD COLUMN IF NOT EXISTS points_done INTEGER NOT NULL DEFAULT 0,
 		ADD COLUMN IF NOT EXISTS points_total INTEGER NOT NULL DEFAULT 0,
 		ADD COLUMN IF NOT EXISTS partial_done INTEGER NOT NULL DEFAULT 0`
 	);
 	// where a queued job is: its input being saved ('input'), waiting for the dispatcher ('waiting') or in FEM_JOBS
 	// ('sent'; the jobs of the first design were all sent)
 	await pool.query(
-		`ALTER TABLE grafanadb.fem_job ADD COLUMN IF NOT EXISTS dispatch VARCHAR(10) NOT NULL DEFAULT 'sent',
+		`ALTER TABLE platform.fem_job ADD COLUMN IF NOT EXISTS dispatch VARCHAR(10) NOT NULL DEFAULT 'sent',
 		ADD COLUMN IF NOT EXISTS dispatched_at TIMESTAMPTZ`
 	);
-	await pool.query(`CREATE INDEX IF NOT EXISTS idx_fem_job_org_state ON grafanadb.fem_job (org_id, state)`);
+	await pool.query(`CREATE INDEX IF NOT EXISTS idx_fem_job_org_state ON platform.fem_job (org_id, state)`);
 	await pool.query(
-		`CREATE INDEX IF NOT EXISTS idx_fem_job_active ON grafanadb.fem_job (dispatch, created_at)
+		`CREATE INDEX IF NOT EXISTS idx_fem_job_active ON platform.fem_job (dispatch, created_at)
 		WHERE state IN ('queued', 'running')`
 	);
 	await pool.query(
-		`CREATE INDEX IF NOT EXISTS idx_fem_job_group_created ON grafanadb.fem_job (group_id, created_at DESC)`
+		`CREATE INDEX IF NOT EXISTS idx_fem_job_group_created ON platform.fem_job (group_id, created_at DESC)`
 	);
 	await pool.query(
-		`CREATE INDEX IF NOT EXISTS idx_fem_job_twin_created ON grafanadb.fem_job (digital_twin_id, created_at DESC)`
+		`CREATE INDEX IF NOT EXISTS idx_fem_job_twin_created ON platform.fem_job (digital_twin_id, created_at DESC)`
 	);
 	// the log of the calculation, a row per event that brings lines of it; the key makes an event that arrives twice
 	// change nothing
 	await pool.query(
-		`CREATE TABLE IF NOT EXISTS grafanadb.fem_job_log (
+		`CREATE TABLE IF NOT EXISTS platform.fem_job_log (
 			id BIGSERIAL,
 			job_id VARCHAR(64) NOT NULL,
 			attempt INTEGER NOT NULL,
@@ -118,10 +118,10 @@ export const ensureFemJobTables = async (): Promise<void> => {
 			lines JSONB NOT NULL,
 			created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 			PRIMARY KEY (job_id, attempt, line_from),
-			CONSTRAINT fk_fem_job_log_job FOREIGN KEY(job_id) REFERENCES grafanadb.fem_job(id) ON DELETE CASCADE
+			CONSTRAINT fk_fem_job_log_job FOREIGN KEY(job_id) REFERENCES platform.fem_job(id) ON DELETE CASCADE
 		)`
 	);
-	await pool.query(`CREATE INDEX IF NOT EXISTS idx_fem_job_log_created ON grafanadb.fem_job_log (created_at)`);
+	await pool.query(`CREATE INDEX IF NOT EXISTS idx_fem_job_log_created ON platform.fem_job_log (created_at)`);
 };
 
 // The usage table, in the metrics database (eventHistory.ts runs it with the other histories, in one replica)
@@ -262,7 +262,7 @@ const toJob = (row: Record<string, unknown>): IFemJobRow =>
 
 // From the write pool: a job is read right after the events change it
 export const getFemJob = async (groupId: number, jobId: string): Promise<IFemJobRow | null> => {
-	const result = await pool.query(`SELECT ${JOB_COLUMNS} FROM grafanadb.fem_job WHERE id = $1 AND group_id = $2`, [
+	const result = await pool.query(`SELECT ${JOB_COLUMNS} FROM platform.fem_job WHERE id = $1 AND group_id = $2`, [
 		jobId,
 		groupId,
 	]);
@@ -270,7 +270,7 @@ export const getFemJob = async (groupId: number, jobId: string): Promise<IFemJob
 };
 
 export const getFemJobById = async (jobId: string): Promise<IFemJobRow | null> => {
-	const result = await pool.query(`SELECT ${JOB_COLUMNS} FROM grafanadb.fem_job WHERE id = $1`, [jobId]);
+	const result = await pool.query(`SELECT ${JOB_COLUMNS} FROM platform.fem_job WHERE id = $1`, [jobId]);
 	return result.rows[0] ? toJob(result.rows[0]) : null;
 };
 
@@ -280,7 +280,7 @@ export const listFemJobs = async (
 	limit: number
 ): Promise<IFemJobRow[]> => {
 	const result = await pool.query(
-		`SELECT ${JOB_COLUMNS} FROM grafanadb.fem_job WHERE group_id = $1 AND ($2::bigint IS NULL OR digital_twin_id = $2)
+		`SELECT ${JOB_COLUMNS} FROM platform.fem_job WHERE group_id = $1 AND ($2::bigint IS NULL OR digital_twin_id = $2)
 		ORDER BY created_at DESC LIMIT $3`,
 		[groupId, digitalTwinId, limit]
 	);
@@ -322,7 +322,7 @@ export const admitFemJob = async (job: INewFemJob): Promise<FemJobAdmission> => 
 		const usage = await client.query(
 			`SELECT COALESCE(SUM(cpu_seconds) FILTER (WHERE finished_at IS NULL OR finished_at >= ${MONTH_START_SQL}), 0) AS cpu,
 			COUNT(*) FILTER (WHERE state = 'queued' AND dispatch <> 'sent') AS waiting
-			FROM grafanadb.fem_job WHERE org_id = $1`,
+			FROM platform.fem_job WHERE org_id = $1`,
 			[job.orgId]
 		);
 		const u = usage.rows[0];
@@ -354,7 +354,7 @@ export const admitFemJob = async (job: INewFemJob): Promise<FemJobAdmission> => 
 				? s.fem_pool
 				: "shared";
 		await client.query(
-			`INSERT INTO grafanadb.fem_job (id, org_id, group_id, digital_twin_id, asset_id, kind, source, node_uid, user_name,
+			`INSERT INTO platform.fem_job (id, org_id, group_id, digital_twin_id, asset_id, kind, source, node_uid, user_name,
 			pool, slide, fem, by_editor, max_seconds, dispatch) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, 'input')`,
 			[
 				job.id,
@@ -385,13 +385,13 @@ export const admitFemJob = async (job: INewFemJob): Promise<FemJobAdmission> => 
 
 // The input of a job is in the bucket: it waits for its turn
 export const setFemJobWaiting = async (jobId: string): Promise<void> => {
-	await pool.query(`UPDATE grafanadb.fem_job SET dispatch = 'waiting' WHERE id = $1 AND dispatch = 'input'`, [jobId]);
+	await pool.query(`UPDATE platform.fem_job SET dispatch = 'waiting' WHERE id = $1 AND dispatch = 'input'`, [jobId]);
 };
 
 // Takes a waiting job to send it (false: it was cancelled or taken meanwhile)
 export const claimFemJobDispatch = async (jobId: string): Promise<boolean> => {
 	const result = await pool.query(
-		`UPDATE grafanadb.fem_job SET dispatch = 'sent', dispatched_at = NOW(), updated_at = NOW()
+		`UPDATE platform.fem_job SET dispatch = 'sent', dispatched_at = NOW(), updated_at = NOW()
 		WHERE id = $1 AND state = 'queued' AND dispatch = 'waiting' AND NOT cancel_requested RETURNING id`,
 		[jobId]
 	);
@@ -401,7 +401,7 @@ export const claimFemJobDispatch = async (jobId: string): Promise<boolean> => {
 // Cancels a job that is not in FEM_JOBS yet (false: it was sent meanwhile, or it ended)
 export const cancelWaitingFemJob = async (jobId: string): Promise<boolean> => {
 	const result = await pool.query(
-		`UPDATE grafanadb.fem_job SET state = 'cancelled', state_rank = 4, finished_at = NOW(), updated_at = NOW()
+		`UPDATE platform.fem_job SET state = 'cancelled', state_rank = 4, finished_at = NOW(), updated_at = NOW()
 		WHERE id = $1 AND state = 'queued' AND dispatch <> 'sent' RETURNING id`,
 		[jobId]
 	);
@@ -409,13 +409,13 @@ export const cancelWaitingFemJob = async (jobId: string): Promise<boolean> => {
 };
 
 export const setFemJobSeq = async (jobId: string, seq: number): Promise<void> => {
-	await pool.query(`UPDATE grafanadb.fem_job SET stream_seq = $2 WHERE id = $1`, [jobId, seq]);
+	await pool.query(`UPDATE platform.fem_job SET stream_seq = $2 WHERE id = $1`, [jobId, seq]);
 };
 
 // A job that ends here, not in a replica: it never reached the queue, or it was cancelled while queued
 export const endFemJob = async (jobId: string, state: "failed" | "cancelled", error: string): Promise<boolean> => {
 	const result = await pool.query(
-		`UPDATE grafanadb.fem_job SET state = $2, state_rank = 4, error = $3, finished_at = NOW(), updated_at = NOW()
+		`UPDATE platform.fem_job SET state = $2, state_rank = 4, error = $3, finished_at = NOW(), updated_at = NOW()
 		WHERE id = $1 AND state = 'queued' RETURNING id`,
 		[jobId, state, error]
 	);
@@ -520,7 +520,7 @@ export const applyFemJobEvent = async (e: IFemJobEvent): Promise<IFemJobRow | nu
 	// The attempt ($2) is cast to int where it is first used: cast to text there, PostgreSQL would take it as text and
 	// "$2 > attempt" would fail (text > integer).
 	const result = await pool.query(
-		`UPDATE grafanadb.fem_job SET
+		`UPDATE platform.fem_job SET
 			attempt_cpu = attempt_cpu || jsonb_build_object(($2::int)::text, GREATEST(COALESCE((attempt_cpu->>(($2::int)::text))::float8, 0), $3::float8)),
 			state = CASE WHEN state IN ('done', 'failed', 'cancelled', 'timeout') THEN state
 				WHEN $2 > attempt OR ($2 = attempt AND $4 >= state_rank) THEN $5 ELSE state END,
@@ -565,7 +565,7 @@ export const applyFemJobEvent = async (e: IFemJobEvent): Promise<IFemJobRow | nu
 	);
 	if ((result.rowCount ?? 0) === 0) return null;
 	await pool.query(
-		`UPDATE grafanadb.fem_job SET cpu_seconds = (SELECT COALESCE(SUM(value::float8), 0) FROM jsonb_each_text(attempt_cpu))
+		`UPDATE platform.fem_job SET cpu_seconds = (SELECT COALESCE(SUM(value::float8), 0) FROM jsonb_each_text(attempt_cpu))
 		WHERE id = $1`,
 		[e.jobId]
 	);
@@ -575,7 +575,7 @@ export const applyFemJobEvent = async (e: IFemJobEvent): Promise<IFemJobRow | nu
 // Marks the end of a job as handled (its usage written, its results saved): true only the first time
 export const claimFemJobEnd = async (jobId: string): Promise<boolean> => {
 	const result = await pool.query(
-		`UPDATE grafanadb.fem_job SET ended = true WHERE id = $1 AND NOT ended AND state IN ('done', 'failed', 'cancelled', 'timeout')
+		`UPDATE platform.fem_job SET ended = true WHERE id = $1 AND NOT ended AND state IN ('done', 'failed', 'cancelled', 'timeout')
 		RETURNING id`,
 		[jobId]
 	);
@@ -600,7 +600,7 @@ export const withFemJobLock = async <T>(jobId: string, fn: () => Promise<T>): Pr
 
 export const setFemJobPartialDone = async (jobId: string, done: number): Promise<void> => {
 	await pool.query(
-		`UPDATE grafanadb.fem_job SET partial_done = GREATEST(partial_done, $2), updated_at = NOW() WHERE id = $1`,
+		`UPDATE platform.fem_job SET partial_done = GREATEST(partial_done, $2), updated_at = NOW() WHERE id = $1`,
 		[jobId, done]
 	);
 };
@@ -609,8 +609,8 @@ export const setFemJobPartialDone = async (jobId: string, done: number): Promise
 // group or organization: the table keeps their id)
 export const activeFemJobsOfDigitalTwin = async (digitalTwinId: number | null): Promise<IFemJobRow[]> => {
 	const result = await pool.query(
-		`SELECT ${JOB_COLUMNS} FROM grafanadb.fem_job j WHERE state IN ('queued', 'running') AND digital_twin_id IS NOT NULL
-		AND ${digitalTwinId === null ? "NOT EXISTS (SELECT 1 FROM grafanadb.digital_twin d WHERE d.id = j.digital_twin_id)" : "digital_twin_id = $1"}
+		`SELECT ${JOB_COLUMNS} FROM platform.fem_job j WHERE state IN ('queued', 'running') AND digital_twin_id IS NOT NULL
+		AND ${digitalTwinId === null ? "NOT EXISTS (SELECT 1 FROM platform.digital_twin d WHERE d.id = j.digital_twin_id)" : "digital_twin_id = $1"}
 		ORDER BY created_at LIMIT 200`,
 		digitalTwinId === null ? [] : [digitalTwinId]
 	);
@@ -618,12 +618,12 @@ export const activeFemJobsOfDigitalTwin = async (digitalTwinId: number | null): 
 };
 
 export const requestFemJobCancel = async (jobId: string): Promise<void> => {
-	await pool.query(`UPDATE grafanadb.fem_job SET cancel_requested = true, updated_at = NOW() WHERE id = $1`, [jobId]);
+	await pool.query(`UPDATE platform.fem_job SET cancel_requested = true, updated_at = NOW() WHERE id = $1`, [jobId]);
 };
 
 export const setFemJobSaved = async (jobId: string, saved: boolean, saveError: string): Promise<void> => {
 	await pool.query(
-		`UPDATE grafanadb.fem_job SET saved_to_slide = $2, save_error = $3, updated_at = NOW() WHERE id = $1`,
+		`UPDATE platform.fem_job SET saved_to_slide = $2, save_error = $3, updated_at = NOW() WHERE id = $1`,
 		[jobId, saved, saveError.slice(0, 2000)]
 	);
 };
@@ -672,7 +672,7 @@ export const addFemJobLog = async (e: IFemJobEvent): Promise<void> => {
 	// PostgreSQL does not take the character 0
 	const lines = e.lines.slice(0, 1000).map((l) => l.split("\u0000").join("").slice(0, 1000));
 	await pool.query(
-		`INSERT INTO grafanadb.fem_job_log (job_id, attempt, line_from, lines) VALUES ($1, $2, $3, $4::jsonb)
+		`INSERT INTO platform.fem_job_log (job_id, attempt, line_from, lines) VALUES ($1, $2, $3, $4::jsonb)
 		ON CONFLICT DO NOTHING`,
 		[e.jobId, e.attempt, e.linesFrom ?? 0, JSON.stringify(lines)]
 	);
@@ -682,7 +682,7 @@ export const addFemJobLog = async (e: IFemJobEvent): Promise<void> => {
 export const getFemJobLog = async (jobId: string, after: number): Promise<IFemJobLogChunk[]> => {
 	const result = await pool.query(
 		`SELECT id, attempt, line_from AS "from", lines FROM (
-			SELECT * FROM grafanadb.fem_job_log WHERE job_id = $1 AND id > $2 ORDER BY id DESC LIMIT $3
+			SELECT * FROM platform.fem_job_log WHERE job_id = $1 AND id > $2 ORDER BY id DESC LIMIT $3
 		) AS latest ORDER BY id`,
 		[jobId, after, LOG_MAX_CHUNKS]
 	);
@@ -690,7 +690,7 @@ export const getFemJobLog = async (jobId: string, after: number): Promise<IFemJo
 };
 
 export const removeOldFemJobLogs = async (): Promise<void> => {
-	await pool.query(`DELETE FROM grafanadb.fem_job_log WHERE created_at < NOW() - make_interval(days => $1)`, [
+	await pool.query(`DELETE FROM platform.fem_job_log WHERE created_at < NOW() - make_interval(days => $1)`, [
 		FEM_JOB_LOG_DAYS,
 	]);
 };

@@ -1,6 +1,6 @@
 // Submitting and cancelling FEM jobs (docs/fem_runner.md, sections 5 and 6.3). admin_api is the only door of the queue:
 // it checks the permission and the quota of the month and leaves the input in the bucket; the job waits for its turn in
-// grafanadb.fem_job until the dispatcher (femJobDispatcher.ts) publishes it in the stream FEM_JOBS, which fem_runner
+// platform.fem_job until the dispatcher (femJobDispatcher.ts) publishes it in the stream FEM_JOBS, which fem_runner
 // creates (a platform without fem_runner refuses the jobs). The replicas tell what happens in FEM_JOB_EVENTS
 // (femJobEvents.ts).
 import { createHash, randomBytes } from "crypto";

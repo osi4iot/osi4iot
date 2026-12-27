@@ -48,7 +48,7 @@ import { refreshTopicsMessageSchema, topicIdsOfDigitalTwin } from "../topic/mess
 import { FIRST_SLIDE_ID, ensureSlideModelTable, getSlideModels, modelKeyBase, setSlideModelRow, slideFolderKey } from "./slideModels";
 
 export const insertDigitalTwin = async (digitalTwinData: Partial<IDigitalTwin>): Promise<IDigitalTwin> => {
-	const queryString = `INSERT INTO grafanadb.digital_twin (group_id, asset_id,
+	const queryString = `INSERT INTO platform.digital_twin (group_id, asset_id,
 		digital_twin_uid, description, type, dashboard_id, max_num_resfem_files,
 		chat_assistant_enabled, chat_assistant_language,
 		chat_assistant_second_language, chat_assistant_voice_language,
@@ -100,47 +100,47 @@ export const insertDigitalTwin = async (digitalTwinData: Partial<IDigitalTwin>):
 
 export const getAllDigitalTwins = async (): Promise<IDigitalTwin[]> => {
 	const response = await readQuery(`
-		SELECT grafanadb.digital_twin.id, grafanadb.group.org_id AS "orgId",
-		grafanadb.digital_twin.group_id AS "groupId", grafanadb.digital_twin.asset_id AS "assetId",
-		grafanadb.digital_twin.digital_twin_uid AS "digitalTwinUid",
-		grafanadb.digital_twin.scope, grafanadb.digital_twin.description,
-		grafanadb.digital_twin.type, grafanadb.digital_twin.max_num_resfem_files AS "maxNumResFemFiles",
-		grafanadb.digital_twin.dashboard_id AS "dashboardId",
-		grafanadb.digital_twin.chat_assistant_enabled AS "chatAssistantEnabled",
-		grafanadb.digital_twin.chat_assistant_language AS "chatAssistantLanguage",
-		grafanadb.digital_twin.chat_assistant_second_language AS "chatAssistantSecondLanguage",
-		grafanadb.digital_twin.chat_assistant_voice_language AS "chatAssistantVoiceLanguage",
-		grafanadb.digital_twin.chat_mobile_voice_enabled AS "chatMobileVoiceEnabled",
-		grafanadb.digital_twin.chat_telegram_chat_id AS "chatTelegramChatId",
-		grafanadb.digital_twin.digital_twin_simulation_format AS "digitalTwinSimulationFormat",
-		grafanadb.digital_twin.viewer_settings AS "viewerSettings",
-		grafanadb.digital_twin.digital_twin_simulation_format_file_name AS "digitalTwinSimulationFormatFileName",
-		grafanadb.digital_twin.digital_twin_simulation_format_last_modif_date AS "digitalTwinSimulationFormatLastModifDate",
-		grafanadb.digital_twin.pipeline_file_name AS "pipelineFileName",
-		grafanadb.digital_twin.pipeline_file_last_modif_date AS "pipelineFileLastModifDate",
-		grafanadb.digital_twin.pipeline_file_data AS "pipelineFileData",
-		grafanadb.digital_twin.pipeline_requires_gpu AS "pipelineRequiresGpu",
-		ARRAY(SELECT dk.file_name FROM grafanadb.digital_twin_knowledge_document dk
-			WHERE dk.digital_twin_id = grafanadb.digital_twin.id ORDER BY dk.file_name) AS "knowledgeDocuments",
-		grafanadb.digital_twin.created, grafanadb.digital_twin.updated
-		FROM grafanadb.digital_twin
-		INNER JOIN grafanadb.group ON grafanadb.digital_twin.group_id = grafanadb.group.id
-		ORDER BY grafanadb.digital_twin.id ASC,
-			grafanadb.group.org_id ASC,
-			grafanadb.digital_twin.group_id ASC,
-			grafanadb.digital_twin.asset_id ASC;`);
+		SELECT platform.digital_twin.id, platform.group.org_id AS "orgId",
+		platform.digital_twin.group_id AS "groupId", platform.digital_twin.asset_id AS "assetId",
+		platform.digital_twin.digital_twin_uid AS "digitalTwinUid",
+		platform.digital_twin.scope, platform.digital_twin.description,
+		platform.digital_twin.type, platform.digital_twin.max_num_resfem_files AS "maxNumResFemFiles",
+		platform.digital_twin.dashboard_id AS "dashboardId",
+		platform.digital_twin.chat_assistant_enabled AS "chatAssistantEnabled",
+		platform.digital_twin.chat_assistant_language AS "chatAssistantLanguage",
+		platform.digital_twin.chat_assistant_second_language AS "chatAssistantSecondLanguage",
+		platform.digital_twin.chat_assistant_voice_language AS "chatAssistantVoiceLanguage",
+		platform.digital_twin.chat_mobile_voice_enabled AS "chatMobileVoiceEnabled",
+		platform.digital_twin.chat_telegram_chat_id AS "chatTelegramChatId",
+		platform.digital_twin.digital_twin_simulation_format AS "digitalTwinSimulationFormat",
+		platform.digital_twin.viewer_settings AS "viewerSettings",
+		platform.digital_twin.digital_twin_simulation_format_file_name AS "digitalTwinSimulationFormatFileName",
+		platform.digital_twin.digital_twin_simulation_format_last_modif_date AS "digitalTwinSimulationFormatLastModifDate",
+		platform.digital_twin.pipeline_file_name AS "pipelineFileName",
+		platform.digital_twin.pipeline_file_last_modif_date AS "pipelineFileLastModifDate",
+		platform.digital_twin.pipeline_file_data AS "pipelineFileData",
+		platform.digital_twin.pipeline_requires_gpu AS "pipelineRequiresGpu",
+		ARRAY(SELECT dk.file_name FROM platform.digital_twin_knowledge_document dk
+			WHERE dk.digital_twin_id = platform.digital_twin.id ORDER BY dk.file_name) AS "knowledgeDocuments",
+		platform.digital_twin.created, platform.digital_twin.updated
+		FROM platform.digital_twin
+		INNER JOIN platform.group ON platform.digital_twin.group_id = platform.group.id
+		ORDER BY platform.digital_twin.id ASC,
+			platform.group.org_id ASC,
+			platform.digital_twin.group_id ASC,
+			platform.digital_twin.asset_id ASC;`);
 	return response.rows as IDigitalTwin[];
 };
 
 export const getNumDigitalTwins = async (): Promise<number> => {
-	const result = await readQuery(`SELECT COUNT(*) FROM grafanadb.digital_twin;`);
+	const result = await readQuery(`SELECT COUNT(*) FROM platform.digital_twin;`);
 	return parseInt(result.rows[0].count, 10);
 };
 
 export const getNumDigitalTwinsByGroupsIdArray = async (groupsIdArray: number[]): Promise<number> => {
 	const result = await readQuery(
-		`SELECT COUNT(*) FROM grafanadb.digital_twin
-		WHERE grafanadb.digital_twin.group_id = ANY($1::bigint[])`,
+		`SELECT COUNT(*) FROM platform.digital_twin
+		WHERE platform.digital_twin.group_id = ANY($1::bigint[])`,
 		[groupsIdArray]
 	);
 	return parseInt(result.rows[0].count, 10);
@@ -148,8 +148,8 @@ export const getNumDigitalTwinsByGroupsIdArray = async (groupsIdArray: number[])
 
 export const getNumDigitalTwinsByAssetId = async (assetId: number): Promise<number> => {
 	const result = await readQuery(
-		`SELECT COUNT(*) FROM grafanadb.digital_twin
-		WHERE grafanadb.digital_twin.assetId = $1`,
+		`SELECT COUNT(*) FROM platform.digital_twin
+		WHERE platform.digital_twin.assetId = $1`,
 		[assetId]
 	);
 	return parseInt(result.rows[0].count, 10);
@@ -157,36 +157,36 @@ export const getNumDigitalTwinsByAssetId = async (assetId: number): Promise<numb
 
 export const getDigitalTwinsByOrgId = async (orgId: number): Promise<IDigitalTwin[]> => {
 	const response = await readQuery(
-		`SELECT grafanadb.digital_twin.id, grafanadb.group.org_id AS "orgId",
-		grafanadb.digital_twin.group_id AS "groupId", grafanadb.digital_twin.asset_id AS "assetId",
-		grafanadb.digital_twin.digital_twin_uid AS "digitalTwinUid",
-		grafanadb.digital_twin.scope, grafanadb.digital_twin.description,
-		grafanadb.digital_twin.type, grafanadb.digital_twin.max_num_resfem_files AS "maxNumResFemFiles",
-		grafanadb.digital_twin.dashboard_id AS "dashboardId",
-		grafanadb.digital_twin.chat_assistant_enabled AS "chatAssistantEnabled",
-		grafanadb.digital_twin.chat_assistant_language AS "chatAssistantLanguage",
-		grafanadb.digital_twin.chat_assistant_second_language AS "chatAssistantSecondLanguage",
-		grafanadb.digital_twin.chat_assistant_voice_language AS "chatAssistantVoiceLanguage",
-		grafanadb.digital_twin.chat_mobile_voice_enabled AS "chatMobileVoiceEnabled",
-		grafanadb.digital_twin.chat_telegram_chat_id AS "chatTelegramChatId",
-		grafanadb.digital_twin.digital_twin_simulation_format AS "digitalTwinSimulationFormat",
-		grafanadb.digital_twin.viewer_settings AS "viewerSettings",
-		grafanadb.digital_twin.digital_twin_simulation_format_file_name AS "digitalTwinSimulationFormatFileName",
-		grafanadb.digital_twin.digital_twin_simulation_format_last_modif_date AS "digitalTwinSimulationFormatLastModifDate",
-		grafanadb.digital_twin.pipeline_file_name AS "pipelineFileName",
-		grafanadb.digital_twin.pipeline_file_last_modif_date AS "pipelineFileLastModifDate",
-		grafanadb.digital_twin.pipeline_file_data AS "pipelineFileData",
-		grafanadb.digital_twin.pipeline_requires_gpu AS "pipelineRequiresGpu",
-		ARRAY(SELECT dk.file_name FROM grafanadb.digital_twin_knowledge_document dk
-			WHERE dk.digital_twin_id = grafanadb.digital_twin.id ORDER BY dk.file_name) AS "knowledgeDocuments",
-		grafanadb.digital_twin.created, grafanadb.digital_twin.updated
-		FROM grafanadb.digital_twin
-		INNER JOIN grafanadb.group ON grafanadb.digital_twin.group_id = grafanadb.group.id
-		WHERE grafanadb.group.org_id = $1
-		ORDER BY grafanadb.digital_twin.id ASC,
-			grafanadb.group.org_id ASC,
-			grafanadb.digital_twin.group_id ASC,
-			grafanadb.digital_twin.asset_id ASC;`,
+		`SELECT platform.digital_twin.id, platform.group.org_id AS "orgId",
+		platform.digital_twin.group_id AS "groupId", platform.digital_twin.asset_id AS "assetId",
+		platform.digital_twin.digital_twin_uid AS "digitalTwinUid",
+		platform.digital_twin.scope, platform.digital_twin.description,
+		platform.digital_twin.type, platform.digital_twin.max_num_resfem_files AS "maxNumResFemFiles",
+		platform.digital_twin.dashboard_id AS "dashboardId",
+		platform.digital_twin.chat_assistant_enabled AS "chatAssistantEnabled",
+		platform.digital_twin.chat_assistant_language AS "chatAssistantLanguage",
+		platform.digital_twin.chat_assistant_second_language AS "chatAssistantSecondLanguage",
+		platform.digital_twin.chat_assistant_voice_language AS "chatAssistantVoiceLanguage",
+		platform.digital_twin.chat_mobile_voice_enabled AS "chatMobileVoiceEnabled",
+		platform.digital_twin.chat_telegram_chat_id AS "chatTelegramChatId",
+		platform.digital_twin.digital_twin_simulation_format AS "digitalTwinSimulationFormat",
+		platform.digital_twin.viewer_settings AS "viewerSettings",
+		platform.digital_twin.digital_twin_simulation_format_file_name AS "digitalTwinSimulationFormatFileName",
+		platform.digital_twin.digital_twin_simulation_format_last_modif_date AS "digitalTwinSimulationFormatLastModifDate",
+		platform.digital_twin.pipeline_file_name AS "pipelineFileName",
+		platform.digital_twin.pipeline_file_last_modif_date AS "pipelineFileLastModifDate",
+		platform.digital_twin.pipeline_file_data AS "pipelineFileData",
+		platform.digital_twin.pipeline_requires_gpu AS "pipelineRequiresGpu",
+		ARRAY(SELECT dk.file_name FROM platform.digital_twin_knowledge_document dk
+			WHERE dk.digital_twin_id = platform.digital_twin.id ORDER BY dk.file_name) AS "knowledgeDocuments",
+		platform.digital_twin.created, platform.digital_twin.updated
+		FROM platform.digital_twin
+		INNER JOIN platform.group ON platform.digital_twin.group_id = platform.group.id
+		WHERE platform.group.org_id = $1
+		ORDER BY platform.digital_twin.id ASC,
+			platform.group.org_id ASC,
+			platform.digital_twin.group_id ASC,
+			platform.digital_twin.asset_id ASC;`,
 		[orgId]
 	);
 	return response.rows as IDigitalTwin[];
@@ -194,36 +194,36 @@ export const getDigitalTwinsByOrgId = async (orgId: number): Promise<IDigitalTwi
 
 export const getDigitalTwinsByGroupId = async (groupId: number): Promise<IDigitalTwin[]> => {
 	const response = await readQuery(
-		`SELECT grafanadb.digital_twin.id, grafanadb.group.org_id AS "orgId",
-		grafanadb.digital_twin.group_id AS "groupId", grafanadb.digital_twin.asset_id AS "assetId",
-		grafanadb.digital_twin.digital_twin_uid AS "digitalTwinUid",
-		grafanadb.digital_twin.scope, grafanadb.digital_twin.description,
-		grafanadb.digital_twin.type, grafanadb.digital_twin.max_num_resfem_files AS "maxNumResFemFiles",
-		grafanadb.digital_twin.dashboard_id AS "dashboardId",
-		grafanadb.digital_twin.chat_assistant_enabled AS "chatAssistantEnabled",
-		grafanadb.digital_twin.chat_assistant_language AS "chatAssistantLanguage",
-		grafanadb.digital_twin.chat_assistant_second_language AS "chatAssistantSecondLanguage",
-		grafanadb.digital_twin.chat_assistant_voice_language AS "chatAssistantVoiceLanguage",
-		grafanadb.digital_twin.chat_mobile_voice_enabled AS "chatMobileVoiceEnabled",
-		grafanadb.digital_twin.chat_telegram_chat_id AS "chatTelegramChatId",
-		grafanadb.digital_twin.digital_twin_simulation_format AS "digitalTwinSimulationFormat",
-		grafanadb.digital_twin.viewer_settings AS "viewerSettings",
-		grafanadb.digital_twin.digital_twin_simulation_format_file_name AS "digitalTwinSimulationFormatFileName",
-		grafanadb.digital_twin.digital_twin_simulation_format_last_modif_date AS "digitalTwinSimulationFormatLastModifDate",
-		grafanadb.digital_twin.pipeline_file_name AS "pipelineFileName",
-		grafanadb.digital_twin.pipeline_file_last_modif_date AS "pipelineFileLastModifDate",
-		grafanadb.digital_twin.pipeline_file_data AS "pipelineFileData",
-		grafanadb.digital_twin.pipeline_requires_gpu AS "pipelineRequiresGpu",
-		ARRAY(SELECT dk.file_name FROM grafanadb.digital_twin_knowledge_document dk
-			WHERE dk.digital_twin_id = grafanadb.digital_twin.id ORDER BY dk.file_name) AS "knowledgeDocuments",
-		grafanadb.digital_twin.created, grafanadb.digital_twin.updated
-		FROM grafanadb.digital_twin
-		INNER JOIN grafanadb.group ON grafanadb.digital_twin.group_id = grafanadb.group.id
-		WHERE grafanadb.digital_twin.group_id = $1
-		ORDER BY grafanadb.digital_twin.id ASC,
-		grafanadb.group.org_id ASC,
-		grafanadb.digital_twin.group_id ASC,
-		grafanadb.digital_twin.asset_id ASC;`,
+		`SELECT platform.digital_twin.id, platform.group.org_id AS "orgId",
+		platform.digital_twin.group_id AS "groupId", platform.digital_twin.asset_id AS "assetId",
+		platform.digital_twin.digital_twin_uid AS "digitalTwinUid",
+		platform.digital_twin.scope, platform.digital_twin.description,
+		platform.digital_twin.type, platform.digital_twin.max_num_resfem_files AS "maxNumResFemFiles",
+		platform.digital_twin.dashboard_id AS "dashboardId",
+		platform.digital_twin.chat_assistant_enabled AS "chatAssistantEnabled",
+		platform.digital_twin.chat_assistant_language AS "chatAssistantLanguage",
+		platform.digital_twin.chat_assistant_second_language AS "chatAssistantSecondLanguage",
+		platform.digital_twin.chat_assistant_voice_language AS "chatAssistantVoiceLanguage",
+		platform.digital_twin.chat_mobile_voice_enabled AS "chatMobileVoiceEnabled",
+		platform.digital_twin.chat_telegram_chat_id AS "chatTelegramChatId",
+		platform.digital_twin.digital_twin_simulation_format AS "digitalTwinSimulationFormat",
+		platform.digital_twin.viewer_settings AS "viewerSettings",
+		platform.digital_twin.digital_twin_simulation_format_file_name AS "digitalTwinSimulationFormatFileName",
+		platform.digital_twin.digital_twin_simulation_format_last_modif_date AS "digitalTwinSimulationFormatLastModifDate",
+		platform.digital_twin.pipeline_file_name AS "pipelineFileName",
+		platform.digital_twin.pipeline_file_last_modif_date AS "pipelineFileLastModifDate",
+		platform.digital_twin.pipeline_file_data AS "pipelineFileData",
+		platform.digital_twin.pipeline_requires_gpu AS "pipelineRequiresGpu",
+		ARRAY(SELECT dk.file_name FROM platform.digital_twin_knowledge_document dk
+			WHERE dk.digital_twin_id = platform.digital_twin.id ORDER BY dk.file_name) AS "knowledgeDocuments",
+		platform.digital_twin.created, platform.digital_twin.updated
+		FROM platform.digital_twin
+		INNER JOIN platform.group ON platform.digital_twin.group_id = platform.group.id
+		WHERE platform.digital_twin.group_id = $1
+		ORDER BY platform.digital_twin.id ASC,
+		platform.group.org_id ASC,
+		platform.digital_twin.group_id ASC,
+		platform.digital_twin.asset_id ASC;`,
 		[groupId]
 	);
 	return response.rows as IDigitalTwin[];
@@ -231,36 +231,36 @@ export const getDigitalTwinsByGroupId = async (groupId: number): Promise<IDigita
 
 export const getDigitalTwinsByGroupsIdArray = async (groupsIdArray: number[]): Promise<IDigitalTwin[]> => {
 	const response = await readQuery(
-		`SELECT grafanadb.digital_twin.id, grafanadb.group.org_id AS "orgId",
-		grafanadb.digital_twin.group_id AS "groupId", grafanadb.digital_twin.asset_id AS "assetId",
-		grafanadb.digital_twin.digital_twin_uid AS "digitalTwinUid",
-		grafanadb.digital_twin.scope, grafanadb.digital_twin.description,
-		grafanadb.digital_twin.type, grafanadb.digital_twin.max_num_resfem_files AS "maxNumResFemFiles",
-		grafanadb.digital_twin.dashboard_id AS "dashboardId",
-		grafanadb.digital_twin.chat_assistant_enabled AS "chatAssistantEnabled",
-		grafanadb.digital_twin.chat_assistant_language AS "chatAssistantLanguage",
-		grafanadb.digital_twin.chat_assistant_second_language AS "chatAssistantSecondLanguage",
-		grafanadb.digital_twin.chat_assistant_voice_language AS "chatAssistantVoiceLanguage",
-		grafanadb.digital_twin.chat_mobile_voice_enabled AS "chatMobileVoiceEnabled",
-		grafanadb.digital_twin.chat_telegram_chat_id AS "chatTelegramChatId",
-		grafanadb.digital_twin.digital_twin_simulation_format AS "digitalTwinSimulationFormat",
-		grafanadb.digital_twin.viewer_settings AS "viewerSettings",
-		grafanadb.digital_twin.digital_twin_simulation_format_file_name AS "digitalTwinSimulationFormatFileName",
-		grafanadb.digital_twin.digital_twin_simulation_format_last_modif_date AS "digitalTwinSimulationFormatLastModifDate",
-		grafanadb.digital_twin.pipeline_file_name AS "pipelineFileName",
-		grafanadb.digital_twin.pipeline_file_last_modif_date AS "pipelineFileLastModifDate",
-		grafanadb.digital_twin.pipeline_file_data AS "pipelineFileData",
-		grafanadb.digital_twin.pipeline_requires_gpu AS "pipelineRequiresGpu",
-		ARRAY(SELECT dk.file_name FROM grafanadb.digital_twin_knowledge_document dk
-			WHERE dk.digital_twin_id = grafanadb.digital_twin.id ORDER BY dk.file_name) AS "knowledgeDocuments",
-		grafanadb.digital_twin.created, grafanadb.digital_twin.updated
-		FROM grafanadb.digital_twin
-		INNER JOIN grafanadb.group ON grafanadb.digital_twin.group_id = grafanadb.group.id
-		WHERE grafanadb.digital_twin.group_id = ANY($1::bigint[])
-		ORDER BY grafanadb.digital_twin.id ASC,
-			grafanadb.group.org_id ASC,
-			grafanadb.digital_twin.group_id ASC,
-			grafanadb.digital_twin.asset_id ASC;`,
+		`SELECT platform.digital_twin.id, platform.group.org_id AS "orgId",
+		platform.digital_twin.group_id AS "groupId", platform.digital_twin.asset_id AS "assetId",
+		platform.digital_twin.digital_twin_uid AS "digitalTwinUid",
+		platform.digital_twin.scope, platform.digital_twin.description,
+		platform.digital_twin.type, platform.digital_twin.max_num_resfem_files AS "maxNumResFemFiles",
+		platform.digital_twin.dashboard_id AS "dashboardId",
+		platform.digital_twin.chat_assistant_enabled AS "chatAssistantEnabled",
+		platform.digital_twin.chat_assistant_language AS "chatAssistantLanguage",
+		platform.digital_twin.chat_assistant_second_language AS "chatAssistantSecondLanguage",
+		platform.digital_twin.chat_assistant_voice_language AS "chatAssistantVoiceLanguage",
+		platform.digital_twin.chat_mobile_voice_enabled AS "chatMobileVoiceEnabled",
+		platform.digital_twin.chat_telegram_chat_id AS "chatTelegramChatId",
+		platform.digital_twin.digital_twin_simulation_format AS "digitalTwinSimulationFormat",
+		platform.digital_twin.viewer_settings AS "viewerSettings",
+		platform.digital_twin.digital_twin_simulation_format_file_name AS "digitalTwinSimulationFormatFileName",
+		platform.digital_twin.digital_twin_simulation_format_last_modif_date AS "digitalTwinSimulationFormatLastModifDate",
+		platform.digital_twin.pipeline_file_name AS "pipelineFileName",
+		platform.digital_twin.pipeline_file_last_modif_date AS "pipelineFileLastModifDate",
+		platform.digital_twin.pipeline_file_data AS "pipelineFileData",
+		platform.digital_twin.pipeline_requires_gpu AS "pipelineRequiresGpu",
+		ARRAY(SELECT dk.file_name FROM platform.digital_twin_knowledge_document dk
+			WHERE dk.digital_twin_id = platform.digital_twin.id ORDER BY dk.file_name) AS "knowledgeDocuments",
+		platform.digital_twin.created, platform.digital_twin.updated
+		FROM platform.digital_twin
+		INNER JOIN platform.group ON platform.digital_twin.group_id = platform.group.id
+		WHERE platform.digital_twin.group_id = ANY($1::bigint[])
+		ORDER BY platform.digital_twin.id ASC,
+			platform.group.org_id ASC,
+			platform.digital_twin.group_id ASC,
+			platform.digital_twin.asset_id ASC;`,
 		[groupsIdArray]
 	);
 	return response.rows as IDigitalTwin[];
@@ -268,34 +268,34 @@ export const getDigitalTwinsByGroupsIdArray = async (groupsIdArray: number[]): P
 
 export const getDigitalTwinByProp = async (propName: string, propValue: string | number): Promise<IDigitalTwin> => {
 	const response = await readQuery(
-		`SELECT grafanadb.digital_twin.id, grafanadb.group.org_id AS "orgId",
-		grafanadb.digital_twin.group_id AS "groupId", 
-		grafanadb.digital_twin.asset_id AS "assetId",
-		grafanadb.digital_twin.digital_twin_uid AS "digitalTwinUid",
-		grafanadb.digital_twin.scope, grafanadb.digital_twin.description,
-		grafanadb.digital_twin.type, 
-		grafanadb.digital_twin.max_num_resfem_files AS "maxNumResFemFiles",
-		grafanadb.digital_twin.dashboard_id AS "dashboardId",
-		grafanadb.digital_twin.chat_assistant_enabled AS "chatAssistantEnabled",
-		grafanadb.digital_twin.chat_assistant_language AS "chatAssistantLanguage",
-		grafanadb.digital_twin.chat_assistant_second_language AS "chatAssistantSecondLanguage",
-		grafanadb.digital_twin.chat_assistant_voice_language AS "chatAssistantVoiceLanguage",
-		grafanadb.digital_twin.chat_mobile_voice_enabled AS "chatMobileVoiceEnabled",
-		grafanadb.digital_twin.chat_telegram_chat_id AS "chatTelegramChatId",
-		grafanadb.digital_twin.digital_twin_simulation_format AS "digitalTwinSimulationFormat",
-		grafanadb.digital_twin.viewer_settings AS "viewerSettings",
-		grafanadb.digital_twin.digital_twin_simulation_format_file_name AS "digitalTwinSimulationFormatFileName",
-		grafanadb.digital_twin.digital_twin_simulation_format_last_modif_date AS "digitalTwinSimulationFormatLastModifDate",
-		grafanadb.digital_twin.pipeline_file_name AS "pipelineFileName",
-		grafanadb.digital_twin.pipeline_file_last_modif_date AS "pipelineFileLastModifDate",
-		grafanadb.digital_twin.pipeline_file_data AS "pipelineFileData",
-		grafanadb.digital_twin.pipeline_requires_gpu AS "pipelineRequiresGpu",
-		ARRAY(SELECT dk.file_name FROM grafanadb.digital_twin_knowledge_document dk
-			WHERE dk.digital_twin_id = grafanadb.digital_twin.id ORDER BY dk.file_name) AS "knowledgeDocuments",
-		grafanadb.digital_twin.created, grafanadb.digital_twin.updated
-		FROM grafanadb.digital_twin
-		INNER JOIN grafanadb.group ON grafanadb.digital_twin.group_id = grafanadb.group.id
-		WHERE grafanadb.digital_twin.${propName} = $1`,
+		`SELECT platform.digital_twin.id, platform.group.org_id AS "orgId",
+		platform.digital_twin.group_id AS "groupId", 
+		platform.digital_twin.asset_id AS "assetId",
+		platform.digital_twin.digital_twin_uid AS "digitalTwinUid",
+		platform.digital_twin.scope, platform.digital_twin.description,
+		platform.digital_twin.type, 
+		platform.digital_twin.max_num_resfem_files AS "maxNumResFemFiles",
+		platform.digital_twin.dashboard_id AS "dashboardId",
+		platform.digital_twin.chat_assistant_enabled AS "chatAssistantEnabled",
+		platform.digital_twin.chat_assistant_language AS "chatAssistantLanguage",
+		platform.digital_twin.chat_assistant_second_language AS "chatAssistantSecondLanguage",
+		platform.digital_twin.chat_assistant_voice_language AS "chatAssistantVoiceLanguage",
+		platform.digital_twin.chat_mobile_voice_enabled AS "chatMobileVoiceEnabled",
+		platform.digital_twin.chat_telegram_chat_id AS "chatTelegramChatId",
+		platform.digital_twin.digital_twin_simulation_format AS "digitalTwinSimulationFormat",
+		platform.digital_twin.viewer_settings AS "viewerSettings",
+		platform.digital_twin.digital_twin_simulation_format_file_name AS "digitalTwinSimulationFormatFileName",
+		platform.digital_twin.digital_twin_simulation_format_last_modif_date AS "digitalTwinSimulationFormatLastModifDate",
+		platform.digital_twin.pipeline_file_name AS "pipelineFileName",
+		platform.digital_twin.pipeline_file_last_modif_date AS "pipelineFileLastModifDate",
+		platform.digital_twin.pipeline_file_data AS "pipelineFileData",
+		platform.digital_twin.pipeline_requires_gpu AS "pipelineRequiresGpu",
+		ARRAY(SELECT dk.file_name FROM platform.digital_twin_knowledge_document dk
+			WHERE dk.digital_twin_id = platform.digital_twin.id ORDER BY dk.file_name) AS "knowledgeDocuments",
+		platform.digital_twin.created, platform.digital_twin.updated
+		FROM platform.digital_twin
+		INNER JOIN platform.group ON platform.digital_twin.group_id = platform.group.id
+		WHERE platform.digital_twin.${propName} = $1`,
 		[propValue]
 	);
 	return response.rows[0] as IDigitalTwin;
@@ -303,10 +303,10 @@ export const getDigitalTwinByProp = async (propName: string, propValue: string |
 
 export const checkDigitalTwinConstraint = async (groupId: number, assetId: number, scope: string): Promise<boolean> => {
 	const response = await readQuery(
-		`SELECT grafanadb.digital_twin.id FROM grafanadb.digital_twin
-		WHERE grafanadb.digital_twin.group_id = $1 AND
-		grafanadb.digital_twin.asset_id = $2 AND
-		grafanadb.digital_twin.scope = $3;`,
+		`SELECT platform.digital_twin.id FROM platform.digital_twin
+		WHERE platform.digital_twin.group_id = $1 AND
+		platform.digital_twin.asset_id = $2 AND
+		platform.digital_twin.scope = $3;`,
 		[groupId, assetId, scope]
 	);
 	return response.rows[0] === undefined;
@@ -316,7 +316,7 @@ export const updateDigitalTwinById = async (
 	digitalTwinId: number,
 	digitalTwinData: Partial<IDigitalTwin>
 ): Promise<void> => {
-	const query = `UPDATE grafanadb.digital_twin SET digital_twin_uid = $1,
+	const query = `UPDATE platform.digital_twin SET digital_twin_uid = $1,
 	                description = $2, type = $3, max_num_resfem_files = $4,
 					chat_assistant_enabled = $5,
 					chat_assistant_language = $6,
@@ -329,7 +329,7 @@ export const updateDigitalTwinById = async (
 					chat_mobile_voice_enabled = $14,
 					chat_telegram_chat_id = $15,
 					updated = NOW()
-					WHERE grafanadb.digital_twin.id = $11;`;
+					WHERE platform.digital_twin.id = $11;`;
 	await pool.query(query, [
 		digitalTwinData.digitalTwinUid,
 		digitalTwinData.description,
@@ -363,12 +363,12 @@ export const updateDigitalTwinPipelineFileDataById = async (
 	digitalTwinFileData: PipelineFileDataDto,
 	isDefault = false
 ): Promise<void> => {
-	const query = `UPDATE grafanadb.digital_twin SET 
+	const query = `UPDATE platform.digital_twin SET 
 					pipeline_file_name = $1,
 					pipeline_file_last_modif_date = $2,
 					pipeline_file_data = $3,
 					updated = NOW()
-					WHERE grafanadb.digital_twin.id = $4;`;
+					WHERE platform.digital_twin.id = $4;`;
 	await pool.query(query, [
 		digitalTwinFileData.pipelineFileName,
 		digitalTwinFileData.pipelineFileLastModifDate,
@@ -388,7 +388,7 @@ export const updateDigitalTwinPipelineFileDataById = async (
 export const deleteDigitalTwin = async (digitalTwin: IDigitalTwin): Promise<void> => {
 	const groupId = digitalTwin.groupId;
 	const digitalTwinId = digitalTwin.id;
-	await pool.query(`DELETE FROM grafanadb.digital_twin WHERE grafanadb.digital_twin.id = $1`, [digitalTwinId]);
+	await pool.query(`DELETE FROM platform.digital_twin WHERE platform.digital_twin.id = $1`, [digitalTwinId]);
 
 	// Delete the digital twin kv store
 	const orgId = digitalTwin.orgId;
@@ -410,39 +410,39 @@ export const deleteDigitalTwinById = async (digitalTwin: IDigitalTwin): Promise<
 };
 
 export const deleteTopicsOfDT = async (digitalTwinId: number): Promise<void> => {
-	const queryString = `DELETE FROM grafanadb.topic USING grafanadb.digital_twin_topic
-						WHERE grafanadb.topic.id = grafanadb.digital_twin_topic.topic_id AND
-						grafanadb.digital_twin_topic.digital_twin_id = $1;`;
+	const queryString = `DELETE FROM platform.topic USING platform.digital_twin_topic
+						WHERE platform.topic.id = platform.digital_twin_topic.topic_id AND
+						platform.digital_twin_topic.digital_twin_id = $1;`;
 	await pool.query(queryString, [digitalTwinId]);
 };
 
 export const getStateOfAllDigitalTwins = async (): Promise<IDigitalTwinState[]> => {
 	const response = await readQuery(
-		`SELECT grafanadb.digital_twin.id AS "digitalTwinId", grafanadb.group.org_id AS "orgId",
-			grafanadb.digital_twin.group_id AS "groupId", grafanadb.digital_twin.asset_id AS "assetId",
+		`SELECT platform.digital_twin.id AS "digitalTwinId", platform.group.org_id AS "orgId",
+			platform.digital_twin.group_id AS "groupId", platform.digital_twin.asset_id AS "assetId",
 			grafanadb.alert.state
-			FROM grafanadb.digital_twin
-			INNER JOIN grafanadb.group ON grafanadb.digital_twin.group_id = grafanadb.group.id
-			LEFT JOIN grafanadb.alert ON grafanadb.digital_twin.dashboard_id = grafanadb.alert.dashboard_id
-			ORDER BY grafanadb.group.org_id ASC,
-					grafanadb.digital_twin.group_id ASC,
-					grafanadb.digital_twin.id ASC;`
+			FROM platform.digital_twin
+			INNER JOIN platform.group ON platform.digital_twin.group_id = platform.group.id
+			LEFT JOIN grafanadb.alert ON platform.digital_twin.dashboard_id = grafanadb.alert.dashboard_id
+			ORDER BY platform.group.org_id ASC,
+					platform.digital_twin.group_id ASC,
+					platform.digital_twin.id ASC;`
 	);
 	return response.rows as IDigitalTwinState[];
 };
 
 export const getStateOfDigitalTwinsByGroupsIdArray = async (groupsIdArray: number[]): Promise<IDigitalTwinState[]> => {
 	const response = await readQuery(
-		`SELECT grafanadb.digital_twin.id AS "digitalTwinId", grafanadb.group.org_id AS "orgId",
-		grafanadb.digital_twin.group_id AS "groupId", grafanadb.digital_twin.asset_id AS "assetId",
+		`SELECT platform.digital_twin.id AS "digitalTwinId", platform.group.org_id AS "orgId",
+		platform.digital_twin.group_id AS "groupId", platform.digital_twin.asset_id AS "assetId",
 		grafanadb.alert.state
-		FROM grafanadb.digital_twin
-		INNER JOIN grafanadb.group ON grafanadb.digital_twin.group_id = grafanadb.group.id
-		LEFT JOIN grafanadb.alert ON grafanadb.digital_twin.dashboard_id = grafanadb.alert.dashboard_id
-		WHERE grafanadb.digital_twin.group_id = ANY($1::bigint[])
-		ORDER BY grafanadb.group.org_id ASC,
-				grafanadb.digital_twin.group_id ASC,
-				grafanadb.digital_twin.id ASC;`,
+		FROM platform.digital_twin
+		INNER JOIN platform.group ON platform.digital_twin.group_id = platform.group.id
+		LEFT JOIN grafanadb.alert ON platform.digital_twin.dashboard_id = grafanadb.alert.dashboard_id
+		WHERE platform.digital_twin.group_id = ANY($1::bigint[])
+		ORDER BY platform.group.org_id ASC,
+				platform.digital_twin.group_id ASC,
+				platform.digital_twin.id ASC;`,
 		[groupsIdArray]
 	);
 	return response.rows as IDigitalTwinState[];
@@ -455,7 +455,7 @@ export const createDigitalTwinTopic = async (
 	topicRef: string,
 	isDefault = false
 ): Promise<IDigitalTwinTopic> => {
-	const queryString = `INSERT INTO grafanadb.digital_twin_topic (
+	const queryString = `INSERT INTO platform.digital_twin_topic (
 		digital_twin_id, topic_id, topic_ref)
 		VALUES ($1, $2, $3)
 	    RETURNING  digital_twin_id AS "digitalTwinId", topic_id AS "topicId", 
@@ -476,9 +476,9 @@ export const createDigitalTwinTopic = async (
 export const getAllDTTopics = async (): Promise<IDigitalTwinTopic[]> => {
 	const queryString = `SELECT digital_twin_id AS "digitalTwinId",
 						topic_id AS "topicId", topic_ref AS "topicRef"
-						FROM grafanadb.digital_twin_topic
-						ORDER BY grafanadb.digital_twin_topic.digital_twin_id ASC,
-						         grafanadb.digital_twin_topic.topic_id ASC;`;
+						FROM platform.digital_twin_topic
+						ORDER BY platform.digital_twin_topic.digital_twin_id ASC,
+						         platform.digital_twin_topic.topic_id ASC;`;
 	const response = await readQuery(queryString);
 	return response.rows as IDigitalTwinTopic[];
 };
@@ -486,12 +486,12 @@ export const getAllDTTopics = async (): Promise<IDigitalTwinTopic[]> => {
 export const getDTTopicsByGroupsIdArray = async (groupsIdArray: number[]): Promise<IDigitalTwinTopic[]> => {
 	const queryString = `SELECT digital_twin_id AS "digitalTwinId",
 						topic_id AS "topicId", topic_ref AS "topicRef"
-						FROM grafanadb.digital_twin_topic
-						INNER JOIN grafanadb.digital_twin ON
-							grafanadb.digital_twin.id = grafanadb.digital_twin_topic.digital_twin_id
-						WHERE grafanadb.digital_twin.group_id = ANY($1::bigint[])
-						ORDER BY grafanadb.digital_twin_topic.digital_twin_id ASC,
-						         grafanadb.digital_twin_topic.topic_id ASC;`;
+						FROM platform.digital_twin_topic
+						INNER JOIN platform.digital_twin ON
+							platform.digital_twin.id = platform.digital_twin_topic.digital_twin_id
+						WHERE platform.digital_twin.group_id = ANY($1::bigint[])
+						ORDER BY platform.digital_twin_topic.digital_twin_id ASC,
+						         platform.digital_twin_topic.topic_id ASC;`;
 	const response = await readQuery(queryString, [groupsIdArray]);
 	return response.rows as IDigitalTwinTopic[];
 };
@@ -499,10 +499,10 @@ export const getDTTopicsByGroupsIdArray = async (groupsIdArray: number[]): Promi
 export const getDTTopicsByDigitalTwinId = async (digitalTwinId: number): Promise<IDigitalTwinTopic[]> => {
 	const queryString = `SELECT digital_twin_id AS "digitalTwinId",
 						topic_id AS "topicId", topic_ref AS "topicRef"
-						FROM grafanadb.digital_twin_topic
-						WHERE grafanadb.digital_twin_topic.digital_twin_id = $1
-						ORDER BY grafanadb.digital_twin_topic.digital_twin_id ASC,
-						         grafanadb.digital_twin_topic.topic_id ASC;`;
+						FROM platform.digital_twin_topic
+						WHERE platform.digital_twin_topic.digital_twin_id = $1
+						ORDER BY platform.digital_twin_topic.digital_twin_id ASC,
+						         platform.digital_twin_topic.topic_id ASC;`;
 	const response = await readQuery(queryString, [digitalTwinId]);
 	return response.rows as IDigitalTwinTopic[];
 };
@@ -511,19 +511,19 @@ export const getDigitalTwinMqttTopicsInfoFromByDTIdsArray = async (
 	digitalTwinIdsArray: number[]
 ): Promise<IMqttDigitalTwinTopicInfo[]> => {
 	const response = await readQuery(
-		`SELECT grafanadb.digital_twin.digital_twin_uid AS "digitalTwinUid",
-		grafanadb.topic.id AS "topicId", 
-		grafanadb.digital_twin_topic.topic_ref AS "topicRef",
-		grafanadb.topic.topic_type AS "topicType",
-		grafanadb.group.group_uid AS "groupHash",
-		grafanadb.topic.topic_uid AS "topicHash"
-		FROM grafanadb.topic
-		INNER JOIN grafanadb.group ON grafanadb.topic.group_id = grafanadb.group.id
-		INNER JOIN grafanadb.digital_twin_topic ON grafanadb.digital_twin_topic.topic_id = grafanadb.topic.id
-		INNER JOIN grafanadb.digital_twin ON
-			grafanadb.digital_twin.id = grafanadb.digital_twin_topic.digital_twin_id
-		WHERE grafanadb.digital_twin_topic.digital_twin_id = ANY($1::bigint[])
-		ORDER BY grafanadb.topic.id ASC;`,
+		`SELECT platform.digital_twin.digital_twin_uid AS "digitalTwinUid",
+		platform.topic.id AS "topicId", 
+		platform.digital_twin_topic.topic_ref AS "topicRef",
+		platform.topic.topic_type AS "topicType",
+		platform.group.group_uid AS "groupHash",
+		platform.topic.topic_uid AS "topicHash"
+		FROM platform.topic
+		INNER JOIN platform.group ON platform.topic.group_id = platform.group.id
+		INNER JOIN platform.digital_twin_topic ON platform.digital_twin_topic.topic_id = platform.topic.id
+		INNER JOIN platform.digital_twin ON
+			platform.digital_twin.id = platform.digital_twin_topic.digital_twin_id
+		WHERE platform.digital_twin_topic.digital_twin_id = ANY($1::bigint[])
+		ORDER BY platform.topic.id ASC;`,
 		[digitalTwinIdsArray]
 	);
 
@@ -1098,7 +1098,7 @@ export const createDigitalTwin = async (
 		// the position of the asset in its state when it has a Mobile geolocation or Geolocation sensor, or when it
 		// moves: its sensor may be added later (the messages without a position are let through)
 		const moves = await pool.query<{ moves: boolean }>(
-			`SELECT geolocation_mode = 'dynamic' AND nature <> 'conceptual' AS moves FROM grafanadb.asset WHERE id = $1`,
+			`SELECT geolocation_mode = 'dynamic' AND nature <> 'conceptual' AS moves FROM platform.asset WHERE id = $1`,
 			[assetId]
 		);
 		defaultPipelineData = createDefaultPipelineDataForDigitalTwin(
@@ -1238,13 +1238,13 @@ export const generateSqlTopic = (mqttTopicInfo: IMqttTopicInfo): string => {
 
 export const getSensorsRefInDigitalTwin = async (digitalTwinId: number): Promise<ISensorRef[]> => {
 	const response = await readQuery(
-		`SELECT grafanadb.sensor.id AS "sensorId", 
-		grafanadb.sensor.sensor_ref AS "sensorRef",
-		grafanadb.sensor.topic_id AS "topicId"
-		FROM grafanadb.sensor
-		INNER JOIN grafanadb.digital_twin_sensor ON grafanadb.digital_twin_sensor.sensor_id = grafanadb.sensor.id
-		WHERE grafanadb.digital_twin_sensor.digital_twin_id = $1
-		ORDER BY grafanadb.sensor.id ASC`,
+		`SELECT platform.sensor.id AS "sensorId", 
+		platform.sensor.sensor_ref AS "sensorRef",
+		platform.sensor.topic_id AS "topicId"
+		FROM platform.sensor
+		INNER JOIN platform.digital_twin_sensor ON platform.digital_twin_sensor.sensor_id = platform.sensor.id
+		WHERE platform.digital_twin_sensor.digital_twin_id = $1
+		ORDER BY platform.sensor.id ASC`,
 		[digitalTwinId]
 	);
 	return response.rows as ISensorRef[];
@@ -1260,7 +1260,7 @@ export const getTopicIdBySensorRef = async (digitalTwinId: number): Promise<Reco
 };
 
 export const createSensorInDigitalTwin = async (digitalTwinId: number, sensorId: number) => {
-	const queryString = `INSERT INTO grafanadb.digital_twin_sensor(digital_twin_id, sensor_id)
+	const queryString = `INSERT INTO platform.digital_twin_sensor(digital_twin_id, sensor_id)
 						VALUES ($1, $2)
 	                    RETURNING  digital_twin_id AS "digitalTwinId", sensor_id AS "sensorId"`;
 	const result = await pool.query(queryString, [digitalTwinId, sensorId]);
@@ -1419,7 +1419,7 @@ export const updateDigitalTwinViewerSettings = async (
 	viewerSettings: Record<string, unknown>
 ): Promise<void> => {
 	await pool.query(
-		"UPDATE grafanadb.digital_twin SET viewer_settings = $1::jsonb, updated = NOW() WHERE id = $2",
+		"UPDATE platform.digital_twin SET viewer_settings = $1::jsonb, updated = NOW() WHERE id = $2",
 		[JSON.stringify(viewerSettings), digitalTwinId]
 	);
 };
@@ -1437,17 +1437,17 @@ export const chatTelegramChatIdOf = (value: unknown): string =>
 // Digital twins of older versions: the columns of the bilingual chat (as viewer_settings below)
 export const ensureDigitalTwinChatLanguageColumns = async (): Promise<void> => {
 	await pool.query(
-		"ALTER TABLE grafanadb.digital_twin ADD COLUMN IF NOT EXISTS chat_assistant_second_language VARCHAR(20) NOT NULL DEFAULT 'none'"
+		"ALTER TABLE platform.digital_twin ADD COLUMN IF NOT EXISTS chat_assistant_second_language VARCHAR(20) NOT NULL DEFAULT 'none'"
 	);
 	await pool.query(
-		"ALTER TABLE grafanadb.digital_twin ADD COLUMN IF NOT EXISTS chat_assistant_voice_language VARCHAR(20) NOT NULL DEFAULT 'question'"
+		"ALTER TABLE platform.digital_twin ADD COLUMN IF NOT EXISTS chat_assistant_voice_language VARCHAR(20) NOT NULL DEFAULT 'question'"
 	);
 	// the chat channels: voice messages of the phone and a Telegram chat
 	await pool.query(
-		"ALTER TABLE grafanadb.digital_twin ADD COLUMN IF NOT EXISTS chat_mobile_voice_enabled BOOLEAN NOT NULL DEFAULT FALSE"
+		"ALTER TABLE platform.digital_twin ADD COLUMN IF NOT EXISTS chat_mobile_voice_enabled BOOLEAN NOT NULL DEFAULT FALSE"
 	);
 	await pool.query(
-		"ALTER TABLE grafanadb.digital_twin ADD COLUMN IF NOT EXISTS chat_telegram_chat_id VARCHAR(32) NOT NULL DEFAULT ''"
+		"ALTER TABLE platform.digital_twin ADD COLUMN IF NOT EXISTS chat_telegram_chat_id VARCHAR(32) NOT NULL DEFAULT ''"
 	);
 };
 
@@ -1455,6 +1455,6 @@ export const ensureDigitalTwinChatLanguageColumns = async (): Promise<void> => {
 // serving (IF NOT EXISTS: the first one adds it, the others find it).
 export const ensureDigitalTwinViewerSettingsColumn = async (): Promise<void> => {
 	await pool.query(
-		"ALTER TABLE grafanadb.digital_twin ADD COLUMN IF NOT EXISTS viewer_settings jsonb NOT NULL DEFAULT '{}'::jsonb"
+		"ALTER TABLE platform.digital_twin ADD COLUMN IF NOT EXISTS viewer_settings jsonb NOT NULL DEFAULT '{}'::jsonb"
 	);
 };

@@ -76,7 +76,7 @@ export const removeModel = async (digitalTwin: IDigitalTwin, slideId: string): P
 	await removeFilesFromBucketFolder(`${base}/gltfFile`);
 	await removeFilesFromBucketFolder(`${base}/femResJson`);
 	await removePrefix(`${base}/femResParquet`);
-	await pool.query("DELETE FROM grafanadb.digital_twin_slide_model WHERE digital_twin_id = $1 AND slide_id = $2", [
+	await pool.query("DELETE FROM platform.digital_twin_slide_model WHERE digital_twin_id = $1 AND slide_id = $2", [
 		digitalTwin.id,
 		slideId,
 	]);
@@ -140,7 +140,7 @@ export const setSimulatorFormat = async (
 	lastModifDate: string
 ): Promise<void> => {
 	await pool.query(
-		`UPDATE grafanadb.digital_twin SET digital_twin_simulation_format = $1::jsonb,
+		`UPDATE platform.digital_twin SET digital_twin_simulation_format = $1::jsonb,
 		 digital_twin_simulation_format_file_name = $2, digital_twin_simulation_format_last_modif_date = $3, updated = NOW()
 		 WHERE id = $4`,
 		[JSON.stringify(format), fileName.slice(0, 190) || "-", lastModifDate.slice(0, 60) || "-", digitalTwin.id]
@@ -152,7 +152,7 @@ export const setSimulatorFormat = async (
 // how many FEM result files each model keeps (the newest: those of a slide's scene and of each of its FEM models); the
 // older ones are removed
 export const setMaxFemResultFiles = async (digitalTwin: IDigitalTwin, max: number): Promise<void> => {
-	await pool.query("UPDATE grafanadb.digital_twin SET max_num_resfem_files = $1, updated = NOW() WHERE id = $2", [max, digitalTwin.id]);
+	await pool.query("UPDATE platform.digital_twin SET max_num_resfem_files = $1, updated = NOW() WHERE id = $2", [max, digitalTwin.id]);
 	for (const [slideId, info] of Object.entries(await getSlideModels(digitalTwin))) {
 		for (const fem of ["", ...info.femModels.map((m) => m.name)]) {
 			await checkMaxNumberOfFemResFiles({ ...digitalTwin, maxNumResFemFiles: max }, slideId, fem);

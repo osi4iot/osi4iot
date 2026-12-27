@@ -17,7 +17,7 @@ const topicSchemaInput = (topic: { messageSchema?: unknown; payloadJsonSchema?: 
 
 export const insertTopic = async (topicData: Partial<ITopic>): Promise<ITopic> => {
 	const result = await pool.query(
-		`INSERT INTO grafanadb.topic (group_id, topic_type,
+		`INSERT INTO platform.topic (group_id, topic_type,
 		description, topic_uid,  nats_access_control, message_schema,
 		created, updated)
 		VALUES ($1, $2, $3, $4, $5, $6, NOW(), NOW())
@@ -40,10 +40,10 @@ export const insertTopic = async (topicData: Partial<ITopic>): Promise<ITopic> =
 };
 
 export const updateTopicById = async (groupId: number, topicId: number, topic: ITopic): Promise<void> => {
-	const query = `UPDATE grafanadb.topic SET topic_type = $1, description = $2,
+	const query = `UPDATE platform.topic SET topic_type = $1, description = $2,
 					nats_access_control = $3, message_schema = $4,
 					updated = NOW()
-					WHERE grafanadb.topic.id = $5 RETURNING *;`;
+					WHERE platform.topic.id = $5 RETURNING *;`;
 	await pool.query(query, [
 		topic.topicType,
 		topic.description,
@@ -63,12 +63,12 @@ export const announceTopicUpdate = async (groupId: number, topicId: number): Pro
 export const changeTopicUidByUid = async (topic: ITopic): Promise<string> => {
 	const oldTopicUid = topic.topicUid;
 	const newTopicUid = nanoid(20).replace(/-/g, "x").replace(/_/g, "X");
-	await pool.query("UPDATE grafanadb.topic SET topic_uid = $1 WHERE topic_uid = $2", [newTopicUid, oldTopicUid]);
+	await pool.query("UPDATE platform.topic SET topic_uid = $1 WHERE topic_uid = $2", [newTopicUid, oldTopicUid]);
 	return newTopicUid;
 };
 
 export const deleteTopicById = async (groupId: number, topicId: number): Promise<void> => {
-	await pool.query(`DELETE FROM grafanadb.topic WHERE grafanadb.topic.id = $1`, [topicId]);
+	await pool.query(`DELETE FROM platform.topic WHERE platform.topic.id = $1`, [topicId]);
 
 	const context = {
 		groupId,
@@ -92,19 +92,19 @@ export const createTopic = async (groupId: number, topicInput: CreateTopicDto, i
 
 export const getTopicByProp = async (propName: string, propValue: string | number): Promise<ITopic> => {
 	const response = await readQuery(
-		`SELECT grafanadb.topic.id, grafanadb.group.org_id AS "orgId",
-		grafanadb.topic.group_id AS "groupId",
-		grafanadb.group.group_uid AS "groupUid",
-		grafanadb.topic.topic_type AS "topicType",
-		grafanadb.topic.description,
-		grafanadb.topic.topic_uid AS "topicUid",
-		grafanadb.topic.nats_access_control AS "natsAccessControl",
-		grafanadb.topic.message_schema AS "messageSchema",
-		grafanadb.topic.message_schema_version AS "messageSchemaVersion",
-		grafanadb.topic.created, grafanadb.topic.updated
-		FROM grafanadb.topic
-		INNER JOIN grafanadb.group ON grafanadb.topic.group_id = grafanadb.group.id
-		WHERE grafanadb.topic.${propName} = $1`,
+		`SELECT platform.topic.id, platform.group.org_id AS "orgId",
+		platform.topic.group_id AS "groupId",
+		platform.group.group_uid AS "groupUid",
+		platform.topic.topic_type AS "topicType",
+		platform.topic.description,
+		platform.topic.topic_uid AS "topicUid",
+		platform.topic.nats_access_control AS "natsAccessControl",
+		platform.topic.message_schema AS "messageSchema",
+		platform.topic.message_schema_version AS "messageSchemaVersion",
+		platform.topic.created, platform.topic.updated
+		FROM platform.topic
+		INNER JOIN platform.group ON platform.topic.group_id = platform.group.id
+		WHERE platform.topic.${propName} = $1`,
 		[propValue]
 	);
 	return response.rows[0] as ITopic;
@@ -112,21 +112,21 @@ export const getTopicByProp = async (propName: string, propValue: string | numbe
 
 export const getAllTopics = async (): Promise<ITopic[]> => {
 	const response = await readQuery(
-		`SELECT grafanadb.topic.id, grafanadb.group.org_id AS "orgId",
-		grafanadb.topic.group_id AS "groupId",
-		grafanadb.group.group_uid AS "groupUid",
-		grafanadb.topic.topic_type AS "topicType",
-		grafanadb.topic.description,
-		grafanadb.topic.topic_uid AS "topicUid",
-		grafanadb.topic.nats_access_control AS "natsAccessControl",
-		grafanadb.topic.message_schema AS "messageSchema",
-		grafanadb.topic.message_schema_version AS "messageSchemaVersion",
-		grafanadb.topic.created, grafanadb.topic.updated
-		FROM grafanadb.topic
-		INNER JOIN grafanadb.group ON grafanadb.topic.group_id = grafanadb.group.id
-		ORDER BY grafanadb.group.org_id ASC,
-				grafanadb.topic.group_id ASC,
-				grafanadb.topic.id  ASC;`
+		`SELECT platform.topic.id, platform.group.org_id AS "orgId",
+		platform.topic.group_id AS "groupId",
+		platform.group.group_uid AS "groupUid",
+		platform.topic.topic_type AS "topicType",
+		platform.topic.description,
+		platform.topic.topic_uid AS "topicUid",
+		platform.topic.nats_access_control AS "natsAccessControl",
+		platform.topic.message_schema AS "messageSchema",
+		platform.topic.message_schema_version AS "messageSchemaVersion",
+		platform.topic.created, platform.topic.updated
+		FROM platform.topic
+		INNER JOIN platform.group ON platform.topic.group_id = platform.group.id
+		ORDER BY platform.group.org_id ASC,
+				platform.topic.group_id ASC,
+				platform.topic.id  ASC;`
 	);
 	return response.rows as ITopic[];
 };
@@ -141,72 +141,72 @@ export const MOBILE_SENSOR_TYPES_BY_TOPIC_TYPE: Record<string, string[]> = {
 	dev2dtm: ["Mobile photo", "Mobile video", "Mobile audio"],
 };
 
-const MOBILE_SENSOR_CONDITION = `((grafanadb.topic.topic_type = 'dev2pdb_wt' AND grafanadb.sensor.type_name = ANY($1::text[]))
-		OR (grafanadb.topic.topic_type = 'dev2dtm' AND grafanadb.sensor.type_name = ANY($2::text[])))`;
+const MOBILE_SENSOR_CONDITION = `((platform.topic.topic_type = 'dev2pdb_wt' AND platform.sensor.type_name = ANY($1::text[]))
+		OR (platform.topic.topic_type = 'dev2dtm' AND platform.sensor.type_name = ANY($2::text[])))`;
 
 const MOBILE_SENSOR_PARAMS = [MOBILE_SENSOR_TYPES_BY_TOPIC_TYPE.dev2pdb_wt, MOBILE_SENSOR_TYPES_BY_TOPIC_TYPE.dev2dtm];
 
 export const getAllMobileTopics = async (): Promise<IMobileTopic[]> => {
 	const response = await readQuery(
-		`SELECT grafanadb.topic.id, 
+		`SELECT platform.topic.id, 
 		grafanadb.org.acronym AS "orgAcronym",
-		grafanadb.group.acronym AS "groupAcronym",
-		grafanadb.topic.topic_type AS "topicType",
-		grafanadb.sensor.type_name AS "sensorType",
-		grafanadb.sensor.description AS "sensorDescription",
-		grafanadb.asset.description AS "assetDescription",
-		grafanadb.group.group_uid AS "groupUid",
-		grafanadb.asset.asset_uid AS "assetUid",
-		grafanadb.topic.topic_uid AS "topicUid",
+		platform.group.acronym AS "groupAcronym",
+		platform.topic.topic_type AS "topicType",
+		platform.sensor.type_name AS "sensorType",
+		platform.sensor.description AS "sensorDescription",
+		platform.asset.description AS "assetDescription",
+		platform.group.group_uid AS "groupUid",
+		platform.asset.asset_uid AS "assetUid",
+		platform.topic.topic_uid AS "topicUid",
 		-- Mobile audio: the sim2state topic of the asset's digital twin when its chat takes voice messages from
 		-- the phone (the page publishes the audio on the user's own copy of it: pipelines knows who asks)
-		CASE WHEN grafanadb.sensor.type_name = 'Mobile audio' THEN (
+		CASE WHEN platform.sensor.type_name = 'Mobile audio' THEN (
 			SELECT st.topic_type || '/Group_' || sg.group_uid || '/Topic_' || st.topic_uid
-			FROM grafanadb.digital_twin dt
-			INNER JOIN grafanadb.digital_twin_topic dtt ON dtt.digital_twin_id = dt.id AND dtt.topic_ref = 'sim2state'
-			INNER JOIN grafanadb.topic st ON st.id = dtt.topic_id
-			INNER JOIN grafanadb.group sg ON st.group_id = sg.id
-			WHERE dt.asset_id = grafanadb.asset.id AND dt.chat_assistant_enabled AND dt.chat_mobile_voice_enabled
+			FROM platform.digital_twin dt
+			INNER JOIN platform.digital_twin_topic dtt ON dtt.digital_twin_id = dt.id AND dtt.topic_ref = 'sim2state'
+			INNER JOIN platform.topic st ON st.id = dtt.topic_id
+			INNER JOIN platform.group sg ON st.group_id = sg.id
+			WHERE dt.asset_id = platform.asset.id AND dt.chat_assistant_enabled AND dt.chat_mobile_voice_enabled
 			ORDER BY dt.id LIMIT 1
 		) END AS "chatMqttTopic"
-		FROM grafanadb.topic
-		INNER JOIN grafanadb.group ON grafanadb.topic.group_id = grafanadb.group.id
-		INNER JOIN grafanadb.org ON grafanadb.group.org_id = grafanadb.org.id
-		INNER JOIN grafanadb.asset_topic ON grafanadb.topic.id = grafanadb.asset_topic.topic_id
-		INNER JOIN grafanadb.asset ON grafanadb.asset_topic.asset_id = grafanadb.asset.id
-		INNER JOIN grafanadb.sensor ON grafanadb.sensor.asset_id = grafanadb.asset.id
-		WHERE grafanadb.sensor.topic_id = grafanadb.topic.id AND ${MOBILE_SENSOR_CONDITION}
+		FROM platform.topic
+		INNER JOIN platform.group ON platform.topic.group_id = platform.group.id
+		INNER JOIN grafanadb.org ON platform.group.org_id = grafanadb.org.id
+		INNER JOIN platform.asset_topic ON platform.topic.id = platform.asset_topic.topic_id
+		INNER JOIN platform.asset ON platform.asset_topic.asset_id = platform.asset.id
+		INNER JOIN platform.sensor ON platform.sensor.asset_id = platform.asset.id
+		WHERE platform.sensor.topic_id = platform.topic.id AND ${MOBILE_SENSOR_CONDITION}
 		ORDER BY grafanadb.org.acronym ASC,
-				grafanadb.group.acronym ASC,
-				grafanadb.topic.id  ASC;`,
+				platform.group.acronym ASC,
+				platform.topic.id  ASC;`,
 		MOBILE_SENSOR_PARAMS
 	);
 	return response.rows as IMobileTopic[];
 };
 
 export const getNumTopics = async (): Promise<number> => {
-	const result = await pool.query(`SELECT COUNT(*) FROM grafanadb.topic;`);
+	const result = await pool.query(`SELECT COUNT(*) FROM platform.topic;`);
 	return parseInt(result.rows[0].count as string, 10);
 };
 
 export const getTopicsByGroupId = async (groupId: number): Promise<ITopic[]> => {
 	const response = await readQuery(
-		`SELECT grafanadb.topic.id, grafanadb.group.org_id AS "orgId",
-		grafanadb.topic.group_id AS "groupId",
-		grafanadb.group.group_uid AS "groupUid",
-		grafanadb.topic.topic_type AS "topicType",
-		grafanadb.topic.description,
-		grafanadb.topic.topic_uid AS "topicUid",
-		grafanadb.topic.nats_access_control AS "natsAccessControl",
-		grafanadb.topic.message_schema AS "messageSchema",
-		grafanadb.topic.message_schema_version AS "messageSchemaVersion",
-		grafanadb.topic.created, grafanadb.topic.updated
-		FROM grafanadb.topic
-		INNER JOIN grafanadb.group ON grafanadb.topic.group_id = grafanadb.group.id
-		WHERE grafanadb.topic.group_id = $1
-		ORDER BY grafanadb.group.org_id ASC,
-				grafanadb.topic.group_id ASC,
-				grafanadb.topic.id  ASC`,
+		`SELECT platform.topic.id, platform.group.org_id AS "orgId",
+		platform.topic.group_id AS "groupId",
+		platform.group.group_uid AS "groupUid",
+		platform.topic.topic_type AS "topicType",
+		platform.topic.description,
+		platform.topic.topic_uid AS "topicUid",
+		platform.topic.nats_access_control AS "natsAccessControl",
+		platform.topic.message_schema AS "messageSchema",
+		platform.topic.message_schema_version AS "messageSchemaVersion",
+		platform.topic.created, platform.topic.updated
+		FROM platform.topic
+		INNER JOIN platform.group ON platform.topic.group_id = platform.group.id
+		WHERE platform.topic.group_id = $1
+		ORDER BY platform.group.org_id ASC,
+				platform.topic.group_id ASC,
+				platform.topic.id  ASC`,
 		[groupId]
 	);
 	return response.rows as ITopic[];
@@ -214,22 +214,22 @@ export const getTopicsByGroupId = async (groupId: number): Promise<ITopic[]> => 
 
 export const getTopicsByGroupsIdArray = async (groupsIdArray: number[]): Promise<ITopic[]> => {
 	const response = await readQuery(
-		`SELECT grafanadb.topic.id, grafanadb.group.org_id AS "orgId",
-		grafanadb.topic.group_id AS "groupId",
-		grafanadb.group.group_uid AS "groupUid",
-		grafanadb.topic.topic_type AS "topicType",
-		grafanadb.topic.description,
-		grafanadb.topic.topic_uid AS "topicUid",
-		grafanadb.topic.nats_access_control AS "natsAccessControl",
-		grafanadb.topic.message_schema AS "messageSchema",
-		grafanadb.topic.message_schema_version AS "messageSchemaVersion",
-		grafanadb.topic.created, grafanadb.topic.updated
-		FROM grafanadb.topic
-		INNER JOIN grafanadb.group ON grafanadb.topic.group_id = grafanadb.group.id
-		WHERE grafanadb.topic.group_id = ANY($1::bigint[])
-		ORDER BY grafanadb.group.org_id ASC,
-				grafanadb.topic.group_id ASC,
-				grafanadb.topic.id  ASC`,
+		`SELECT platform.topic.id, platform.group.org_id AS "orgId",
+		platform.topic.group_id AS "groupId",
+		platform.group.group_uid AS "groupUid",
+		platform.topic.topic_type AS "topicType",
+		platform.topic.description,
+		platform.topic.topic_uid AS "topicUid",
+		platform.topic.nats_access_control AS "natsAccessControl",
+		platform.topic.message_schema AS "messageSchema",
+		platform.topic.message_schema_version AS "messageSchemaVersion",
+		platform.topic.created, platform.topic.updated
+		FROM platform.topic
+		INNER JOIN platform.group ON platform.topic.group_id = platform.group.id
+		WHERE platform.topic.group_id = ANY($1::bigint[])
+		ORDER BY platform.group.org_id ASC,
+				platform.topic.group_id ASC,
+				platform.topic.id  ASC`,
 		[groupsIdArray]
 	);
 	return response.rows as ITopic[];
@@ -237,38 +237,38 @@ export const getTopicsByGroupsIdArray = async (groupsIdArray: number[]): Promise
 
 export const getMobileTopicsByGroupsIdArray = async (groupsIdArray: number[]): Promise<IMobileTopic[]> => {
 	const response = await readQuery(
-		`SELECT grafanadb.topic.id, 
+		`SELECT platform.topic.id, 
 		grafanadb.org.acronym AS "orgAcronym",
-		grafanadb.group.acronym AS "groupAcronym",
-		grafanadb.topic.topic_type AS "topicType",
-		grafanadb.sensor.type_name AS "sensorType",
-		grafanadb.sensor.description AS "sensorDescription",
-		grafanadb.asset.description AS "assetDescription",
-		grafanadb.group.group_uid AS "groupUid",
-		grafanadb.asset.asset_uid AS "assetUid",
-		grafanadb.topic.topic_uid AS "topicUid",
+		platform.group.acronym AS "groupAcronym",
+		platform.topic.topic_type AS "topicType",
+		platform.sensor.type_name AS "sensorType",
+		platform.sensor.description AS "sensorDescription",
+		platform.asset.description AS "assetDescription",
+		platform.group.group_uid AS "groupUid",
+		platform.asset.asset_uid AS "assetUid",
+		platform.topic.topic_uid AS "topicUid",
 		-- Mobile audio: the sim2state topic of the asset's digital twin when its chat takes voice messages from
 		-- the phone (the page publishes the audio on the user's own copy of it: pipelines knows who asks)
-		CASE WHEN grafanadb.sensor.type_name = 'Mobile audio' THEN (
+		CASE WHEN platform.sensor.type_name = 'Mobile audio' THEN (
 			SELECT st.topic_type || '/Group_' || sg.group_uid || '/Topic_' || st.topic_uid
-			FROM grafanadb.digital_twin dt
-			INNER JOIN grafanadb.digital_twin_topic dtt ON dtt.digital_twin_id = dt.id AND dtt.topic_ref = 'sim2state'
-			INNER JOIN grafanadb.topic st ON st.id = dtt.topic_id
-			INNER JOIN grafanadb.group sg ON st.group_id = sg.id
-			WHERE dt.asset_id = grafanadb.asset.id AND dt.chat_assistant_enabled AND dt.chat_mobile_voice_enabled
+			FROM platform.digital_twin dt
+			INNER JOIN platform.digital_twin_topic dtt ON dtt.digital_twin_id = dt.id AND dtt.topic_ref = 'sim2state'
+			INNER JOIN platform.topic st ON st.id = dtt.topic_id
+			INNER JOIN platform.group sg ON st.group_id = sg.id
+			WHERE dt.asset_id = platform.asset.id AND dt.chat_assistant_enabled AND dt.chat_mobile_voice_enabled
 			ORDER BY dt.id LIMIT 1
 		) END AS "chatMqttTopic"
-		FROM grafanadb.topic
-		INNER JOIN grafanadb.group ON grafanadb.topic.group_id = grafanadb.group.id
-		INNER JOIN grafanadb.org ON grafanadb.group.org_id = grafanadb.org.id
-		INNER JOIN grafanadb.asset_topic ON grafanadb.topic.id = grafanadb.asset_topic.topic_id
-		INNER JOIN grafanadb.asset ON grafanadb.asset_topic.asset_id = grafanadb.asset.id
-		INNER JOIN grafanadb.sensor ON grafanadb.sensor.asset_id = grafanadb.asset.id
-		WHERE grafanadb.sensor.topic_id = grafanadb.topic.id AND ${MOBILE_SENSOR_CONDITION} AND
-			grafanadb.topic.group_id = ANY($3::bigint[])
+		FROM platform.topic
+		INNER JOIN platform.group ON platform.topic.group_id = platform.group.id
+		INNER JOIN grafanadb.org ON platform.group.org_id = grafanadb.org.id
+		INNER JOIN platform.asset_topic ON platform.topic.id = platform.asset_topic.topic_id
+		INNER JOIN platform.asset ON platform.asset_topic.asset_id = platform.asset.id
+		INNER JOIN platform.sensor ON platform.sensor.asset_id = platform.asset.id
+		WHERE platform.sensor.topic_id = platform.topic.id AND ${MOBILE_SENSOR_CONDITION} AND
+			platform.topic.group_id = ANY($3::bigint[])
 		ORDER BY grafanadb.org.acronym ASC,
-			grafanadb.group.acronym ASC,
-			grafanadb.topic.id  ASC;`,
+			platform.group.acronym ASC,
+			platform.topic.id  ASC;`,
 		[...MOBILE_SENSOR_PARAMS, groupsIdArray]
 	);
 	return response.rows as IMobileTopic[];
@@ -276,8 +276,8 @@ export const getMobileTopicsByGroupsIdArray = async (groupsIdArray: number[]): P
 
 export const getNumTopicsByGroupsIdArray = async (groupsIdArray: number[]): Promise<number> => {
 	const result = await readQuery(
-		`SELECT COUNT(*) FROM grafanadb.topic
-									WHERE grafanadb.topic.group_id = ANY($1::bigint[])`,
+		`SELECT COUNT(*) FROM platform.topic
+									WHERE platform.topic.group_id = ANY($1::bigint[])`,
 		[groupsIdArray]
 	);
 	return parseInt(result.rows[0].count as string, 10);
@@ -285,22 +285,22 @@ export const getNumTopicsByGroupsIdArray = async (groupsIdArray: number[]): Prom
 
 export const getTopicsByOrgId = async (orgId: number): Promise<ITopic[]> => {
 	const response = await readQuery(
-		`SELECT grafanadb.topic.id, grafanadb.group.org_id AS "orgId",
-		grafanadb.topic.group_id AS "groupId",
-		grafanadb.group.group_uid AS "groupUid",
-		grafanadb.topic.topic_type AS "topicType",
-		grafanadb.topic.description,
-		grafanadb.topic.topic_uid AS "topicUid",
-		grafanadb.topic.nats_access_control AS "natsAccessControl",
-		grafanadb.topic.message_schema AS "messageSchema",
-		grafanadb.topic.message_schema_version AS "messageSchemaVersion",
-		grafanadb.topic.created, grafanadb.topic.updated
-		FROM grafanadb.topic
-		INNER JOIN grafanadb.group ON grafanadb.topic.group_id = grafanadb.group.id
-		WHERE grafanadb.group.org_id = $1
-		ORDER BY grafanadb.group.org_id ASC,
-				grafanadb.topic.group_id ASC,
-				grafanadb.topic.id  ASC`,
+		`SELECT platform.topic.id, platform.group.org_id AS "orgId",
+		platform.topic.group_id AS "groupId",
+		platform.group.group_uid AS "groupUid",
+		platform.topic.topic_type AS "topicType",
+		platform.topic.description,
+		platform.topic.topic_uid AS "topicUid",
+		platform.topic.nats_access_control AS "natsAccessControl",
+		platform.topic.message_schema AS "messageSchema",
+		platform.topic.message_schema_version AS "messageSchemaVersion",
+		platform.topic.created, platform.topic.updated
+		FROM platform.topic
+		INNER JOIN platform.group ON platform.topic.group_id = platform.group.id
+		WHERE platform.group.org_id = $1
+		ORDER BY platform.group.org_id ASC,
+				platform.topic.group_id ASC,
+				platform.topic.id  ASC`,
 		[orgId]
 	);
 	return response.rows as ITopic[];
@@ -309,9 +309,9 @@ export const getTopicsByOrgId = async (orgId: number): Promise<ITopic[]> => {
 export const checkIfExistTopics = async (topicsIdArray: number[]): Promise<string> => {
 	let message = "OK";
 	const response = await readQuery(
-		`SELECT grafanadb.topic.id FROM grafanadb.topic
-		WHERE grafanadb.topic.id = ANY($1::bigint[])
-		ORDER BY grafanadb.topic.id ASC;`,
+		`SELECT platform.topic.id FROM platform.topic
+		WHERE platform.topic.id = ANY($1::bigint[])
+		ORDER BY platform.topic.id ASC;`,
 		[topicsIdArray]
 	);
 	const existentTopicsId = response.rows.map((elem) => elem.id as number);
@@ -324,9 +324,9 @@ export const checkIfExistTopics = async (topicsIdArray: number[]): Promise<strin
 
 export const markInexistentTopics = async (topicsId: number[]): Promise<number[]> => {
 	const response = await readQuery(
-		`SELECT grafanadb.topic.id FROM grafanadb.topic
-		WHERE grafanadb.topic.id = ANY($1::bigint[])
-		ORDER BY grafanadb.topic.id ASC;`,
+		`SELECT platform.topic.id FROM platform.topic
+		WHERE platform.topic.id = ANY($1::bigint[])
+		ORDER BY platform.topic.id ASC;`,
 		[topicsId]
 	);
 	const existentTopicsId = response.rows.map((elem) => elem.id as number);
@@ -341,12 +341,12 @@ export const getMqttTopicsInfoFromIdArray = async (topicsIdArray: number[]): Pro
 	if (topicsIdArray.length === 0) return [];
 	const filteredTopicsIdArray = topicsIdArray.filter((id) => id > 0);
 	const response = await readQuery(
-		`SELECT grafanadb.topic.id AS "topicId", grafanadb.topic.topic_type AS "topicType",
-		grafanadb.group.group_uid AS "groupHash", grafanadb.topic.topic_uid AS "topicHash"
-		FROM grafanadb.topic
-		INNER JOIN grafanadb.group ON grafanadb.topic.group_id = grafanadb.group.id
-		WHERE grafanadb.topic.id = ANY($1::bigint[])
-		ORDER BY grafanadb.topic.id ASC;`,
+		`SELECT platform.topic.id AS "topicId", platform.topic.topic_type AS "topicType",
+		platform.group.group_uid AS "groupHash", platform.topic.topic_uid AS "topicHash"
+		FROM platform.topic
+		INNER JOIN platform.group ON platform.topic.group_id = platform.group.id
+		WHERE platform.topic.id = ANY($1::bigint[])
+		ORDER BY platform.topic.id ASC;`,
 		[filteredTopicsIdArray]
 	);
 
@@ -355,20 +355,20 @@ export const getMqttTopicsInfoFromIdArray = async (topicsIdArray: number[]): Pro
 
 export const getTopicInfoForMqttAclByTopicUid = async (topicUid: string): Promise<ITopicInfoForMqttAcl> => {
 	const response = await readQuery(
-		`SELECT grafanadb.topic.id AS "topicId", 
-		grafanadb.group.org_id AS "orgId",
-		grafanadb.topic.group_id AS "groupId",
-		grafanadb.topic.topic_type AS "topicType", 
-		grafanadb.topic.nats_access_control AS "topicAccessControl",
-		grafanadb.group.nats_access_control AS "groupAccessControl",
+		`SELECT platform.topic.id AS "topicId", 
+		platform.group.org_id AS "orgId",
+		platform.topic.group_id AS "groupId",
+		platform.topic.topic_type AS "topicType", 
+		platform.topic.nats_access_control AS "topicAccessControl",
+		platform.group.nats_access_control AS "groupAccessControl",
 		grafanadb.org.nats_access_control AS "orgAccessControl",
-		grafanadb.group.group_uid AS "groupHash",
-		grafanadb.topic.topic_uid AS "topicHash", 
-		grafanadb.group.team_id AS "teamId"
-		FROM grafanadb.topic
-		INNER JOIN grafanadb.group ON grafanadb.topic.group_id = grafanadb.group.id
-		INNER JOIN grafanadb.org ON grafanadb.group.org_id = grafanadb.org.id
-		WHERE grafanadb.topic.topic_uid = $1`,
+		platform.group.group_uid AS "groupHash",
+		platform.topic.topic_uid AS "topicHash", 
+		platform.group.team_id AS "teamId"
+		FROM platform.topic
+		INNER JOIN platform.group ON platform.topic.group_id = platform.group.id
+		INNER JOIN grafanadb.org ON platform.group.org_id = grafanadb.org.id
+		WHERE platform.topic.topic_uid = $1`,
 		[topicUid]
 	);
 	return response.rows[0] as ITopicInfoForMqttAcl;

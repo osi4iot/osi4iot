@@ -297,9 +297,9 @@ const updateFolderName = async (group: IGroup, newTitle: string): Promise<void> 
 };
 
 export const getAllGroups = async (): Promise<IGroup[]> => {
-	const query = `SELECT grafanadb.group.id, grafanadb.group.org_id AS "orgId",
-				grafanadb.group.team_id AS "teamId",
-				grafanadb.group.folder_id AS  "folderId", folder_uid AS  "folderUid",
+	const query = `SELECT platform.group.id, platform.group.org_id AS "orgId",
+				platform.group.team_id AS "teamId",
+				platform.group.folder_id AS  "folderId", folder_uid AS  "folderUid",
 				grafanadb.dashboard_acl.permission AS "folderPermission",
 				name, acronym, group_uid AS  "groupUid",
 				telegram_invitation_link AS "telegramInvitationLink",
@@ -317,9 +317,9 @@ export const getAllGroups = async (): Promise<IGroup[]> => {
 				rag_enabled AS "ragEnabled",
 				chat_attachments_enabled AS "chatAttachmentsEnabled",
 				timezone,
-				grafanadb.group.created, grafanadb.group.updated
-				FROM grafanadb.group
-				INNER JOIN grafanadb.dashboard_acl ON grafanadb.group.team_id = grafanadb.dashboard_acl.team_id
+				platform.group.created, platform.group.updated
+				FROM platform.group
+				INNER JOIN grafanadb.dashboard_acl ON platform.group.team_id = grafanadb.dashboard_acl.team_id
 				ORDER BY id ASC;`;
 	const result = await readQuery(query);
 	const permissionCodes = ["None", "Viewer", "Editor"];
@@ -328,16 +328,16 @@ export const getAllGroups = async (): Promise<IGroup[]> => {
 };
 
 export const getNumGroups = async (): Promise<number> => {
-	const query = `SELECT COUNT(*) FROM grafanadb.group;`;
+	const query = `SELECT COUNT(*) FROM platform.group;`;
 	const result = await readQuery(query);
 	return parseInt(result.rows[0].count, 10);
 };
 
 // The groups of which the user is a member with a role (Viewer, Editor or Admin)
 export const getGroupsThatCanBeEditatedAndAdministratedByUserId = async (userId: number): Promise<IGroup[]> => {
-	const query = `SELECT grafanadb.group.id, grafanadb.group.org_id AS "orgId",
-				grafanadb.group.team_id AS "teamId",
-				grafanadb.group.folder_id AS  "folderId", folder_uid AS  "folderUid",
+	const query = `SELECT platform.group.id, platform.group.org_id AS "orgId",
+				platform.group.team_id AS "teamId",
+				platform.group.folder_id AS  "folderId", folder_uid AS  "folderUid",
 				grafanadb.dashboard_acl.permission AS "folderPermission",
 				name, acronym, group_uid AS  "groupUid",
 				telegram_invitation_link AS "telegramInvitationLink",
@@ -355,10 +355,10 @@ export const getGroupsThatCanBeEditatedAndAdministratedByUserId = async (userId:
 				rag_enabled AS "ragEnabled",
 				chat_attachments_enabled AS "chatAttachmentsEnabled",
 				timezone,
-				grafanadb.group.created, grafanadb.group.updated
-				FROM grafanadb.group
-				INNER JOIN grafanadb.dashboard_acl ON grafanadb.group.team_id = grafanadb.dashboard_acl.team_id
-				INNER JOIN grafanadb.team_member ON grafanadb.team_member.team_id = grafanadb.group.team_id
+				platform.group.created, platform.group.updated
+				FROM platform.group
+				INNER JOIN grafanadb.dashboard_acl ON platform.group.team_id = grafanadb.dashboard_acl.team_id
+				INNER JOIN grafanadb.team_member ON grafanadb.team_member.team_id = platform.group.team_id
 				WHERE grafanadb.team_member.user_id = $1 AND grafanadb.team_member.permission = ANY($2::int[])
 				ORDER BY id ASC;`;
 	// every role (Viewer 1, Editor 2, Admin 4): these lists feed the map and the viewer, which every member of a
@@ -377,9 +377,9 @@ export const getGroupsManagedByUserId = async (userId: number): Promise<IGroup[]
 export const getGroupsOfMemberByUserId = async (userId: number): Promise<IGroup[]> => groupsOfUserWithRole(userId, [0, 1, 2, 4]);
 
 const groupsOfUserWithRole = async (userId: number, permissions: number[]): Promise<IGroup[]> => {
-	const query = `SELECT grafanadb.group.id, grafanadb.group.org_id AS "orgId",
-				grafanadb.group.team_id AS "teamId",
-				grafanadb.group.folder_id AS  "folderId", folder_uid AS  "folderUid",
+	const query = `SELECT platform.group.id, platform.group.org_id AS "orgId",
+				platform.group.team_id AS "teamId",
+				platform.group.folder_id AS  "folderId", folder_uid AS  "folderUid",
 				grafanadb.dashboard_acl.permission AS "folderPermission",
 				grafanadb.team_member.permission AS "roleInGroup",
 				name, acronym, group_uid AS  "groupUid",
@@ -398,10 +398,10 @@ const groupsOfUserWithRole = async (userId: number, permissions: number[]): Prom
 				rag_enabled AS "ragEnabled",
 				chat_attachments_enabled AS "chatAttachmentsEnabled",
 				timezone,
-				grafanadb.group.created, grafanadb.group.updated
-				FROM grafanadb.group
-				INNER JOIN grafanadb.dashboard_acl ON grafanadb.group.team_id = grafanadb.dashboard_acl.team_id
-				INNER JOIN grafanadb.team_member ON grafanadb.team_member.team_id = grafanadb.group.team_id
+				platform.group.created, platform.group.updated
+				FROM platform.group
+				INNER JOIN grafanadb.dashboard_acl ON platform.group.team_id = grafanadb.dashboard_acl.team_id
+				INNER JOIN grafanadb.team_member ON grafanadb.team_member.team_id = platform.group.team_id
 				WHERE grafanadb.team_member.user_id = $1 AND grafanadb.team_member.permission = ANY($2::int[])
 				ORDER BY id ASC;`;
 	// team permission: 4 Admin, 2 Editor, 1 (or 0, a member without a role) Viewer (README, "Permissions")
@@ -416,27 +416,27 @@ const groupsOfUserWithRole = async (userId: number, permissions: number[]): Prom
 };
 
 export const getOrgsIdArrayForGroupsManagedByUserId = async (userId: number): Promise<{ orgId: number }[]> => {
-	const query = `SELECT DISTINCT grafanadb.group.org_id AS "orgId"
-				FROM grafanadb.group
-				INNER JOIN grafanadb.dashboard_acl ON grafanadb.group.team_id = grafanadb.dashboard_acl.team_id
-				INNER JOIN grafanadb.team_member ON grafanadb.team_member.team_id = grafanadb.group.team_id
+	const query = `SELECT DISTINCT platform.group.org_id AS "orgId"
+				FROM platform.group
+				INNER JOIN grafanadb.dashboard_acl ON platform.group.team_id = grafanadb.dashboard_acl.team_id
+				INNER JOIN grafanadb.team_member ON grafanadb.team_member.team_id = platform.group.team_id
 				WHERE grafanadb.team_member.user_id = $1 AND grafanadb.team_member.permission = $2
-				ORDER BY grafanadb.group.org_id ASC;`;
+				ORDER BY platform.group.org_id ASC;`;
 	const result = await readQuery(query, [userId, 4]);
 	return result.rows as { orgId: number }[];
 };
 
 export const groupsWhichTheLoggedUserIsMember = async (userId: number): Promise<IMembershipInGroups[]> => {
-	const query = `SELECT grafanadb.group.id AS "groupId", grafanadb.group.org_id AS "orgId",
-	            grafanadb.group.name, grafanadb.group.acronym,
+	const query = `SELECT platform.group.id AS "groupId", platform.group.org_id AS "orgId",
+	            platform.group.name, platform.group.acronym,
 				telegram_invitation_link AS "telegramInvitationLink",
 				telegram_chatid AS "telegramChatId",
 				grafanadb.team_member.permission AS "roleInGroup"
-				FROM grafanadb.group
-				INNER JOIN grafanadb.dashboard_acl ON grafanadb.group.team_id = grafanadb.dashboard_acl.team_id
-				INNER JOIN grafanadb.team_member ON grafanadb.team_member.team_id = grafanadb.group.team_id
+				FROM platform.group
+				INNER JOIN grafanadb.dashboard_acl ON platform.group.team_id = grafanadb.dashboard_acl.team_id
+				INNER JOIN grafanadb.team_member ON grafanadb.team_member.team_id = platform.group.team_id
 				WHERE grafanadb.team_member.user_id = $1
-				ORDER BY grafanadb.group.id ASC;`;
+				ORDER BY platform.group.id ASC;`;
 	const result = await readQuery(query, [userId]);
 	const permissionCodes = ["None", "Viewer", "Editor", "None", "Admin"];
 	result.rows.forEach((row) => (row.roleInGroup = permissionCodes[row.roleInGroup]));
@@ -444,9 +444,9 @@ export const groupsWhichTheLoggedUserIsMember = async (userId: number): Promise<
 };
 
 export const getGroupsOfOrgIdWhereUserIdIsMember = async (orgId: number, userId: number): Promise<IGroup[]> => {
-	const query = `SELECT grafanadb.group.id, grafanadb.group.org_id AS "orgId",
-				grafanadb.group.team_id AS "teamId",
-				grafanadb.group.folder_id AS  "folderId", folder_uid AS  "folderUid",
+	const query = `SELECT platform.group.id, platform.group.org_id AS "orgId",
+				platform.group.team_id AS "teamId",
+				platform.group.folder_id AS  "folderId", folder_uid AS  "folderUid",
 				grafanadb.dashboard_acl.permission AS "folderPermission",
 				name, acronym, group_uid AS  "groupUid",
 				telegram_invitation_link AS "telegramInvitationLink",
@@ -455,10 +455,10 @@ export const getGroupsOfOrgIdWhereUserIdIsMember = async (orgId: number, userId:
 				telegram_notification_channel_id AS "telegramNotificationChannelId",
 				is_org_default_group AS "isOrgDefaultGroup",
 				is_admin_group AS "isAdminGroup"
-				FROM grafanadb.group
-				INNER JOIN grafanadb.dashboard_acl ON grafanadb.group.team_id = grafanadb.dashboard_acl.team_id
-				INNER JOIN grafanadb.team_member ON grafanadb.team_member.team_id = grafanadb.group.team_id
-				WHERE grafanadb.team_member.user_id = $1 AND grafanadb.group.org_id = $2
+				FROM platform.group
+				INNER JOIN grafanadb.dashboard_acl ON platform.group.team_id = grafanadb.dashboard_acl.team_id
+				INNER JOIN grafanadb.team_member ON grafanadb.team_member.team_id = platform.group.team_id
+				WHERE grafanadb.team_member.user_id = $1 AND platform.group.org_id = $2
 				ORDER BY id ASC;`;
 	const result = await readQuery(query, [userId, orgId]);
 	const permissionCodes = ["None", "Viewer", "Editor"];
@@ -467,9 +467,9 @@ export const getGroupsOfOrgIdWhereUserIdIsMember = async (orgId: number, userId:
 };
 
 export const getGroupsWhereUserIdIsMember = async (userId: number): Promise<IGroup[]> => {
-	const query = `SELECT grafanadb.group.id, grafanadb.group.org_id AS "orgId",
-				grafanadb.group.team_id AS "teamId",
-				grafanadb.group.folder_id AS  "folderId", folder_uid AS  "folderUid",
+	const query = `SELECT platform.group.id, platform.group.org_id AS "orgId",
+				platform.group.team_id AS "teamId",
+				platform.group.folder_id AS  "folderId", folder_uid AS  "folderUid",
 				grafanadb.dashboard_acl.permission AS "folderPermission",
 				name, acronym, group_uid AS  "groupUid",
 				telegram_invitation_link AS "telegramInvitationLink",
@@ -478,9 +478,9 @@ export const getGroupsWhereUserIdIsMember = async (userId: number): Promise<IGro
 				telegram_notification_channel_id AS "telegramNotificationChannelId",
 				is_org_default_group AS "isOrgDefaultGroup",
 				is_admin_group AS "isAdminGroup"
-				FROM grafanadb.group
-				INNER JOIN grafanadb.dashboard_acl ON grafanadb.group.team_id = grafanadb.dashboard_acl.team_id
-				INNER JOIN grafanadb.team_member ON grafanadb.team_member.team_id = grafanadb.group.team_id
+				FROM platform.group
+				INNER JOIN grafanadb.dashboard_acl ON platform.group.team_id = grafanadb.dashboard_acl.team_id
+				INNER JOIN grafanadb.team_member ON grafanadb.team_member.team_id = platform.group.team_id
 				WHERE grafanadb.team_member.user_id = $1
 				ORDER BY id ASC;`;
 	const result = await readQuery(query, [userId]);
@@ -490,18 +490,18 @@ export const getGroupsWhereUserIdIsMember = async (userId: number): Promise<IGro
 };
 
 export const getNumGroupsManagedByUserId = async (userId: number): Promise<number> => {
-	const query = `SELECT COUNT(*) FROM grafanadb.group
-				INNER JOIN grafanadb.dashboard_acl ON grafanadb.group.team_id = grafanadb.dashboard_acl.team_id
-				INNER JOIN grafanadb.team_member ON grafanadb.team_member.team_id = grafanadb.group.team_id
+	const query = `SELECT COUNT(*) FROM platform.group
+				INNER JOIN grafanadb.dashboard_acl ON platform.group.team_id = grafanadb.dashboard_acl.team_id
+				INNER JOIN grafanadb.team_member ON grafanadb.team_member.team_id = platform.group.team_id
 				WHERE grafanadb.team_member.user_id = $1 AND grafanadb.team_member.permission = $2;`;
 	const result = await readQuery(query, [userId, 4]);
 	return parseInt(result.rows[0].count, 10);
 };
 
 export const getAllGroupsInOrganization = async (orgId: number): Promise<IGroup[]> => {
-	const query = `SELECT grafanadb.group.id, grafanadb.group.org_id AS "orgId",
-				grafanadb.group.team_id AS "teamId",
-				grafanadb.group.folder_id AS  "folderId", folder_uid AS  "folderUid",
+	const query = `SELECT platform.group.id, platform.group.org_id AS "orgId",
+				platform.group.team_id AS "teamId",
+				platform.group.folder_id AS  "folderId", folder_uid AS  "folderUid",
 				grafanadb.dashboard_acl.permission AS "folderPermission",
 				name, acronym, group_uid AS  "groupUid",
 				telegram_invitation_link AS "telegramInvitationLink",
@@ -519,10 +519,10 @@ export const getAllGroupsInOrganization = async (orgId: number): Promise<IGroup[
 				rag_enabled AS "ragEnabled",
 				chat_attachments_enabled AS "chatAttachmentsEnabled",
 				timezone,
-				grafanadb.group.created, grafanadb.group.updated
-				FROM grafanadb.group
-				INNER JOIN grafanadb.dashboard_acl ON grafanadb.group.team_id = grafanadb.dashboard_acl.team_id
-				WHERE grafanadb.group.org_id = $1
+				platform.group.created, platform.group.updated
+				FROM platform.group
+				INNER JOIN grafanadb.dashboard_acl ON platform.group.team_id = grafanadb.dashboard_acl.team_id
+				WHERE platform.group.org_id = $1
 				ORDER BY id ASC;`;
 	const result = await readQuery(query, [orgId]);
 	const permissionCodes = ["None", "Viewer", "Editor"];
@@ -531,9 +531,9 @@ export const getAllGroupsInOrganization = async (orgId: number): Promise<IGroup[
 };
 
 export const getAllGroupsInOrgArray = async (orgIdsArray: number[]): Promise<IGroup[]> => {
-	const query = `SELECT grafanadb.group.id, grafanadb.group.org_id AS "orgId",
-				grafanadb.group.team_id AS "teamId",
-				grafanadb.group.folder_id AS  "folderId", folder_uid AS  "folderUid",
+	const query = `SELECT platform.group.id, platform.group.org_id AS "orgId",
+				platform.group.team_id AS "teamId",
+				platform.group.folder_id AS  "folderId", folder_uid AS  "folderUid",
 				grafanadb.dashboard_acl.permission AS "folderPermission",
 				name, acronym, group_uid AS  "groupUid",
 				telegram_invitation_link AS "telegramInvitationLink",
@@ -551,10 +551,10 @@ export const getAllGroupsInOrgArray = async (orgIdsArray: number[]): Promise<IGr
 				rag_enabled AS "ragEnabled",
 				chat_attachments_enabled AS "chatAttachmentsEnabled",
 				timezone,
-				grafanadb.group.created, grafanadb.group.updated
-				FROM grafanadb.group
-				INNER JOIN grafanadb.dashboard_acl ON grafanadb.group.team_id = grafanadb.dashboard_acl.team_id
-				WHERE grafanadb.group.org_id = ANY($1::bigint[])
+				platform.group.created, platform.group.updated
+				FROM platform.group
+				INNER JOIN grafanadb.dashboard_acl ON platform.group.team_id = grafanadb.dashboard_acl.team_id
+				WHERE platform.group.org_id = ANY($1::bigint[])
 				ORDER BY id ASC;`;
 	const result = await readQuery(query, [orgIdsArray]);
 	const permissionCodes = ["None", "Viewer", "Editor"];
@@ -566,8 +566,8 @@ export const getGroupByWithFolderPermissionProp = async (
 	propName: string,
 	propValue: string | number
 ): Promise<IGroup> => {
-	const query = `SELECT grafanadb.group.id, grafanadb.group.org_id AS "orgId", grafanadb.group.team_id AS "teamId",
-				grafanadb.group.folder_id AS  "folderId", folder_uid AS  "folderUid",
+	const query = `SELECT platform.group.id, platform.group.org_id AS "orgId", platform.group.team_id AS "teamId",
+				platform.group.folder_id AS  "folderId", folder_uid AS  "folderUid",
 				grafanadb.dashboard_acl.permission AS "folderPermission",
 				name, acronym, group_uid AS  "groupUid",
 				telegram_invitation_link AS "telegramInvitationLink",
@@ -585,10 +585,10 @@ export const getGroupByWithFolderPermissionProp = async (
 				rag_enabled AS "ragEnabled",
 				chat_attachments_enabled AS "chatAttachmentsEnabled",
 				timezone,
-				grafanadb.group.created, grafanadb.group.updated
-				FROM grafanadb.group
-				INNER JOIN grafanadb.dashboard_acl ON grafanadb.group.team_id = grafanadb.dashboard_acl.team_id
-				WHERE grafanadb.group.${propName} = $1;`;
+				platform.group.created, platform.group.updated
+				FROM platform.group
+				INNER JOIN grafanadb.dashboard_acl ON platform.group.team_id = grafanadb.dashboard_acl.team_id
+				WHERE platform.group.${propName} = $1;`;
 	const result = await readQuery(query, [propValue]);
 	const permissionCodes = ["None", "Viewer", "Editor"];
 	result.rows[0].folderPermission = permissionCodes[result.rows[0].folderPermission];
@@ -596,8 +596,8 @@ export const getGroupByWithFolderPermissionProp = async (
 };
 
 export const getGroupByProp = async (propName: string, propValue: string | number): Promise<IGroup> => {
-	const query = `SELECT grafanadb.group.id, grafanadb.group.org_id AS "orgId", grafanadb.group.team_id AS "teamId",
-				grafanadb.group.folder_id AS  "folderId", folder_uid AS  "folderUid",
+	const query = `SELECT platform.group.id, platform.group.org_id AS "orgId", platform.group.team_id AS "teamId",
+				platform.group.folder_id AS  "folderId", folder_uid AS  "folderUid",
 				name, acronym, group_uid AS  "groupUid",
 				telegram_invitation_link AS "telegramInvitationLink",
 				telegram_chatid AS "telegramChatId",
@@ -614,16 +614,16 @@ export const getGroupByProp = async (propName: string, propValue: string | numbe
 				rag_enabled AS "ragEnabled",
 				chat_attachments_enabled AS "chatAttachmentsEnabled",
 				timezone,
-				grafanadb.group.created, grafanadb.group.updated
-				FROM grafanadb.group
-				WHERE grafanadb.group.${propName} = $1;`;
+				platform.group.created, platform.group.updated
+				FROM platform.group
+				WHERE platform.group.${propName} = $1;`;
 	const result = await readQuery(query, [propValue]);
 	return result.rows[0] as IGroup;
 };
 
 export const getFullGroupDataById = async (groupId: number): Promise<IGroup> => {
-	const query = `SELECT grafanadb.group.id, grafanadb.group.org_id AS "orgId", grafanadb.group.team_id AS "teamId",
-				grafanadb.group.folder_id AS  "folderId", folder_uid AS  "folderUid",
+	const query = `SELECT platform.group.id, platform.group.org_id AS "orgId", platform.group.team_id AS "teamId",
+				platform.group.folder_id AS  "folderId", folder_uid AS  "folderUid",
 				name, acronym, group_uid AS  "groupUid",
 				telegram_invitation_link AS "telegramInvitationLink",
 				telegram_chatid AS "telegramChatId",
@@ -642,16 +642,16 @@ export const getFullGroupDataById = async (groupId: number): Promise<IGroup> => 
 				rag_enabled AS "ragEnabled",
 				chat_attachments_enabled AS "chatAttachmentsEnabled",
 				timezone,
-				grafanadb.group.created, grafanadb.group.updated
-				FROM grafanadb.group
-				WHERE grafanadb.group.id = $1;`;
+				platform.group.created, platform.group.updated
+				FROM platform.group
+				WHERE platform.group.id = $1;`;
 	const result = await readQuery(query, [groupId]);
 	return result.rows[0] as IGroup;
 };
 
 export const getDefaultOrgGroup = async (orgId: number): Promise<IGroup> => {
-	const query = `SELECT grafanadb.group.id, grafanadb.group.org_id AS "orgId", grafanadb.group.team_id AS "teamId",
-				grafanadb.group.folder_id AS  "folderId", folder_uid AS  "folderUid",
+	const query = `SELECT platform.group.id, platform.group.org_id AS "orgId", platform.group.team_id AS "teamId",
+				platform.group.folder_id AS  "folderId", folder_uid AS  "folderUid",
 				name, acronym, group_uid AS  "groupUid",
 				telegram_invitation_link AS "telegramInvitationLink",
 				telegram_chatid AS "telegramChatId",
@@ -668,16 +668,16 @@ export const getDefaultOrgGroup = async (orgId: number): Promise<IGroup> => {
 				chat_attachments_enabled AS "chatAttachmentsEnabled",
 				timezone,
 				is_admin_group AS "isAdminGroup",
-				grafanadb.group.created, grafanadb.group.updated
-				FROM grafanadb.group
-				WHERE grafanadb.group.org_id = $1 AND is_org_default_group = $2;`;
+				platform.group.created, platform.group.updated
+				FROM platform.group
+				WHERE platform.group.org_id = $1 AND is_org_default_group = $2;`;
 	const result = await readQuery(query, [orgId, true]);
 	return result.rows[0] as IGroup;
 };
 
 export const insertGroup = async (group: IGroup): Promise<IGroup> => {
 	const response = await pool.query(
-		`INSERT INTO grafanadb.group (org_id, team_id, folder_id,
+		`INSERT INTO platform.group (org_id, team_id, folder_id,
 					folder_uid, name, acronym, group_uid,
 					telegram_invitation_link, telegram_chatid,
 					email_notification_channel_id,
@@ -719,7 +719,7 @@ export const insertGroup = async (group: IGroup): Promise<IGroup> => {
 };
 
 export const updateGroupById = async (group: IGroup): Promise<void> => {
-	const query = `UPDATE grafanadb.group SET name = $1, acronym = $2,
+	const query = `UPDATE platform.group SET name = $1, acronym = $2,
 				telegram_invitation_link = $3,
 				telegram_chatid = $4,
 				floor_number = $5,
@@ -732,7 +732,7 @@ export const updateGroupById = async (group: IGroup): Promise<void> => {
 				timezone = $12,
 				chat_attachments_enabled = $13,
 				updated = NOW()
-				WHERE grafanadb.group.id = $14;`;
+				WHERE platform.group.id = $14;`;
 	await pool.query(query, [
 		group.name,
 		group.acronym,
@@ -769,7 +769,7 @@ export const deleteView = async (groupUid: string): Promise<void> => {
 export const changeGroupUidByUid = async (group: IGroup): Promise<string> => {
 	const oldGroupUid = group.groupUid;
 	const newGroupUid = uuidv4().replace(/-/g, "_");
-	await pool.query("UPDATE grafanadb.group SET group_uid = $1 WHERE group_uid = $2", [newGroupUid, oldGroupUid]);
+	await pool.query("UPDATE platform.group SET group_uid = $1 WHERE group_uid = $2", [newGroupUid, oldGroupUid]);
 	await moveAssetStatesOfGroup(oldGroupUid, newGroupUid);
 	await deleteView(oldGroupUid);
 	await createView(group);
@@ -777,7 +777,7 @@ export const changeGroupUidByUid = async (group: IGroup): Promise<string> => {
 };
 
 export const deleteGroup = async (group: IGroup, orgKey: string): Promise<string> => {
-	const response = await pool.query("DELETE FROM grafanadb.group WHERE id = $1 RETURNING *", [group.id]);
+	const response = await pool.query("DELETE FROM platform.group WHERE id = $1 RETURNING *", [group.id]);
 	await deleteAssetStatesOfGroup(group.groupUid);
 	await deleteHistoryOfGroup(group.id);
 	await grafanaApi.deleteFolderByUid(group.orgId, group.folderUid, orgKey);
@@ -1119,12 +1119,12 @@ export const getNumberOfGroupMemberWithAdminRole = async (teamId: number): Promi
 
 export const getGroupMembers = async (group: IGroup): Promise<IGroupMember[]> => {
 	const permissionCodes = ["None", "Viewer", "Editor", "None", "Admin"];
-	const query = `SELECT grafanadb.group.id AS "groupId", grafanadb.user.id AS "userId", grafanadb.user.first_name AS "firstName",
+	const query = `SELECT platform.group.id AS "groupId", grafanadb.user.id AS "userId", grafanadb.user.first_name AS "firstName",
 	                grafanadb.user.surname, grafanadb.user.login, grafanadb.user.email,
 					grafanadb.team_member.permission AS "roleInGroup"
 					FROM grafanadb.user
 					INNER JOIN grafanadb.team_member ON grafanadb.team_member.user_id = grafanadb.user.id
-					INNER JOIN grafanadb.group ON grafanadb.group.team_id = grafanadb.team_member.team_id
+					INNER JOIN platform.group ON platform.group.team_id = grafanadb.team_member.team_id
 					WHERE grafanadb.team_member.team_id = $1
 					ORDER BY grafanadb.user.id ASC`;
 	const result = await readQuery(query, [group.teamId]);
@@ -1134,13 +1134,13 @@ export const getGroupMembers = async (group: IGroup): Promise<IGroupMember[]> =>
 
 export const getGroupMembersInTeamIdArray = async (teamIdsArray: number[]): Promise<IGroupMember[]> => {
 	const permissionCodes = ["None", "Viewer", "Editor", "None", "Admin"];
-	const query = `SELECT grafanadb.group.id AS "groupId", grafanadb.user.id AS "userId",
+	const query = `SELECT platform.group.id AS "groupId", grafanadb.user.id AS "userId",
 					grafanadb.user.first_name AS "firstName",
 	                grafanadb.user.surname, grafanadb.user.login, grafanadb.user.email,
 					grafanadb.team_member.permission AS "roleInGroup"
 					FROM grafanadb.user
 					INNER JOIN grafanadb.team_member ON grafanadb.team_member.user_id = grafanadb.user.id
-					INNER JOIN grafanadb.group ON grafanadb.group.team_id = grafanadb.team_member.team_id
+					INNER JOIN platform.group ON platform.group.team_id = grafanadb.team_member.team_id
 					WHERE grafanadb.team_member.team_id = ANY($1::bigint[])
 					ORDER BY grafanadb.user.id ASC`;
 	const result = await readQuery(query, [teamIdsArray]);
@@ -1150,13 +1150,13 @@ export const getGroupMembersInTeamIdArray = async (teamIdsArray: number[]): Prom
 
 export const getGroupMembersByEmailsArray = async (group: IGroup, emailsArray: string[]): Promise<IGroupMember[]> => {
 	const permissionCodes = ["None", "Viewer", "Editor", "None", "Admin"];
-	const query = `SELECT grafanadb.group.id AS "groupId", grafanadb.user.id AS "userId",
+	const query = `SELECT platform.group.id AS "groupId", grafanadb.user.id AS "userId",
 					grafanadb.user.first_name AS "firstName",
 	                grafanadb.user.surname, grafanadb.user.login, grafanadb.user.email,
 					grafanadb.team_member.permission AS "roleInGroup"
 					FROM grafanadb.user
 					INNER JOIN grafanadb.team_member ON grafanadb.team_member.user_id = grafanadb.user.id
-					INNER JOIN grafanadb.group ON grafanadb.group.team_id = grafanadb.team_member.team_id
+					INNER JOIN platform.group ON platform.group.team_id = grafanadb.team_member.team_id
 					WHERE grafanadb.team_member.team_id = $1 AND grafanadb.user.email =  ANY($2::varchar(190)[])`;
 	const result = await readQuery(query, [group.teamId, emailsArray]);
 	result.rows.forEach((member) => (member.roleInGroup = permissionCodes[member.roleInGroup]));
@@ -1169,13 +1169,13 @@ export const getGroupMemberByProp = async (
 	propValue: string | number
 ): Promise<IGroupMember> => {
 	const permissionCodes = ["None", "Viewer", "Editor", "None", "Admin"];
-	const query = `SELECT grafanadb.group.id AS "groupId", grafanadb.user.id AS "userId",
+	const query = `SELECT platform.group.id AS "groupId", grafanadb.user.id AS "userId",
 					grafanadb.user.first_name AS "firstName",
 	                grafanadb.user.surname, grafanadb.user.login, grafanadb.user.email,
 					grafanadb.team_member.permission AS "roleInGroup"
 					FROM grafanadb.user
 					INNER JOIN grafanadb.team_member ON grafanadb.team_member.user_id = grafanadb.user.id
-					INNER JOIN grafanadb.group ON grafanadb.group.team_id = grafanadb.team_member.team_id
+					INNER JOIN platform.group ON platform.group.team_id = grafanadb.team_member.team_id
 					WHERE grafanadb.team_member.team_id = $1
 					AND  grafanadb.user.${propName} = $2`;
 	const result = await readQuery(query, [group.teamId, propValue]);
@@ -1366,14 +1366,14 @@ export const updateMqttPasswordOfGroupById = async (groupId: number, newMqttPass
 	const iterations = 10000;
 
 	const response = await readQuery(
-		`SELECT grafanadb.group.mqtt_salt AS "mqttSalt"
-			FROM grafanadb.group WHERE grafanadb.group.id = $1`,
+		`SELECT platform.group.mqtt_salt AS "mqttSalt"
+			FROM platform.group WHERE platform.group.id = $1`,
 		[groupId]
 	);
 	const mqttSalt = response.rows[0].mqttSalt;
 	const mqttPasswordHashed = crypto.pbkdf2Sync(newMqttPassword, mqttSalt, iterations, 50, "sha256").toString("hex");
-	const query = `UPDATE grafanadb.group SET mqtt_password = $1, updated = NOW()
-				WHERE grafanadb.group.id = $2;`;
+	const query = `UPDATE platform.group SET mqtt_password = $1, updated = NOW()
+				WHERE platform.group.id = $2;`;
 	await pool.query(query, [mqttPasswordHashed, groupId]);
 };
 

@@ -387,6 +387,8 @@ Hoy `grafanadb` aparece en 72 ficheros de admin_api, 6 de auth_callout y 2 de pi
 
 ### 14.1 Paso 1a: el esquema `platform`
 
+**Programado el 2026-12-27** (`admin_api/src/initialization/platformSchema.ts`), por probar en una plataforma.
+
 - **Se mueven** con `ALTER TABLE … SET SCHEMA platform`, que se lleva sus índices, restricciones, triggers y secuencias
   sin copiar datos:
   - estructura: `group`, `building`, `floor`, `space`, `org_building`, `group_place`;
@@ -414,7 +416,22 @@ Hoy `grafanadb` aparece en 72 ficheros de admin_api, 6 de auth_callout y 2 de pi
   lectura de `pipelines_rag` se repite sobre `platform`.
 - **auth_callout y pipelines** siguen leyendo las vistas; se pasan a `platform` en 1b.
 
-Comprobado el 2026-12-27 en un PostgreSQL 18 desechable, con tablas de ejemplo. A través de una vista funcionan `INSERT`
+- **Las vistas estorban a dos migraciones antiguas:** PostgreSQL no deja quitar ni cambiar de tipo una columna que enseña
+  una vista. `withoutCompatibilityView` la quita y la rehace alrededor del cambio (`sensor`, `digital_twin_slide_model`).
+- **Al final del arranque,** `completeCompatibilityViews` crea las vistas de una plataforma nueva y añade a las demás las
+  columnas nuevas de su tabla.
+- **Función con nombre:** `update_s3_folder` es la única que se llama por su nombre; en `grafanadb` queda una que llama a
+  la de `platform`.
+- **Backups de antes del cambio:** `osi4iot backup extract --table` da las tablas en `grafanadb`, donde ya hay vistas, y
+  no se puede aplicar tal cual; hay que usar `--sql` (lo dice su ayuda). Restaurar el backup entero sí funciona: admin_api
+  migra otra vez al arrancar.
+
+Probado con el código, en un PostgreSQL 18 desechable con el esquema que crea la versión anterior y datos de ejemplo: las
+33 tablas pasan con las mismas filas, restricciones, índices y triggers; dos réplicas a la vez migran una sola vez; con
+una tabla ocupada espera y reintenta; una plataforma nueva nace bien; y la versión anterior arranca y trabaja sobre la
+base migrada. Falta la prueba con una copia real (14.6).
+
+Comprobado antes, el mismo día, con tablas de ejemplo. A través de una vista funcionan `INSERT`
 (con el id por defecto y `RETURNING`), `ON CONFLICT`, `UPDATE`, los `JOIN`, `FOR UPDATE`, los triggers y el borrado en
 cascada desde una tabla de Grafana. **No** funcionan `ALTER TABLE`, `CREATE INDEX` ni una clave foránea hacia la vista. Eso
 solo lo hacen las funciones `ensure…` al arrancar: si una réplica vieja se reinicia ya migrada, las registra como error y

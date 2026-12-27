@@ -19,7 +19,7 @@ export const insertS3Folder = async (
 	s3FolderData: CreateS3FolderDto
 ): Promise<IS3Folder> => {
 	const result = await pool.query(
-		`INSERT INTO grafanadb.s3_folder (group_id, asset_id, folderName, parquet_schema, created, updated)
+		`INSERT INTO platform.s3_folder (group_id, asset_id, folderName, parquet_schema, created, updated)
 		VALUES ($1, $2, $3, $4, NOW(), NOW())
 		RETURNING  id, group_id AS "groupId", asset_id AS "assetId", folderName, 
 		parquet_schema AS "parquetSchema", last_s3_storage AS "lastS3Storage",
@@ -40,7 +40,7 @@ export const updateS3FolderParquetSchemaById = async (
 	s3FolderData: UpdateS3FolderParquetSchemaDto
 ): Promise<IS3Folder> => {
 	const result = await pool.query(
-		`SELECT * FROM grafanadb.update_s3_folder(
+		`SELECT * FROM platform.update_s3_folder(
 		p_id             => $1,
 		p_parquet_schema => $2::jsonb
 	);`,
@@ -63,7 +63,7 @@ export const updateS3FolderParquetStatsById = async (
 	s3FolderData: UpdateS3FolderParquetStatsDto
 ): Promise<IS3Folder> => {
 	const result = await pool.query(
-		`SELECT * FROM grafanadb.update_s3_folder(
+		`SELECT * FROM platform.update_s3_folder(
 			p_id              => $1,
 			p_parquet_schema  => NULL::jsonb,
 			p_last_s3_storage => $2::TIMESTAMPTZ,
@@ -90,27 +90,27 @@ export const getS3FolderByProp = async (
 	propValue: string | number
 ): Promise<IS3Folder> => {
 	const result = await readQuery(
-		`SELECT grafanadb.s3_folder.id, 
-		grafanadb.group.org_id AS "orgId",
-		grafanadb.s3_folder.group_id AS "groupId",
-		grafanadb.group.group_uid AS "groupUid",
-		grafanadb.s3_folder.asset_id AS "assetId",
-		grafanadb.asset.asset_uid AS "assetUid",
-		grafanadb.s3_folder.folderName AS "folderName",
-		grafanadb.s3_folder.parquet_schema AS "parquetSchema",
-		grafanadb.s3_folder.parquet_file_count AS "parquetFileCount",
-		grafanadb.s3_folder.parquet_total_bytes AS "parquetTotalBytes",
-		grafanadb.s3_folder.last_s3_storage AS "lastS3Storage",
-		grafanadb.s3_folder.version AS "version",
-		grafanadb.s3_folder.is_current AS "isCurrent",
-		grafanadb.s3_folder.valid_from AS "validFrom",
-		grafanadb.s3_folder.valid_to AS "validTo",
-		grafanadb.s3_folder.created, grafanadb.s3_folder.updated
-		FROM grafanadb.s3_folder
-		INNER JOIN grafanadb.group ON grafanadb.s3_folder.group_id = grafanadb.group.id
-		INNER JOIN grafanadb.asset ON grafanadb.s3_folder.asset_id = grafanadb.asset.id
-		WHERE grafanadb.s3_folder.asset_id = $1 AND grafanadb.s3_folder.${propName} = $2 
-		AND grafanadb.s3_folder.is_current = true;`,
+		`SELECT platform.s3_folder.id, 
+		platform.group.org_id AS "orgId",
+		platform.s3_folder.group_id AS "groupId",
+		platform.group.group_uid AS "groupUid",
+		platform.s3_folder.asset_id AS "assetId",
+		platform.asset.asset_uid AS "assetUid",
+		platform.s3_folder.folderName AS "folderName",
+		platform.s3_folder.parquet_schema AS "parquetSchema",
+		platform.s3_folder.parquet_file_count AS "parquetFileCount",
+		platform.s3_folder.parquet_total_bytes AS "parquetTotalBytes",
+		platform.s3_folder.last_s3_storage AS "lastS3Storage",
+		platform.s3_folder.version AS "version",
+		platform.s3_folder.is_current AS "isCurrent",
+		platform.s3_folder.valid_from AS "validFrom",
+		platform.s3_folder.valid_to AS "validTo",
+		platform.s3_folder.created, platform.s3_folder.updated
+		FROM platform.s3_folder
+		INNER JOIN platform.group ON platform.s3_folder.group_id = platform.group.id
+		INNER JOIN platform.asset ON platform.s3_folder.asset_id = platform.asset.id
+		WHERE platform.s3_folder.asset_id = $1 AND platform.s3_folder.${propName} = $2 
+		AND platform.s3_folder.is_current = true;`,
 		[assetId, propValue]
 	);
 
@@ -119,26 +119,26 @@ export const getS3FolderByProp = async (
 
 export const getAllS3Folders = async (): Promise<IS3Folder[]> => {
 	const result = await readQuery(
-		`SELECT grafanadb.s3_folder.id,
-		grafanadb.group.org_id AS "orgId",
-		grafanadb.s3_folder.group_id AS "groupId",
-		grafanadb.group.group_uid AS "groupUid",
-		grafanadb.s3_folder.asset_id AS "assetId",
-		grafanadb.asset.asset_uid AS "assetUid",
-		grafanadb.s3_folder.folderName AS "folderName",
-		grafanadb.s3_folder.parquet_schema AS "parquetSchema",
-		grafanadb.s3_folder.parquet_file_count AS "parquetFileCount",
-		grafanadb.s3_folder.parquet_total_bytes AS "parquetTotalBytes",
-		grafanadb.s3_folder.last_s3_storage AS "lastS3Storage",
-		grafanadb.s3_folder.version AS "version",
-		grafanadb.s3_folder.is_current AS "isCurrent",
-		grafanadb.s3_folder.valid_from AS "validFrom",
-		grafanadb.s3_folder.valid_to AS "validTo",
-		grafanadb.s3_folder.created, grafanadb.s3_folder.updated
-		FROM grafanadb.s3_folder
-		INNER JOIN grafanadb.group ON grafanadb.s3_folder.group_id = grafanadb.group.id
-		INNER JOIN grafanadb.asset ON grafanadb.s3_folder.asset_id = grafanadb.asset.id
-		WHERE grafanadb.s3_folder.is_current = true`
+		`SELECT platform.s3_folder.id,
+		platform.group.org_id AS "orgId",
+		platform.s3_folder.group_id AS "groupId",
+		platform.group.group_uid AS "groupUid",
+		platform.s3_folder.asset_id AS "assetId",
+		platform.asset.asset_uid AS "assetUid",
+		platform.s3_folder.folderName AS "folderName",
+		platform.s3_folder.parquet_schema AS "parquetSchema",
+		platform.s3_folder.parquet_file_count AS "parquetFileCount",
+		platform.s3_folder.parquet_total_bytes AS "parquetTotalBytes",
+		platform.s3_folder.last_s3_storage AS "lastS3Storage",
+		platform.s3_folder.version AS "version",
+		platform.s3_folder.is_current AS "isCurrent",
+		platform.s3_folder.valid_from AS "validFrom",
+		platform.s3_folder.valid_to AS "validTo",
+		platform.s3_folder.created, platform.s3_folder.updated
+		FROM platform.s3_folder
+		INNER JOIN platform.group ON platform.s3_folder.group_id = platform.group.id
+		INNER JOIN platform.asset ON platform.s3_folder.asset_id = platform.asset.id
+		WHERE platform.s3_folder.is_current = true`
 	);
 
 	return result.rows as IS3Folder[];
@@ -146,25 +146,25 @@ export const getAllS3Folders = async (): Promise<IS3Folder[]> => {
 
 export const getAllS3FoldersWithHistory = async (): Promise<IS3Folder[]> => {
 	const result = await readQuery(
-		`SELECT grafanadb.s3_folder.id,
-		grafanadb.group.org_id AS "orgId",
-		grafanadb.s3_folder.group_id AS "groupId",
-		grafanadb.group.group_uid AS "groupUid",
-		grafanadb.s3_folder.asset_id AS "assetId",
-		grafanadb.asset.asset_uid AS "assetUid",
-		grafanadb.s3_folder.folderName AS "folderName",
-		grafanadb.s3_folder.parquet_schema AS "parquetSchema",
-		grafanadb.s3_folder.parquet_file_count AS "parquetFileCount",
-		grafanadb.s3_folder.parquet_total_bytes AS "parquetTotalBytes",
-		grafanadb.s3_folder.last_s3_storage AS "lastS3Storage",
-		grafanadb.s3_folder.version AS "version",
-		grafanadb.s3_folder.is_current AS "isCurrent",
-		grafanadb.s3_folder.valid_from AS "validFrom",
-		grafanadb.s3_folder.valid_to AS "validTo",
-		grafanadb.s3_folder.created, grafanadb.s3_folder.updated
-		FROM grafanadb.s3_folder
-		INNER JOIN grafanadb.group ON grafanadb.s3_folder.group_id = grafanadb.group.id
-		INNER JOIN grafanadb.asset ON grafanadb.s3_folder.asset_id = grafanadb.asset.id`
+		`SELECT platform.s3_folder.id,
+		platform.group.org_id AS "orgId",
+		platform.s3_folder.group_id AS "groupId",
+		platform.group.group_uid AS "groupUid",
+		platform.s3_folder.asset_id AS "assetId",
+		platform.asset.asset_uid AS "assetUid",
+		platform.s3_folder.folderName AS "folderName",
+		platform.s3_folder.parquet_schema AS "parquetSchema",
+		platform.s3_folder.parquet_file_count AS "parquetFileCount",
+		platform.s3_folder.parquet_total_bytes AS "parquetTotalBytes",
+		platform.s3_folder.last_s3_storage AS "lastS3Storage",
+		platform.s3_folder.version AS "version",
+		platform.s3_folder.is_current AS "isCurrent",
+		platform.s3_folder.valid_from AS "validFrom",
+		platform.s3_folder.valid_to AS "validTo",
+		platform.s3_folder.created, platform.s3_folder.updated
+		FROM platform.s3_folder
+		INNER JOIN platform.group ON platform.s3_folder.group_id = platform.group.id
+		INNER JOIN platform.asset ON platform.s3_folder.asset_id = platform.asset.id`
 	);
 
 	return result.rows as IS3Folder[];
@@ -172,26 +172,26 @@ export const getAllS3FoldersWithHistory = async (): Promise<IS3Folder[]> => {
 
 export const getS3FoldersByGroupsIdArray = async (groupsIdArray: number[]): Promise<IS3Folder[]> => {
 	const result = await readQuery(
-		`SELECT grafanadb.s3_folder.id,
-		grafanadb.group.org_id AS "orgId",
-		grafanadb.s3_folder.group_id AS "groupId",
-		grafanadb.group.group_uid AS "groupUid",
-		grafanadb.s3_folder.asset_id AS "assetId",
-		grafanadb.asset.asset_uid AS "assetUid",
-		grafanadb.s3_folder.folderName AS "folderName",
-		grafanadb.s3_folder.parquet_schema AS "parquetSchema",
-		grafanadb.s3_folder.parquet_file_count AS "parquetFileCount",
-		grafanadb.s3_folder.parquet_total_bytes AS "parquetTotalBytes",
-		grafanadb.s3_folder.last_s3_storage AS "lastS3Storage",
-		grafanadb.s3_folder.version AS "version",
-		grafanadb.s3_folder.is_current AS "isCurrent",
-		grafanadb.s3_folder.valid_from AS "validFrom",
-		grafanadb.s3_folder.valid_to AS "validTo",
-		grafanadb.s3_folder.created, grafanadb.s3_folder.updated
-		FROM grafanadb.s3_folder
-		INNER JOIN grafanadb.group ON grafanadb.s3_folder.group_id = grafanadb.group.id
-		INNER JOIN grafanadb.asset ON grafanadb.s3_folder.asset_id = grafanadb.asset.id
-		WHERE grafanadb.s3_folder.group_id = ANY($1) AND grafanadb.s3_folder.is_current = true`,
+		`SELECT platform.s3_folder.id,
+		platform.group.org_id AS "orgId",
+		platform.s3_folder.group_id AS "groupId",
+		platform.group.group_uid AS "groupUid",
+		platform.s3_folder.asset_id AS "assetId",
+		platform.asset.asset_uid AS "assetUid",
+		platform.s3_folder.folderName AS "folderName",
+		platform.s3_folder.parquet_schema AS "parquetSchema",
+		platform.s3_folder.parquet_file_count AS "parquetFileCount",
+		platform.s3_folder.parquet_total_bytes AS "parquetTotalBytes",
+		platform.s3_folder.last_s3_storage AS "lastS3Storage",
+		platform.s3_folder.version AS "version",
+		platform.s3_folder.is_current AS "isCurrent",
+		platform.s3_folder.valid_from AS "validFrom",
+		platform.s3_folder.valid_to AS "validTo",
+		platform.s3_folder.created, platform.s3_folder.updated
+		FROM platform.s3_folder
+		INNER JOIN platform.group ON platform.s3_folder.group_id = platform.group.id
+		INNER JOIN platform.asset ON platform.s3_folder.asset_id = platform.asset.id
+		WHERE platform.s3_folder.group_id = ANY($1) AND platform.s3_folder.is_current = true`,
 		[groupsIdArray]
 	);
 
@@ -200,26 +200,26 @@ export const getS3FoldersByGroupsIdArray = async (groupsIdArray: number[]): Prom
 
 export const getS3FoldersWithHistoryByGroupsIdArray = async (groupsIdArray: number[]): Promise<IS3Folder[]> => {
 	const result = await readQuery(
-		`SELECT grafanadb.s3_folder.id,
-		grafanadb.group.org_id AS "orgId",
-		grafanadb.s3_folder.group_id AS "groupId",
-		grafanadb.group.group_uid AS "groupUid",
-		grafanadb.s3_folder.asset_id AS "assetId",
-		grafanadb.asset.asset_uid AS "assetUid",
-		grafanadb.s3_folder.folderName AS "folderName",
-		grafanadb.s3_folder.parquet_schema AS "parquetSchema",
-		grafanadb.s3_folder.parquet_file_count AS "parquetFileCount",
-		grafanadb.s3_folder.parquet_total_bytes AS "parquetTotalBytes",
-		grafanadb.s3_folder.last_s3_storage AS "lastS3Storage",
-		grafanadb.s3_folder.version AS "version",
-		grafanadb.s3_folder.is_current AS "isCurrent",
-		grafanadb.s3_folder.valid_from AS "validFrom",
-		grafanadb.s3_folder.valid_to AS "validTo",
-		grafanadb.s3_folder.created, grafanadb.s3_folder.updated
-		FROM grafanadb.s3_folder
-		INNER JOIN grafanadb.group ON grafanadb.s3_folder.group_id = grafanadb.group.id
-		INNER JOIN grafanadb.asset ON grafanadb.s3_folder.asset_id = grafanadb.asset.id
-		WHERE grafanadb.s3_folder.group_id = ANY($1)`,
+		`SELECT platform.s3_folder.id,
+		platform.group.org_id AS "orgId",
+		platform.s3_folder.group_id AS "groupId",
+		platform.group.group_uid AS "groupUid",
+		platform.s3_folder.asset_id AS "assetId",
+		platform.asset.asset_uid AS "assetUid",
+		platform.s3_folder.folderName AS "folderName",
+		platform.s3_folder.parquet_schema AS "parquetSchema",
+		platform.s3_folder.parquet_file_count AS "parquetFileCount",
+		platform.s3_folder.parquet_total_bytes AS "parquetTotalBytes",
+		platform.s3_folder.last_s3_storage AS "lastS3Storage",
+		platform.s3_folder.version AS "version",
+		platform.s3_folder.is_current AS "isCurrent",
+		platform.s3_folder.valid_from AS "validFrom",
+		platform.s3_folder.valid_to AS "validTo",
+		platform.s3_folder.created, platform.s3_folder.updated
+		FROM platform.s3_folder
+		INNER JOIN platform.group ON platform.s3_folder.group_id = platform.group.id
+		INNER JOIN platform.asset ON platform.s3_folder.asset_id = platform.asset.id
+		WHERE platform.s3_folder.group_id = ANY($1)`,
 		[groupsIdArray]
 	);
 
@@ -228,26 +228,26 @@ export const getS3FoldersWithHistoryByGroupsIdArray = async (groupsIdArray: numb
 
 export const getS3FoldersByOrgId = async (orgId: number): Promise<IS3Folder[]> => {
 	const result = await readQuery(
-		`SELECT grafanadb.s3_folder.id,
-		grafanadb.group.org_id AS "orgId",
-		grafanadb.s3_folder.group_id AS "groupId",
-		grafanadb.group.group_uid AS "groupUid",
-		grafanadb.s3_folder.asset_id AS "assetId",
-		grafanadb.asset.asset_uid AS "assetUid",
-		grafanadb.s3_folder.folderName AS "folderName",
-		grafanadb.s3_folder.parquet_schema AS "parquetSchema",
-		grafanadb.s3_folder.last_s3_storage AS "lastS3Storage",
-		grafanadb.s3_folder.parquet_file_count AS "parquetFileCount",
-		grafanadb.s3_folder.parquet_total_bytes AS "parquetTotalBytes",
-		grafanadb.s3_folder.version AS "version",
-		grafanadb.s3_folder.is_current AS "isCurrent",
-		grafanadb.s3_folder.valid_from AS "validFrom",
-		grafanadb.s3_folder.valid_to AS "validTo",
-		grafanadb.s3_folder.created, grafanadb.s3_folder.updated
-		FROM grafanadb.s3_folder
-		INNER JOIN grafanadb.group ON grafanadb.s3_folder.group_id = grafanadb.group.id
-		INNER JOIN grafanadb.asset ON grafanadb.s3_folder.asset_id = grafanadb.asset.id
-		WHERE grafanadb.group.org_id = $1 AND grafanadb.s3_folder.is_current = true`,
+		`SELECT platform.s3_folder.id,
+		platform.group.org_id AS "orgId",
+		platform.s3_folder.group_id AS "groupId",
+		platform.group.group_uid AS "groupUid",
+		platform.s3_folder.asset_id AS "assetId",
+		platform.asset.asset_uid AS "assetUid",
+		platform.s3_folder.folderName AS "folderName",
+		platform.s3_folder.parquet_schema AS "parquetSchema",
+		platform.s3_folder.last_s3_storage AS "lastS3Storage",
+		platform.s3_folder.parquet_file_count AS "parquetFileCount",
+		platform.s3_folder.parquet_total_bytes AS "parquetTotalBytes",
+		platform.s3_folder.version AS "version",
+		platform.s3_folder.is_current AS "isCurrent",
+		platform.s3_folder.valid_from AS "validFrom",
+		platform.s3_folder.valid_to AS "validTo",
+		platform.s3_folder.created, platform.s3_folder.updated
+		FROM platform.s3_folder
+		INNER JOIN platform.group ON platform.s3_folder.group_id = platform.group.id
+		INNER JOIN platform.asset ON platform.s3_folder.asset_id = platform.asset.id
+		WHERE platform.group.org_id = $1 AND platform.s3_folder.is_current = true`,
 		[orgId]
 	);
 
@@ -256,26 +256,26 @@ export const getS3FoldersByOrgId = async (orgId: number): Promise<IS3Folder[]> =
 
 export const getS3FoldersByGroupId = async (groupId: number): Promise<IS3Folder[]> => {
 	const result = await readQuery(
-		`SELECT grafanadb.s3_folder.id,
-		grafanadb.group.org_id AS "orgId",
-		grafanadb.s3_folder.group_id AS "groupId",
-		grafanadb.group.group_uid AS "groupUid",
-		grafanadb.s3_folder.asset_id AS "assetId",
-		grafanadb.asset.asset_uid AS "assetUid",
-		grafanadb.s3_folder.folderName AS "folderName",
-		grafanadb.s3_folder.parquet_schema AS "parquetSchema",
-		grafanadb.s3_folder.last_s3_storage AS "lastS3Storage",
-		grafanadb.s3_folder.parquet_file_count AS "parquetFileCount",
-		grafanadb.s3_folder.parquet_total_bytes AS "parquetTotalBytes",
-		grafanadb.s3_folder.version AS "version",
-		grafanadb.s3_folder.is_current AS "isCurrent",
-		grafanadb.s3_folder.valid_from AS "validFrom",
-		grafanadb.s3_folder.valid_to AS "validTo",
-		grafanadb.s3_folder.created, grafanadb.s3_folder.updated
-		FROM grafanadb.s3_folder
-		INNER JOIN grafanadb.group ON grafanadb.s3_folder.group_id = grafanadb.group.id
-		INNER JOIN grafanadb.asset ON grafanadb.s3_folder.asset_id = grafanadb.asset.id
-		WHERE grafanadb.s3_folder.group_id = $1 AND grafanadb.s3_folder.is_current = true`,
+		`SELECT platform.s3_folder.id,
+		platform.group.org_id AS "orgId",
+		platform.s3_folder.group_id AS "groupId",
+		platform.group.group_uid AS "groupUid",
+		platform.s3_folder.asset_id AS "assetId",
+		platform.asset.asset_uid AS "assetUid",
+		platform.s3_folder.folderName AS "folderName",
+		platform.s3_folder.parquet_schema AS "parquetSchema",
+		platform.s3_folder.last_s3_storage AS "lastS3Storage",
+		platform.s3_folder.parquet_file_count AS "parquetFileCount",
+		platform.s3_folder.parquet_total_bytes AS "parquetTotalBytes",
+		platform.s3_folder.version AS "version",
+		platform.s3_folder.is_current AS "isCurrent",
+		platform.s3_folder.valid_from AS "validFrom",
+		platform.s3_folder.valid_to AS "validTo",
+		platform.s3_folder.created, platform.s3_folder.updated
+		FROM platform.s3_folder
+		INNER JOIN platform.group ON platform.s3_folder.group_id = platform.group.id
+		INNER JOIN platform.asset ON platform.s3_folder.asset_id = platform.asset.id
+		WHERE platform.s3_folder.group_id = $1 AND platform.s3_folder.is_current = true`,
 		[groupId]
 	);
 
@@ -284,26 +284,26 @@ export const getS3FoldersByGroupId = async (groupId: number): Promise<IS3Folder[
 
 export const getS3FoldersByAssetId = async (groupId: number, assetId: number): Promise<IS3Folder[]> => {
 	const result = await readQuery(
-		`SELECT grafanadb.s3_folder.id,
-		grafanadb.group.org_id AS "orgId",
-		grafanadb.s3_folder.group_id AS "groupId",
-		grafanadb.group.group_uid AS "groupUid",
-		grafanadb.s3_folder.asset_id AS "assetId",
-		grafanadb.asset.asset_uid AS "assetUid",
-		grafanadb.s3_folder.folderName AS "folderName",
-		grafanadb.s3_folder.parquet_schema AS "parquetSchema",
-		grafanadb.s3_folder.last_s3_storage AS "lastS3Storage",
-		grafanadb.s3_folder.parquet_file_count AS "parquetFileCount",
-		grafanadb.s3_folder.parquet_total_bytes AS "parquetTotalBytes",
-		grafanadb.s3_folder.version AS "version",
-		grafanadb.s3_folder.is_current AS "isCurrent",
-		grafanadb.s3_folder.valid_from AS "validFrom",
-		grafanadb.s3_folder.valid_to AS "validTo",
-		grafanadb.s3_folder.created, grafanadb.s3_folder.updated
-		FROM grafanadb.s3_folder
-		INNER JOIN grafanadb.group ON grafanadb.s3_folder.group_id = grafanadb.group.id
-		INNER JOIN grafanadb.asset ON grafanadb.s3_folder.asset_id = grafanadb.asset.id
-		WHERE grafanadb.s3_folder.group_id = $1 AND grafanadb.s3_folder.asset_id = $2 AND grafanadb.s3_folder.is_current = true`,
+		`SELECT platform.s3_folder.id,
+		platform.group.org_id AS "orgId",
+		platform.s3_folder.group_id AS "groupId",
+		platform.group.group_uid AS "groupUid",
+		platform.s3_folder.asset_id AS "assetId",
+		platform.asset.asset_uid AS "assetUid",
+		platform.s3_folder.folderName AS "folderName",
+		platform.s3_folder.parquet_schema AS "parquetSchema",
+		platform.s3_folder.last_s3_storage AS "lastS3Storage",
+		platform.s3_folder.parquet_file_count AS "parquetFileCount",
+		platform.s3_folder.parquet_total_bytes AS "parquetTotalBytes",
+		platform.s3_folder.version AS "version",
+		platform.s3_folder.is_current AS "isCurrent",
+		platform.s3_folder.valid_from AS "validFrom",
+		platform.s3_folder.valid_to AS "validTo",
+		platform.s3_folder.created, platform.s3_folder.updated
+		FROM platform.s3_folder
+		INNER JOIN platform.group ON platform.s3_folder.group_id = platform.group.id
+		INNER JOIN platform.asset ON platform.s3_folder.asset_id = platform.asset.id
+		WHERE platform.s3_folder.group_id = $1 AND platform.s3_folder.asset_id = $2 AND platform.s3_folder.is_current = true`,
 		[groupId, assetId]
 	);
 
@@ -316,26 +316,26 @@ export const getS3FolderHistoryByName = async (
 	folderName: string
 ): Promise<IS3Folder[]> => {
 	const result = await readQuery(
-		`SELECT grafanadb.s3_folder.id,
-		grafanadb.group.org_id AS "orgId",
-		grafanadb.s3_folder.group_id AS "groupId",
-		grafanadb.group.group_uid AS "groupUid",
-		grafanadb.s3_folder.asset_id AS "assetId",
-		grafanadb.asset.asset_uid AS "assetUid",
-		grafanadb.s3_folder.folderName AS "folderName",
-		grafanadb.s3_folder.parquet_schema AS "parquetSchema",
-		grafanadb.s3_folder.last_s3_storage AS "lastS3Storage",
-		grafanadb.s3_folder.parquet_file_count AS "parquetFileCount",
-		grafanadb.s3_folder.parquet_total_bytes AS "parquetTotalBytes",
-		grafanadb.s3_folder.version AS "version",
-		grafanadb.s3_folder.is_current AS "isCurrent",
-		grafanadb.s3_folder.valid_from AS "validFrom",
-		grafanadb.s3_folder.valid_to AS "validTo",
-		grafanadb.s3_folder.created, grafanadb.s3_folder.updated
-		FROM grafanadb.s3_folder
-		INNER JOIN grafanadb.group ON grafanadb.s3_folder.group_id = grafanadb.group.id
-		INNER JOIN grafanadb.asset ON grafanadb.s3_folder.asset_id = grafanadb.asset.id
-		WHERE grafanadb.s3_folder.group_id = $1 AND grafanadb.s3_folder.asset_id = $2 AND grafanadb.s3_folder.folderName = $3
+		`SELECT platform.s3_folder.id,
+		platform.group.org_id AS "orgId",
+		platform.s3_folder.group_id AS "groupId",
+		platform.group.group_uid AS "groupUid",
+		platform.s3_folder.asset_id AS "assetId",
+		platform.asset.asset_uid AS "assetUid",
+		platform.s3_folder.folderName AS "folderName",
+		platform.s3_folder.parquet_schema AS "parquetSchema",
+		platform.s3_folder.last_s3_storage AS "lastS3Storage",
+		platform.s3_folder.parquet_file_count AS "parquetFileCount",
+		platform.s3_folder.parquet_total_bytes AS "parquetTotalBytes",
+		platform.s3_folder.version AS "version",
+		platform.s3_folder.is_current AS "isCurrent",
+		platform.s3_folder.valid_from AS "validFrom",
+		platform.s3_folder.valid_to AS "validTo",
+		platform.s3_folder.created, platform.s3_folder.updated
+		FROM platform.s3_folder
+		INNER JOIN platform.group ON platform.s3_folder.group_id = platform.group.id
+		INNER JOIN platform.asset ON platform.s3_folder.asset_id = platform.asset.id
+		WHERE platform.s3_folder.group_id = $1 AND platform.s3_folder.asset_id = $2 AND platform.s3_folder.folderName = $3
 		ORDER BY version DESC`,
 		[groupId, assetId, folderName]
 	);
@@ -358,7 +358,7 @@ export const deleteFoldersInS3Bucket = async (s3Folders: IS3Folder[]): Promise<v
 
 export const deleteS3FoldersByName = async (groupId: number, assetId: number, folderName: string): Promise<void> => {
 	await pool.query(
-		`DELETE FROM grafanadb.s3_folder
+		`DELETE FROM platform.s3_folder
 		WHERE group_id = $1 AND asset_id = $2 AND folderName = $3`,
 		[groupId, assetId, folderName]
 	);

@@ -154,7 +154,7 @@ export const getControlRoomData = async (groupId: number, groupUid: string, canS
 	await createMissingGraphNodes(groupId).catch((): number => 0);
 	const assets = await pool.query<AssetRow>(
 		`SELECT a.id, a.asset_uid AS "assetUid", a.description, a.type_name AS "assetType", a.nature
-		 FROM grafanadb.asset a
+		 FROM platform.asset a
 		 WHERE a.group_id = $1 AND a.context = 'asset'
 		 ORDER BY a.description`,
 		[groupId]
@@ -166,14 +166,14 @@ export const getControlRoomData = async (groupId: number, groupUid: string, canS
 			`SELECT an.asset_id AS "assetId", d.device_uid AS "deviceUid", d.name AS "deviceName",
 			        d.is_disabled AS "isDisabled", (d.secret_hash IS NOT NULL) AS "hasCredentials",
 			        COALESCE(at.topic_ref, t.topic_type) AS "topicRef", t.topic_type AS "topicType", t.topic_uid AS "topicUid"
-			 FROM grafanadb.asset_graph_node an
-			 JOIN grafanadb.asset_graph_edge e1 ON e1.parent_id = an.id AND e1.relation = 'contains'
-			 JOIN grafanadb.asset_graph_node dn ON dn.id = e1.child_id AND dn.kind = 'device'
-			 JOIN grafanadb.device d ON d.id = dn.device_id
-			 LEFT JOIN grafanadb.asset_graph_edge e2 ON e2.parent_id = dn.id AND e2.relation = 'contains'
-			 LEFT JOIN grafanadb.asset_graph_node tn ON tn.id = e2.child_id AND tn.kind = 'topic'
-			 LEFT JOIN grafanadb.topic t ON t.id = tn.topic_id
-			 LEFT JOIN grafanadb.asset_topic at ON at.topic_id = t.id AND at.asset_id = an.asset_id
+			 FROM platform.asset_graph_node an
+			 JOIN platform.asset_graph_edge e1 ON e1.parent_id = an.id AND e1.relation = 'contains'
+			 JOIN platform.asset_graph_node dn ON dn.id = e1.child_id AND dn.kind = 'device'
+			 JOIN platform.device d ON d.id = dn.device_id
+			 LEFT JOIN platform.asset_graph_edge e2 ON e2.parent_id = dn.id AND e2.relation = 'contains'
+			 LEFT JOIN platform.asset_graph_node tn ON tn.id = e2.child_id AND tn.kind = 'topic'
+			 LEFT JOIN platform.topic t ON t.id = tn.topic_id
+			 LEFT JOIN platform.asset_topic at ON at.topic_id = t.id AND at.asset_id = an.asset_id
 			 WHERE an.asset_id = ANY($1::bigint[])
 			 ORDER BY d.name, at.topic_ref`,
 			[assetIds]
@@ -182,16 +182,16 @@ export const getControlRoomData = async (groupId: number, groupUid: string, canS
 			`SELECT dt.id, dt.asset_id AS "assetId", dt.digital_twin_uid AS "digitalTwinUid", dt.description, dt.type,
 			        (dt.pipeline_file_data <> '') AS "hasPipeline",
 			        dtt.topic_ref AS "topicRef", t.topic_type AS "topicType", t.topic_uid AS "topicUid"
-			 FROM grafanadb.digital_twin dt
-			 LEFT JOIN grafanadb.digital_twin_topic dtt ON dtt.digital_twin_id = dt.id AND dtt.topic_ref IN ('state2sim', 'dtmlog')
-			 LEFT JOIN grafanadb.topic t ON t.id = dtt.topic_id
+			 FROM platform.digital_twin dt
+			 LEFT JOIN platform.digital_twin_topic dtt ON dtt.digital_twin_id = dt.id AND dtt.topic_ref IN ('state2sim', 'dtmlog')
+			 LEFT JOIN platform.topic t ON t.id = dtt.topic_id
 			 WHERE dt.asset_id = ANY($1::bigint[])
 			 ORDER BY dt.description`,
 			[assetIds]
 		),
 		pool.query<S3Row>(
 			`SELECT asset_id AS "assetId", count(*) AS folders, sum(parquet_total_bytes) AS bytes, max(last_s3_storage) AS "lastStorage"
-			 FROM grafanadb.s3_folder WHERE asset_id = ANY($1::bigint[]) AND is_current GROUP BY asset_id`,
+			 FROM platform.s3_folder WHERE asset_id = ANY($1::bigint[]) AND is_current GROUP BY asset_id`,
 			[assetIds]
 		),
 		timescaledb_pool.query<StateRow>(

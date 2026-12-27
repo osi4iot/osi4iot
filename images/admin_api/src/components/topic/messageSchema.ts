@@ -1,6 +1,6 @@
 // Message schema of a topic: JSON schema (2020-12) of the messages published on it. Each change of the schema is a
-// new version (message_schema_version); grafanadb.topic_message_schema keeps all of them (created with
-// grafanadb.topic in initialization/migration.ts).
+// new version (message_schema_version); platform.topic_message_schema keeps all of them (created with
+// platform.topic in initialization/migration.ts).
 //
 // Where the schema comes from depends on the type of the topic:
 //  - "sensors" (dev2pdb, dev2pdb_wt, dev2pdb_ma, dev2sim): the measurements of its sensors (for dev2sim, the sensors
@@ -305,16 +305,16 @@ export const simulationMessageSchema = (topicType: string, simulationFormat: unk
 // measurements of the sensors whose messages go through the topic (by sensor, the first one wins for a field)
 const topicMeasurements = async (topicId: number, topicType: string): Promise<Measurements> => {
 	const result = await pool.query(
-		`SELECT grafanadb.sensor.measurements, grafanadb.sensor_type.default_measurements AS "defaultMeasurements"
-		FROM grafanadb.sensor
-		LEFT JOIN grafanadb.sensor_type ON grafanadb.sensor_type.id = grafanadb.sensor.sensor_type_id
-		WHERE grafanadb.sensor.topic_id = $1
-		OR ($2 AND grafanadb.sensor.id IN (
-			SELECT grafanadb.digital_twin_sensor.sensor_id FROM grafanadb.digital_twin_sensor
-			INNER JOIN grafanadb.digital_twin_topic
-				ON grafanadb.digital_twin_topic.digital_twin_id = grafanadb.digital_twin_sensor.digital_twin_id
-			WHERE grafanadb.digital_twin_topic.topic_id = $1))
-		ORDER BY grafanadb.sensor.id ASC`,
+		`SELECT platform.sensor.measurements, platform.sensor_type.default_measurements AS "defaultMeasurements"
+		FROM platform.sensor
+		LEFT JOIN platform.sensor_type ON platform.sensor_type.id = platform.sensor.sensor_type_id
+		WHERE platform.sensor.topic_id = $1
+		OR ($2 AND platform.sensor.id IN (
+			SELECT platform.digital_twin_sensor.sensor_id FROM platform.digital_twin_sensor
+			INNER JOIN platform.digital_twin_topic
+				ON platform.digital_twin_topic.digital_twin_id = platform.digital_twin_sensor.digital_twin_id
+			WHERE platform.digital_twin_topic.topic_id = $1))
+		ORDER BY platform.sensor.id ASC`,
 		[topicId, topicType === "dev2sim"]
 	);
 	const measurements: Measurements = {};
@@ -331,12 +331,12 @@ const topicMeasurements = async (topicId: number, topicType: string): Promise<Me
 // the digital twin's format and those of the simulators of the slides of its Viewer (the group's layout)
 const topicSimulationFormat = async (topicId: number): Promise<unknown[]> => {
 	const result = await pool.query<{ format: unknown; layout: { slides?: { panels?: { type?: string; format?: unknown }[] }[] } | null }>(
-		`SELECT grafanadb.digital_twin.digital_twin_simulation_format AS "format", grafanadb.viewer_layout.layout
-		FROM grafanadb.digital_twin
-		INNER JOIN grafanadb.digital_twin_topic ON grafanadb.digital_twin_topic.digital_twin_id = grafanadb.digital_twin.id
-		LEFT JOIN grafanadb.viewer_layout ON grafanadb.viewer_layout.digital_twin_id = grafanadb.digital_twin.id
-		WHERE grafanadb.digital_twin_topic.topic_id = $1
-		ORDER BY grafanadb.digital_twin.id ASC LIMIT 1`,
+		`SELECT platform.digital_twin.digital_twin_simulation_format AS "format", platform.viewer_layout.layout
+		FROM platform.digital_twin
+		INNER JOIN platform.digital_twin_topic ON platform.digital_twin_topic.digital_twin_id = platform.digital_twin.id
+		LEFT JOIN platform.viewer_layout ON platform.viewer_layout.digital_twin_id = platform.digital_twin.id
+		WHERE platform.digital_twin_topic.topic_id = $1
+		ORDER BY platform.digital_twin.id ASC LIMIT 1`,
 		[topicId]
 	);
 	const row = result.rows[0];
@@ -372,20 +372,20 @@ export const messageSchemaToStore = async (
 ): Promise<JsonSchema> => (await computeMessageSchema(topicType, topicId)) ?? normalizeMessageSchema(userSchema);
 
 // Computes again the schema of these topics (only the ones that are not written by the user). A new version is
-// stored only when the schema changes (trigger of grafanadb.topic).
+// stored only when the schema changes (trigger of platform.topic).
 export const refreshTopicsMessageSchema = async (topicIds: (number | null | undefined)[]): Promise<void> => {
 	const ids = Array.from(new Set(topicIds.filter((id): id is number => typeof id === "number")));
 	if (ids.length === 0) return;
 	try {
 		const topics = await pool.query(
-			`SELECT id, topic_type AS "topicType" FROM grafanadb.topic WHERE id = ANY($1::bigint[])`,
+			`SELECT id, topic_type AS "topicType" FROM platform.topic WHERE id = ANY($1::bigint[])`,
 			[ids]
 		);
 		for (const topic of topics.rows as { id: number; topicType: string }[]) {
 			const schema = await computeMessageSchema(topic.topicType, topic.id);
 			if (schema === null) continue;
 			await pool.query(
-				`UPDATE grafanadb.topic SET message_schema = $1::jsonb
+				`UPDATE platform.topic SET message_schema = $1::jsonb
 				WHERE id = $2 AND message_schema IS DISTINCT FROM $1::jsonb`,
 				[JSON.stringify(schema), topic.id]
 			);
@@ -398,14 +398,14 @@ export const refreshTopicsMessageSchema = async (topicIds: (number | null | unde
 
 // topics of the sensors with this property (sensor id, sensor type...)
 export const topicIdsOfSensors = async (whereSql: string, params: unknown[]): Promise<number[]> => {
-	const result = await pool.query(`SELECT DISTINCT topic_id AS "topicId" FROM grafanadb.sensor WHERE ${whereSql}`, params);
+	const result = await pool.query(`SELECT DISTINCT topic_id AS "topicId" FROM platform.sensor WHERE ${whereSql}`, params);
 	return result.rows.map((row) => row.topicId as number);
 };
 
 // topics of a digital twin (dev2sim, sim2dtm, dtm2sim...)
 export const topicIdsOfDigitalTwin = async (digitalTwinId: number): Promise<number[]> => {
 	const result = await pool.query(
-		`SELECT topic_id AS "topicId" FROM grafanadb.digital_twin_topic WHERE digital_twin_id = $1`,
+		`SELECT topic_id AS "topicId" FROM platform.digital_twin_topic WHERE digital_twin_id = $1`,
 		[digitalTwinId]
 	);
 	return result.rows.map((row) => row.topicId as number);
@@ -414,7 +414,7 @@ export const topicIdsOfDigitalTwin = async (digitalTwinId: number): Promise<numb
 // all the topics whose schema is not written by the user (on every start of admin_api)
 export const refreshAllComputedMessageSchemas = async (): Promise<void> => {
 	try {
-		const result = await pool.query(`SELECT id, topic_type AS "topicType" FROM grafanadb.topic`);
+		const result = await pool.query(`SELECT id, topic_type AS "topicType" FROM platform.topic`);
 		const ids = (result.rows as { id: number; topicType: string }[])
 			.filter((topic) => !isMessageSchemaEditable(topic.topicType) || topic.topicType === "dtm2pdb")
 			.map((topic) => topic.id);
@@ -437,7 +437,7 @@ export const getMessageSchemaVersions = async (topicId: number): Promise<IMessag
 	const result = await pool.query(
 		`SELECT version, message_schema AS "messageSchema", valid_from AS "validFrom", valid_to AS "validTo",
 		is_current AS "isCurrent"
-		FROM grafanadb.topic_message_schema WHERE topic_id = $1 ORDER BY version DESC`,
+		FROM platform.topic_message_schema WHERE topic_id = $1 ORDER BY version DESC`,
 		[topicId]
 	);
 	return result.rows as IMessageSchemaVersion[];

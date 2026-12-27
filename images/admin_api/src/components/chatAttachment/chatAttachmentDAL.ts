@@ -122,7 +122,7 @@ export const cleanChatAttachmentName = (name: unknown, fallback: string): string
 // Groups of older versions: the column of the setting (every replica, before serving)
 export const ensureGroupChatAttachmentsColumn = async (): Promise<void> => {
 	await pool.query(
-		"ALTER TABLE grafanadb.group ADD COLUMN IF NOT EXISTS chat_attachments_enabled BOOLEAN NOT NULL DEFAULT false"
+		"ALTER TABLE platform.group ADD COLUMN IF NOT EXISTS chat_attachments_enabled BOOLEAN NOT NULL DEFAULT false"
 	);
 };
 
@@ -136,7 +136,7 @@ export const areChatAttachmentsAllowed = async (group: IGroup): Promise<boolean>
 
 // Deletes the attachments older than the retention period, in every group. Returns how many it deleted.
 export const deleteExpiredChatAttachments = async (retentionDays: number): Promise<number> => {
-	const groups = await pool.query<{ id: number; org_id: number }>("SELECT id, org_id FROM grafanadb.group");
+	const groups = await pool.query<{ id: number; org_id: number }>("SELECT id, org_id FROM platform.group");
 	const cutoff = Date.now() - retentionDays * 24 * 3600 * 1000;
 	let deleted = 0;
 	for (const group of groups.rows) {

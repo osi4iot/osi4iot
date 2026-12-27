@@ -32,11 +32,11 @@ const newLinkCode = (): string => {
 
 // A new code for the user (its previous ones stop working).
 export const createTelegramLinkCode = async (userId: number): Promise<ITelegramLinkCode> => {
-	await pool.query("DELETE FROM grafanadb.telegram_link_code WHERE user_id = $1 OR expires_at < NOW()", [userId]);
+	await pool.query("DELETE FROM platform.telegram_link_code WHERE user_id = $1 OR expires_at < NOW()", [userId]);
 	for (let attempt = 0; attempt < 5; attempt++) {
 		const code = newLinkCode();
 		const result = await pool.query<{ code: string; expiresAt: Date }>(
-			`INSERT INTO grafanadb.telegram_link_code (code, user_id, expires_at)
+			`INSERT INTO platform.telegram_link_code (code, user_id, expires_at)
 			VALUES ($1, $2, NOW() + make_interval(mins => $3))
 			ON CONFLICT (code) DO NOTHING
 			RETURNING code, expires_at AS "expiresAt"`,
@@ -61,7 +61,7 @@ export const linkTelegramUser = async (
 	try {
 		await client.query("BEGIN");
 		const spent = await client.query<{ user_id: number }>(
-			"DELETE FROM grafanadb.telegram_link_code WHERE code = $1 AND expires_at > NOW() RETURNING user_id",
+			"DELETE FROM platform.telegram_link_code WHERE code = $1 AND expires_at > NOW() RETURNING user_id",
 			[code.trim().toUpperCase()]
 		);
 		if (spent.rows.length === 0) {
@@ -89,7 +89,7 @@ export const linkTelegramUser = async (
 
 export const unlinkTelegramUser = async (userId: number): Promise<void> => {
 	await pool.query("UPDATE grafanadb.user SET telegram_user_id = NULL, telegram_username = '' WHERE id = $1", [userId]);
-	await pool.query("DELETE FROM grafanadb.telegram_link_code WHERE user_id = $1", [userId]);
+	await pool.query("DELETE FROM platform.telegram_link_code WHERE user_id = $1", [userId]);
 };
 
 export const getTelegramLink = async (userId: number): Promise<ITelegramLink> => {
@@ -111,7 +111,7 @@ export const getTelegramLink = async (userId: number): Promise<ITelegramLink> =>
 // the group's organization, or platform administrator. null otherwise (not linked, or no access).
 export const getTelegramGroupMember = async (groupId: number, telegramUserId: number): Promise<string | null> => {
 	const result = await readQuery<{ login: string }>(
-		`SELECT u.login FROM grafanadb.user u, grafanadb.group g
+		`SELECT u.login FROM grafanadb.user u, platform.group g
 		WHERE u.telegram_user_id = $1 AND g.id = $2 AND NOT u.is_disabled AND (
 			u.is_admin
 			OR EXISTS (SELECT 1 FROM grafanadb.team_member tm WHERE tm.team_id = g.team_id AND tm.user_id = u.id)
@@ -125,7 +125,7 @@ export const getTelegramGroupMember = async (groupId: number, telegramUserId: nu
 
 export const getTelegramApprover = async (groupId: number, telegramUserId: number): Promise<string | null> => {
 	const result = await readQuery<{ login: string }>(
-		`SELECT u.login FROM grafanadb.user u, grafanadb.group g
+		`SELECT u.login FROM grafanadb.user u, platform.group g
 		WHERE u.telegram_user_id = $1 AND g.id = $2 AND NOT u.is_disabled AND (
 			u.is_admin
 			OR EXISTS (SELECT 1 FROM grafanadb.team_member tm
@@ -146,7 +146,7 @@ export const groupRoleOfLogin = async (groupId: number, login: string): Promise<
 				WHERE ou.org_id = g.org_id AND ou.user_id = u.id AND ou.role = 'Admin') AS "orgAdmin",
 			(SELECT MAX(tm.permission) FROM grafanadb.team_member tm
 				WHERE tm.team_id = g.team_id AND tm.user_id = u.id) AS "permission"
-		FROM grafanadb.user u, grafanadb.group g
+		FROM grafanadb.user u, platform.group g
 		WHERE u.login = $1 AND g.id = $2 AND NOT u.is_disabled`,
 		[login, groupId]
 	);

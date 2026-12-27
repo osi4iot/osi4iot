@@ -77,8 +77,8 @@ const ensureEventsStream = async (): Promise<void> => {
 // Tells the viewers that show the slide that its FEM model changed (as pipelines does after fem.SaveToSlide)
 const notifyViewers = async (job: IFemJobRow, version: string): Promise<void> => {
 	const result = await pool.query(
-		`SELECT t.topic_uid AS "topicUid", g.group_uid AS "groupUid" FROM grafanadb.digital_twin_topic dtt
-		INNER JOIN grafanadb.topic t ON t.id = dtt.topic_id INNER JOIN grafanadb.group g ON g.id = t.group_id
+		`SELECT t.topic_uid AS "topicUid", g.group_uid AS "groupUid" FROM platform.digital_twin_topic dtt
+		INNER JOIN platform.topic t ON t.id = dtt.topic_id INNER JOIN platform.group g ON g.id = t.group_id
 		WHERE dtt.digital_twin_id = $1 AND dtt.topic_ref = 'dtm2sim'`,
 		[job.digitalTwinId]
 	);
@@ -91,8 +91,8 @@ const notifyViewers = async (job: IFemJobRow, version: string): Promise<void> =>
 // Tells the viewers that show the slide that a geo set changed (as pipelines does after geo.SaveToSlide)
 const notifyGeoSet = async (job: IFemJobRow, name: string, version: string): Promise<void> => {
 	const result = await pool.query(
-		`SELECT t.topic_uid AS "topicUid", g.group_uid AS "groupUid" FROM grafanadb.digital_twin_topic dtt
-		INNER JOIN grafanadb.topic t ON t.id = dtt.topic_id INNER JOIN grafanadb.group g ON g.id = t.group_id
+		`SELECT t.topic_uid AS "topicUid", g.group_uid AS "groupUid" FROM platform.digital_twin_topic dtt
+		INNER JOIN platform.topic t ON t.id = dtt.topic_id INNER JOIN platform.group g ON g.id = t.group_id
 		WHERE dtt.digital_twin_id = $1 AND dtt.topic_ref = 'dtm2sim'`,
 		[job.digitalTwinId]
 	);

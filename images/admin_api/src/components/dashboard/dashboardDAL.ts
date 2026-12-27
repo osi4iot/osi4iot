@@ -25,14 +25,14 @@ const extendDashboards = (dashboards: IDashboard[]) => {
 }
 
 export const getDashboardById = async (dashboardId: number): Promise<IDashboard> => {
-	const response = await readQuery(`SELECT grafanadb.dashboard.id, grafanadb.group.org_id as "orgId",
-									grafanadb.group.id as "groupId", grafanadb.dashboard.slug,
+	const response = await readQuery(`SELECT grafanadb.dashboard.id, platform.group.org_id as "orgId",
+									platform.group.id as "groupId", grafanadb.dashboard.slug,
 									grafanadb.dashboard.title,  grafanadb.dashboard.uid,
 									grafanadb.dashboard.data,
 									grafanadb.dashboard.created, grafanadb.dashboard.updated
 									FROM grafanadb.dashboard
 									INNER JOIN grafanadb.dashboard_acl ON grafanadb.dashboard.folder_id = grafanadb.dashboard_acl.dashboard_id
-									INNER JOIN grafanadb.group ON grafanadb.dashboard_acl.team_id = grafanadb.group.team_id
+									INNER JOIN platform.group ON grafanadb.dashboard_acl.team_id = platform.group.team_id
 									WHERE grafanadb.dashboard.id = $1 AND
 									grafanadb.dashboard.is_folder = $2`, [dashboardId, false]);
 	const dashboard = response.rows[0] as IDashboard;
@@ -41,14 +41,14 @@ export const getDashboardById = async (dashboardId: number): Promise<IDashboard>
 
 export const getAllDashboards = async (): Promise<IDashboard[]> => {
 	const response = await readQuery(`
-		SELECT grafanadb.dashboard.id, grafanadb.group.org_id as "orgId",
-		grafanadb.group.id as "groupId", grafanadb.dashboard.slug,
+		SELECT grafanadb.dashboard.id, platform.group.org_id as "orgId",
+		platform.group.id as "groupId", grafanadb.dashboard.slug,
 		grafanadb.dashboard.title,  grafanadb.dashboard.uid,
 		grafanadb.dashboard.data,
 		grafanadb.dashboard.created, grafanadb.dashboard.updated
 		FROM grafanadb.dashboard
 		INNER JOIN grafanadb.dashboard_acl ON grafanadb.dashboard.folder_id = grafanadb.dashboard_acl.dashboard_id
-		INNER JOIN grafanadb.group ON grafanadb.dashboard_acl.team_id = grafanadb.group.team_id
+		INNER JOIN platform.group ON grafanadb.dashboard_acl.team_id = platform.group.team_id
 		WHERE grafanadb.dashboard.is_folder = $1
 		ORDER BY grafanadb.dashboard.id ASC;`, [false]);
 	const dashboards = response.rows as IDashboard[];
@@ -57,17 +57,17 @@ export const getAllDashboards = async (): Promise<IDashboard[]> => {
 
 export const getDashboardsByGroupsIdArray = async (groupsIdArray: number[]): Promise<IDashboard[]> => {
 	const response = await pool.query(`
-		SELECT grafanadb.dashboard.id, grafanadb.group.org_id as "orgId",
-		grafanadb.group.id as "groupId", grafanadb.dashboard.slug,
+		SELECT grafanadb.dashboard.id, platform.group.org_id as "orgId",
+		platform.group.id as "groupId", grafanadb.dashboard.slug,
 		grafanadb.dashboard.title,  grafanadb.dashboard.uid,
 		grafanadb.dashboard.data,
 		grafanadb.dashboard.created, grafanadb.dashboard.updated
 		FROM grafanadb.dashboard
 		INNER JOIN grafanadb.dashboard_acl ON grafanadb.dashboard.folder_id = grafanadb.dashboard_acl.dashboard_id
-		INNER JOIN grafanadb.group ON grafanadb.dashboard_acl.team_id = grafanadb.group.team_id
-		WHERE grafanadb.group.id = ANY($1::bigint[]) AND grafanadb.dashboard.is_folder = $2
+		INNER JOIN platform.group ON grafanadb.dashboard_acl.team_id = platform.group.team_id
+		WHERE platform.group.id = ANY($1::bigint[]) AND grafanadb.dashboard.is_folder = $2
 		ORDER BY grafanadb.dashboard.id ASC,
-		grafanadb.group.id ASC;`, [groupsIdArray, false]);
+		platform.group.id ASC;`, [groupsIdArray, false]);
 	const dashboards = response.rows as IDashboard[];
 	return extendDashboards(dashboards);
 };

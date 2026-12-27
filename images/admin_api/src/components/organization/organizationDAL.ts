@@ -89,7 +89,7 @@ export const updateOrganizationHashById = async (orgId: number, newOrgHash: stri
 };
 
 export const insertOrganizationToken = async (orgId: number, apiKeyId: number, hashedApiKey: string): Promise<void> => {
-	await pool.query(`INSERT INTO grafanadb.org_token (org_id, api_key_id, organization_key) VALUES ($1, $2, $3)`, [
+	await pool.query(`INSERT INTO platform.org_token (org_id, api_key_id, organization_key) VALUES ($1, $2, $3)`, [
 		orgId,
 		apiKeyId,
 		hashedApiKey,
@@ -99,7 +99,7 @@ export const insertOrganizationToken = async (orgId: number, apiKeyId: number, h
 export const getOrganizations = async (): Promise<IOrganization[]> => {
 	const query = `SELECT grafanadb.org.id, grafanadb.org.name, 
 	                grafanadb.org.acronym, grafanadb.org.role, 
-	                grafanadb.building.city, grafanadb.building.country,
+	                platform.building.city, platform.building.country,
 					building_id AS "buildingId", org_hash AS "orgHash",
 					nats_access_control AS "natsAccessControl",
 					llm_enabled AS "llmEnabled",
@@ -110,7 +110,7 @@ export const getOrganizations = async (): Promise<IOrganization[]> => {
 					rag_enabled AS "ragEnabled",
 					telegram_enabled AS "telegramEnabled"
 					FROM grafanadb.org
-					INNER JOIN grafanadb.building ON grafanadb.org.building_id = grafanadb.building.id
+					INNER JOIN platform.building ON grafanadb.org.building_id = platform.building.id
 					ORDER BY grafanadb.org.id ASC;`;
 	const result = await readQuery(query);
 	return result.rows as IOrganization[];
@@ -119,7 +119,7 @@ export const getOrganizations = async (): Promise<IOrganization[]> => {
 export const getOrganizationsFullInfo = async (): Promise<IOrganization[]> => {
 	const query = `SELECT grafanadb.org.id, grafanadb.org.name, 
 	                grafanadb.org.acronym, grafanadb.org.role, 
-	                grafanadb.building.city, grafanadb.building.country,
+	                platform.building.city, platform.building.country,
 					building_id AS "buildingId", org_hash AS "orgHash",
 					nats_access_control AS "natsAccessControl",
 					llm_enabled AS "llmEnabled",
@@ -133,7 +133,7 @@ export const getOrganizationsFullInfo = async (): Promise<IOrganization[]> => {
 					hashed_telegram_bot_token AS "hashedTelegramBotToken",
 					hashed_telegram_webhook_secret_token AS "hashedTelegramWebhookSecretToken"
 					FROM grafanadb.org
-					INNER JOIN grafanadb.building ON grafanadb.org.building_id = grafanadb.building.id
+					INNER JOIN platform.building ON grafanadb.org.building_id = platform.building.id
 					ORDER BY grafanadb.org.id ASC;`;
 	const result = await readQuery(query);
 	return result.rows as IOrganization[];
@@ -142,7 +142,7 @@ export const getOrganizationsFullInfo = async (): Promise<IOrganization[]> => {
 export const getOrganizationsWithIdsArray = async (orgIdsArray: number[]): Promise<IOrganization[]> => {
 	const query = `SELECT grafanadb.org.id, grafanadb.org.name, 
 	                grafanadb.org.acronym, grafanadb.org.role, 
-					grafanadb.building.city, grafanadb.building.country,
+					platform.building.city, platform.building.country,
 					building_id AS "buildingId", org_hash AS "orgHash",
 					nats_access_control AS "natsAccessControl",
 					llm_enabled AS "llmEnabled",
@@ -153,7 +153,7 @@ export const getOrganizationsWithIdsArray = async (orgIdsArray: number[]): Promi
 					gpu_usage_enabled AS "gpuUsageEnabled",
 					rag_enabled AS "ragEnabled"
 					FROM grafanadb.org
-					INNER JOIN grafanadb.building ON grafanadb.org.building_id = grafanadb.building.id
+					INNER JOIN platform.building ON grafanadb.org.building_id = platform.building.id
 					WHERE grafanadb.org.id = ANY($1::integer[])
 					ORDER BY grafanadb.org.id ASC;`;
 	const result = await readQuery(query, [orgIdsArray]);
@@ -169,7 +169,7 @@ export const getNumOrganizations = async (): Promise<number> => {
 export const getOrganizationByProp = async (propName: string, propValue: string | number): Promise<IOrganization> => {
 	const query = `SELECT grafanadb.org.id, grafanadb.org.name, 
 	                grafanadb.org.acronym, grafanadb.org.role,
-					grafanadb.building.city, grafanadb.building.country,
+					platform.building.city, platform.building.country,
 					building_id AS "buildingId", org_hash AS "orgHash",
 					nats_access_control AS "natsAccessControl",
 					llm_enabled AS "llmEnabled",
@@ -180,7 +180,7 @@ export const getOrganizationByProp = async (propName: string, propValue: string 
 					rag_enabled AS "ragEnabled",
 					telegram_enabled AS "telegramEnabled"
 					FROM grafanadb.org
-					INNER JOIN grafanadb.building ON grafanadb.org.building_id = grafanadb.building.id
+					INNER JOIN platform.building ON grafanadb.org.building_id = platform.building.id
 					WHERE grafanadb.org.${propName} = $1;`;
 	const result = await readQuery(query, [propValue]);
 	return result.rows[0] as IOrganization;
@@ -192,7 +192,7 @@ export const getOrganizationFullInfoByProp = async (
 ): Promise<IOrganization> => {
 	const query = `SELECT grafanadb.org.id, grafanadb.org.name, 
 	                grafanadb.org.acronym, grafanadb.org.role,
-					grafanadb.building.city, grafanadb.building.country,
+					platform.building.city, platform.building.country,
 					building_id AS "buildingId", org_hash AS "orgHash",
 					nats_access_control AS "natsAccessControl",
 					llm_enabled AS "llmEnabled",
@@ -206,7 +206,7 @@ export const getOrganizationFullInfoByProp = async (
 					hashed_telegram_bot_token AS "hashedTelegramBotToken",
 					hashed_telegram_webhook_secret_token AS "hashedTelegramWebhookSecretToken"
 					FROM grafanadb.org
-					INNER JOIN grafanadb.building ON grafanadb.org.building_id = grafanadb.building.id
+					INNER JOIN platform.building ON grafanadb.org.building_id = platform.building.id
 					WHERE grafanadb.org.${propName} = $1;`;
 	const result = await readQuery(query, [propValue]);
 	return result.rows[0] as IOrganization;
@@ -214,7 +214,7 @@ export const getOrganizationFullInfoByProp = async (
 
 export const getOrganizationKey = async (orgId: number): Promise<string> => {
 	const query = `SELECT organization_key as "orgKey"
-					FROM grafanadb.org_token WHERE org_id = $1;`;
+					FROM platform.org_token WHERE org_id = $1;`;
 	const result = await readQuery(query, [orgId]);
 	const apiKey = decrypt(result.rows[0].orgKey);
 	return apiKey;
@@ -274,7 +274,7 @@ export const getOrganizationAdmin = async (orgId: number): Promise<Partial<IUser
 export const getOrganizationsManagedByUserId = async (userId: number): Promise<IOrganization[]> => {
 	const query = `SELECT grafanadb.org.id, grafanadb.org.name, 
 	                grafanadb.org.acronym, grafanadb.org.role,
-					grafanadb.building.city, grafanadb.building.country,
+					platform.building.city, platform.building.country,
 					building_id AS "buildingId", org_hash AS "orgHash",
 					nats_access_control AS "natsAccessControl",
 					llm_enabled AS "llmEnabled",
@@ -285,7 +285,7 @@ export const getOrganizationsManagedByUserId = async (userId: number): Promise<I
 					llm_provider_type AS "llmProviderType",
 					llm_allowed_models AS "llmAllowedModels"
 					FROM grafanadb.org
-					INNER JOIN grafanadb.building ON grafanadb.org.building_id = grafanadb.building.id
+					INNER JOIN platform.building ON grafanadb.org.building_id = platform.building.id
 					INNER JOIN grafanadb.org_user ON grafanadb.org.id = grafanadb.org_user.org_id					
 					WHERE grafanadb.org_user.user_id = $1 AND grafanadb.org_user.role = $2
 					ORDER BY id ASC`;
@@ -298,7 +298,7 @@ export const organizationsWhichTheLoggedUserIsUser = async (
 ): Promise<IOrganizationWichTheLoggedUserIsUser[]> => {
 	const query = `SELECT grafanadb.org.id, grafanadb.org.name, 
 	                grafanadb.org.acronym, grafanadb.org.role,
-					grafanadb.building.city, grafanadb.building.country,
+					platform.building.city, platform.building.country,
 					building_id AS "buildingId", org_hash AS "orgHash",
 					nats_access_control AS "natsAccessControl",
 					llm_enabled AS "llmEnabled",
@@ -309,7 +309,7 @@ export const organizationsWhichTheLoggedUserIsUser = async (
 					rag_enabled AS "ragEnabled",
 					telegram_enabled AS "telegramEnabled"
 					FROM grafanadb.org
-					INNER JOIN grafanadb.building ON grafanadb.org.building_id = grafanadb.building.id
+					INNER JOIN platform.building ON grafanadb.org.building_id = platform.building.id
 					INNER JOIN grafanadb.org_user ON grafanadb.org.id = grafanadb.org_user.org_id
 					WHERE grafanadb.org_user.user_id = $1
 					ORDER BY id ASC`;

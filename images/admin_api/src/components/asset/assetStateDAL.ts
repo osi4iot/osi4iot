@@ -33,7 +33,7 @@ interface AssetOfGroupRow {
 }
 
 const groupUidOf = async (groupId: number): Promise<string | null> => {
-	const result = await pool.query<GroupUidRow>(`SELECT group_uid AS "groupUid" FROM grafanadb.group WHERE id = $1`, [
+	const result = await pool.query<GroupUidRow>(`SELECT group_uid AS "groupUid" FROM platform.group WHERE id = $1`, [
 		groupId,
 	]);
 	return result.rows[0]?.groupUid ?? null;
@@ -97,8 +97,8 @@ export const moveAssetStatesOfGroup = async (oldGroupUid: string, newGroupUid: s
 // At start: the row of every asset that has none (assets created before this version, or whose row failed)
 export const createMissingAssetStateRows = async (): Promise<number> => {
 	const assets = await pool.query<AssetOfGroupRow>(
-		`SELECT grafanadb.group.group_uid AS "groupUid", grafanadb.asset.asset_uid AS "assetUid"
-	 FROM grafanadb.asset INNER JOIN grafanadb.group ON grafanadb.asset.group_id = grafanadb.group.id`
+		`SELECT platform.group.group_uid AS "groupUid", platform.asset.asset_uid AS "assetUid"
+	 FROM platform.asset INNER JOIN platform.group ON platform.asset.group_id = platform.group.id`
 	);
 	if (assets.rows.length === 0) return 0;
 	const result = await timescaledb_pool.query(

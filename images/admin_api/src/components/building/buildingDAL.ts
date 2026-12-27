@@ -5,7 +5,7 @@ import CreateFloorDto from "./floor.dto";
 import IFloor from "./floor.interface";
 
 export const createBuilding = async (buildingInput: CreateBuildingDto): Promise<IBuiliding> => {
-	const result = await pool.query(`INSERT INTO grafanadb.building (name, kind, geodata,
+	const result = await pool.query(`INSERT INTO platform.building (name, kind, geodata,
 		outer_bounds, address, city, zip_code, state, country,
 		geolocation, building_file_name, building_file_last_modif_date, created, updated)
         VALUES ($1, $12, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NOW(), NOW())
@@ -41,49 +41,49 @@ export const getBuildingByProp = async (propName: string, propValue: (string | n
 		building_file_last_modif_date AS "buildingFileLastModifDate",
 		AGE(NOW(), created) AS "createdAtAge",
 		AGE(NOW(), updated) AS "updatedAtAge"
-		FROM grafanadb.building
-		WHERE grafanadb.building.${propName} = $1`, [propValue]);
+		FROM platform.building
+		WHERE platform.building.${propName} = $1`, [propValue]);
 	return response.rows[0] as IBuiliding;
 };
 
 export const getBuildingByOrgId = async (orgId: number): Promise<IBuiliding> => {
 	const response = await readQuery(`
-		SELECT grafanadb.building.id, grafanadb.building.name, grafanadb.building.kind,
-		grafanadb.building.geodata AS "geoJsonData",
-		grafanadb.building.outer_bounds[1:2][1:2] AS "outerBounds",
-		grafanadb.building.geolocation[0] AS longitude,
-		grafanadb.building.geolocation[1] AS latitude,
+		SELECT platform.building.id, platform.building.name, platform.building.kind,
+		platform.building.geodata AS "geoJsonData",
+		platform.building.outer_bounds[1:2][1:2] AS "outerBounds",
+		platform.building.geolocation[0] AS longitude,
+		platform.building.geolocation[1] AS latitude,
 		address, city, zip_code AS "zipCode", state, country,
-		grafanadb.building.building_file_name AS "buildingFileName",
-		grafanadb.building.building_file_last_modif_date AS "buildingFileLastModifDate",
-		AGE(NOW(), grafanadb.building.created) AS "createdAtAge",
-		AGE(NOW(), grafanadb.building.updated) AS "updatedAtAge"
-		FROM grafanadb.building
-		INNER JOIN grafanadb.org ON grafanadb.building.id = grafanadb.org.building_id
+		platform.building.building_file_name AS "buildingFileName",
+		platform.building.building_file_last_modif_date AS "buildingFileLastModifDate",
+		AGE(NOW(), platform.building.created) AS "createdAtAge",
+		AGE(NOW(), platform.building.updated) AS "updatedAtAge"
+		FROM platform.building
+		INNER JOIN grafanadb.org ON platform.building.id = grafanadb.org.building_id
 		WHERE grafanadb.org.id = $1`, [orgId]);
 	return response.rows[0] as IBuiliding;
 };
 
 export const existsBuildingWithId = async (buildingId: number): Promise<boolean> => {
-	const result = await readQuery(`SELECT COUNT(*) FROM grafanadb.building
-									WHERE grafanadb.building.id = $1`, [buildingId]);
+	const result = await readQuery(`SELECT COUNT(*) FROM platform.building
+									WHERE platform.building.id = $1`, [buildingId]);
 	return result.rows[0].count !== 0;
 };
 
 export const getFloorByBuildingIdAndFloorNumber = async (buildingId: number, floorNumber: number): Promise<IFloor> => {
 	const response = await readQuery(`
-		SELECT grafanadb.floor.id, grafanadb.floor.building_id AS "buildingId",
-		grafanadb.building.name AS "buildingName",
-		grafanadb.floor.floor_number AS "floorNumber",
-		grafanadb.floor.name,
-		grafanadb.floor.geodata AS "geoJsonData",
-		grafanadb.floor.outer_bounds AS "outerBounds",
-		grafanadb.floor.floor_file_name AS "floorFileName",
-		grafanadb.floor.floor_file_last_modif_date AS "floorFileLastModifDate",
-		AGE(NOW(), grafanadb.floor.created) AS "createdAtAge",
-		AGE(NOW(), grafanadb.floor.updated) AS "updatedAtAge"
-		FROM grafanadb.floor
-		INNER JOIN grafanadb.building ON grafanadb.building.id = grafanadb.floor.building_id
+		SELECT platform.floor.id, platform.floor.building_id AS "buildingId",
+		platform.building.name AS "buildingName",
+		platform.floor.floor_number AS "floorNumber",
+		platform.floor.name,
+		platform.floor.geodata AS "geoJsonData",
+		platform.floor.outer_bounds AS "outerBounds",
+		platform.floor.floor_file_name AS "floorFileName",
+		platform.floor.floor_file_last_modif_date AS "floorFileLastModifDate",
+		AGE(NOW(), platform.floor.created) AS "createdAtAge",
+		AGE(NOW(), platform.floor.updated) AS "updatedAtAge"
+		FROM platform.floor
+		INNER JOIN platform.building ON platform.building.id = platform.floor.building_id
 		WHERE building_id = $1 AND floor_number = $2`, [buildingId, floorNumber]);
 	return response.rows[0] as IFloor;
 };
@@ -93,38 +93,38 @@ export const getFloorById = async (floorId: number): Promise<IFloor> => {
 		SELECT id, building_id AS "buildingId", floor_number AS "floorNumber", name,
 		geodata AS "geoJsonData",
 		outer_bounds AS "outerBounds",
-		grafanadb.floor.floor_file_name AS "floorFileName",
-		grafanadb.floor.floor_file_last_modif_date AS "floorFileLastModifDate",
+		platform.floor.floor_file_name AS "floorFileName",
+		platform.floor.floor_file_last_modif_date AS "floorFileLastModifDate",
 		AGE(NOW(), created) AS "createdAtAge",
 		AGE(NOW(), updated) AS "updatedAtAge"
-		FROM grafanadb.floor
+		FROM platform.floor
 		WHERE id = $1`, [floorId]);
 	return response.rows[0] as IFloor;
 };
 
 export const getFloorByOrgIdAndFloorNumber = async (orgId: number, floorNumber: number): Promise<IFloor> => {
 	const response = await readQuery(`
-		SELECT grafanadb.floor.id,
-		grafanadb.floor.building_id AS "buildingId",
-		grafanadb.floor.floor_number AS "floorNumber",
-		grafanadb.floor.name,
-		grafanadb.floor.geodata AS "geoJsonData",
-		grafanadb.floor.outer_bounds AS "outerBounds",
-		grafanadb.floor.floor_file_name AS "floorFileName",
-		grafanadb.floor.floor_file_last_modif_date AS "floorFileLastModifDate",
-		AGE(NOW(), grafanadb.floor.created) AS "createdAtAge",
-		AGE(NOW(), grafanadb.floor.updated) AS "updatedAtAge"
-		FROM grafanadb.floor
-		INNER JOIN grafanadb.building ON grafanadb.building.id = grafanadb.floor.building_id
-		INNER JOIN grafanadb.org ON grafanadb.floor.building_id = grafanadb.org.building_id
+		SELECT platform.floor.id,
+		platform.floor.building_id AS "buildingId",
+		platform.floor.floor_number AS "floorNumber",
+		platform.floor.name,
+		platform.floor.geodata AS "geoJsonData",
+		platform.floor.outer_bounds AS "outerBounds",
+		platform.floor.floor_file_name AS "floorFileName",
+		platform.floor.floor_file_last_modif_date AS "floorFileLastModifDate",
+		AGE(NOW(), platform.floor.created) AS "createdAtAge",
+		AGE(NOW(), platform.floor.updated) AS "updatedAtAge"
+		FROM platform.floor
+		INNER JOIN platform.building ON platform.building.id = platform.floor.building_id
+		INNER JOIN grafanadb.org ON platform.floor.building_id = grafanadb.org.building_id
 		WHERE grafanadb.org.id = $1
-		AND grafanadb.floor.floor_number = $2`, [orgId, floorNumber]);
+		AND platform.floor.floor_number = $2`, [orgId, floorNumber]);
 	return response.rows[0] as IFloor;
 };
 
 
 export const createFloor = async (floorInput: CreateFloorDto): Promise<IFloor> => {
-	const result = await pool.query(`INSERT INTO grafanadb.floor (building_id, floor_number, name,
+	const result = await pool.query(`INSERT INTO platform.floor (building_id, floor_number, name,
 		geodata, outer_bounds, floor_file_name, floor_file_last_modif_date, 
 		created, updated)
         VALUES ($1, $2, $7, $3, $4, $5, $6, NOW(), NOW())
@@ -146,17 +146,17 @@ export const createFloor = async (floorInput: CreateFloorDto): Promise<IFloor> =
 };
 
 export const deleteBuildingById = async (buildingId: number): Promise<IBuiliding> => {
-	const response = await pool.query(`DELETE FROM grafanadb.building WHERE id = $1 RETURNING *`, [buildingId]);
+	const response = await pool.query(`DELETE FROM platform.building WHERE id = $1 RETURNING *`, [buildingId]);
 	return response.rows[0] as IBuiliding;
 };
 
 export const deleteFloorById = async (floorId: number): Promise<IFloor> => {
-	const response = await pool.query(`DELETE FROM grafanadb.floor WHERE id = $1 RETURNING *`, [floorId]);
+	const response = await pool.query(`DELETE FROM platform.floor WHERE id = $1 RETURNING *`, [floorId]);
 	return response.rows[0] as IFloor;
 };
 
 export const updateBuildingById = async (buildingId: number, building: IBuiliding): Promise<IBuiliding> => {
-	const query = `UPDATE grafanadb.building SET name = $1, geodata= $2,
+	const query = `UPDATE platform.building SET name = $1, geodata= $2,
 				outer_bounds = $3, geolocation = $4,
 				address = $5, city = $6, zip_code = $7,
 				state= $8, country = $9,
@@ -183,7 +183,7 @@ export const updateBuildingById = async (buildingId: number, building: IBuilidin
 };
 
 export const updateFloorById = async (floorId: number, floor: IFloor): Promise<IFloor> => {
-	const query = `UPDATE grafanadb.floor SET building_id = $1,
+	const query = `UPDATE platform.floor SET building_id = $1,
 				floor_number = $2, geodata= $3, outer_bounds = $4,
 				floor_file_name = $5, floor_file_last_modif_date = $6, name = $8,
 				updated = NOW()
@@ -213,73 +213,73 @@ export const getAllBuildings = async (): Promise<IBuiliding[]> => {
 		building_file_last_modif_date AS "buildingFileLastModifDate",
 		AGE(NOW(), created) AS "createdAtAge",
 		AGE(NOW(), updated) AS "updatedAtAge"
-		FROM grafanadb.building
+		FROM platform.building
 		ORDER BY id ASC;`);
 	return response.rows as IBuiliding[];
 };
 
 export const getBuildingsFromOrgIdArray = async (orgIdArray: number[]): Promise<IBuiliding[]> => {
 	const response = await readQuery(`
-		SELECT DISTINCT grafanadb.building.id, grafanadb.building.name, grafanadb.building.kind,
-		grafanadb.building.geodata AS "geoJsonData",
-		grafanadb.building.outer_bounds AS "outerBounds",
-		grafanadb.building.geolocation[0] AS longitude, grafanadb.building.geolocation[1] AS latitude,
-		grafanadb.building.address AS "address", 
-		grafanadb.building.city AS "city", 
-		grafanadb.building.zip_code AS "zipCode", 
-		grafanadb.building.state AS "state",  
-		grafanadb.building.country AS "country", 
-		grafanadb.building.building_file_name AS "buildingFileName",
-		grafanadb.building.building_file_last_modif_date AS "buildingFileLastModifDate",
-		grafanadb.building.created, grafanadb.building.updated,
-		AGE(NOW(), grafanadb.building.created) AS "createdAtAge",
-		AGE(NOW(), grafanadb.building.updated) AS "updatedAtAge"
-		FROM grafanadb.building
-		INNER JOIN grafanadb.org_building ON grafanadb.org_building.building_id = grafanadb.building.id
-		WHERE grafanadb.org_building.org_id = ANY($1::integer[])
+		SELECT DISTINCT platform.building.id, platform.building.name, platform.building.kind,
+		platform.building.geodata AS "geoJsonData",
+		platform.building.outer_bounds AS "outerBounds",
+		platform.building.geolocation[0] AS longitude, platform.building.geolocation[1] AS latitude,
+		platform.building.address AS "address", 
+		platform.building.city AS "city", 
+		platform.building.zip_code AS "zipCode", 
+		platform.building.state AS "state",  
+		platform.building.country AS "country", 
+		platform.building.building_file_name AS "buildingFileName",
+		platform.building.building_file_last_modif_date AS "buildingFileLastModifDate",
+		platform.building.created, platform.building.updated,
+		AGE(NOW(), platform.building.created) AS "createdAtAge",
+		AGE(NOW(), platform.building.updated) AS "updatedAtAge"
+		FROM platform.building
+		INNER JOIN platform.org_building ON platform.org_building.building_id = platform.building.id
+		WHERE platform.org_building.org_id = ANY($1::integer[])
 		ORDER BY id ASC;`, [orgIdArray]);
 	return response.rows as IBuiliding[];
 };
 
 export const getAllFloors = async (): Promise<IFloor[]> => {
 	const response = await readQuery(`
-		SELECT grafanadb.floor.id, grafanadb.floor.building_id AS "buildingId",
-		grafanadb.building.name AS "buildingName",
-		grafanadb.floor.floor_number AS "floorNumber",
-		grafanadb.floor.name,
-		grafanadb.floor.geodata AS "geoJsonData",
-		grafanadb.floor.outer_bounds AS "outerBounds",
-		grafanadb.floor.floor_file_name AS "floorFileName",
-		grafanadb.floor.floor_file_last_modif_date AS "floorFileLastModifDate",
-		AGE(NOW(), grafanadb.floor.created) AS "createdAtAge",
-		AGE(NOW(), grafanadb.floor.updated) AS "updatedAtAge"
-		FROM grafanadb.floor
-		INNER JOIN grafanadb.building ON grafanadb.building.id = grafanadb.floor.building_id
-		ORDER BY grafanadb.floor.id ASC,
-				grafanadb.floor.building_id ASC,
-				grafanadb.floor.floor_number ASC;`);
+		SELECT platform.floor.id, platform.floor.building_id AS "buildingId",
+		platform.building.name AS "buildingName",
+		platform.floor.floor_number AS "floorNumber",
+		platform.floor.name,
+		platform.floor.geodata AS "geoJsonData",
+		platform.floor.outer_bounds AS "outerBounds",
+		platform.floor.floor_file_name AS "floorFileName",
+		platform.floor.floor_file_last_modif_date AS "floorFileLastModifDate",
+		AGE(NOW(), platform.floor.created) AS "createdAtAge",
+		AGE(NOW(), platform.floor.updated) AS "updatedAtAge"
+		FROM platform.floor
+		INNER JOIN platform.building ON platform.building.id = platform.floor.building_id
+		ORDER BY platform.floor.id ASC,
+				platform.floor.building_id ASC,
+				platform.floor.floor_number ASC;`);
 	return response.rows as IFloor[];
 };
 
 export const getAllFloorsFromOrgIdArray = async (orgIdArray: number[]): Promise<IFloor[]> => {
 	const response = await readQuery(`
-		SELECT DISTINCT grafanadb.floor.id,
-		grafanadb.floor.building_id AS "buildingId",
-		grafanadb.building.name AS "buildingName",
-		grafanadb.floor.floor_number AS "floorNumber",
-		grafanadb.floor.name,
-		grafanadb.floor.geodata AS "geoJsonData",
-		grafanadb.floor.outer_bounds AS "outerBounds",
-		grafanadb.floor.floor_file_name AS "floorFileName",
-		grafanadb.floor.floor_file_last_modif_date AS "floorFileLastModifDate",
-		AGE(NOW(), grafanadb.floor.created) AS "createdAtAge",
-		AGE(NOW(), grafanadb.floor.updated) AS "updatedAtAge"
-		FROM grafanadb.floor
-		INNER JOIN grafanadb.building ON grafanadb.building.id = grafanadb.floor.building_id
-		INNER JOIN grafanadb.org_building ON grafanadb.org_building.building_id = grafanadb.building.id
-		WHERE grafanadb.org_building.org_id = ANY($1::integer[])
-		ORDER BY grafanadb.floor.id ASC,
-				grafanadb.floor.building_id ASC,
-				grafanadb.floor.floor_number ASC;`, [orgIdArray]);
+		SELECT DISTINCT platform.floor.id,
+		platform.floor.building_id AS "buildingId",
+		platform.building.name AS "buildingName",
+		platform.floor.floor_number AS "floorNumber",
+		platform.floor.name,
+		platform.floor.geodata AS "geoJsonData",
+		platform.floor.outer_bounds AS "outerBounds",
+		platform.floor.floor_file_name AS "floorFileName",
+		platform.floor.floor_file_last_modif_date AS "floorFileLastModifDate",
+		AGE(NOW(), platform.floor.created) AS "createdAtAge",
+		AGE(NOW(), platform.floor.updated) AS "updatedAtAge"
+		FROM platform.floor
+		INNER JOIN platform.building ON platform.building.id = platform.floor.building_id
+		INNER JOIN platform.org_building ON platform.org_building.building_id = platform.building.id
+		WHERE platform.org_building.org_id = ANY($1::integer[])
+		ORDER BY platform.floor.id ASC,
+				platform.floor.building_id ASC,
+				platform.floor.floor_number ASC;`, [orgIdArray]);
 	return response.rows as IFloor[];
 };

@@ -8,6 +8,7 @@ import HealthCheckController from "./utils/healthCheck/healthCheck.controller";
 import AuthenticationController from "./components/Authentication/authentication.controller";
 import { logger } from "./config/winston";
 import { dataBaseInitialization } from "./initialization/migration";
+import { completeCompatibilityViews, migrateToPlatformSchema } from "./initialization/platformSchema";
 import { refreshAllComputedMessageSchemas } from "./components/topic/messageSchema";
 import OrganizationController from "./components/organization/organization.controller";
 import ApplicationController from "./components/application/application.controller";
@@ -70,6 +71,9 @@ const main = async (): Promise<void> => {
 		// (without the new names nothing works: a failure stops the start)
 		const renamed = await renameNatsAccessControlColumns();
 		if (renamed > 0) logger.log("info", `The NATS access control columns were renamed in ${renamed} tables`);
+		// (nor without the tables in their schema)
+		const tables = await migrateToPlatformSchema();
+		if (tables > 0) logger.log("info", `${tables} tables of the platform were moved to the schema platform`);
 		await dataBaseInitialization();
 		// refresh tokens of older versions: the column with the replaced one (every replica, before serving)
 		try {
@@ -171,6 +175,13 @@ const main = async (): Promise<void> => {
 		} catch (err) {
 			const message = err instanceof Error ? err.message : String(err);
 			logger.log("error", "The geo_provider_key table could not be created: %s", message);
+		}
+		// what still reads the tables in grafanadb (auth_callout, pipelines): the views of a new platform, and the new columns
+		try {
+			await completeCompatibilityViews();
+		} catch (err) {
+			const message = err instanceof Error ? err.message : String(err);
+			logger.log("error", "The views of grafanadb could not be completed: %s", message);
 		}
 		// esquemas de mensaje calculados (sensores, simulación, fijos): por si ha cambiado algo de lo que dependen
 		await refreshAllComputedMessageSchemas();

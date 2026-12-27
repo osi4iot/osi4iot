@@ -51,8 +51,8 @@ export const paidAiServicesOfPipeline = (pipelineFileData: unknown): string[] =>
 export const expensiveResourcesOfDigitalTwin = async (digitalTwinId: number): Promise<string[]> => {
 	const result = await readQuery(
 		`SELECT description, pipeline_requires_gpu AS "requiresGpu", pipeline_file_data AS "pipeline",
-		(SELECT COUNT(*) FROM grafanadb.digital_twin_knowledge_document dk WHERE dk.digital_twin_id = $1) AS "documents"
-		FROM grafanadb.digital_twin WHERE id = $1`,
+		(SELECT COUNT(*) FROM platform.digital_twin_knowledge_document dk WHERE dk.digital_twin_id = $1) AS "documents"
+		FROM platform.digital_twin WHERE id = $1`,
 		[digitalTwinId]
 	);
 	const row = result.rows[0] as
@@ -63,7 +63,7 @@ export const expensiveResourcesOfDigitalTwin = async (digitalTwinId: number): Pr
 	const reasons: string[] = [];
 	// the digital twin of a control room (controlRoom.ts): only the group's administrators delete it
 	const kind = await readQuery(
-		`SELECT a.context FROM grafanadb.digital_twin dt INNER JOIN grafanadb.asset a ON a.id = dt.asset_id WHERE dt.id = $1`,
+		`SELECT a.context FROM platform.digital_twin dt INNER JOIN platform.asset a ON a.id = dt.asset_id WHERE dt.id = $1`,
 		[digitalTwinId]
 	);
 	const context = (kind.rows[0] as { context?: string } | undefined)?.context;
@@ -79,13 +79,13 @@ export const expensiveResourcesOfDigitalTwin = async (digitalTwinId: number): Pr
 export const expensiveResourcesOfAsset = async (assetId: number): Promise<string[]> => {
 	const reasons: string[] = [];
 	// the virtual asset of a control room (controlRoom.ts): only the group's administrators delete it
-	const kind = await readQuery(`SELECT context FROM grafanadb.asset WHERE id = $1`, [assetId]);
+	const kind = await readQuery(`SELECT context FROM platform.asset WHERE id = $1`, [assetId]);
 	const context = (kind.rows[0] as { context?: string } | undefined)?.context;
 	if (context && context !== "asset") reasons.push(`it is the ${context === "group" ? "group's control room" : "organization's overview"}`);
-	const folders = await readQuery(`SELECT COUNT(*) AS "count" FROM grafanadb.s3_folder WHERE asset_id = $1`, [assetId]);
+	const folders = await readQuery(`SELECT COUNT(*) AS "count" FROM platform.s3_folder WHERE asset_id = $1`, [assetId]);
 	const archives = Number((folders.rows[0] as { count?: number } | undefined)?.count ?? 0);
 	if (archives > 0) reasons.push(`the asset keeps archives in S3 (${archives} folder(s))`);
-	const twins = await readQuery(`SELECT id FROM grafanadb.digital_twin WHERE asset_id = $1`, [assetId]);
+	const twins = await readQuery(`SELECT id FROM platform.digital_twin WHERE asset_id = $1`, [assetId]);
 	for (const twin of twins.rows as { id: number }[]) {
 		reasons.push(...(await expensiveResourcesOfDigitalTwin(Number(twin.id))));
 	}
@@ -96,8 +96,8 @@ export const expensiveResourcesOfAsset = async (assetId: number): Promise<string
 // a sensor or a topic
 export const topicsOfDigitalTwin = async (digitalTwinId: number): Promise<string[]> => {
 	const result = await readQuery(
-		`SELECT t.topic_uid AS "topicUid" FROM grafanadb.digital_twin_topic dtt
-		INNER JOIN grafanadb.topic t ON t.id = dtt.topic_id WHERE dtt.digital_twin_id = $1`,
+		`SELECT t.topic_uid AS "topicUid" FROM platform.digital_twin_topic dtt
+		INNER JOIN platform.topic t ON t.id = dtt.topic_id WHERE dtt.digital_twin_id = $1`,
 		[digitalTwinId]
 	);
 	return (result.rows as { topicUid: string }[]).map((r) => `Topic_${r.topicUid}`);
@@ -105,18 +105,18 @@ export const topicsOfDigitalTwin = async (digitalTwinId: number): Promise<string
 
 export const topicsOfAsset = async (assetId: number): Promise<string[]> => {
 	const result = await readQuery(
-		`SELECT t.topic_uid AS "topicUid" FROM grafanadb.asset_topic at
-		INNER JOIN grafanadb.topic t ON t.id = at.topic_id WHERE at.asset_id = $1`,
+		`SELECT t.topic_uid AS "topicUid" FROM platform.asset_topic at
+		INNER JOIN platform.topic t ON t.id = at.topic_id WHERE at.asset_id = $1`,
 		[assetId]
 	);
 	const topics = (result.rows as { topicUid: string }[]).map((r) => `Topic_${r.topicUid}`);
-	const twins = await readQuery(`SELECT id FROM grafanadb.digital_twin WHERE asset_id = $1`, [assetId]);
+	const twins = await readQuery(`SELECT id FROM platform.digital_twin WHERE asset_id = $1`, [assetId]);
 	for (const twin of twins.rows as { id: number }[]) topics.push(...(await topicsOfDigitalTwin(Number(twin.id))));
 	return Array.from(new Set(topics));
 };
 
 export const topicOfId = async (topicId: number): Promise<string[]> => {
-	const result = await readQuery(`SELECT topic_uid AS "topicUid" FROM grafanadb.topic WHERE id = $1`, [topicId]);
+	const result = await readQuery(`SELECT topic_uid AS "topicUid" FROM platform.topic WHERE id = $1`, [topicId]);
 	return (result.rows as { topicUid: string }[]).map((r) => `Topic_${r.topicUid}`);
 };
 

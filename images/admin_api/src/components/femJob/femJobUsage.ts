@@ -78,13 +78,13 @@ export const getFemUsageSummary = async (orgId: number, from: Date, to: Date): P
 		)
 	);
 	const [groupName, assetName, dtName] = await Promise.all([
-		namesOf("SELECT id, name FROM grafanadb.group WHERE id = ANY($1::bigint[]);", groupIds),
+		namesOf("SELECT id, name FROM platform.group WHERE id = ANY($1::bigint[]);", groupIds),
 		namesOf(
-			"SELECT id, description AS name FROM grafanadb.asset WHERE id = ANY($1::bigint[]);",
+			"SELECT id, description AS name FROM platform.asset WHERE id = ANY($1::bigint[]);",
 			byAsset.rows.map((row) => Number(row.asset_id))
 		),
 		namesOf(
-			"SELECT id, description AS name FROM grafanadb.digital_twin WHERE id = ANY($1::bigint[]);",
+			"SELECT id, description AS name FROM platform.digital_twin WHERE id = ANY($1::bigint[]);",
 			byDigitalTwin.rows.map((row) => Number(row.digital_twin_id))
 		),
 	]);

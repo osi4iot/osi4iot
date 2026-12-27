@@ -75,7 +75,7 @@ export const twinOfAsset = async (assetId: number): Promise<IDigitalTwin | null>
 	const result = await pool.query<IDigitalTwin>(
 		`SELECT dt.id, g.org_id AS "orgId", dt.group_id AS "groupId", dt.asset_id AS "assetId",
 			dt.digital_twin_uid AS "digitalTwinUid", dt.description
-		FROM grafanadb.digital_twin dt JOIN grafanadb.group g ON g.id = dt.group_id
+		FROM platform.digital_twin dt JOIN platform.group g ON g.id = dt.group_id
 		WHERE dt.asset_id = $1 ORDER BY dt.id LIMIT 1`,
 		[assetId]
 	);
@@ -96,13 +96,13 @@ export const snapshotTwin = async (twin: IDigitalTwin, orgId: number, assetTypeU
 			digital_twin_simulation_format_last_modif_date AS "simulationFormatLastModifDate",
 			pipeline_file_name AS "pipelineFileName", pipeline_file_last_modif_date AS "pipelineFileLastModifDate",
 			pipeline_file_data AS "pipelineFileData"
-		FROM grafanadb.digital_twin WHERE id = $1`,
+		FROM platform.digital_twin WHERE id = $1`,
 		[twin.id]
 	);
-	const layout = await pool.query<{ layout: unknown }>(`SELECT layout FROM grafanadb.viewer_layout WHERE digital_twin_id = $1`, [twin.id]);
+	const layout = await pool.query<{ layout: unknown }>(`SELECT layout FROM platform.viewer_layout WHERE digital_twin_id = $1`, [twin.id]);
 	const slides = await pool.query<{ slideId: string; fileName: string; sensorsRef: string[] }>(
 		`SELECT slide_id AS "slideId", file_name AS "fileName", sensors_ref AS "sensorsRef"
-		FROM grafanadb.digital_twin_slide_model WHERE digital_twin_id = $1 ORDER BY slide_id`,
+		FROM platform.digital_twin_slide_model WHERE digital_twin_id = $1 ORDER BY slide_id`,
 		[twin.id]
 	);
 	const target = templateTwinKeyBase(orgId, assetTypeUid);
@@ -187,7 +187,7 @@ export const twinFromTemplate = async (
 	} as never);
 	if (!created) throw new Error("The digital twin could not be made");
 	const twin: IDigitalTwin = { ...created, orgId: Number(group.orgId), groupId: Number(group.id), assetId: Number(asset.id) };
-	await pool.query(`UPDATE grafanadb.digital_twin SET viewer_settings = $1::jsonb, updated = NOW() WHERE id = $2`, [
+	await pool.query(`UPDATE platform.digital_twin SET viewer_settings = $1::jsonb, updated = NOW() WHERE id = $2`, [
 		JSON.stringify(twinData.viewerSettings ?? {}),
 		twin.id,
 	]);
@@ -250,14 +250,14 @@ export const getTemplateTwin = async (
 	assetTypeId: number
 ): Promise<{ assetTypeUid: string; orgId: number | null; type: string; twin: ITemplateTwin | null } | null> => {
 	const result = await pool.query<{ assetTypeUid: string; orgId: number | null; type: string; twin: ITemplateTwin | null }>(
-		`SELECT asset_type_uid AS "assetTypeUid", org_id AS "orgId", type, twin FROM grafanadb.asset_type WHERE id = $1`,
+		`SELECT asset_type_uid AS "assetTypeUid", org_id AS "orgId", type, twin FROM platform.asset_type WHERE id = $1`,
 		[assetTypeId]
 	);
 	return result.rows[0] ?? null;
 };
 
 export const setTemplateTwin = async (assetTypeId: number, twin: ITemplateTwin | null): Promise<void> => {
-	await pool.query(`UPDATE grafanadb.asset_type SET twin = $1::jsonb, updated = NOW() WHERE id = $2`, [
+	await pool.query(`UPDATE platform.asset_type SET twin = $1::jsonb, updated = NOW() WHERE id = $2`, [
 		twin ? JSON.stringify(twin) : null,
 		assetTypeId,
 	]);
@@ -276,7 +276,7 @@ export interface ITwinCopyProgress {
 
 export const setCopyProgress = async (digitalTwinId: number, progress: Partial<ITwinCopyProgress>): Promise<void> => {
 	await pool.query(
-		`INSERT INTO grafanadb.digital_twin_template_copy AS c (digital_twin_id, template, total, copied, status, error, updated_at)
+		`INSERT INTO platform.digital_twin_template_copy AS c (digital_twin_id, template, total, copied, status, error, updated_at)
 		VALUES ($1, COALESCE($2, ''), COALESCE($3, 0), COALESCE($4, 0), COALESCE($5, 'copying'), COALESCE($6, ''), NOW())
 		ON CONFLICT (digital_twin_id) DO UPDATE SET template = COALESCE($2, c.template), total = COALESCE($3, c.total),
 			copied = COALESCE($4, c.copied), status = COALESCE($5, c.status), error = COALESCE($6, c.error), updated_at = NOW()`,
@@ -295,7 +295,7 @@ export const setCopyProgress = async (digitalTwinId: number, progress: Partial<I
 export const copyProgressOfAsset = async (assetId: number): Promise<(ITwinCopyProgress & { digitalTwinId: number }) | null> => {
 	const result = await pool.query<ITwinCopyProgress & { digitalTwinId: number }>(
 		`SELECT c.digital_twin_id AS "digitalTwinId", c.template, c.total, c.copied, c.status, c.error, c.updated_at AS "updatedAt"
-		FROM grafanadb.digital_twin_template_copy c JOIN grafanadb.digital_twin dt ON dt.id = c.digital_twin_id
+		FROM platform.digital_twin_template_copy c JOIN platform.digital_twin dt ON dt.id = c.digital_twin_id
 		WHERE dt.asset_id = $1 ORDER BY c.updated_at DESC LIMIT 1`,
 		[assetId]
 	);
@@ -306,7 +306,7 @@ export const copyProgressOfAsset = async (assetId: number): Promise<(ITwinCopyPr
 export const copyProgressOfTwin = async (digitalTwinId: number): Promise<(ITwinCopyProgress & { digitalTwinId: number }) | null> => {
 	const result = await pool.query<ITwinCopyProgress & { digitalTwinId: number }>(
 		`SELECT digital_twin_id AS "digitalTwinId", template, total, copied, status, error, updated_at AS "updatedAt"
-		FROM grafanadb.digital_twin_template_copy WHERE digital_twin_id = $1`,
+		FROM platform.digital_twin_template_copy WHERE digital_twin_id = $1`,
 		[digitalTwinId]
 	);
 	return result.rows[0] ?? null;

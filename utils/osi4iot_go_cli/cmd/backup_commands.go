@@ -543,15 +543,19 @@ var subCmdBackupExtract = &cobra.Command{
 		"  A whole table, as it was at that moment:\n\n" +
 		"    osi4iot backup extract patroni_admin \\\n" +
 		"      --target-time '2026-09-13 08:00:00+02' \\\n" +
-		"      --table grafanadb.group\n\n" +
+		"      --table platform.group\n\n" +
 		"  Only the rows of one organisation, skipping any that are still there:\n\n" +
 		"    osi4iot backup extract patroni_admin \\\n" +
 		"      --target-time '2026-09-13 08:00:00+02' \\\n" +
 		"      --sql \"SELECT format(\n" +
-		"               'INSERT INTO grafanadb.group (id, org_id, team_id, name, acronym) \n" +
+		"               'INSERT INTO platform.group (id, org_id, team_id, name, acronym) \n" +
 		"                VALUES (%s, %s, %s, %L, %L) ON CONFLICT (id) DO NOTHING;',\n" +
 		"               id, org_id, team_id, name, acronym)\n" +
-		"             FROM grafanadb.group WHERE org_id = 3\"\n\n" +
+		"             FROM platform.group WHERE org_id = 3\"\n\n" +
+		"  The tables of the platform are in the schema platform. In a backup from before they were " +
+		"moved there, they are in grafanadb: name them so in --table, or read them so in --sql and " +
+		"write platform in the statements it emits (--table alone cannot be applied to a platform " +
+		"already moved: in grafanadb it has views).\n\n" +
 		"  What --sql is for, and how to write it:\n\n" +
 		"  The query runs against the throwaway instance and its output IS the file, so it has " +
 		"to emit SQL statements, one per row. format() is the tool: %L quotes and escapes a " +
@@ -559,7 +563,7 @@ var subCmdBackupExtract = &cobra.Command{
 		"  ON CONFLICT DO NOTHING is what makes the result reloadable into a table that still " +
 		"has some of its rows — without it the first surviving row aborts the whole transaction " +
 		"and nothing is applied.\n\n" +
-		"  When several related tables are involved, emit them parent-first: grafanadb.group " +
+		"  When several related tables are involved, emit them parent-first: platform.group " +
 		"references org, team and dashboard, so those rows have to exist before its own can go " +
 		"in. --table cannot do that ordering, which is the main reason --sql exists.",
 	Args: cobra.ExactArgs(1),

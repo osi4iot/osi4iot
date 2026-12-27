@@ -35,15 +35,15 @@ export interface ISeriesSensor {
 // the sensors of the group among ids (the others are left out)
 export const getSeriesSensors = async (groupId: number, ids: number[]): Promise<ISeriesSensor[]> => {
 	const result = await readQuery<ISeriesSensor>(
-		`SELECT grafanadb.sensor.id, grafanadb.sensor.description,
-		grafanadb.topic.topic_uid AS "topicUid",
-		grafanadb.sensor.measurements,
-		grafanadb.sensor_type.default_measurements AS "defaultMeasurements"
-		FROM grafanadb.sensor
-		INNER JOIN grafanadb.asset ON grafanadb.sensor.asset_id = grafanadb.asset.id
-		INNER JOIN grafanadb.topic ON grafanadb.topic.id = grafanadb.sensor.topic_id
-		LEFT JOIN grafanadb.sensor_type ON grafanadb.sensor_type.id = grafanadb.sensor.sensor_type_id
-		WHERE grafanadb.asset.group_id = $1 AND grafanadb.sensor.id = ANY($2::bigint[])`,
+		`SELECT platform.sensor.id, platform.sensor.description,
+		platform.topic.topic_uid AS "topicUid",
+		platform.sensor.measurements,
+		platform.sensor_type.default_measurements AS "defaultMeasurements"
+		FROM platform.sensor
+		INNER JOIN platform.asset ON platform.sensor.asset_id = platform.asset.id
+		INNER JOIN platform.topic ON platform.topic.id = platform.sensor.topic_id
+		LEFT JOIN platform.sensor_type ON platform.sensor_type.id = platform.sensor.sensor_type_id
+		WHERE platform.asset.group_id = $1 AND platform.sensor.id = ANY($2::bigint[])`,
 		[groupId, ids]
 	);
 	return result.rows;
@@ -137,7 +137,7 @@ export interface ISeriesAsset {
 // the assets of the group among ids, with whether their states are kept
 export const getSeriesAssets = async (groupId: number, groupUid: string, ids: number[]): Promise<ISeriesAsset[]> => {
 	const assets = await readQuery<{ id: number; assetUid: string; description: string }>(
-		`SELECT id, asset_uid AS "assetUid", description FROM grafanadb.asset WHERE group_id = $1 AND id = ANY($2::bigint[])`,
+		`SELECT id, asset_uid AS "assetUid", description FROM platform.asset WHERE group_id = $1 AND id = ANY($2::bigint[])`,
 		[groupId, ids]
 	);
 	if (!assets.rows.length) return [];

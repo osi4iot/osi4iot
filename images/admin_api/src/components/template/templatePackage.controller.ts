@@ -55,7 +55,7 @@ const templateOfRoute = async (req: IRequestWithTemplate, res: Response, next: N
 };
 
 const templateNameInUse = async (type: string): Promise<boolean> =>
-	(await pool.query(`SELECT 1 FROM grafanadb.asset_type WHERE type = $1 LIMIT 1`, [type])).rowCount > 0;
+	(await pool.query(`SELECT 1 FROM platform.asset_type WHERE type = $1 LIMIT 1`, [type])).rowCount > 0;
 
 const uploadTemplateFile = multer({
 	limits: { fileSize: TEMPLATE_MAX_FILE_BYTES, files: 1 },

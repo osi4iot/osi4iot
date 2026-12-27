@@ -78,7 +78,7 @@ export const exportPackage = async (orgId: number, assetTypeId: number): Promise
 			icon_svg_string AS "iconSvgString", marker_svg_file_name AS "markerSvgFileName",
 			marker_svg_string AS "markerSvgString", geolocation_mode AS "geolocationMode",
 			asset_state_format AS "assetStateFormat", nature, structure
-		FROM grafanadb.asset_type WHERE id = $1 AND (org_id = $2 OR org_id IS NULL)`,
+		FROM platform.asset_type WHERE id = $1 AND (org_id = $2 OR org_id IS NULL)`,
 		[assetTypeId, orgId]
 	);
 	if (!row.rows[0]) return null;
@@ -89,7 +89,7 @@ export const exportPackage = async (orgId: number, assetTypeId: number): Promise
 		? await pool.query<ITemplateSensorTemplate>(
 				`SELECT type, icon_svg_file_name AS "iconSvgFileName", icon_svg_string AS "iconSvgString",
 					default_measurements AS "defaultMeasurements"
-				FROM grafanadb.sensor_type WHERE org_id = $1 AND type = ANY($2::text[]) ORDER BY type`,
+				FROM platform.sensor_type WHERE org_id = $1 AND type = ANY($2::text[]) ORDER BY type`,
 				[orgId, names]
 			)
 		: { rows: [] as ITemplateSensorTemplate[] };
@@ -227,7 +227,7 @@ export const importPackage = async (
 	if (problems.length) return { problems };
 
 	// the sensor templates the structure names that the organization does not have
-	const existing = await pool.query<{ type: string }>(`SELECT type FROM grafanadb.sensor_type WHERE org_id = $1`, [orgId]);
+	const existing = await pool.query<{ type: string }>(`SELECT type FROM platform.sensor_type WHERE org_id = $1`, [orgId]);
 	const have = new Set(existing.rows.map((r) => r.type));
 	const made: string[] = [];
 	for (const s of platform ? [] : sensorTemplates) {

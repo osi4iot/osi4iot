@@ -22,12 +22,13 @@
 // scope is what the API takes (?slide=), what the database keeps (slide_id) and what the messages of that model's
 // simulator carry ("$slide"). A model panel moved to another frame takes its files with it (movedModels).
 //
-// grafanadb.digital_twin_slide_model keeps, for each slide with a model, the file's name and the sensors the model
+// platform.digital_twin_slide_model keeps, for each slide with a model, the file's name and the sensors the model
 // points at: the twin's sensors (digital_twin_sensor) are the union of those of all its models.
 //
 // The files of a slide are removed when the group's layout is saved without it, or without its 3D Model panel
 // (removedModelSlides), and copied when a slide is duplicated (copySlideFiles). Before this version a twin had one
 // model, at the root of its folder: migrateRootModels moves it to the slides that show it.
+import { withoutCompatibilityView } from "../../initialization/platformSchema";
 import { CopyObjectCommand, DeleteObjectsCommand, ListObjectsV2Command } from "@aws-sdk/client-s3";
 import pool, { readQuery } from "../../config/dbconfig";
 import process_env from "../../config/api_config";
@@ -109,7 +110,7 @@ export const scopeOfQuery = (value: unknown): string | null => {
 };
 
 export const SLIDE_MODEL_DDL = `
-CREATE TABLE IF NOT EXISTS grafanadb.digital_twin_slide_model(
+CREATE TABLE IF NOT EXISTS platform.digital_twin_slide_model(
 	digital_twin_id bigint NOT NULL,
 	slide_id VARCHAR(81) NOT NULL,
 	file_name VARCHAR(200) NOT NULL,
@@ -118,7 +119,7 @@ CREATE TABLE IF NOT EXISTS grafanadb.digital_twin_slide_model(
 	PRIMARY KEY (digital_twin_id, slide_id),
 	CONSTRAINT fk_slide_model_digital_twin
 		FOREIGN KEY(digital_twin_id)
-		REFERENCES grafanadb.digital_twin(id)
+		REFERENCES platform.digital_twin(id)
 		ON DELETE CASCADE
 );`;
 
@@ -128,10 +129,23 @@ export const ensureSlideModelTable = async (): Promise<void> => {
 	// slide_id is a scope (slide:frame) since the frames of a canvas have models: the tables of older versions grow
 	const width = await pool.query(
 		`SELECT character_maximum_length AS len FROM information_schema.columns
-		WHERE table_schema = 'grafanadb' AND table_name = 'digital_twin_slide_model' AND column_name = 'slide_id'`
+		WHERE table_schema = 'platform' AND table_name = 'digital_twin_slide_model' AND column_name = 'slide_id'`
 	);
 	const len = Number(width.rows[0]?.len ?? 81);
-	if (len < 81) await pool.query("ALTER TABLE grafanadb.digital_twin_slide_model ALTER COLUMN slide_id TYPE VARCHAR(81)");
+	if (len >= 81) return;
+	const client = await pool.connect();
+	try {
+		await client.query("BEGIN");
+		await withoutCompatibilityView(client, "digital_twin_slide_model", () =>
+			client.query("ALTER TABLE platform.digital_twin_slide_model ALTER COLUMN slide_id TYPE VARCHAR(81)")
+		);
+		await client.query("COMMIT");
+	} catch (err) {
+		await client.query("ROLLBACK").catch((): void => undefined);
+		throw err;
+	} finally {
+		client.release();
+	}
 };
 
 export interface ISlideModelRow {
@@ -143,7 +157,7 @@ export interface ISlideModelRow {
 export const getSlideModelRows = async (digitalTwinId: number): Promise<ISlideModelRow[]> => {
 	const result = await readQuery<ISlideModelRow>(
 		`SELECT slide_id AS "slideId", file_name AS "fileName", sensors_ref AS "sensorsRef"
-		FROM grafanadb.digital_twin_slide_model WHERE digital_twin_id = $1 ORDER BY slide_id`,
+		FROM platform.digital_twin_slide_model WHERE digital_twin_id = $1 ORDER BY slide_id`,
 		[digitalTwinId]
 	);
 	return result.rows;
@@ -310,11 +324,11 @@ export const refreshTwinFromModels = async (digitalTwin: IDigitalTwin): Promise<
 	const client = await pool.connect();
 	try {
 		await client.query("BEGIN");
-		await client.query("UPDATE grafanadb.digital_twin SET type = $1, updated = NOW() WHERE id = $2", [type, digitalTwin.id]);
-		await client.query("DELETE FROM grafanadb.digital_twin_sensor WHERE digital_twin_id = $1", [digitalTwin.id]);
+		await client.query("UPDATE platform.digital_twin SET type = $1, updated = NOW() WHERE id = $2", [type, digitalTwin.id]);
+		await client.query("DELETE FROM platform.digital_twin_sensor WHERE digital_twin_id = $1", [digitalTwin.id]);
 		for (const id of ids) {
 			await client.query(
-				"INSERT INTO grafanadb.digital_twin_sensor(digital_twin_id, sensor_id) VALUES ($1, $2) ON CONFLICT DO NOTHING",
+				"INSERT INTO platform.digital_twin_sensor(digital_twin_id, sensor_id) VALUES ($1, $2) ON CONFLICT DO NOTHING",
 				[digitalTwin.id, id]
 			);
 		}
@@ -331,7 +345,7 @@ export const refreshTwinFromModels = async (digitalTwin: IDigitalTwin): Promise<
 
 export const setSlideModelRow = async (digitalTwinId: number, slideId: string, fileName: string, sensorsRef: string[]): Promise<void> => {
 	await pool.query(
-		`INSERT INTO grafanadb.digital_twin_slide_model (digital_twin_id, slide_id, file_name, sensors_ref, updated_at)
+		`INSERT INTO platform.digital_twin_slide_model (digital_twin_id, slide_id, file_name, sensors_ref, updated_at)
 		VALUES ($1, $2, $3, $4, NOW())
 		ON CONFLICT (digital_twin_id, slide_id) DO UPDATE
 		SET file_name = EXCLUDED.file_name, sensors_ref = EXCLUDED.sensors_ref, updated_at = NOW()`,
@@ -341,7 +355,7 @@ export const setSlideModelRow = async (digitalTwinId: number, slideId: string, f
 
 const deleteSlideModelRows = async (digitalTwinId: number, slideIds: string[]): Promise<void> => {
 	if (slideIds.length === 0) return;
-	await pool.query("DELETE FROM grafanadb.digital_twin_slide_model WHERE digital_twin_id = $1 AND slide_id = ANY($2)", [
+	await pool.query("DELETE FROM platform.digital_twin_slide_model WHERE digital_twin_id = $1 AND slide_id = ANY($2)", [
 		digitalTwinId,
 		slideIds,
 	]);
@@ -489,12 +503,12 @@ export const rootModelTargets = (layout: IViewerLayout | null): string[] => {
 export const migrateRootModels = async (log: (message: string) => void): Promise<number> => {
 	const twins = (
 		await readQuery<IDigitalTwin & { layout: IViewerLayout | null }>(
-			`SELECT grafanadb.digital_twin.id, grafanadb.digital_twin.group_id AS "groupId",
-			grafanadb.digital_twin.asset_id AS "assetId", grafanadb.group.org_id AS "orgId",
-			grafanadb.viewer_layout.layout
-			FROM grafanadb.digital_twin
-			INNER JOIN grafanadb.group ON grafanadb.group.id = grafanadb.digital_twin.group_id
-			LEFT JOIN grafanadb.viewer_layout ON grafanadb.viewer_layout.digital_twin_id = grafanadb.digital_twin.id`,
+			`SELECT platform.digital_twin.id, platform.digital_twin.group_id AS "groupId",
+			platform.digital_twin.asset_id AS "assetId", platform.group.org_id AS "orgId",
+			platform.viewer_layout.layout
+			FROM platform.digital_twin
+			INNER JOIN platform.group ON platform.group.id = platform.digital_twin.group_id
+			LEFT JOIN platform.viewer_layout ON platform.viewer_layout.digital_twin_id = platform.digital_twin.id`,
 			[]
 		)
 	).rows;
@@ -506,9 +520,9 @@ export const migrateRootModels = async (log: (message: string) => void): Promise
 		const targets = rootModelTargets(twin.layout);
 		const sensorsRef = (
 			await readQuery<{ sensorRef: string }>(
-				`SELECT grafanadb.sensor.sensor_ref AS "sensorRef" FROM grafanadb.sensor
-				INNER JOIN grafanadb.digital_twin_sensor ON grafanadb.digital_twin_sensor.sensor_id = grafanadb.sensor.id
-				WHERE grafanadb.digital_twin_sensor.digital_twin_id = $1`,
+				`SELECT platform.sensor.sensor_ref AS "sensorRef" FROM platform.sensor
+				INNER JOIN platform.digital_twin_sensor ON platform.digital_twin_sensor.sensor_id = platform.sensor.id
+				WHERE platform.digital_twin_sensor.digital_twin_id = $1`,
 				[twin.id]
 			)
 		).rows.map((r) => r.sensorRef);
@@ -540,8 +554,8 @@ export const migrateRootModels = async (log: (message: string) => void): Promise
 export const migrateFemGltfFiles = async (log: (message: string) => void): Promise<number> => {
 	const twins = (
 		await readQuery<IDigitalTwin>(
-			`SELECT grafanadb.digital_twin.id, grafanadb.digital_twin.group_id AS "groupId", grafanadb.group.org_id AS "orgId"
-			FROM grafanadb.digital_twin INNER JOIN grafanadb.group ON grafanadb.group.id = grafanadb.digital_twin.group_id`,
+			`SELECT platform.digital_twin.id, platform.digital_twin.group_id AS "groupId", platform.group.org_id AS "orgId"
+			FROM platform.digital_twin INNER JOIN platform.group ON platform.group.id = platform.digital_twin.group_id`,
 			[]
 		)
 	).rows;

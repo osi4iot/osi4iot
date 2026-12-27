@@ -199,7 +199,7 @@ export const dataBaseInitialization = async () => {
 					logger.log("error", `Table ${tableOrg} can not be updated: %s`, message);
 				}
 
-				const tableBuilding = "grafanadb.building";
+				const tableBuilding = "platform.building";
 				const queryStringBuilding = `
 				CREATE TABLE IF NOT EXISTS ${tableBuilding}(
 					id serial PRIMARY KEY,
@@ -220,7 +220,7 @@ export const dataBaseInitialization = async () => {
 				);
 
 				CREATE INDEX IF NOT EXISTS idx_building_name
-				ON grafanadb.building(name);`;
+				ON platform.building(name);`;
 
 				try {
 					await postgresClient.query(queryStringBuilding);
@@ -274,7 +274,7 @@ export const dataBaseInitialization = async () => {
 					logger.log("error", `Data in table ${tableBuilding} con not been inserted: %s`, message);
 				}
 
-				const tableFloor = "grafanadb.floor";
+				const tableFloor = "platform.floor";
 				const queryStringFloor = `
 				CREATE TABLE IF NOT EXISTS ${tableFloor}(
 					id serial PRIMARY KEY,
@@ -289,12 +289,12 @@ export const dataBaseInitialization = async () => {
 					updated TIMESTAMPTZ,
 					CONSTRAINT fk_building_id
 						FOREIGN KEY(building_id)
-							REFERENCES grafanadb.building(id)
+							REFERENCES platform.building(id)
 							ON DELETE CASCADE
 				);
 
 				CREATE INDEX IF NOT EXISTS idx_floor_building_id_floor_number
-				ON grafanadb.floor(building_id,floor_number)`;
+				ON platform.floor(building_id,floor_number)`;
 
 				try {
 					await postgresClient.query(queryStringFloor);
@@ -424,7 +424,7 @@ export const dataBaseInitialization = async () => {
 					logger.log("error", `Api key token created could not be created: %s`, message);
 				}
 
-				const tableOrgToken = "grafanadb.org_token";
+				const tableOrgToken = "platform.org_token";
 				const queryStringOrgToken = `
 				CREATE TABLE IF NOT EXISTS ${tableOrgToken}(
 					id serial PRIMARY KEY,
@@ -442,7 +442,7 @@ export const dataBaseInitialization = async () => {
 				);
 
 				CREATE INDEX IF NOT EXISTS idx_org_token_org_id
-				ON grafanadb.org_token(org_id);`;
+				ON platform.org_token(org_id);`;
 
 				try {
 					await postgresClient.query(queryStringOrgToken);
@@ -471,7 +471,7 @@ export const dataBaseInitialization = async () => {
 				const mainOrgGroupAcronym = `${process_env.MAIN_ORGANIZATION_ACRONYM.replace(/ /g, "_")
 					.replace(/"/g, "")
 					.toUpperCase()}_GRAL`;
-				const tableGroup = "grafanadb.group";
+				const tableGroup = "platform.group";
 				const queryStringGroup = `
 				CREATE TABLE IF NOT EXISTS ${tableGroup}(
 					id serial PRIMARY KEY,
@@ -516,13 +516,13 @@ export const dataBaseInitialization = async () => {
 				);
 
 				CREATE INDEX IF NOT EXISTS idx_group_org_id
-				ON grafanadb.group(org_id);
+				ON platform.group(org_id);
 
 				CREATE INDEX IF NOT EXISTS idx_group_name
-				ON grafanadb.group(name);
+				ON platform.group(name);
 
 				CREATE INDEX IF NOT EXISTS idx_group_group_uid
-				ON grafanadb.group(group_uid);`;
+				ON platform.group(group_uid);`;
 
 				try {
 					await postgresClient.query(queryStringGroup);
@@ -564,7 +564,7 @@ export const dataBaseInitialization = async () => {
 					logger.log("error", `Table ${tableGroup} can not be created: %s`, message);
 				}
 
-				const tableSensorType = "grafanadb.sensor_type";
+				const tableSensorType = "platform.sensor_type";
 				const queryStringSensorType = `
 				CREATE TABLE IF NOT EXISTS ${tableSensorType}(
 					id serial PRIMARY KEY,
@@ -587,7 +587,7 @@ export const dataBaseInitialization = async () => {
 				);
 
 				CREATE INDEX IF NOT EXISTS idx_sensor_type_uid
-				ON grafanadb.sensor_type(sensor_type_uid);`;
+				ON platform.sensor_type(sensor_type_uid);`;
 
 				try {
 					await postgresClient.query(queryStringSensorType);
@@ -620,7 +620,7 @@ export const dataBaseInitialization = async () => {
 					logger.log("error", `Default sensor types for main org can not be created: %s`, message);
 				}
 
-				const tableAssetType = "grafanadb.asset_type";
+				const tableAssetType = "platform.asset_type";
 				const queryStringAssetType = `
 				CREATE TABLE IF NOT EXISTS ${tableAssetType}(
 					id serial PRIMARY KEY,
@@ -644,7 +644,7 @@ export const dataBaseInitialization = async () => {
 				);
 
 				CREATE INDEX IF NOT EXISTS idx_asse_type_uid
-				ON grafanadb.asset_type(asset_type_uid);`;
+				ON platform.asset_type(asset_type_uid);`;
 
 				try {
 					await postgresClient.query(queryStringAssetType);
@@ -654,7 +654,7 @@ export const dataBaseInitialization = async () => {
 					logger.log("error", `Table ${tableAssetType} can not be created: %s`, message);
 				}
 
-				const tableAsset = "grafanadb.asset";
+				const tableAsset = "platform.asset";
 				const queryStringAsset = `
 				CREATE TABLE IF NOT EXISTS ${tableAsset}(
 					id serial PRIMARY KEY,
@@ -671,26 +671,26 @@ export const dataBaseInitialization = async () => {
 					CONSTRAINT chk_asset_context CHECK (context IN ('asset', 'group', 'organization')),
 					CONSTRAINT fk_group_id
 						FOREIGN KEY(group_id)
-							REFERENCES grafanadb.group(id)
+							REFERENCES platform.group(id)
 							ON DELETE CASCADE,
 					CONSTRAINT fk_asset_type_id
 						FOREIGN KEY(asset_type_id)
-							REFERENCES grafanadb.asset_type(id)
+							REFERENCES platform.asset_type(id)
 							ON DELETE CASCADE
 				);
 
 				CREATE INDEX IF NOT EXISTS idx_asset_uid
-				ON grafanadb.asset(asset_uid);
+				ON platform.asset(asset_uid);
 
 				-- an asset is chosen by its description: two assets of a group cannot have the same one
 				-- (the same text, ignoring case and the spaces around it; asset.controller.ts also checks it)
 				CREATE UNIQUE INDEX IF NOT EXISTS uq_asset_group_description
-				ON grafanadb.asset (group_id, lower(btrim(description)));
+				ON platform.asset (group_id, lower(btrim(description)));
 
 				-- the virtual assets (asset/controlRoom.ts): one control room per group, one overview per
 				-- organization (in its default group)
 				CREATE UNIQUE INDEX IF NOT EXISTS uq_asset_virtual_context
-				ON grafanadb.asset (group_id, context) WHERE context <> 'asset';`;
+				ON platform.asset (group_id, context) WHERE context <> 'asset';`;
 
 				try {
 					await postgresClient.query(queryStringAsset);
@@ -700,7 +700,7 @@ export const dataBaseInitialization = async () => {
 					logger.log("error", `Table ${tableAsset} can not be created: %s`, message);
 				}
 
-				const tableS3Folder = "grafanadb.s3_folder";
+				const tableS3Folder = "platform.s3_folder";
 				const queryStringS3Folder = `
 					CREATE TABLE IF NOT EXISTS ${tableS3Folder}(
 						id                  serial       PRIMARY KEY,
@@ -719,28 +719,28 @@ export const dataBaseInitialization = async () => {
 						updated             TIMESTAMPTZ,
 						CONSTRAINT fk_group_id
 							FOREIGN KEY (group_id)
-							REFERENCES grafanadb.group(id)
+							REFERENCES platform.group(id)
 							ON DELETE CASCADE,
 						CONSTRAINT fk_asset_id
 							FOREIGN KEY (asset_id)
-							REFERENCES grafanadb.asset(id)
+							REFERENCES platform.asset(id)
 							ON DELETE CASCADE
 					);
 
 					-- Uniqueness only among ACTIVE rows (partial index)
 					CREATE UNIQUE INDEX IF NOT EXISTS uq_s3_folder_active
-						ON grafanadb.s3_folder(asset_id, folderName)
+						ON platform.s3_folder(asset_id, folderName)
 						WHERE is_current = true;
 
 					-- Standard lookup index
 					CREATE INDEX IF NOT EXISTS idx_s3_folderName
-						ON grafanadb.s3_folder(asset_id, folderName);
+						ON platform.s3_folder(asset_id, folderName);
 
 					-- Index for historical range queries
 					CREATE INDEX IF NOT EXISTS idx_s3_folder_valid
-						ON grafanadb.s3_folder(asset_id, folderName, valid_from, valid_to);
+						ON platform.s3_folder(asset_id, folderName, valid_from, valid_to);
 
-					CREATE OR REPLACE FUNCTION grafanadb.scd2_s3_folder()
+					CREATE OR REPLACE FUNCTION platform.scd2_s3_folder()
 					RETURNS TRIGGER LANGUAGE plpgsql AS $$
 					DECLARE
 						v_new_id integer;
@@ -752,7 +752,7 @@ export const dataBaseInitialization = async () => {
 						END IF;
 
 						-- 1. Close the current row
-						UPDATE grafanadb.s3_folder
+						UPDATE platform.s3_folder
 						SET
 							valid_to   = now(),
 							is_current = false,
@@ -760,7 +760,7 @@ export const dataBaseInitialization = async () => {
 						WHERE id = OLD.id;
 
 						-- 2. Insert new version with counters reset to zero
-						INSERT INTO grafanadb.s3_folder (
+						INSERT INTO platform.s3_folder (
 							group_id, asset_id, folderName, parquet_schema,
 							last_s3_storage, parquet_file_count, parquet_total_bytes,
 							version, valid_from, valid_to, is_current, created, updated
@@ -781,28 +781,28 @@ export const dataBaseInitialization = async () => {
 					$$;
 
 					CREATE OR REPLACE TRIGGER trg_scd2_s3_folder
-						BEFORE UPDATE ON grafanadb.s3_folder
+						BEFORE UPDATE ON platform.s3_folder
 						FOR EACH ROW
 						WHEN (OLD.is_current = true)
-						EXECUTE FUNCTION grafanadb.scd2_s3_folder();
+						EXECUTE FUNCTION platform.scd2_s3_folder();
 
-					CREATE OR REPLACE FUNCTION grafanadb.update_s3_folder(
+					CREATE OR REPLACE FUNCTION platform.update_s3_folder(
 						p_id                integer,
 						p_parquet_schema    jsonb,
 						p_last_s3_storage   TIMESTAMPTZ DEFAULT NULL,
 						p_file_count        integer     DEFAULT NULL,
 						p_total_bytes       bigint      DEFAULT NULL
 					)
-					RETURNS grafanadb.s3_folder LANGUAGE plpgsql AS $$
+					RETURNS platform.s3_folder LANGUAGE plpgsql AS $$
 					DECLARE
-						v_result    grafanadb.s3_folder;
+						v_result    platform.s3_folder;
 						v_active_id integer;
 					BEGIN
 						-- Reset session variable before the operation
 						PERFORM set_config('app.last_scd2_id', '', true);
 
 						-- Fire the UPDATE; the trigger handles SCD2 logic internally
-						UPDATE grafanadb.s3_folder
+						UPDATE platform.s3_folder
 						SET
 							parquet_schema      = COALESCE(p_parquet_schema, parquet_schema),
 							last_s3_storage     = COALESCE(p_last_s3_storage, last_s3_storage),
@@ -820,7 +820,7 @@ export const dataBaseInitialization = async () => {
 
 						-- Fetch and return the active row
 						SELECT * INTO v_result
-						FROM grafanadb.s3_folder
+						FROM platform.s3_folder
 						WHERE id = v_active_id;
 
 						-- Clean up session variable
@@ -839,7 +839,7 @@ export const dataBaseInitialization = async () => {
 					logger.log("error", `Table ${tableS3Folder} can not be created: %s`, message);
 				}
 
-				const tableTopic = "grafanadb.topic";
+				const tableTopic = "platform.topic";
 				const queryStringTopic = `
 				CREATE TABLE IF NOT EXISTS ${tableTopic}(
 					id serial PRIMARY KEY,
@@ -854,16 +854,16 @@ export const dataBaseInitialization = async () => {
 					updated TIMESTAMPTZ,
 					CONSTRAINT fk_group_id
 						FOREIGN KEY(group_id)
-							REFERENCES grafanadb.group(id)
+							REFERENCES platform.group(id)
 							ON DELETE CASCADE
 				);
 
 				CREATE INDEX IF NOT EXISTS idx_topic_uid
-				ON grafanadb.topic(topic_uid);
+				ON platform.topic(topic_uid);
 
 				-- every version of the message schema of each topic (SCD2: valid_from, valid_to, is_current),
 				-- filled by the triggers below (see components/topic/messageSchema.ts)
-				CREATE TABLE IF NOT EXISTS grafanadb.topic_message_schema(
+				CREATE TABLE IF NOT EXISTS platform.topic_message_schema(
 					id              serial      PRIMARY KEY,
 					topic_id        bigint      NOT NULL,
 					version         integer     NOT NULL,
@@ -873,17 +873,17 @@ export const dataBaseInitialization = async () => {
 					is_current      boolean     NOT NULL DEFAULT true,
 					CONSTRAINT fk_topic_id
 						FOREIGN KEY (topic_id)
-						REFERENCES grafanadb.topic(id)
+						REFERENCES platform.topic(id)
 						ON DELETE CASCADE,
 					CONSTRAINT uq_topic_message_schema_version UNIQUE (topic_id, version)
 				);
 
 				CREATE UNIQUE INDEX IF NOT EXISTS uq_topic_message_schema_current
-					ON grafanadb.topic_message_schema(topic_id)
+					ON platform.topic_message_schema(topic_id)
 					WHERE is_current = true;
 
 				-- version of the schema: +1 when it changes (not when it replaces the empty schema {})
-				CREATE OR REPLACE FUNCTION grafanadb.topic_message_schema_version()
+				CREATE OR REPLACE FUNCTION platform.topic_message_schema_version()
 				RETURNS TRIGGER LANGUAGE plpgsql AS $$
 				BEGIN
 					IF TG_OP = 'INSERT' THEN
@@ -898,12 +898,12 @@ export const dataBaseInitialization = async () => {
 				$$;
 
 				CREATE OR REPLACE TRIGGER trg_topic_message_schema_version
-					BEFORE INSERT OR UPDATE OF message_schema, message_schema_version ON grafanadb.topic
+					BEFORE INSERT OR UPDATE OF message_schema, message_schema_version ON platform.topic
 					FOR EACH ROW
-					EXECUTE FUNCTION grafanadb.topic_message_schema_version();
+					EXECUTE FUNCTION platform.topic_message_schema_version();
 
 				-- history: close the current version and open the new one
-				CREATE OR REPLACE FUNCTION grafanadb.topic_message_schema_history()
+				CREATE OR REPLACE FUNCTION platform.topic_message_schema_history()
 				RETURNS TRIGGER LANGUAGE plpgsql AS $$
 				BEGIN
 					IF TG_OP = 'UPDATE' THEN
@@ -912,7 +912,7 @@ export const dataBaseInitialization = async () => {
 						END IF;
 						IF NEW.message_schema_version = OLD.message_schema_version THEN
 							-- the empty schema of this version is replaced
-							UPDATE grafanadb.topic_message_schema
+							UPDATE platform.topic_message_schema
 								SET message_schema = NEW.message_schema, valid_from = now()
 								WHERE topic_id = NEW.id AND version = NEW.message_schema_version AND is_current = true;
 							IF FOUND THEN
@@ -921,10 +921,10 @@ export const dataBaseInitialization = async () => {
 						END IF;
 					END IF;
 
-					UPDATE grafanadb.topic_message_schema
+					UPDATE platform.topic_message_schema
 						SET valid_to = now(), is_current = false
 						WHERE topic_id = NEW.id AND is_current = true;
-					INSERT INTO grafanadb.topic_message_schema (topic_id, version, message_schema)
+					INSERT INTO platform.topic_message_schema (topic_id, version, message_schema)
 						VALUES (NEW.id, NEW.message_schema_version, NEW.message_schema)
 						ON CONFLICT (topic_id, version) DO UPDATE
 						SET message_schema = EXCLUDED.message_schema, valid_from = now(), valid_to = NULL, is_current = true;
@@ -933,9 +933,9 @@ export const dataBaseInitialization = async () => {
 				$$;
 
 				CREATE OR REPLACE TRIGGER trg_topic_message_schema_history
-					AFTER INSERT OR UPDATE OF message_schema ON grafanadb.topic
+					AFTER INSERT OR UPDATE OF message_schema ON platform.topic
 					FOR EACH ROW
-					EXECUTE FUNCTION grafanadb.topic_message_schema_history();`;
+					EXECUTE FUNCTION platform.topic_message_schema_history();`;
 
 				try {
 					await postgresClient.query(queryStringTopic);
@@ -945,7 +945,7 @@ export const dataBaseInitialization = async () => {
 					logger.log("error", `Table ${tableTopic} can not be created: %s`, message);
 				}
 
-				const tableAssetTopic = "grafanadb.asset_topic";
+				const tableAssetTopic = "platform.asset_topic";
 				const queryStringAssetTopic = `
 				CREATE TABLE IF NOT EXISTS ${tableAssetTopic}(
 					asset_id bigint,
@@ -954,11 +954,11 @@ export const dataBaseInitialization = async () => {
 					UNIQUE (asset_id, topic_ref),
 					CONSTRAINT fk_asset_id
 						FOREIGN KEY(asset_id)
-						REFERENCES grafanadb.asset(id)
+						REFERENCES platform.asset(id)
 						ON DELETE CASCADE,
 					CONSTRAINT fk_topic_id
 						FOREIGN KEY(topic_id)
-						REFERENCES grafanadb.topic(id)
+						REFERENCES platform.topic(id)
 						ON DELETE CASCADE		
 				);`;
 
@@ -970,7 +970,7 @@ export const dataBaseInitialization = async () => {
 					logger.log("error", `Table ${tableAssetTopic} can not be created: %s`, message);
 				}
 
-				const tableSensor = "grafanadb.sensor";
+				const tableSensor = "platform.sensor";
 				const queryStringSensor = `
 				CREATE TABLE IF NOT EXISTS ${tableSensor}(
 					id serial PRIMARY KEY,
@@ -986,20 +986,20 @@ export const dataBaseInitialization = async () => {
 					UNIQUE (asset_id, sensor_ref),
 					CONSTRAINT fk_asset_id
 						FOREIGN KEY(asset_id)
-							REFERENCES grafanadb.asset(id)
+							REFERENCES platform.asset(id)
 								ON DELETE CASCADE,
 					CONSTRAINT fk_sensor_type_id
 						FOREIGN KEY(sensor_type_id)
-							REFERENCES grafanadb.sensor_type(id)
+							REFERENCES platform.sensor_type(id)
 								ON DELETE CASCADE,
 					CONSTRAINT fk_sensor_topic_id
 						FOREIGN KEY(topic_id)
-							REFERENCES grafanadb.topic(id)
+							REFERENCES platform.topic(id)
 							  	ON DELETE CASCADE
 				);
 
 				CREATE INDEX IF NOT EXISTS idx_sensor_uid
-				ON grafanadb.sensor(sensor_uid);`;
+				ON platform.sensor(sensor_uid);`;
 
 				try {
 					await postgresClient.query(queryStringSensor);
@@ -1009,14 +1009,14 @@ export const dataBaseInitialization = async () => {
 					logger.log("error", `Table ${tableSensor} can not be created: %s`, message);
 				}
 
-				const tableDigitalTwin = "grafanadb.digital_twin";
+				const tableDigitalTwin = "platform.digital_twin";
 				const queryStringDigitalTwin = `
 				CREATE TABLE IF NOT EXISTS ${tableDigitalTwin}(
 					id serial PRIMARY KEY,
 					group_id bigint,
 					asset_id bigint,
 					-- scope: kept from older versions and always 'Asset' (one digital twin per asset); what an
-					-- asset is (a real one or a control room's) is its context (grafanadb.asset.context)
+					-- asset is (a real one or a control room's) is its context (platform.asset.context)
 					scope VARCHAR(10) NOT NULL DEFAULT 'Asset',
 					digital_twin_uid VARCHAR(40) UNIQUE,
 					description VARCHAR(190),
@@ -1042,11 +1042,11 @@ export const dataBaseInitialization = async () => {
 					UNIQUE (group_id, asset_id, scope),
 					CONSTRAINT fk_group_id
 						FOREIGN KEY(group_id)
-							REFERENCES grafanadb.group(id)
+							REFERENCES platform.group(id)
 							ON DELETE CASCADE,
 					CONSTRAINT fk_asset_id
 						FOREIGN KEY(asset_id)
-							REFERENCES grafanadb.asset(id)
+							REFERENCES platform.asset(id)
 							ON DELETE CASCADE,							
 					CONSTRAINT fk_dashboard_id
 						FOREIGN KEY(dashboard_id)
@@ -1055,7 +1055,7 @@ export const dataBaseInitialization = async () => {
 				);
 
 				CREATE INDEX IF NOT EXISTS idx_digital_twin_uid
-				ON grafanadb.digital_twin(digital_twin_uid);`;
+				ON platform.digital_twin(digital_twin_uid);`;
 
 				try {
 					await postgresClient.query(queryStringDigitalTwin);
@@ -1068,7 +1068,7 @@ export const dataBaseInitialization = async () => {
 				// Knowledge bases (RAG): one row per document of a group's knowledge base (title '' shows the file
 				// name), and the documents each digital twin's AI agents may read (none unless chosen). pipelines reads
 				// them as the pipelines_rag role (SELECT only), which exists only when the CLI created the rag schema.
-				const tableKnowledgeDocument = "grafanadb.knowledge_document";
+				const tableKnowledgeDocument = "platform.knowledge_document";
 				const queryStringKnowledgeDocument = `
 				CREATE TABLE IF NOT EXISTS ${tableKnowledgeDocument}(
 					group_id bigint NOT NULL,
@@ -1079,33 +1079,33 @@ export const dataBaseInitialization = async () => {
 					PRIMARY KEY (group_id, file_name),
 					CONSTRAINT fk_group_id
 						FOREIGN KEY(group_id)
-							REFERENCES grafanadb.group(id)
+							REFERENCES platform.group(id)
 							ON DELETE CASCADE
 				);
 
-				CREATE TABLE IF NOT EXISTS grafanadb.digital_twin_knowledge_document(
+				CREATE TABLE IF NOT EXISTS platform.digital_twin_knowledge_document(
 					digital_twin_id bigint NOT NULL,
 					group_id bigint NOT NULL,
 					file_name VARCHAR(200) NOT NULL,
 					PRIMARY KEY (digital_twin_id, file_name),
 					CONSTRAINT fk_digital_twin_id
 						FOREIGN KEY(digital_twin_id)
-							REFERENCES grafanadb.digital_twin(id)
+							REFERENCES platform.digital_twin(id)
 							ON DELETE CASCADE,
 					CONSTRAINT fk_knowledge_document
 						FOREIGN KEY(group_id, file_name)
-							REFERENCES grafanadb.knowledge_document(group_id, file_name)
+							REFERENCES platform.knowledge_document(group_id, file_name)
 							ON DELETE CASCADE
 				);
 
 				CREATE INDEX IF NOT EXISTS idx_digital_twin_knowledge_document_file
-				ON grafanadb.digital_twin_knowledge_document(group_id, file_name);
+				ON platform.digital_twin_knowledge_document(group_id, file_name);
 
 				DO $$
 				BEGIN
 					IF EXISTS (SELECT FROM pg_roles WHERE rolname = 'pipelines_rag') THEN
-						GRANT USAGE ON SCHEMA grafanadb TO pipelines_rag;
-						GRANT SELECT ON grafanadb.knowledge_document, grafanadb.digital_twin_knowledge_document TO pipelines_rag;
+						GRANT USAGE ON SCHEMA platform TO pipelines_rag;
+						GRANT SELECT ON platform.knowledge_document, platform.digital_twin_knowledge_document TO pipelines_rag;
 					END IF;
 				END
 				$$;`;
@@ -1118,7 +1118,7 @@ export const dataBaseInitialization = async () => {
 					logger.log("error", `Table ${tableKnowledgeDocument} can not be created: %s`, message);
 				}
 
-				const tableDigitalTwinTopic = "grafanadb.digital_twin_topic";
+				const tableDigitalTwinTopic = "platform.digital_twin_topic";
 				const queryStringDigitalTwinTopic = `
 				CREATE TABLE IF NOT EXISTS ${tableDigitalTwinTopic}(
 					digital_twin_id bigint,
@@ -1126,11 +1126,11 @@ export const dataBaseInitialization = async () => {
 					topic_ref VARCHAR(40),
 					CONSTRAINT fk_digital_twin_id
 						FOREIGN KEY(digital_twin_id)
-						REFERENCES grafanadb.digital_twin(id)
+						REFERENCES platform.digital_twin(id)
 						ON DELETE CASCADE,
 					CONSTRAINT fk_topic_id
 						FOREIGN KEY(topic_id)
-						REFERENCES grafanadb.topic(id)
+						REFERENCES platform.topic(id)
 						ON DELETE CASCADE
 				);`;
 
@@ -1142,18 +1142,18 @@ export const dataBaseInitialization = async () => {
 					logger.log("error", `Table ${tableDigitalTwinTopic} can not be created: %s`, message);
 				}
 
-				const tableDigitalTwinSensor = "grafanadb.digital_twin_sensor";
+				const tableDigitalTwinSensor = "platform.digital_twin_sensor";
 				const queryStringDigitalTwinSensor = `
 				CREATE TABLE IF NOT EXISTS ${tableDigitalTwinSensor}(
 					digital_twin_id bigint,
 					sensor_id bigint,
 					CONSTRAINT fk_digital_twin_id
 						FOREIGN KEY(digital_twin_id)
-						REFERENCES grafanadb.digital_twin(id)
+						REFERENCES platform.digital_twin(id)
 						ON DELETE CASCADE,
 					CONSTRAINT fk_sensor_id
 						FOREIGN KEY(sensor_id)
-						REFERENCES grafanadb.sensor(id)
+						REFERENCES platform.sensor(id)
 						ON DELETE CASCADE
 				);`;
 
@@ -1165,7 +1165,7 @@ export const dataBaseInitialization = async () => {
 					logger.log("error", `Table ${tableDigitalTwinSensor} can not be created: %s`, message);
 				}
 
-				const tableMLModel = "grafanadb.ml_model";
+				const tableMLModel = "platform.ml_model";
 				const queryStringMLModel = `
 				CREATE TABLE IF NOT EXISTS ${tableMLModel}(
 					id serial PRIMARY KEY,
@@ -1176,12 +1176,12 @@ export const dataBaseInitialization = async () => {
 					updated TIMESTAMPTZ,
 					CONSTRAINT fk_group_id
 						FOREIGN KEY(group_id)
-							REFERENCES grafanadb.group(id)
+							REFERENCES platform.group(id)
 							ON DELETE CASCADE
 				);
 
 				CREATE INDEX IF NOT EXISTS idx_ml_model__uid
-				ON grafanadb.ml_model(ml_model_uid);`;
+				ON platform.ml_model(ml_model_uid);`;
 
 				try {
 					await postgresClient.query(queryStringMLModel);
@@ -1525,7 +1525,7 @@ export const dataBaseInitialization = async () => {
 					logger.log("error", `Default mobile phone digital twin can not be created: %s`, message);
 				}
 
-				const tableRefreshToken = "grafanadb.refresh_token";
+				const tableRefreshToken = "platform.refresh_token";
 				const queryStringtableRefreshToken = `
 				CREATE TABLE IF NOT EXISTS ${tableRefreshToken}(
 					id serial PRIMARY KEY,
@@ -1541,7 +1541,7 @@ export const dataBaseInitialization = async () => {
 				);
 
 				CREATE INDEX IF NOT EXISTS idx_refresh_token
-				ON grafanadb.refresh_token(token);`;
+				ON platform.refresh_token(token);`;
 
 				try {
 					await postgresClient.query(queryStringtableRefreshToken);
@@ -1554,7 +1554,7 @@ export const dataBaseInitialization = async () => {
 				// One-time codes with which a user links its Telegram account (sent to the
 				// organization's bot as "/link <code>"): Approval nodes only take Telegram
 				// decisions from linked group administrators.
-				const tableTelegramLinkCode = "grafanadb.telegram_link_code";
+				const tableTelegramLinkCode = "platform.telegram_link_code";
 				const queryStringTelegramLinkCode = `
 				CREATE TABLE IF NOT EXISTS ${tableTelegramLinkCode}(
 					code VARCHAR(16) PRIMARY KEY,
@@ -1594,7 +1594,7 @@ export const dataBaseInitialization = async () => {
 					);
 				}
 
-				const tableANatsService = "grafanadb.nats_service";
+				const tableANatsService = "platform.nats_service";
 				const queryStringNatsService = `
 				CREATE TABLE IF NOT EXISTS ${tableANatsService}(
 					id serial PRIMARY KEY,
@@ -1606,12 +1606,12 @@ export const dataBaseInitialization = async () => {
 					updated TIMESTAMPTZ,
 					CONSTRAINT fk_group_id
 						FOREIGN KEY(group_id)
-							REFERENCES grafanadb.group(id)
+							REFERENCES platform.group(id)
 							ON DELETE CASCADE
 				);
 
 				CREATE INDEX IF NOT EXISTS idx_svc_hash
-				ON grafanadb.nats_service(svc_hash);`;
+				ON platform.nats_service(svc_hash);`;
 
 				try {
 					await postgresClient.query(queryStringNatsService);

@@ -9,7 +9,8 @@
     "dev": "cross-env NODE_ENV=development ts-node-dev --poll --respawn --transpile-only ./src/index.ts",
     "start": "cross-env NODE_ENV=production node ./build/index.js",
     "lint": "eslint -c .eslintrc.js --ext .ts ./src",
-    "check:skills": "ts-node --transpile-only ./scripts/checkBuiltinSkills.ts"
+    "check:skills": "ts-node --transpile-only ./scripts/checkBuiltinSkills.ts",
+    "check:schema": "ts-node --transpile-only ./scripts/checkSchema.ts"
   },
   "keywords": [],
   "author": "",

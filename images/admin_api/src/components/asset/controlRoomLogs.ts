@@ -81,10 +81,10 @@ export const getControlRoomLogs = async (
 	const [twins, rows] = await Promise.all([
 		pool.query<TwinLogTopicRow>(
 			`SELECT dt.id, dt.description, a.description AS asset, t.topic_uid AS "topicUid"
-			 FROM grafanadb.digital_twin dt
-			 INNER JOIN grafanadb.asset a ON a.id = dt.asset_id
-			 INNER JOIN grafanadb.digital_twin_topic dtt ON dtt.digital_twin_id = dt.id AND dtt.topic_ref = 'dtmlog'
-			 INNER JOIN grafanadb.topic t ON t.id = dtt.topic_id
+			 FROM platform.digital_twin dt
+			 INNER JOIN platform.asset a ON a.id = dt.asset_id
+			 INNER JOIN platform.digital_twin_topic dtt ON dtt.digital_twin_id = dt.id AND dtt.topic_ref = 'dtmlog'
+			 INNER JOIN platform.topic t ON t.id = dtt.topic_id
 			 WHERE a.group_id = $1 AND a.context = 'asset'`,
 			[groupId]
 		),

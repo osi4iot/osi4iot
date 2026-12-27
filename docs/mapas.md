@@ -324,7 +324,7 @@ Se eligen dos: masa consistente (§9.2) y CFD RANS con OpenFOAM (§9.3).
 - **Validación**: el panel `map` en `viewerLayoutValidation.ts`.
 - **URLs prefirmadas**: las del mapa base (`GET /maps`, `GET /map_url/:name`) y las de los conjuntos geo de una
   diapositiva, como `femResultsAccess.ts`.
-- **Claves de proveedores**: `grafanadb.geo_provider_key (org_id, provider, encrypted_key)`, cifradas como la del LLM.
+- **Claves de proveedores**: `platform.geo_provider_key (org_id, provider, encrypted_key)`, cifradas como la del LLM.
   `PUT/DELETE /geo_provider_key/:orgId/:provider` (Admin de la organización); pipelines las pide con su cuenta de
   servicio.
 - **Migración**: la tabla, con su `ensure…` en `index.ts`.
@@ -464,7 +464,7 @@ Y una skill de uso.
 Decisiones del usuario (2026-12-22): GRIB2 con ecCodes por CGO en pipelines (§14); el orden de la M3: primero las
 claves y AEMET, luego la interpolación de los sensores propios, el radar en teselas, GRIB2 y ERA5.
 
-- **Claves** (`admin_api/src/components/geoProviderKey/`): tabla `grafanadb.geo_provider_key (org_id, provider,
+- **Claves** (`admin_api/src/components/geoProviderKey/`): tabla `platform.geo_provider_key (org_id, provider,
   encrypted_key, key_end, updated_by, updated_at)` con su `ensure…` en cada réplica; proveedores `aemet`, `openmeteo`,
   `meteofrance`, `cds`; cifradas con AES-256-GCM y el contexto `org:<id>:geo:<provider>`;
   `GET /geo_provider_keys/:orgId`, `PUT`/`DELETE /geo_provider_key/:orgId/:provider` (Admin de la organización) y

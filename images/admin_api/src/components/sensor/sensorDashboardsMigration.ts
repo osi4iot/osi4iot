@@ -4,6 +4,7 @@
 // monitoring dashboards of the platform (those of the system monitoring sensors: logs, hosts, containers, volumes,
 // WAL archiver) and those of the digital twins are kept: only their link with the sensor goes.
 import pool from "../../config/dbconfig";
+import { withoutCompatibilityView } from "../../initialization/platformSchema";
 
 // the types of the sensors of the system monitoring asset, whose dashboards are the platform's monitoring
 export const SYSTEM_MONITORING_SENSOR_TYPES = [
@@ -21,26 +22,26 @@ const DASHBOARD_TABLES = ["dashboard_tag", "dashboard_version", "dashboard_acl",
 export const removeSensorDashboards = async (): Promise<number | null> => {
 	const column = await pool.query(
 		`SELECT 1 FROM information_schema.columns
-		WHERE table_schema = 'grafanadb' AND table_name = 'sensor' AND column_name = 'dashboard_id'`
+		WHERE table_schema = 'platform' AND table_name = 'sensor' AND column_name = 'dashboard_id'`
 	);
 	if (!column.rowCount) return null;
 	const client = await pool.connect();
 	try {
 		await client.query("BEGIN");
 		// no sensor is created or deleted meanwhile
-		await client.query("LOCK TABLE grafanadb.sensor IN SHARE ROW EXCLUSIVE MODE");
+		await client.query("LOCK TABLE platform.sensor IN SHARE ROW EXCLUSIVE MODE");
 		const ids = await client.query<{ id: string }>(
-			`SELECT DISTINCT s.dashboard_id AS id FROM grafanadb.sensor s
-			LEFT JOIN grafanadb.sensor_type st ON st.id = s.sensor_type_id
+			`SELECT DISTINCT s.dashboard_id AS id FROM platform.sensor s
+			LEFT JOIN platform.sensor_type st ON st.id = s.sensor_type_id
 			WHERE s.dashboard_id IS NOT NULL
 			AND (st.type IS NULL OR st.type <> ALL($1::text[]))
-			AND NOT EXISTS (SELECT 1 FROM grafanadb.digital_twin dt WHERE dt.dashboard_id = s.dashboard_id)`,
+			AND NOT EXISTS (SELECT 1 FROM platform.digital_twin dt WHERE dt.dashboard_id = s.dashboard_id)`,
 			[SYSTEM_MONITORING_SENSOR_TYPES]
 		);
 		const dashboardIds = ids.rows.map((row) => Number(row.id));
 		// first the columns: their foreign key deletes the sensor with its dashboard (ON DELETE CASCADE)
-		await client.query(
-			`ALTER TABLE grafanadb.sensor DROP COLUMN IF EXISTS dashboard_url, DROP COLUMN IF EXISTS dashboard_id`
+		await withoutCompatibilityView(client, "sensor", () =>
+			client.query(`ALTER TABLE platform.sensor DROP COLUMN IF EXISTS dashboard_url, DROP COLUMN IF EXISTS dashboard_id`)
 		);
 		if (dashboardIds.length > 0) {
 			const tables = await client.query<{ table: string }>(

@@ -331,13 +331,13 @@ export const deleteSensorMeasurementsBeforeSomeDate = async (
 export const topicSensorsMeasurements = async (groupId: number, topic: string): Promise<Measurements> => {
 	const topicUid = topic.replace(/^Topic_/, "");
 	const result = await readQuery(
-		`SELECT grafanadb.sensor.measurements, grafanadb.sensor_type.default_measurements AS "defaultMeasurements"
-		FROM grafanadb.sensor
-		INNER JOIN grafanadb.asset ON grafanadb.sensor.asset_id = grafanadb.asset.id
-		INNER JOIN grafanadb.topic ON grafanadb.topic.id = grafanadb.sensor.topic_id
-		LEFT JOIN grafanadb.sensor_type ON grafanadb.sensor_type.id = grafanadb.sensor.sensor_type_id
-		WHERE grafanadb.asset.group_id = $1 AND grafanadb.topic.topic_uid = $2
-		ORDER BY grafanadb.sensor.id ASC`,
+		`SELECT platform.sensor.measurements, platform.sensor_type.default_measurements AS "defaultMeasurements"
+		FROM platform.sensor
+		INNER JOIN platform.asset ON platform.sensor.asset_id = platform.asset.id
+		INNER JOIN platform.topic ON platform.topic.id = platform.sensor.topic_id
+		LEFT JOIN platform.sensor_type ON platform.sensor_type.id = platform.sensor.sensor_type_id
+		WHERE platform.asset.group_id = $1 AND platform.topic.topic_uid = $2
+		ORDER BY platform.sensor.id ASC`,
 		[groupId, topicUid]
 	);
 	const measurements: Measurements = {};

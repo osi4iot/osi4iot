@@ -202,7 +202,7 @@ export interface ISkillUse {
 export const findSkillUses = async (ref: string, groupId?: number): Promise<ISkillUse[]> => {
 	const params: (string | number)[] = [`%${ref}%`];
 	let query = `SELECT id, digital_twin_uid AS "digitalTwinUid", group_id AS "groupId", pipeline_file_data AS "data"
-		FROM grafanadb.digital_twin WHERE pipeline_file_data LIKE $1`;
+		FROM platform.digital_twin WHERE pipeline_file_data LIKE $1`;
 	if (groupId !== undefined) {
 		params.push(groupId);
 		query += " AND group_id = $2";

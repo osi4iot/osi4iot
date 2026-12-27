@@ -11,7 +11,7 @@
 // - The alarms raised in the period, how long they took to be acknowledged (MTTA), the active ones and the most
 //   repeated (iot_data.alarm), and the approval requests waiting (iot_data.approval).
 // - The resources: the LLM tokens of the month (UTC) against the limits (iot_data.llm_usage), the S3 archives
-//   (grafanadb.s3_folder), and the pipelines: how many are deployed, the NATS subjects where they say their status
+//   (platform.s3_folder), and the pipelines: how many are deployed, the NATS subjects where they say their status
 //   (the panel listens to them), and their failures and the nodes' errors in the kept pipeline logs
 //   (observability.log_entries, 7 days); and the CPU their nodes used, from the lines each pipelines replica writes
 //   once a minute for each digital twin (event "pipeline_cpu", pipelines/nodes/cpuUsage.go), also kept 7 days.
@@ -265,14 +265,14 @@ export const getOverviewResources = async (orgId: number, from: Date): Promise<I
 	const logsFrom = new Date(Math.max(from.getTime(), Date.now() - PIPELINE_LOG_DAYS * 86_400_000));
 	const [groups, s3, twins, org] = await Promise.all([
 		pool.query<{ id: number; groupUid: string; limit: string | number }>(
-			`SELECT id, group_uid AS "groupUid", llm_monthly_token_limit AS "limit" FROM grafanadb.group WHERE org_id = $1`,
+			`SELECT id, group_uid AS "groupUid", llm_monthly_token_limit AS "limit" FROM platform.group WHERE org_id = $1`,
 			[orgId]
 		),
 		pool.query<{ groupId: number; folders: string; bytes: string | null; lastStorage: Date | null }>(
 			`SELECT a.group_id AS "groupId", count(*) AS folders, sum(f.parquet_total_bytes) AS bytes, max(f.last_s3_storage) AS "lastStorage"
-			 FROM grafanadb.s3_folder f
-			 INNER JOIN grafanadb.asset a ON a.id = f.asset_id
-			 INNER JOIN grafanadb.group g ON g.id = a.group_id
+			 FROM platform.s3_folder f
+			 INNER JOIN platform.asset a ON a.id = f.asset_id
+			 INNER JOIN platform.group g ON g.id = a.group_id
 			 WHERE g.org_id = $1 AND f.is_current
 			 GROUP BY a.group_id`,
 			[orgId]
@@ -288,10 +288,10 @@ export const getOverviewResources = async (orgId: number, from: Date): Promise<I
 		}>(
 			`SELECT dt.id, dt.group_id AS "groupId", g.group_uid AS "groupUid", dt.description, dt.digital_twin_uid AS "digitalTwinUid",
 			        t.topic_type AS "topicType", t.topic_uid AS "topicUid"
-			 FROM grafanadb.digital_twin dt
-			 INNER JOIN grafanadb.group g ON g.id = dt.group_id
-			 LEFT JOIN grafanadb.digital_twin_topic dtt ON dtt.digital_twin_id = dt.id AND dtt.topic_ref = 'state2sim'
-			 LEFT JOIN grafanadb.topic t ON t.id = dtt.topic_id
+			 FROM platform.digital_twin dt
+			 INNER JOIN platform.group g ON g.id = dt.group_id
+			 LEFT JOIN platform.digital_twin_topic dtt ON dtt.digital_twin_id = dt.id AND dtt.topic_ref = 'state2sim'
+			 LEFT JOIN platform.topic t ON t.id = dtt.topic_id
 			 WHERE g.org_id = $1 AND dt.pipeline_file_data <> ''
 			 ORDER BY dt.description`,
 			[orgId]
@@ -528,8 +528,8 @@ export const getOrganizationOverview = async (
 
 	const groupRows = await pool.query<GroupAssetRow>(
 		`SELECT g.id, g.name, g.group_uid AS "groupUid", a.asset_uid AS "assetUid", a.description, a.nature
-		 FROM grafanadb.group g
-		 LEFT JOIN grafanadb.asset a ON a.group_id = g.id AND a.context = 'asset'
+		 FROM platform.group g
+		 LEFT JOIN platform.asset a ON a.group_id = g.id AND a.context = 'asset'
 		 WHERE g.org_id = $1
 		 ORDER BY g.name`,
 		[orgId]

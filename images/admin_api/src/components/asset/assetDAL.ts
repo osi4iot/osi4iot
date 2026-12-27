@@ -25,7 +25,7 @@ import { announceAssetGraph, createAssetNode, createMissingGraphNodes, foldersOf
 import { CUSTOM_TYPE } from "../../utils/svgIcon";
 
 export const insertAssetType = async (assetTypeData: IAssetType): Promise<IAssetType> => {
-	const queryString = `INSERT INTO grafanadb.asset_type (org_id, asset_type_uid,
+	const queryString = `INSERT INTO platform.asset_type (org_id, asset_type_uid,
 		type, icon_svg_file_name, icon_svg_string, geolocation_mode, marker_svg_file_name,
 		marker_svg_string, is_predefined, asset_state_format, nature, structure, created, updated)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, NOW(), NOW())
@@ -66,12 +66,12 @@ export const updateAssetTypeByPropName = async (
 	propValue: string | number,
 	assetType: IAssetType
 ): Promise<void> => {
-	const query = `UPDATE grafanadb.asset_type SET type = $1,
+	const query = `UPDATE platform.asset_type SET type = $1,
 	            icon_svg_file_name = $2, icon_svg_string = $3,
 				marker_svg_file_name = $4, marker_svg_string = $5,
 				geolocation_mode = $6, asset_state_format = $7,
 				nature = COALESCE($9, nature), structure = COALESCE($10::jsonb, structure), updated = NOW()
-				WHERE grafanadb.asset_type.${propName} = $8;`;
+				WHERE platform.asset_type.${propName} = $8;`;
 	await pool.query(query, [
 		assetType.type,
 		assetType.iconSvgFileName,
@@ -87,7 +87,7 @@ export const updateAssetTypeByPropName = async (
 };
 
 export const deleteAssetTypeByPropName = async (propName: string, propValue: string | number): Promise<void> => {
-	await pool.query(`DELETE FROM grafanadb.asset_type WHERE ${propName} = $1`, [propValue]);
+	await pool.query(`DELETE FROM platform.asset_type WHERE ${propName} = $1`, [propValue]);
 };
 
 export const createNewAssetType = async (assetTypeData: CreateAssetTypeDto): Promise<IAssetType> => {
@@ -99,58 +99,58 @@ export const createNewAssetType = async (assetTypeData: CreateAssetTypeDto): Pro
 
 export const getAllAssetTypes = async (): Promise<IAssetType[]> => {
 	const response = await readQuery(
-		`SELECT grafanadb.asset_type.id, 
-		grafanadb.asset_type.org_id AS "orgId",
-		grafanadb.asset_type.asset_type_uid AS "assetTypeUid",
-		grafanadb.asset_type.type,
-		grafanadb.asset_type.icon_svg_file_name AS "iconSvgFileName",
-		grafanadb.asset_type.icon_svg_string AS "iconSvgString",
-		grafanadb.asset_type.geolocation_mode AS "geolocationMode",
-		grafanadb.asset_type.marker_svg_file_name AS "markerSvgFileName",
-		grafanadb.asset_type.marker_svg_string AS "markerSvgString",
-		grafanadb.asset_type.asset_state_format AS "assetStateFormat",
-		grafanadb.asset_type.is_predefined AS "isPredefined",
-		grafanadb.asset_type.org_id IS NULL AS "isPlatform",
-		grafanadb.asset_type.nature,
-		grafanadb.asset_type.structure,
-		CASE WHEN grafanadb.asset_type.twin IS NULL THEN NULL ELSE jsonb_build_object(
-			'files', grafanadb.asset_type.twin->'files', 'savedFrom', grafanadb.asset_type.twin->'savedFrom',
-			'savedAt', grafanadb.asset_type.twin->'savedAt', 'description', grafanadb.asset_type.twin->'description',
-			'slides', jsonb_array_length(COALESCE(grafanadb.asset_type.twin->'slideModels', '[]'::jsonb)),
-			'complete', COALESCE(grafanadb.asset_type.twin->'complete', 'true'::jsonb)) END AS "twinSummary",
-		grafanadb.asset_type.created, grafanadb.asset_type.updated
-		FROM grafanadb.asset_type
-		ORDER BY grafanadb.asset_type.id  ASC;`
+		`SELECT platform.asset_type.id, 
+		platform.asset_type.org_id AS "orgId",
+		platform.asset_type.asset_type_uid AS "assetTypeUid",
+		platform.asset_type.type,
+		platform.asset_type.icon_svg_file_name AS "iconSvgFileName",
+		platform.asset_type.icon_svg_string AS "iconSvgString",
+		platform.asset_type.geolocation_mode AS "geolocationMode",
+		platform.asset_type.marker_svg_file_name AS "markerSvgFileName",
+		platform.asset_type.marker_svg_string AS "markerSvgString",
+		platform.asset_type.asset_state_format AS "assetStateFormat",
+		platform.asset_type.is_predefined AS "isPredefined",
+		platform.asset_type.org_id IS NULL AS "isPlatform",
+		platform.asset_type.nature,
+		platform.asset_type.structure,
+		CASE WHEN platform.asset_type.twin IS NULL THEN NULL ELSE jsonb_build_object(
+			'files', platform.asset_type.twin->'files', 'savedFrom', platform.asset_type.twin->'savedFrom',
+			'savedAt', platform.asset_type.twin->'savedAt', 'description', platform.asset_type.twin->'description',
+			'slides', jsonb_array_length(COALESCE(platform.asset_type.twin->'slideModels', '[]'::jsonb)),
+			'complete', COALESCE(platform.asset_type.twin->'complete', 'true'::jsonb)) END AS "twinSummary",
+		platform.asset_type.created, platform.asset_type.updated
+		FROM platform.asset_type
+		ORDER BY platform.asset_type.id  ASC;`
 	);
 	return response.rows as IAssetType[];
 };
 
 export const getAssetTypesByOrgsIdArray = async (orgsIdArray: number[]): Promise<IAssetType[]> => {
 	const response = await readQuery(
-		`SELECT grafanadb.asset_type.id, 
-		grafanadb.asset_type.org_id AS "orgId",
-		grafanadb.asset_type.asset_type_uid AS "assetTypeUid",
-		grafanadb.asset_type.type,
-		grafanadb.asset_type.icon_svg_file_name AS "iconSvgFileName",
-		grafanadb.asset_type.icon_svg_string AS "iconSvgString",
-		grafanadb.asset_type.geolocation_mode AS "geolocationMode",
-		grafanadb.asset_type.marker_svg_file_name AS "markerSvgFileName",
-		grafanadb.asset_type.marker_svg_string AS "markerSvgString",
-		grafanadb.asset_type.asset_state_format AS "assetStateFormat",
-		grafanadb.asset_type.is_predefined AS "isPredefined",
-		grafanadb.asset_type.org_id IS NULL AS "isPlatform",
-		grafanadb.asset_type.nature,
-		grafanadb.asset_type.structure,
-		CASE WHEN grafanadb.asset_type.twin IS NULL THEN NULL ELSE jsonb_build_object(
-			'files', grafanadb.asset_type.twin->'files', 'savedFrom', grafanadb.asset_type.twin->'savedFrom',
-			'savedAt', grafanadb.asset_type.twin->'savedAt', 'description', grafanadb.asset_type.twin->'description',
-			'slides', jsonb_array_length(COALESCE(grafanadb.asset_type.twin->'slideModels', '[]'::jsonb)),
-			'complete', COALESCE(grafanadb.asset_type.twin->'complete', 'true'::jsonb)) END AS "twinSummary",
-		grafanadb.asset_type.created, grafanadb.asset_type.updated
-		FROM grafanadb.asset_type
+		`SELECT platform.asset_type.id, 
+		platform.asset_type.org_id AS "orgId",
+		platform.asset_type.asset_type_uid AS "assetTypeUid",
+		platform.asset_type.type,
+		platform.asset_type.icon_svg_file_name AS "iconSvgFileName",
+		platform.asset_type.icon_svg_string AS "iconSvgString",
+		platform.asset_type.geolocation_mode AS "geolocationMode",
+		platform.asset_type.marker_svg_file_name AS "markerSvgFileName",
+		platform.asset_type.marker_svg_string AS "markerSvgString",
+		platform.asset_type.asset_state_format AS "assetStateFormat",
+		platform.asset_type.is_predefined AS "isPredefined",
+		platform.asset_type.org_id IS NULL AS "isPlatform",
+		platform.asset_type.nature,
+		platform.asset_type.structure,
+		CASE WHEN platform.asset_type.twin IS NULL THEN NULL ELSE jsonb_build_object(
+			'files', platform.asset_type.twin->'files', 'savedFrom', platform.asset_type.twin->'savedFrom',
+			'savedAt', platform.asset_type.twin->'savedAt', 'description', platform.asset_type.twin->'description',
+			'slides', jsonb_array_length(COALESCE(platform.asset_type.twin->'slideModels', '[]'::jsonb)),
+			'complete', COALESCE(platform.asset_type.twin->'complete', 'true'::jsonb)) END AS "twinSummary",
+		platform.asset_type.created, platform.asset_type.updated
+		FROM platform.asset_type
 		-- (and the platform's templates, of every organization: org_id NULL, stage G3d)
-		WHERE (grafanadb.asset_type.org_id = ANY($1::bigint[]) OR grafanadb.asset_type.org_id IS NULL)
-		ORDER BY grafanadb.asset_type.id  ASC;`,
+		WHERE (platform.asset_type.org_id = ANY($1::bigint[]) OR platform.asset_type.org_id IS NULL)
+		ORDER BY platform.asset_type.id  ASC;`,
 		[orgsIdArray]
 	);
 	return response.rows as IAssetType[];
@@ -158,29 +158,29 @@ export const getAssetTypesByOrgsIdArray = async (orgsIdArray: number[]): Promise
 
 export const getAssetTypesByOrgId = async (orgId: number): Promise<IAssetType[]> => {
 	const response = await readQuery(
-		`SELECT grafanadb.asset_type.id, 
-			grafanadb.asset_type.org_id AS "orgId",
-			grafanadb.asset_type.asset_type_uid AS "assetTypeUid",
-			grafanadb.asset_type.type,
-			grafanadb.asset_type.icon_svg_file_name AS "iconSvgFileName",
-			grafanadb.asset_type.icon_svg_string AS "iconSvgString",
-			grafanadb.asset_type.geolocation_mode AS "geolocationMode",
-			grafanadb.asset_type.marker_svg_file_name AS "markerSvgFileName",
-			grafanadb.asset_type.marker_svg_string AS "markerSvgString",
-			grafanadb.asset_type.asset_state_format AS "assetStateFormat",
-			grafanadb.asset_type.is_predefined AS "isPredefined",
-		grafanadb.asset_type.org_id IS NULL AS "isPlatform",
-		grafanadb.asset_type.nature,
-		grafanadb.asset_type.structure,
-		CASE WHEN grafanadb.asset_type.twin IS NULL THEN NULL ELSE jsonb_build_object(
-			'files', grafanadb.asset_type.twin->'files', 'savedFrom', grafanadb.asset_type.twin->'savedFrom',
-			'savedAt', grafanadb.asset_type.twin->'savedAt', 'description', grafanadb.asset_type.twin->'description',
-			'slides', jsonb_array_length(COALESCE(grafanadb.asset_type.twin->'slideModels', '[]'::jsonb)),
-			'complete', COALESCE(grafanadb.asset_type.twin->'complete', 'true'::jsonb)) END AS "twinSummary",
-			grafanadb.asset_type.created, grafanadb.asset_type.updated
-			FROM grafanadb.asset_type
-			WHERE (grafanadb.asset_type.org_id = $1 OR grafanadb.asset_type.org_id IS NULL)
-			ORDER BY grafanadb.asset_type.id  ASC;`,
+		`SELECT platform.asset_type.id, 
+			platform.asset_type.org_id AS "orgId",
+			platform.asset_type.asset_type_uid AS "assetTypeUid",
+			platform.asset_type.type,
+			platform.asset_type.icon_svg_file_name AS "iconSvgFileName",
+			platform.asset_type.icon_svg_string AS "iconSvgString",
+			platform.asset_type.geolocation_mode AS "geolocationMode",
+			platform.asset_type.marker_svg_file_name AS "markerSvgFileName",
+			platform.asset_type.marker_svg_string AS "markerSvgString",
+			platform.asset_type.asset_state_format AS "assetStateFormat",
+			platform.asset_type.is_predefined AS "isPredefined",
+		platform.asset_type.org_id IS NULL AS "isPlatform",
+		platform.asset_type.nature,
+		platform.asset_type.structure,
+		CASE WHEN platform.asset_type.twin IS NULL THEN NULL ELSE jsonb_build_object(
+			'files', platform.asset_type.twin->'files', 'savedFrom', platform.asset_type.twin->'savedFrom',
+			'savedAt', platform.asset_type.twin->'savedAt', 'description', platform.asset_type.twin->'description',
+			'slides', jsonb_array_length(COALESCE(platform.asset_type.twin->'slideModels', '[]'::jsonb)),
+			'complete', COALESCE(platform.asset_type.twin->'complete', 'true'::jsonb)) END AS "twinSummary",
+			platform.asset_type.created, platform.asset_type.updated
+			FROM platform.asset_type
+			WHERE (platform.asset_type.org_id = $1 OR platform.asset_type.org_id IS NULL)
+			ORDER BY platform.asset_type.id  ASC;`,
 		[orgId]
 	);
 	return response.rows as IAssetType[];
@@ -192,29 +192,29 @@ export const getAssetTypeByPropName = async (
 	propValue: string | number
 ): Promise<IAssetType> => {
 	const response = await readQuery(
-		`SELECT grafanadb.asset_type.id, 
-		grafanadb.asset_type.org_id AS "orgId",
-		grafanadb.asset_type.asset_type_uid AS "assetTypeUid",
-		grafanadb.asset_type.type,
-		grafanadb.asset_type.icon_svg_file_name AS "iconSvgFileName",
-		grafanadb.asset_type.icon_svg_string AS "iconSvgString",
-		grafanadb.asset_type.geolocation_mode AS "geolocationMode",
-		grafanadb.asset_type.marker_svg_file_name AS "markerSvgFileName",
-		grafanadb.asset_type.marker_svg_string AS "markerSvgString",
-		grafanadb.asset_type.asset_state_format AS "assetStateFormat",
-		grafanadb.asset_type.is_predefined AS "isPredefined",
-		grafanadb.asset_type.org_id IS NULL AS "isPlatform",
-		grafanadb.asset_type.nature,
-		grafanadb.asset_type.structure,
-		CASE WHEN grafanadb.asset_type.twin IS NULL THEN NULL ELSE jsonb_build_object(
-			'files', grafanadb.asset_type.twin->'files', 'savedFrom', grafanadb.asset_type.twin->'savedFrom',
-			'savedAt', grafanadb.asset_type.twin->'savedAt', 'description', grafanadb.asset_type.twin->'description',
-			'slides', jsonb_array_length(COALESCE(grafanadb.asset_type.twin->'slideModels', '[]'::jsonb)),
-			'complete', COALESCE(grafanadb.asset_type.twin->'complete', 'true'::jsonb)) END AS "twinSummary",
-		grafanadb.asset_type.created, grafanadb.asset_type.updated
-		FROM grafanadb.asset_type
-		WHERE grafanadb.asset_type.${propName} = $1 AND
-		(grafanadb.asset_type.org_id = $2 OR grafanadb.asset_type.org_id IS NULL)`,
+		`SELECT platform.asset_type.id, 
+		platform.asset_type.org_id AS "orgId",
+		platform.asset_type.asset_type_uid AS "assetTypeUid",
+		platform.asset_type.type,
+		platform.asset_type.icon_svg_file_name AS "iconSvgFileName",
+		platform.asset_type.icon_svg_string AS "iconSvgString",
+		platform.asset_type.geolocation_mode AS "geolocationMode",
+		platform.asset_type.marker_svg_file_name AS "markerSvgFileName",
+		platform.asset_type.marker_svg_string AS "markerSvgString",
+		platform.asset_type.asset_state_format AS "assetStateFormat",
+		platform.asset_type.is_predefined AS "isPredefined",
+		platform.asset_type.org_id IS NULL AS "isPlatform",
+		platform.asset_type.nature,
+		platform.asset_type.structure,
+		CASE WHEN platform.asset_type.twin IS NULL THEN NULL ELSE jsonb_build_object(
+			'files', platform.asset_type.twin->'files', 'savedFrom', platform.asset_type.twin->'savedFrom',
+			'savedAt', platform.asset_type.twin->'savedAt', 'description', platform.asset_type.twin->'description',
+			'slides', jsonb_array_length(COALESCE(platform.asset_type.twin->'slideModels', '[]'::jsonb)),
+			'complete', COALESCE(platform.asset_type.twin->'complete', 'true'::jsonb)) END AS "twinSummary",
+		platform.asset_type.created, platform.asset_type.updated
+		FROM platform.asset_type
+		WHERE platform.asset_type.${propName} = $1 AND
+		(platform.asset_type.org_id = $2 OR platform.asset_type.org_id IS NULL)`,
 		[propValue, orgId]
 	);
 	return response.rows[0] as IAssetType;
@@ -222,43 +222,43 @@ export const getAssetTypeByPropName = async (
 
 export const getAssetTypeByTypeAndOrgId = async (orgId: number, type: string): Promise<IAssetType> => {
 	const response = await readQuery(
-		`SELECT grafanadb.asset_type.id, 
-		grafanadb.asset_type.org_id AS "orgId",
-		grafanadb.asset_type.asset_type_uid AS "assetTypeUid",
-		grafanadb.asset_type.type,
-		grafanadb.asset_type.icon_svg_file_name AS "iconSvgFileName",
-		grafanadb.asset_type.icon_svg_string AS "iconSvgString",
-		grafanadb.asset_type.geolocation_mode AS "geolocationMode",
-		grafanadb.asset_type.marker_svg_file_name AS "markerSvgFileName",
-		grafanadb.asset_type.marker_svg_string AS "markerSvgString",
-		grafanadb.asset_type.asset_state_format AS "assetStateFormat",
-		grafanadb.asset_type.is_predefined AS "isPredefined",
-		grafanadb.asset_type.org_id IS NULL AS "isPlatform",
-		grafanadb.asset_type.nature,
-		grafanadb.asset_type.structure,
-		CASE WHEN grafanadb.asset_type.twin IS NULL THEN NULL ELSE jsonb_build_object(
-			'files', grafanadb.asset_type.twin->'files', 'savedFrom', grafanadb.asset_type.twin->'savedFrom',
-			'savedAt', grafanadb.asset_type.twin->'savedAt', 'description', grafanadb.asset_type.twin->'description',
-			'slides', jsonb_array_length(COALESCE(grafanadb.asset_type.twin->'slideModels', '[]'::jsonb)),
-			'complete', COALESCE(grafanadb.asset_type.twin->'complete', 'true'::jsonb)) END AS "twinSummary",
-		grafanadb.asset_type.created, grafanadb.asset_type.updated
-		FROM grafanadb.asset_type
-		WHERE grafanadb.asset_type.type = $1 AND
-		(grafanadb.asset_type.org_id = $2 OR grafanadb.asset_type.org_id IS NULL)`,
+		`SELECT platform.asset_type.id, 
+		platform.asset_type.org_id AS "orgId",
+		platform.asset_type.asset_type_uid AS "assetTypeUid",
+		platform.asset_type.type,
+		platform.asset_type.icon_svg_file_name AS "iconSvgFileName",
+		platform.asset_type.icon_svg_string AS "iconSvgString",
+		platform.asset_type.geolocation_mode AS "geolocationMode",
+		platform.asset_type.marker_svg_file_name AS "markerSvgFileName",
+		platform.asset_type.marker_svg_string AS "markerSvgString",
+		platform.asset_type.asset_state_format AS "assetStateFormat",
+		platform.asset_type.is_predefined AS "isPredefined",
+		platform.asset_type.org_id IS NULL AS "isPlatform",
+		platform.asset_type.nature,
+		platform.asset_type.structure,
+		CASE WHEN platform.asset_type.twin IS NULL THEN NULL ELSE jsonb_build_object(
+			'files', platform.asset_type.twin->'files', 'savedFrom', platform.asset_type.twin->'savedFrom',
+			'savedAt', platform.asset_type.twin->'savedAt', 'description', platform.asset_type.twin->'description',
+			'slides', jsonb_array_length(COALESCE(platform.asset_type.twin->'slideModels', '[]'::jsonb)),
+			'complete', COALESCE(platform.asset_type.twin->'complete', 'true'::jsonb)) END AS "twinSummary",
+		platform.asset_type.created, platform.asset_type.updated
+		FROM platform.asset_type
+		WHERE platform.asset_type.type = $1 AND
+		(platform.asset_type.org_id = $2 OR platform.asset_type.org_id IS NULL)`,
 		[type, orgId]
 	);
 	return response.rows[0] as IAssetType;
 };
 
 export const getNumAssetTypes = async (): Promise<number> => {
-	const result = await readQuery(`SELECT COUNT(*) FROM grafanadb.asset_type;`);
+	const result = await readQuery(`SELECT COUNT(*) FROM platform.asset_type;`);
 	return parseInt(result.rows[0].count, 10);
 };
 
 export const getNumAssetTypesByOrgsIdArray = async (orgsIdArray: number[]): Promise<number> => {
 	const result = await readQuery(
-		`SELECT COUNT(*) FROM grafanadb.asset_type
-		WHERE grafanadb.asset_type.org_id = ANY($1::bigint[])`,
+		`SELECT COUNT(*) FROM platform.asset_type
+		WHERE platform.asset_type.org_id = ANY($1::bigint[])`,
 		[orgsIdArray]
 	);
 	return parseInt(result.rows[0].count, 10);
@@ -273,7 +273,7 @@ export const isAssetDescriptionTaken = async (
 	exceptAssetId: number | null = null
 ): Promise<boolean> => {
 	const result = await pool.query(
-		`SELECT 1 FROM grafanadb.asset
+		`SELECT 1 FROM platform.asset
 		WHERE group_id = $1 AND lower(btrim(description)) = lower(btrim($2))
 		AND ($3::bigint IS NULL OR id <> $3)
 		LIMIT 1`,
@@ -287,7 +287,7 @@ const positionOf = (asset: IAsset): string | null =>
 	asset.nature === "conceptual" ? null : `(${asset.longitude},${asset.latitude})`;
 
 export const insertAsset = async (assetData: IAsset): Promise<IAsset> => {
-	const queryString = `INSERT INTO grafanadb.asset (group_id, asset_uid,
+	const queryString = `INSERT INTO platform.asset (group_id, asset_uid,
 		asset_type_id, description, geolocation, icon_radio, icon_size_factor,
 		context, nature, type_name, icon_svg_file_name, icon_svg_string, marker_svg_string, geolocation_mode,
 		created, updated)
@@ -458,7 +458,7 @@ export const updateAssetByPropName = async (
 	// what changes in the look of a custom asset; null: it is not changed here (that of a template, by its trigger)
 	look: ICustomLook | null = null
 ): Promise<void> => {
-	const query = `UPDATE grafanadb.asset SET description = $1,
+	const query = `UPDATE platform.asset SET description = $1,
 				geolocation = $2, icon_radio = $3,
 				icon_size_factor = $4,
 				asset_type_id = $5, nature = $7,
@@ -466,7 +466,7 @@ export const updateAssetByPropName = async (
 				icon_svg_file_name = COALESCE($10, icon_svg_file_name),
 				marker_svg_string = COALESCE($11, marker_svg_string),
 				geolocation_mode = COALESCE($12, geolocation_mode), updated = NOW()
-				WHERE grafanadb.asset.${propName} = $6;`;
+				WHERE platform.asset.${propName} = $6;`;
 	await pool.query(query, [
 		asset.description,
 		positionOf(asset),
@@ -485,9 +485,9 @@ export const updateAssetByPropName = async (
 };
 
 export const deleteAssetByPropName = async (propName: string, propValue: string | number): Promise<void> => {
-	const before = await pool.query<{ id: string }>(`SELECT id FROM grafanadb.asset WHERE ${propName} = $1`, [propValue]);
+	const before = await pool.query<{ id: string }>(`SELECT id FROM platform.asset WHERE ${propName} = $1`, [propValue]);
 	const folders = before.rows[0] ? await foldersOfAsset(Number(before.rows[0].id)) : [];
-	const result = await pool.query(`DELETE FROM grafanadb.asset WHERE ${propName} = $1 RETURNING id, group_id AS "groupId", asset_uid AS "assetUid"`, [propValue]);
+	const result = await pool.query(`DELETE FROM platform.asset WHERE ${propName} = $1 RETURNING id, group_id AS "groupId", asset_uid AS "assetUid"`, [propValue]);
 	const context = {
 		groupId: result.rows[0].groupId,
 	};
@@ -518,27 +518,27 @@ export const checkInitialAssetGeolocation = async (group: IGroup, assetData: Cre
 
 export const getAssetByPropName = async (propName: string, propValue: string | number): Promise<IAsset> => {
 	const response = await readQuery(
-		`SELECT grafanadb.asset.id, grafanadb.group.org_id AS "orgId",
-		grafanadb.asset.group_id AS "groupId", grafanadb.asset.asset_uid AS "assetUid",
-		grafanadb.asset.description,
-		grafanadb.asset.type_name AS "assetType",
-		grafanadb.asset.asset_type_id AS "assetTypeId",
-		grafanadb.asset.icon_svg_string AS "iconSvgString",
-		grafanadb.asset.marker_svg_string AS "markerSvgString",
-		grafanadb.asset.floor_id AS "floorId", grafanadb.asset.space_id AS "spaceId",
-		grafanadb.asset.geolocation_mode AS "geolocationMode",
-		grafanadb.asset.icon_radio AS "iconRadio",
-		grafanadb.asset.icon_size_factor AS "iconSizeFactor",
-		grafanadb.asset.context,
+		`SELECT platform.asset.id, platform.group.org_id AS "orgId",
+		platform.asset.group_id AS "groupId", platform.asset.asset_uid AS "assetUid",
+		platform.asset.description,
+		platform.asset.type_name AS "assetType",
+		platform.asset.asset_type_id AS "assetTypeId",
+		platform.asset.icon_svg_string AS "iconSvgString",
+		platform.asset.marker_svg_string AS "markerSvgString",
+		platform.asset.floor_id AS "floorId", platform.asset.space_id AS "spaceId",
+		platform.asset.geolocation_mode AS "geolocationMode",
+		platform.asset.icon_radio AS "iconRadio",
+		platform.asset.icon_size_factor AS "iconSizeFactor",
+		platform.asset.context,
 		graph_parent.parent_asset_id AS "parentAssetId",
-		grafanadb.asset.nature,
-		COALESCE(grafanadb.asset.geolocation[0], 0) AS longitude,
-		COALESCE(grafanadb.asset.geolocation[1], 0) AS latitude, 
-		grafanadb.asset.created, grafanadb.asset.updated
-		FROM grafanadb.asset
-		INNER JOIN grafanadb.group ON grafanadb.asset.group_id = grafanadb.group.id
-		LEFT JOIN grafanadb.asset_graph_parent graph_parent ON graph_parent.asset_id = grafanadb.asset.id
-		WHERE grafanadb.asset.${propName} = $1`,
+		platform.asset.nature,
+		COALESCE(platform.asset.geolocation[0], 0) AS longitude,
+		COALESCE(platform.asset.geolocation[1], 0) AS latitude, 
+		platform.asset.created, platform.asset.updated
+		FROM platform.asset
+		INNER JOIN platform.group ON platform.asset.group_id = platform.group.id
+		LEFT JOIN platform.asset_graph_parent graph_parent ON graph_parent.asset_id = platform.asset.id
+		WHERE platform.asset.${propName} = $1`,
 		[propValue]
 	);
 	return response.rows[0] as IAsset;
@@ -546,60 +546,60 @@ export const getAssetByPropName = async (propName: string, propValue: string | n
 
 export const getAllAssets = async (): Promise<IAsset[]> => {
 	const response = await readQuery(
-		`SELECT grafanadb.asset.id, grafanadb.group.org_id AS "orgId",
-		grafanadb.asset.group_id AS "groupId", grafanadb.asset.asset_uid AS "assetUid",
-		grafanadb.asset.description,
-		grafanadb.asset.type_name AS "assetType",
-		grafanadb.asset.asset_type_id AS "assetTypeId",
-		grafanadb.asset.icon_svg_string AS "iconSvgString",
-		grafanadb.asset.marker_svg_string AS "markerSvgString",
-		grafanadb.asset.floor_id AS "floorId", grafanadb.asset.space_id AS "spaceId",
-		grafanadb.asset.geolocation_mode AS "geolocationMode",
-		grafanadb.asset.icon_radio AS "iconRadio",
-		grafanadb.asset.icon_size_factor AS "iconSizeFactor",
-		grafanadb.asset.context,
+		`SELECT platform.asset.id, platform.group.org_id AS "orgId",
+		platform.asset.group_id AS "groupId", platform.asset.asset_uid AS "assetUid",
+		platform.asset.description,
+		platform.asset.type_name AS "assetType",
+		platform.asset.asset_type_id AS "assetTypeId",
+		platform.asset.icon_svg_string AS "iconSvgString",
+		platform.asset.marker_svg_string AS "markerSvgString",
+		platform.asset.floor_id AS "floorId", platform.asset.space_id AS "spaceId",
+		platform.asset.geolocation_mode AS "geolocationMode",
+		platform.asset.icon_radio AS "iconRadio",
+		platform.asset.icon_size_factor AS "iconSizeFactor",
+		platform.asset.context,
 		graph_parent.parent_asset_id AS "parentAssetId",
-		grafanadb.asset.nature,
-		COALESCE(grafanadb.asset.geolocation[0], 0) AS longitude,
-		COALESCE(grafanadb.asset.geolocation[1], 0) AS latitude, 
-		grafanadb.asset.created, grafanadb.asset.updated
-		FROM grafanadb.asset
-		INNER JOIN grafanadb.group ON grafanadb.asset.group_id = grafanadb.group.id
-		LEFT JOIN grafanadb.asset_graph_parent graph_parent ON graph_parent.asset_id = grafanadb.asset.id
-		ORDER BY grafanadb.asset.id  ASC;`);
+		platform.asset.nature,
+		COALESCE(platform.asset.geolocation[0], 0) AS longitude,
+		COALESCE(platform.asset.geolocation[1], 0) AS latitude, 
+		platform.asset.created, platform.asset.updated
+		FROM platform.asset
+		INNER JOIN platform.group ON platform.asset.group_id = platform.group.id
+		LEFT JOIN platform.asset_graph_parent graph_parent ON graph_parent.asset_id = platform.asset.id
+		ORDER BY platform.asset.id  ASC;`);
 	return response.rows as IAsset[];
 };
 
 export const getNumAssets = async (): Promise<number> => {
-	const result = await readQuery(`SELECT COUNT(*) FROM grafanadb.asset;`);
+	const result = await readQuery(`SELECT COUNT(*) FROM platform.asset;`);
 	return parseInt(result.rows[0].count, 10);
 };
 
 export const getAssetsByGroupId = async (groupId: number): Promise<IAsset[]> => {
 	// This function is used to update Group. For this reason it used pool instead of readPool.
 	const response = await pool.query(
-		`SELECT grafanadb.asset.id, grafanadb.group.org_id AS "orgId",
-		grafanadb.asset.group_id AS "groupId", grafanadb.asset.asset_uid AS "assetUid",
-		grafanadb.asset.description,
-		grafanadb.asset.type_name AS "assetType",
-		grafanadb.asset.asset_type_id AS "assetTypeId",
-		grafanadb.asset.icon_svg_string AS "iconSvgString",
-		grafanadb.asset.marker_svg_string AS "markerSvgString",
-		grafanadb.asset.floor_id AS "floorId", grafanadb.asset.space_id AS "spaceId",
-		grafanadb.asset.geolocation_mode AS "geolocationMode",
-		grafanadb.asset.icon_radio AS "iconRadio",
-		grafanadb.asset.icon_size_factor AS "iconSizeFactor",
-		grafanadb.asset.context,
+		`SELECT platform.asset.id, platform.group.org_id AS "orgId",
+		platform.asset.group_id AS "groupId", platform.asset.asset_uid AS "assetUid",
+		platform.asset.description,
+		platform.asset.type_name AS "assetType",
+		platform.asset.asset_type_id AS "assetTypeId",
+		platform.asset.icon_svg_string AS "iconSvgString",
+		platform.asset.marker_svg_string AS "markerSvgString",
+		platform.asset.floor_id AS "floorId", platform.asset.space_id AS "spaceId",
+		platform.asset.geolocation_mode AS "geolocationMode",
+		platform.asset.icon_radio AS "iconRadio",
+		platform.asset.icon_size_factor AS "iconSizeFactor",
+		platform.asset.context,
 		graph_parent.parent_asset_id AS "parentAssetId",
-		grafanadb.asset.nature,
-		COALESCE(grafanadb.asset.geolocation[0], 0) AS longitude,
-		COALESCE(grafanadb.asset.geolocation[1], 0) AS latitude, 
-		grafanadb.asset.created, grafanadb.asset.updated
-		FROM grafanadb.asset
-		INNER JOIN grafanadb.group ON grafanadb.asset.group_id = grafanadb.group.id
-		LEFT JOIN grafanadb.asset_graph_parent graph_parent ON graph_parent.asset_id = grafanadb.asset.id
-		WHERE grafanadb.asset.group_id = $1
-		ORDER BY grafanadb.asset.id  ASC;`,
+		platform.asset.nature,
+		COALESCE(platform.asset.geolocation[0], 0) AS longitude,
+		COALESCE(platform.asset.geolocation[1], 0) AS latitude, 
+		platform.asset.created, platform.asset.updated
+		FROM platform.asset
+		INNER JOIN platform.group ON platform.asset.group_id = platform.group.id
+		LEFT JOIN platform.asset_graph_parent graph_parent ON graph_parent.asset_id = platform.asset.id
+		WHERE platform.asset.group_id = $1
+		ORDER BY platform.asset.id  ASC;`,
 		[groupId]
 	);
 	return response.rows as IAsset[];
@@ -607,28 +607,28 @@ export const getAssetsByGroupId = async (groupId: number): Promise<IAsset[]> => 
 
 export const getAssetsByGroupsIdArray = async (groupsIdArray: number[]): Promise<IAsset[]> => {
 	const response = await readQuery(
-		`SELECT grafanadb.asset.id, grafanadb.group.org_id AS "orgId",
-		grafanadb.asset.group_id AS "groupId", grafanadb.asset.asset_uid AS "assetUid",
-		grafanadb.asset.description,
-		grafanadb.asset.type_name AS "assetType",
-		grafanadb.asset.asset_type_id AS "assetTypeId",
-		grafanadb.asset.icon_svg_string AS "iconSvgString",
-		grafanadb.asset.marker_svg_string AS "markerSvgString",
-		grafanadb.asset.floor_id AS "floorId", grafanadb.asset.space_id AS "spaceId",
-		grafanadb.asset.geolocation_mode AS "geolocationMode",
-		grafanadb.asset.icon_radio AS "iconRadio",
-		grafanadb.asset.icon_size_factor AS "iconSizeFactor",
-		grafanadb.asset.context,
+		`SELECT platform.asset.id, platform.group.org_id AS "orgId",
+		platform.asset.group_id AS "groupId", platform.asset.asset_uid AS "assetUid",
+		platform.asset.description,
+		platform.asset.type_name AS "assetType",
+		platform.asset.asset_type_id AS "assetTypeId",
+		platform.asset.icon_svg_string AS "iconSvgString",
+		platform.asset.marker_svg_string AS "markerSvgString",
+		platform.asset.floor_id AS "floorId", platform.asset.space_id AS "spaceId",
+		platform.asset.geolocation_mode AS "geolocationMode",
+		platform.asset.icon_radio AS "iconRadio",
+		platform.asset.icon_size_factor AS "iconSizeFactor",
+		platform.asset.context,
 		graph_parent.parent_asset_id AS "parentAssetId",
-		grafanadb.asset.nature,
-		COALESCE(grafanadb.asset.geolocation[0], 0) AS longitude,
-		COALESCE(grafanadb.asset.geolocation[1], 0) AS latitude, 
-		grafanadb.asset.created, grafanadb.asset.updated
-		FROM grafanadb.asset
-		INNER JOIN grafanadb.group ON grafanadb.asset.group_id = grafanadb.group.id
-		LEFT JOIN grafanadb.asset_graph_parent graph_parent ON graph_parent.asset_id = grafanadb.asset.id
-		WHERE grafanadb.asset.group_id = ANY($1::bigint[])
-		ORDER BY grafanadb.asset.id  ASC`,
+		platform.asset.nature,
+		COALESCE(platform.asset.geolocation[0], 0) AS longitude,
+		COALESCE(platform.asset.geolocation[1], 0) AS latitude, 
+		platform.asset.created, platform.asset.updated
+		FROM platform.asset
+		INNER JOIN platform.group ON platform.asset.group_id = platform.group.id
+		LEFT JOIN platform.asset_graph_parent graph_parent ON graph_parent.asset_id = platform.asset.id
+		WHERE platform.asset.group_id = ANY($1::bigint[])
+		ORDER BY platform.asset.id  ASC`,
 		[groupsIdArray]
 	);
 	return response.rows as IAsset[];
@@ -636,8 +636,8 @@ export const getAssetsByGroupsIdArray = async (groupsIdArray: number[]): Promise
 
 export const getNumAssetsByGroupsIdArray = async (groupsIdArray: number[]): Promise<number> => {
 	const result = await readQuery(
-		`SELECT COUNT(*) FROM grafanadb.asset
-		WHERE grafanadb.asset.group_id = ANY($1::bigint[])`,
+		`SELECT COUNT(*) FROM platform.asset
+		WHERE platform.asset.group_id = ANY($1::bigint[])`,
 		[groupsIdArray]
 	);
 	return parseInt(result.rows[0].count, 10);
@@ -645,28 +645,28 @@ export const getNumAssetsByGroupsIdArray = async (groupsIdArray: number[]): Prom
 
 export const getAssetsByOrgId = async (orgId: number): Promise<IAsset[]> => {
 	const response = await readQuery(
-		`SELECT grafanadb.asset.id, grafanadb.group.org_id AS "orgId",
-		grafanadb.asset.group_id AS "groupId", grafanadb.asset.asset_uid AS "assetUid",
-		grafanadb.asset.description,
-		grafanadb.asset.type_name AS "assetType",
-		grafanadb.asset.asset_type_id AS "assetTypeId",
-		grafanadb.asset.icon_svg_string AS "iconSvgString",
-		grafanadb.asset.marker_svg_string AS "markerSvgString",
-		grafanadb.asset.floor_id AS "floorId", grafanadb.asset.space_id AS "spaceId",
-		grafanadb.asset.geolocation_mode AS "geolocationMode",
-		grafanadb.asset.icon_radio AS "iconRadio",
-		grafanadb.asset.icon_size_factor AS "iconSizeFactor",
-		grafanadb.asset.context,
+		`SELECT platform.asset.id, platform.group.org_id AS "orgId",
+		platform.asset.group_id AS "groupId", platform.asset.asset_uid AS "assetUid",
+		platform.asset.description,
+		platform.asset.type_name AS "assetType",
+		platform.asset.asset_type_id AS "assetTypeId",
+		platform.asset.icon_svg_string AS "iconSvgString",
+		platform.asset.marker_svg_string AS "markerSvgString",
+		platform.asset.floor_id AS "floorId", platform.asset.space_id AS "spaceId",
+		platform.asset.geolocation_mode AS "geolocationMode",
+		platform.asset.icon_radio AS "iconRadio",
+		platform.asset.icon_size_factor AS "iconSizeFactor",
+		platform.asset.context,
 		graph_parent.parent_asset_id AS "parentAssetId",
-		grafanadb.asset.nature,
-		COALESCE(grafanadb.asset.geolocation[0], 0) AS longitude,
-		COALESCE(grafanadb.asset.geolocation[1], 0) AS latitude, 
-		grafanadb.asset.created, grafanadb.asset.updated
-		FROM grafanadb.asset
-		INNER JOIN grafanadb.group ON grafanadb.asset.group_id = grafanadb.group.id
-		LEFT JOIN grafanadb.asset_graph_parent graph_parent ON graph_parent.asset_id = grafanadb.asset.id
-		WHERE grafanadb.group.org_id = $1
-		ORDER BY grafanadb.asset.id  ASC`,
+		platform.asset.nature,
+		COALESCE(platform.asset.geolocation[0], 0) AS longitude,
+		COALESCE(platform.asset.geolocation[1], 0) AS latitude, 
+		platform.asset.created, platform.asset.updated
+		FROM platform.asset
+		INNER JOIN platform.group ON platform.asset.group_id = platform.group.id
+		LEFT JOIN platform.asset_graph_parent graph_parent ON graph_parent.asset_id = platform.asset.id
+		WHERE platform.group.org_id = $1
+		ORDER BY platform.asset.id  ASC`,
 		[orgId]
 	);
 	return response.rows as IAsset[];
@@ -678,7 +678,7 @@ export const createAssetTopic = async (
 	topicRef: string,
 	isDefault?: boolean
 ): Promise<IAssetTopic> => {
-	const queryString = `INSERT INTO grafanadb.asset_topic (
+	const queryString = `INSERT INTO platform.asset_topic (
 		asset_id, topic_id, topic_ref)
 		VALUES ($1, $2, $3)
 	    RETURNING  asset_id AS "assetId", topic_id AS "topicId", 
@@ -698,9 +698,9 @@ export const createAssetTopic = async (
 export const getAllAssetTopics = async (): Promise<IAssetTopic[]> => {
 	const queryString = `SELECT asset_id AS "assetId",
 						topic_id AS "topicId", topic_ref AS "topicRef"
-						FROM grafanadb.asset_topic
-						ORDER BY grafanadb.asset_topic.asset_id ASC,
-						         grafanadb.asset_topic.topic_id ASC;`;
+						FROM platform.asset_topic
+						ORDER BY platform.asset_topic.asset_id ASC,
+						         platform.asset_topic.topic_id ASC;`;
 	const response = await readQuery(queryString);
 	return response.rows as IAssetTopic[];
 };
@@ -708,10 +708,10 @@ export const getAllAssetTopics = async (): Promise<IAssetTopic[]> => {
 export const getAssetTopicsUsingAssetId = async (assetId: number): Promise<IAssetTopic[]> => {
 	const queryString = `SELECT asset_id AS "assetId",
 						topic_id AS "topicId", topic_ref AS "topicRef"
-						FROM grafanadb.asset_topic
-						WHERE grafanadb.asset_topic.asset_id = $1
-						ORDER BY grafanadb.asset_topic.asset_id ASC,
-						         grafanadb.asset_topic.topic_id ASC;`;
+						FROM platform.asset_topic
+						WHERE platform.asset_topic.asset_id = $1
+						ORDER BY platform.asset_topic.asset_id ASC,
+						         platform.asset_topic.topic_id ASC;`;
 	const response = await readQuery(queryString, [assetId]);
 	return response.rows as IAssetTopic[];
 };
@@ -719,11 +719,11 @@ export const getAssetTopicsUsingAssetId = async (assetId: number): Promise<IAsse
 export const getAssetTopicsByGroupsIdArray = async (groupsIdArray: number[]): Promise<IAssetTopic[]> => {
 	const queryString = `SELECT asset_id AS "assetId",
 						topic_id AS "topicId", topic_ref AS "topicRef"
-						FROM grafanadb.asset_topic
-						INNER JOIN grafanadb.asset ON grafanadb.asset.id = grafanadb.asset_topic.asset_id
-						WHERE grafanadb.asset.group_id = ANY($1::bigint[])
-						ORDER BY grafanadb.asset_topic.asset_id ASC,
-						         grafanadb.asset_topic.topic_id ASC;`;
+						FROM platform.asset_topic
+						INNER JOIN platform.asset ON platform.asset.id = platform.asset_topic.asset_id
+						WHERE platform.asset.group_id = ANY($1::bigint[])
+						ORDER BY platform.asset_topic.asset_id ASC,
+						         platform.asset_topic.topic_id ASC;`;
 	const response = await readQuery(queryString, [groupsIdArray]);
 	return response.rows as IAssetTopic[];
 };
@@ -731,10 +731,10 @@ export const getAssetTopicsByGroupsIdArray = async (groupsIdArray: number[]): Pr
 export const getAssetTopicsByAssetId = async (assetId: number): Promise<IAssetTopic[]> => {
 	const queryString = `SELECT asset_id AS "assetId",
 						topic_id AS "topicId", topic_ref AS "topicRef"
-						FROM grafanadb.asset_topic
-						WHERE grafanadb.asset_topic.asset_id = $1
-						ORDER BY grafanadb.asset_topic.asset_id ASC,
-						         grafanadb.asset_topic.topic_id ASC;`;
+						FROM platform.asset_topic
+						WHERE platform.asset_topic.asset_id = $1
+						ORDER BY platform.asset_topic.asset_id ASC,
+						         platform.asset_topic.topic_id ASC;`;
 	const response = await readQuery(queryString, [assetId]);
 	return response.rows as IAssetTopic[];
 };
@@ -742,19 +742,19 @@ export const getAssetTopicsByAssetId = async (assetId: number): Promise<IAssetTo
 export const getAssetTopicByAssetIdAndTopicRef = async (assetId: number, topicRef: string): Promise<IAssetTopic> => {
 	const queryString = `SELECT asset_id AS "assetId",
 						topic_id AS "topicId", topic_ref AS "topicRef"
-						FROM grafanadb.asset_topic
-						WHERE grafanadb.asset_topic.asset_id = $1 AND
-						grafanadb.asset_topic.topic_ref =$2
-						ORDER BY grafanadb.asset_topic.asset_id ASC,
-						         grafanadb.asset_topic.topic_id ASC;`;
+						FROM platform.asset_topic
+						WHERE platform.asset_topic.asset_id = $1 AND
+						platform.asset_topic.topic_ref =$2
+						ORDER BY platform.asset_topic.asset_id ASC,
+						         platform.asset_topic.topic_id ASC;`;
 	const response = await readQuery(queryString, [assetId, topicRef]);
 	return response.rows[0] as IAssetTopic;
 };
 
 export const deleteAssetTopics = async (assetId: number): Promise<void> => {
-	const queryString = `DELETE FROM grafanadb.topic USING grafanadb.asset_topic
-						WHERE grafanadb.asset_topic.topic_id = grafanadb.topic.id AND
-						grafanadb.asset_topic.asset_id = $1;`;
+	const queryString = `DELETE FROM platform.topic USING platform.asset_topic
+						WHERE platform.asset_topic.topic_id = platform.topic.id AND
+						platform.asset_topic.asset_id = $1;`;
 	await pool.query(queryString, [assetId]);
 };
 
@@ -762,18 +762,18 @@ export const getAssetTopicsInfoFromByDTIdsArray = async (
 	digitalTwinIdsArray: number[]
 ): Promise<IMqttDigitalTwinTopicInfo[]> => {
 	const response = await readQuery(
-		`SELECT grafanadb.digital_twin.digital_twin_uid AS "digitalTwinUid",
-		grafanadb.asset_topic.topic_id AS "topicId", 
-		grafanadb.topic.topic_type AS "topicType",
-		grafanadb.asset_topic.topic_ref AS "topicRef",
-		grafanadb.group.group_uid AS "groupHash",
-		grafanadb.topic.topic_uid AS "topicHash"
-		FROM grafanadb.asset_topic
-		INNER JOIN grafanadb.digital_twin ON grafanadb.digital_twin.asset_id = grafanadb.asset_topic.asset_id
-		INNER JOIN grafanadb.topic ON grafanadb.topic.id = grafanadb.asset_topic.topic_id
-		INNER JOIN grafanadb.group ON grafanadb.topic.group_id = grafanadb.group.id
-		WHERE grafanadb.digital_twin.id = ANY($1::bigint[])
-		ORDER BY grafanadb.asset_topic.topic_id ASC;`,
+		`SELECT platform.digital_twin.digital_twin_uid AS "digitalTwinUid",
+		platform.asset_topic.topic_id AS "topicId", 
+		platform.topic.topic_type AS "topicType",
+		platform.asset_topic.topic_ref AS "topicRef",
+		platform.group.group_uid AS "groupHash",
+		platform.topic.topic_uid AS "topicHash"
+		FROM platform.asset_topic
+		INNER JOIN platform.digital_twin ON platform.digital_twin.asset_id = platform.asset_topic.asset_id
+		INNER JOIN platform.topic ON platform.topic.id = platform.asset_topic.topic_id
+		INNER JOIN platform.group ON platform.topic.group_id = platform.group.id
+		WHERE platform.digital_twin.id = ANY($1::bigint[])
+		ORDER BY platform.asset_topic.topic_id ASC;`,
 		[digitalTwinIdsArray]
 	);
 
@@ -781,14 +781,14 @@ export const getAssetTopicsInfoFromByDTIdsArray = async (
 };
 
 export const getAssetTopicsByDigitalTwinId = async (digitalTwinId: number): Promise<IDigitalTwinTopic[]> => {
-	const queryString = `SELECT grafanadb.digital_twin.id AS "digitalTwinId",
-						grafanadb.asset_topic.topic_id AS "topicId", 
-						grafanadb.asset_topic.topic_ref AS "topicRef"
-						FROM grafanadb.asset_topic
-						INNER JOIN grafanadb.digital_twin ON grafanadb.digital_twin.asset_id = grafanadb.asset_topic.asset_id
-						WHERE grafanadb.digital_twin.id = $1
-						ORDER BY grafanadb.digital_twin.id ASC,
-						grafanadb.asset_topic.topic_id ASC;`;
+	const queryString = `SELECT platform.digital_twin.id AS "digitalTwinId",
+						platform.asset_topic.topic_id AS "topicId", 
+						platform.asset_topic.topic_ref AS "topicRef"
+						FROM platform.asset_topic
+						INNER JOIN platform.digital_twin ON platform.digital_twin.asset_id = platform.asset_topic.asset_id
+						WHERE platform.digital_twin.id = $1
+						ORDER BY platform.digital_twin.id ASC,
+						platform.asset_topic.topic_id ASC;`;
 	const response = await readQuery(queryString, [digitalTwinId]);
 	return response.rows as IDigitalTwinTopic[];
 };
@@ -801,8 +801,8 @@ export const geolocationSensorsOfAssets = async (assetIds: number[]): Promise<st
 	if (assetIds.length === 0) return [];
 	const result = await pool.query<{ sensorRef: string; description: string }>(
 		`SELECT s.sensor_ref AS "sensorRef", a.description
-		FROM grafanadb.sensor s
-		JOIN grafanadb.asset a ON a.id = s.asset_id
+		FROM platform.sensor s
+		JOIN platform.asset a ON a.id = s.asset_id
 		WHERE s.asset_id = ANY($1::bigint[]) AND s.type_name = ANY($2::text[])
 		ORDER BY a.description, s.sensor_ref`,
 		[assetIds, GEOLOCATION_SENSOR_TYPES]
@@ -814,8 +814,8 @@ export const geolocationSensorsOfAssets = async (assetIds: number[]): Promise<st
 // so no geolocation sensors (docs/grafo_assets.md §18). "" when it can.
 export const conceptualAssetSensorProblem = async (assetId: number, sensorTypeId: unknown): Promise<string> => {
 	const result = await pool.query<{ nature: string; type: string | null }>(
-		`SELECT a.nature, st.type FROM grafanadb.asset a
-		LEFT JOIN grafanadb.sensor_type st ON st.id = $2
+		`SELECT a.nature, st.type FROM platform.asset a
+		LEFT JOIN platform.sensor_type st ON st.id = $2
 		WHERE a.id = $1`,
 		[assetId, Number(sensorTypeId) || 0]
 	);
@@ -834,7 +834,7 @@ export const setNatureOfSubassets = async (
 ): Promise<void> => {
 	if (subassetIds.length === 0) return;
 	await pool.query(
-		`UPDATE grafanadb.asset SET nature = $2, geolocation = $3, updated = NOW() WHERE id = ANY($1::bigint[])`,
+		`UPDATE platform.asset SET nature = $2, geolocation = $3, updated = NOW() WHERE id = ANY($1::bigint[])`,
 		[subassetIds, nature, nature === "conceptual" ? null : `(${longitude},${latitude})`]
 	);
 	for (const id of subassetIds) await announceAssetToPipelines("update", { id, groupId } as IAsset);
@@ -869,7 +869,7 @@ export const updateGroupAssetsLocation = async (geoJsonDataString: string, group
 			const assetLongitude = positionCoords.geometry.coordinates[0];
 			const assetLatitude = positionCoords.geometry.coordinates[1];
 			const assetId = groupAssets[i].id;
-			const query = pool.query(`UPDATE grafanadb.asset SET geolocation = $1, updated = NOW() WHERE id = $2;`, [
+			const query = pool.query(`UPDATE platform.asset SET geolocation = $1, updated = NOW() WHERE id = $2;`, [
 				`(${assetLongitude},${assetLatitude})`,
 				assetId,
 			]);

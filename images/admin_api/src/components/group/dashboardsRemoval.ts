@@ -16,14 +16,14 @@ export const removePlatformDashboards = async (): Promise<number> => {
 		await client.query("BEGIN");
 		const ids = await client.query<{ id: string }>(
 			`SELECT id FROM grafanadb.dashboard WHERE is_folder = false AND created_by = -1
-			UNION SELECT dashboard_id FROM grafanadb.digital_twin WHERE dashboard_id IS NOT NULL`
+			UNION SELECT dashboard_id FROM platform.digital_twin WHERE dashboard_id IS NOT NULL`
 		);
 		const dashboardIds = ids.rows.map((row) => Number(row.id)).filter((id) => Number.isSafeInteger(id) && id > 0);
 		if (dashboardIds.length === 0) {
 			await client.query("COMMIT");
 			return 0;
 		}
-		await client.query(`UPDATE grafanadb.digital_twin SET dashboard_id = NULL WHERE dashboard_id = ANY($1::bigint[])`, [dashboardIds]);
+		await client.query(`UPDATE platform.digital_twin SET dashboard_id = NULL WHERE dashboard_id = ANY($1::bigint[])`, [dashboardIds]);
 		const tables = await client.query<{ table: string }>(
 			`SELECT table_name AS table FROM information_schema.columns
 			WHERE table_schema = 'grafanadb' AND column_name = 'dashboard_id' AND table_name = ANY($1::text[])`,

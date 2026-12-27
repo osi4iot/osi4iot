@@ -25,7 +25,7 @@ export const isGeoProvider = (value: string): value is GeoProvider =>
 export const geoKeyContext = (orgId: number, provider: GeoProvider): string => `org:${orgId}:geo:${provider}`;
 
 const GEO_PROVIDER_KEY_DDL = `
-CREATE TABLE IF NOT EXISTS grafanadb.geo_provider_key (
+CREATE TABLE IF NOT EXISTS platform.geo_provider_key (
 	org_id INTEGER NOT NULL REFERENCES grafanadb.org(id) ON DELETE CASCADE,
 	provider VARCHAR(40) NOT NULL,
 	encrypted_key TEXT NOT NULL,
@@ -52,7 +52,7 @@ export interface IGeoProviderKeyInfo {
 export const listGeoProviderKeys = async (orgId: number): Promise<IGeoProviderKeyInfo[]> => {
 	const result = await readQuery<{ provider: string; keyEnd: string; updatedBy: string; updatedAt: Date }>(
 		`SELECT provider, key_end AS "keyEnd", updated_by AS "updatedBy", updated_at AS "updatedAt"
-		FROM grafanadb.geo_provider_key WHERE org_id = $1`,
+		FROM platform.geo_provider_key WHERE org_id = $1`,
 		[orgId]
 	);
 	return GEO_PROVIDERS.map((provider) => {
@@ -86,7 +86,7 @@ export const saveGeoProviderKey = async (
 ): Promise<void> => {
 	const clean = key.trim();
 	await pool.query(
-		`INSERT INTO grafanadb.geo_provider_key (org_id, provider, encrypted_key, key_end, updated_by, updated_at)
+		`INSERT INTO platform.geo_provider_key (org_id, provider, encrypted_key, key_end, updated_by, updated_at)
 		VALUES ($1, $2, $3, $4, $5, NOW())
 		ON CONFLICT (org_id, provider) DO UPDATE
 		SET encrypted_key = EXCLUDED.encrypted_key, key_end = EXCLUDED.key_end, updated_by = EXCLUDED.updated_by, updated_at = NOW()`,
@@ -95,7 +95,7 @@ export const saveGeoProviderKey = async (
 };
 
 export const removeGeoProviderKey = async (orgId: number, provider: GeoProvider): Promise<boolean> => {
-	const result = await pool.query(`DELETE FROM grafanadb.geo_provider_key WHERE org_id = $1 AND provider = $2`, [
+	const result = await pool.query(`DELETE FROM platform.geo_provider_key WHERE org_id = $1 AND provider = $2`, [
 		orgId,
 		provider,
 	]);
@@ -105,7 +105,7 @@ export const removeGeoProviderKey = async (orgId: number, provider: GeoProvider)
 // the encrypted key, for pipelines (the write pool: a key just saved must be read)
 export const getEncryptedGeoProviderKey = async (orgId: number, provider: GeoProvider): Promise<string | null> => {
 	const result = await pool.query<{ encryptedKey: string }>(
-		`SELECT encrypted_key AS "encryptedKey" FROM grafanadb.geo_provider_key WHERE org_id = $1 AND provider = $2`,
+		`SELECT encrypted_key AS "encryptedKey" FROM platform.geo_provider_key WHERE org_id = $1 AND provider = $2`,
 		[orgId, provider]
 	);
 	return result.rows[0]?.encryptedKey ?? null;

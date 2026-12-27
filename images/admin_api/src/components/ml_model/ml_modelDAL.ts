@@ -7,7 +7,7 @@ import IMLModel from "./ml_model.interface";
 
 export const insertMLModel = async (mlModelData: IMLModel): Promise<IMLModel> => {
 	const result = await pool.query(
-		`INSERT INTO grafanadb.ml_model(group_id, ml_model_uid,
+		`INSERT INTO platform.ml_model(group_id, ml_model_uid,
 		description, created, updated)
 		VALUES ($1, $2, $3, NOW(), NOW())
 		RETURNING  id, group_id AS "groupId", ml_model_uid AS "mlModelUid",
@@ -26,8 +26,8 @@ export const updateMLModelByProp = async (
 	propValue: string | number,
 	mlModel: IMLModel
 ): Promise<void> => {
-	const query = `UPDATE grafanadb.ml_model SET description = $1, updated = NOW()
-				WHERE grafanadb.ml_model.${propName} = $2;`;
+	const query = `UPDATE platform.ml_model SET description = $1, updated = NOW()
+				WHERE platform.ml_model.${propName} = $2;`;
 	await pool.query(query, [mlModel.description, propValue]);
 	const context = {
 		groupId: mlModel.groupId,
@@ -36,7 +36,7 @@ export const updateMLModelByProp = async (
 };
 
 export const deleteMLModelByProp = async (propName: string, propValue: string | number): Promise<void> => {
-	const result = await pool.query(`DELETE FROM grafanadb.ml_model WHERE ${propName} = $1 RETURNING *`, [propValue]);
+	const result = await pool.query(`DELETE FROM platform.ml_model WHERE ${propName} = $1 RETURNING *`, [propValue]);
 	await natsClient.jsPublish("ml_model", "delete", result.rows[0].id);
 };
 
@@ -49,13 +49,13 @@ export const createMLModel = async (group: IGroup, mlModelInput: CreateMLModelDt
 
 export const getMLModelByProp = async (propName: string, propValue: string | number): Promise<IMLModel> => {
 	const response = await readQuery(
-		`SELECT grafanadb.ml_model.id, grafanadb.group.org_id AS "orgId",
-		grafanadb.ml_model.group_id AS "groupId", grafanadb.ml_model.description,
-		grafanadb.ml_model.ml_model_uid AS "mlModelUid",
-		grafanadb.ml_model.created, grafanadb.ml_model.updated
-		FROM grafanadb.ml_model
-		INNER JOIN grafanadb.group ON grafanadb.ml_model.group_id = grafanadb.group.id
-		WHERE grafanadb.ml_model.${propName} = $1`,
+		`SELECT platform.ml_model.id, platform.group.org_id AS "orgId",
+		platform.ml_model.group_id AS "groupId", platform.ml_model.description,
+		platform.ml_model.ml_model_uid AS "mlModelUid",
+		platform.ml_model.created, platform.ml_model.updated
+		FROM platform.ml_model
+		INNER JOIN platform.group ON platform.ml_model.group_id = platform.group.id
+		WHERE platform.ml_model.${propName} = $1`,
 		[propValue]
 	);
 	return response.rows[0] as IMLModel;
@@ -63,32 +63,32 @@ export const getMLModelByProp = async (propName: string, propValue: string | num
 
 export const getAllMLModels = async (): Promise<IMLModel[]> => {
 	const response = await readQuery(
-		`SELECT grafanadb.ml_model.id, grafanadb.group.org_id AS "orgId",
-		grafanadb.ml_model.group_id AS "groupId", grafanadb.ml_model.description,
-		grafanadb.ml_model.ml_model_uid AS "mlModelUid",
-		grafanadb.ml_model.created, grafanadb.ml_model.updated
-		FROM grafanadb.ml_model
-		INNER JOIN grafanadb.group ON grafanadb.ml_model.group_id = grafanadb.group.id
-		WHERE grafanadb.ml_model.id IS NOT NULL
-		ORDER BY grafanadb.ml_model.id  ASC;`);
+		`SELECT platform.ml_model.id, platform.group.org_id AS "orgId",
+		platform.ml_model.group_id AS "groupId", platform.ml_model.description,
+		platform.ml_model.ml_model_uid AS "mlModelUid",
+		platform.ml_model.created, platform.ml_model.updated
+		FROM platform.ml_model
+		INNER JOIN platform.group ON platform.ml_model.group_id = platform.group.id
+		WHERE platform.ml_model.id IS NOT NULL
+		ORDER BY platform.ml_model.id  ASC;`);
 	return response.rows as IMLModel[];
 };
 
 export const getNumMLModels = async (): Promise<number> => {
-	const result = await readQuery(`SELECT COUNT(*) FROM grafanadb.ml_model;`);
+	const result = await readQuery(`SELECT COUNT(*) FROM platform.ml_model;`);
 	return parseInt(result.rows[0].count, 10);
 };
 
 export const getMLModelsByGroupId = async (groupId: number): Promise<IMLModel[]> => {
 	const response = await readQuery(
-		`SELECT grafanadb.ml_model.id, grafanadb.group.org_id AS "orgId",
-		grafanadb.ml_model.group_id AS "groupId", grafanadb.ml_model.description,
-		grafanadb.ml_model.ml_model_uid AS "mlModelUid",
-		grafanadb.ml_model.created, grafanadb.ml_model.updated
-		FROM grafanadb.ml_model
-		INNER JOIN grafanadb.group ON grafanadb.ml_model.group_id = grafanadb.group.id
-		WHERE grafanadb.ml_model.group_id = $1
-		ORDER BY grafanadb.ml_model.id  ASC`,
+		`SELECT platform.ml_model.id, platform.group.org_id AS "orgId",
+		platform.ml_model.group_id AS "groupId", platform.ml_model.description,
+		platform.ml_model.ml_model_uid AS "mlModelUid",
+		platform.ml_model.created, platform.ml_model.updated
+		FROM platform.ml_model
+		INNER JOIN platform.group ON platform.ml_model.group_id = platform.group.id
+		WHERE platform.ml_model.group_id = $1
+		ORDER BY platform.ml_model.id  ASC`,
 		[groupId]
 	);
 	return response.rows as IMLModel[];
@@ -96,14 +96,14 @@ export const getMLModelsByGroupId = async (groupId: number): Promise<IMLModel[]>
 
 export const getMLModelsByGroupsIdArray = async (groupsIdArray: number[]): Promise<IMLModel[]> => {
 	const response = await readQuery(
-		`SELECT grafanadb.ml_model.id, grafanadb.group.org_id AS "orgId",
-		grafanadb.ml_model.group_id AS "groupId", grafanadb.ml_model.description,
-		grafanadb.ml_model.ml_model_uid AS "mlModelUid",
-		grafanadb.ml_model.created, grafanadb.ml_model.updated
-		FROM grafanadb.ml_model
-		INNER JOIN grafanadb.group ON grafanadb.ml_model.group_id = grafanadb.group.id
-		WHERE grafanadb.ml_model.group_id = ANY($1::bigint[])
-		ORDER BY grafanadb.ml_model.id  ASC`,
+		`SELECT platform.ml_model.id, platform.group.org_id AS "orgId",
+		platform.ml_model.group_id AS "groupId", platform.ml_model.description,
+		platform.ml_model.ml_model_uid AS "mlModelUid",
+		platform.ml_model.created, platform.ml_model.updated
+		FROM platform.ml_model
+		INNER JOIN platform.group ON platform.ml_model.group_id = platform.group.id
+		WHERE platform.ml_model.group_id = ANY($1::bigint[])
+		ORDER BY platform.ml_model.id  ASC`,
 		[groupsIdArray]
 	);
 	return response.rows as IMLModel[];
@@ -111,9 +111,9 @@ export const getMLModelsByGroupsIdArray = async (groupsIdArray: number[]): Promi
 
 export const getNumMLModelsByGroupsIdArray = async (groupsIdArray: number[]): Promise<number> => {
 	const result = await readQuery(
-		`SELECT COUNT(*) FROM grafanadb.ml_model
-		INNER JOIN grafanadb.group ON grafanadb.ml_model.group_id = grafanadb.group.id
-		WHERE grafanadb.ml_model.group_id = ANY($1::bigint[])`,
+		`SELECT COUNT(*) FROM platform.ml_model
+		INNER JOIN platform.group ON platform.ml_model.group_id = platform.group.id
+		WHERE platform.ml_model.group_id = ANY($1::bigint[])`,
 		[groupsIdArray]
 	);
 	return parseInt(result.rows[0].count, 10);
@@ -121,14 +121,14 @@ export const getNumMLModelsByGroupsIdArray = async (groupsIdArray: number[]): Pr
 
 export const getMLModelsByOrgId = async (orgId: number): Promise<IMLModel[]> => {
 	const response = await readQuery(
-		`SELECT grafanadb.ml_model.id, grafanadb.group.org_id AS "orgId",
-		grafanadb.ml_model.group_id AS "groupId", grafanadb.ml_model.description,
-		grafanadb.ml_model.ml_model_uid AS "mlModelUid",
-		grafanadb.ml_model.created, grafanadb.ml_model.updated
-		FROM grafanadb.ml_model
-		INNER JOIN grafanadb.group ON grafanadb.ml_model.group_id = grafanadb.group.id
-		WHERE grafanadb.group.org_id = $1
-		ORDER BY grafanadb.ml_model.id  ASC`,
+		`SELECT platform.ml_model.id, platform.group.org_id AS "orgId",
+		platform.ml_model.group_id AS "groupId", platform.ml_model.description,
+		platform.ml_model.ml_model_uid AS "mlModelUid",
+		platform.ml_model.created, platform.ml_model.updated
+		FROM platform.ml_model
+		INNER JOIN platform.group ON platform.ml_model.group_id = platform.group.id
+		WHERE platform.group.org_id = $1
+		ORDER BY platform.ml_model.id  ASC`,
 		[orgId]
 	);
 	return response.rows as IMLModel[];

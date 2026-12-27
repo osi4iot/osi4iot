@@ -44,8 +44,8 @@ export const createDefaultTwin = async (group: IGroup, asset: IAsset): Promise<I
 export const isUntouchedTwin = async (twin: IDigitalTwin): Promise<boolean> => {
 	const row = await pool.query<{ pipelineFileName: string | null; layouts: string }>(
 		`SELECT d.pipeline_file_name AS "pipelineFileName",
-			(SELECT count(*) FROM grafanadb.viewer_layout l WHERE l.digital_twin_id = d.id) AS layouts
-		FROM grafanadb.digital_twin d WHERE d.id = $1`,
+			(SELECT count(*) FROM platform.viewer_layout l WHERE l.digital_twin_id = d.id) AS layouts
+		FROM platform.digital_twin d WHERE d.id = $1`,
 		[twin.id]
 	);
 	const r = row.rows[0];
@@ -73,19 +73,19 @@ export const rootAssetsWithoutTwin = async (
 	minutes = 0
 ): Promise<{ assetId: number; groupId: number }[]> => {
 	const result = await pool.query<{ assetId: string; groupId: string }>(
-		`SELECT a.id AS "assetId", a.group_id AS "groupId" FROM grafanadb.asset a
-		JOIN grafanadb.asset_graph_node n ON n.asset_id = a.id
+		`SELECT a.id AS "assetId", a.group_id AS "groupId" FROM platform.asset a
+		JOIN platform.asset_graph_node n ON n.asset_id = a.id
 		WHERE ($1::bigint IS NULL OR a.group_id = $1)
 		AND COALESCE(a.context, 'asset') = 'asset'
 		AND ($2::int = 0 OR a.created IS NULL OR a.created < NOW() - make_interval(mins => $2::int))
-		AND NOT EXISTS (SELECT 1 FROM grafanadb.digital_twin d WHERE d.asset_id = a.id)
+		AND NOT EXISTS (SELECT 1 FROM platform.digital_twin d WHERE d.asset_id = a.id)
 		AND NOT EXISTS (
 			WITH RECURSIVE up(id) AS (
-				SELECT e.parent_id FROM grafanadb.asset_graph_edge e WHERE e.child_id = n.id AND e.relation = 'contains'
+				SELECT e.parent_id FROM platform.asset_graph_edge e WHERE e.child_id = n.id AND e.relation = 'contains'
 				UNION
-				SELECT e.parent_id FROM grafanadb.asset_graph_edge e JOIN up ON e.child_id = up.id WHERE e.relation = 'contains'
+				SELECT e.parent_id FROM platform.asset_graph_edge e JOIN up ON e.child_id = up.id WHERE e.relation = 'contains'
 			)
-			SELECT 1 FROM up JOIN grafanadb.asset_graph_node p ON p.id = up.id WHERE p.kind = 'asset'
+			SELECT 1 FROM up JOIN platform.asset_graph_node p ON p.id = up.id WHERE p.kind = 'asset'
 		)
 		ORDER BY a.id`,
 		[groupId, minutes]
