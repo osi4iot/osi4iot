@@ -6008,7 +6008,7 @@
 				"password": {
 					"type": "string"
 				},
-				"isGrafanaAdmin": {
+				"isPlatformAdmin": {
 					"type": "string"
 				}
 			}
@@ -6042,7 +6042,7 @@
 				"email": {
 					"type": "string"
 				},
-				"isGrafanaAdmin": {
+				"isPlatformAdmin": {
 					"type": "boolean"
 				},
 				"isDisabled": {

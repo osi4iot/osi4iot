@@ -18,6 +18,7 @@ type AdminMessage struct {
 
 type Org struct {
 	Id                               int                            `json:"id"`
+	AccountId                        int                            `json:"accountId"`
 	OrgHash                          string                         `json:"orgHash"`
 	Name                             string                         `json:"name"`
 	Acronym                          string                         `json:"acronym"`
@@ -43,6 +44,7 @@ type Org struct {
 
 type Group struct {
 	Id                            int    `json:"id"`
+	AccountId                     int    `json:"accountId"`
 	OrgId                         int    `json:"orgId"`
 	Name                          string `json:"name"`
 	Acronym                       string `json:"acronym"`

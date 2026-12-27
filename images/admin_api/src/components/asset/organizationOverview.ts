@@ -297,7 +297,7 @@ export const getOverviewResources = async (orgId: number, from: Date): Promise<I
 			[orgId]
 		),
 		pool.query<{ limit: string | number; warning: string | number }>(
-			`SELECT llm_monthly_token_limit AS "limit", llm_token_warning_percent AS warning FROM grafanadb.org WHERE id = $1`,
+			`SELECT llm_monthly_token_limit AS "limit", llm_token_warning_percent AS warning FROM platform.org WHERE id = $1`,
 			[orgId]
 		),
 	]);

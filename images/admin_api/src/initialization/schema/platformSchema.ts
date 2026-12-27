@@ -1,0 +1,74 @@
+import type { Pool } from "pg";
+import { PLATFORM_FUNCTIONS_SQL } from "./platformFunctions";
+import { PLATFORM_TABLES_SQL } from "./platformTables";
+
+// The schema platform of patroni_admin: a new platform gets it whole (platformTables.ts, platformFunctions.ts), and one that
+// exists, the changes that it does not have. Every replica does it at start, before anything else; the first one works and
+// the others wait for it. Everything is one transaction: if it fails, the database stays as it was and admin_api stops.
+
+const LOCK_KEY = 4_736_133; // pg_advisory_xact_lock of the schema
+
+// The changes of the schema after the first one, in order and never edited once published. Each is also in the tables of a
+// new platform, which starts at the last version
+export const SCHEMA_CHANGES: { version: number; name: string; sql: string }[] = [];
+
+export const FIRST_VERSION = 1;
+export const SCHEMA_VERSION = SCHEMA_CHANGES.reduce((last, change) => Math.max(last, change.version), FIRST_VERSION);
+
+const VERSION_TABLE = `CREATE TABLE platform.schema_version (
+	version integer      PRIMARY KEY,
+	name    varchar(190) NOT NULL,
+	applied timestamptz  NOT NULL DEFAULT now()
+)`;
+
+export interface ISchemaResult {
+	created: boolean;
+	applied: string[];
+}
+
+export const preparePlatformSchema = async (pool: Pool): Promise<ISchemaResult> => {
+	const client = await pool.connect();
+	try {
+		await client.query("BEGIN");
+		await client.query("SELECT pg_advisory_xact_lock($1)", [LOCK_KEY]);
+		const found = await client.query<{ version: boolean; schema: boolean; old: boolean }>(
+			`SELECT to_regclass('platform.schema_version') IS NOT NULL AS version, to_regnamespace('platform') IS NOT NULL AS schema,
+				to_regclass('grafanadb.org') IS NOT NULL AS old`
+		);
+		const { version, schema, old } = found.rows[0];
+		const result: ISchemaResult = { created: false, applied: [] };
+		if (!version) {
+			if (old || schema) {
+				throw new Error(
+					"The database is of a platform of CLI 2.0.x: this version does not migrate them, it starts from a new platform"
+				);
+			}
+			await client.query("CREATE SCHEMA platform");
+			await client.query(VERSION_TABLE);
+			await client.query(PLATFORM_TABLES_SQL);
+			await client.query(PLATFORM_FUNCTIONS_SQL);
+			await client.query("INSERT INTO platform.schema_version (version, name) VALUES ($1, 'the whole schema')", [
+				SCHEMA_VERSION,
+			]);
+			result.created = true;
+		} else {
+			const last = await client.query<{ version: number }>("SELECT max(version) AS version FROM platform.schema_version");
+			const current = Number(last.rows[0].version);
+			if (current > SCHEMA_VERSION) {
+				throw new Error(`The database has version ${current} of the schema, and this admin_api knows up to ${SCHEMA_VERSION}`);
+			}
+			for (const change of SCHEMA_CHANGES.filter((one) => one.version > current)) {
+				await client.query(change.sql);
+				await client.query("INSERT INTO platform.schema_version (version, name) VALUES ($1, $2)", [change.version, change.name]);
+				result.applied.push(change.name);
+			}
+		}
+		await client.query("COMMIT");
+		return result;
+	} catch (err) {
+		await client.query("ROLLBACK").catch((): void => undefined);
+		throw err;
+	} finally {
+		client.release();
+	}
+};

@@ -311,7 +311,7 @@ func (s *Store) Search(ctx context.Context, groupID int, documentIDs []int64, qu
 
 // AllowedDocument is a document of a group's knowledge base that a
 // digital twin's AI agents may read (admin_api's
-// grafanadb.digital_twin_knowledge_document), with its title and how far
+// platform.digital_twin_knowledge_document), with its title and how far
 // its indexing got.
 type AllowedDocument struct {
 	FileName   string `json:"file"`
@@ -330,8 +330,8 @@ SELECT dk.file_name,
        COALESCE(d.status, 'pending'),
        COALESCE(d.num_chunks, 0),
        COALESCE(d.id, 0)
-FROM grafanadb.digital_twin_knowledge_document dk
-JOIN grafanadb.knowledge_document kd
+FROM platform.digital_twin_knowledge_document dk
+JOIN platform.knowledge_document kd
      ON kd.group_id = dk.group_id AND kd.file_name = dk.file_name
 LEFT JOIN rag.documents d
      ON d.group_id = dk.group_id AND d.file_name = dk.file_name
@@ -343,7 +343,7 @@ ORDER BY 2, 1`
 func (s *Store) DigitalTwinDocuments(ctx context.Context, groupID, digitalTwinID int) ([]AllowedDocument, error) {
 	rows, err := s.pool.Query(ctx, allowedDocumentsSQL, digitalTwinID, groupID)
 	if err != nil {
-		return nil, fmt.Errorf("error reading the documents of digital twin %d (does admin_api grant SELECT on grafanadb.knowledge_document to this role?): %w", digitalTwinID, err)
+		return nil, fmt.Errorf("error reading the documents of digital twin %d (does admin_api grant SELECT on platform.knowledge_document to this role?): %w", digitalTwinID, err)
 	}
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (AllowedDocument, error) {
 		var d AllowedDocument

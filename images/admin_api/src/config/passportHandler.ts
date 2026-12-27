@@ -3,7 +3,7 @@ import jwt from "jsonwebtoken";
 import passportLocal from "passport-local";
 import passportJwt from "passport-jwt";
 import { getUserLoginDatadByEmailOrLogin, getUserdByEmailOrLogin } from "../components/user/userDAL";
-import verifiyPassword from "../utils/helpers/verifiyPassword";
+import { verifyPassword } from "../utils/helpers/password";
 import process_env from "./api_config";
 
 
@@ -32,7 +32,7 @@ const passportInitialize = () => {
 					return done(e);
 				}
 
-				const match = verifiyPassword(password, user.password, user.salt);
+				const match = !user.isDisabled && (await verifyPassword(password, user.passwordHash));
 				if (!match) {
 					return done(null, false, { message: 'Not a matching password' });
 				}
@@ -60,7 +60,7 @@ const passportInitialize = () => {
 				let user;
 				try {
 					user = await getUserdByEmailOrLogin(jwtPayload.email);
-					if (!user || jwtPayload.action !== "access") {
+					if (!user || user.isDisabled || jwtPayload.action !== "access") {
 						return done(null, false);
 					}
 					return done(null, user as unknown as Express.User);
@@ -80,7 +80,7 @@ const passportInitialize = () => {
 				let user;
 				try {
 					user = await getUserdByEmailOrLogin(jwtPayload.email);
-					if (!user || jwtPayload.action !== "registration") {
+					if (!user || user.isDisabled || jwtPayload.action !== "registration") {
 						return done(null, false);
 					}
 					return done(null, user);
@@ -106,7 +106,7 @@ const passportInitialize = () => {
 				let user;
 				try {
 					user = await getUserdByEmailOrLogin(jwtPayload.email);
-					if (!user || jwtPayload.action !== "refresh_token") {
+					if (!user || user.isDisabled || jwtPayload.action !== "refresh_token") {
 						return done(null, false);
 					}
 					return done(null, user);

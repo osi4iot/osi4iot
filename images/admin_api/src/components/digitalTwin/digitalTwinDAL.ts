@@ -4,7 +4,6 @@ import IGroup from "../group/interfaces/Group.interface";
 import CreateDigitalTwinDto from "./digitalTwin.dto";
 import IDigitalTwin from "./digitalTwin.interface";
 import IDigitalTwinState from "./digitalTwinState.interface";
-import { getDashboardsInfoFromIdArray, markInexistentDashboards } from "../dashboard/dashboardDAL";
 import {
 	createTopic,
 	deleteTopicById,
@@ -12,11 +11,8 @@ import {
 	markInexistentTopics,
 } from "../topic/topicDAL";
 import IMqttTopicInfo from "../topic/mqttTopicInfo.interface";
-import getDomainUrl from "../../utils/helpers/getDomainUrl";
-import IDashboardInfo from "../dashboard/dashboardInfo.interfase";
 import { IDigitalTwinData, IMqttTopicData, IMqttTopicDataShort } from "./digitalTwinGltfData.interface";
 import IDigitalTwinTopic from "./digitalTwinTopic.interface";
-import { deleteDashboard } from "../group/dashboardDAL";
 import IMqttDigitalTwinTopicInfo from "./mqttDigitalTwinTopicInfo.interface";
 import process_env from "../../config/api_config";
 import s3Client from "../../config/s3Config";
@@ -45,20 +41,20 @@ import {
 import PipelineDto from "./pipeline.dto";
 import { setDigitalTwinKnowledgeDocuments } from "../group/knowledgeDAL";
 import { refreshTopicsMessageSchema, topicIdsOfDigitalTwin } from "../topic/messageSchema";
-import { FIRST_SLIDE_ID, ensureSlideModelTable, getSlideModels, modelKeyBase, setSlideModelRow, slideFolderKey } from "./slideModels";
+import { FIRST_SLIDE_ID, getSlideModels, modelKeyBase, setSlideModelRow, slideFolderKey } from "./slideModels";
 
 export const insertDigitalTwin = async (digitalTwinData: Partial<IDigitalTwin>): Promise<IDigitalTwin> => {
 	const queryString = `INSERT INTO platform.digital_twin (group_id, asset_id,
-		digital_twin_uid, description, type, dashboard_id, max_num_resfem_files,
+		digital_twin_uid, description, type, max_num_resfem_files,
 		chat_assistant_enabled, chat_assistant_language,
 		chat_assistant_second_language, chat_assistant_voice_language,
 		chat_mobile_voice_enabled, chat_telegram_chat_id,
 		digital_twin_simulation_format, digital_twin_simulation_format_file_name,
 		digital_twin_simulation_format_last_modif_date, pipeline_requires_gpu, created, updated)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, NOW(), NOW())
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, NOW(), NOW())
 		RETURNING  id, group_id AS "groupId", asset_id AS "assetId",
-		scope, digital_twin_uid AS "digitalTwinUid", description,
-		type, dashboard_id AS "dashboardId",
+		digital_twin_uid AS "digitalTwinUid", description,
+		type,
 		chat_assistant_enabled AS "chatAssistantEnabled",
 		chat_assistant_language AS "chatAssistantLanguage",
 		chat_assistant_second_language AS "chatAssistantSecondLanguage",
@@ -82,7 +78,6 @@ export const insertDigitalTwin = async (digitalTwinData: Partial<IDigitalTwin>):
 		digitalTwinData.digitalTwinUid,
 		digitalTwinData.description,
 		digitalTwinData.type,
-		digitalTwinData.dashboardId,
 		digitalTwinData.maxNumResFemFiles,
 		digitalTwinData.chatAssistantEnabled,
 		digitalTwinData.chatAssistantLanguage,
@@ -103,9 +98,8 @@ export const getAllDigitalTwins = async (): Promise<IDigitalTwin[]> => {
 		SELECT platform.digital_twin.id, platform.group.org_id AS "orgId",
 		platform.digital_twin.group_id AS "groupId", platform.digital_twin.asset_id AS "assetId",
 		platform.digital_twin.digital_twin_uid AS "digitalTwinUid",
-		platform.digital_twin.scope, platform.digital_twin.description,
+		platform.digital_twin.description,
 		platform.digital_twin.type, platform.digital_twin.max_num_resfem_files AS "maxNumResFemFiles",
-		platform.digital_twin.dashboard_id AS "dashboardId",
 		platform.digital_twin.chat_assistant_enabled AS "chatAssistantEnabled",
 		platform.digital_twin.chat_assistant_language AS "chatAssistantLanguage",
 		platform.digital_twin.chat_assistant_second_language AS "chatAssistantSecondLanguage",
@@ -160,9 +154,8 @@ export const getDigitalTwinsByOrgId = async (orgId: number): Promise<IDigitalTwi
 		`SELECT platform.digital_twin.id, platform.group.org_id AS "orgId",
 		platform.digital_twin.group_id AS "groupId", platform.digital_twin.asset_id AS "assetId",
 		platform.digital_twin.digital_twin_uid AS "digitalTwinUid",
-		platform.digital_twin.scope, platform.digital_twin.description,
+		platform.digital_twin.description,
 		platform.digital_twin.type, platform.digital_twin.max_num_resfem_files AS "maxNumResFemFiles",
-		platform.digital_twin.dashboard_id AS "dashboardId",
 		platform.digital_twin.chat_assistant_enabled AS "chatAssistantEnabled",
 		platform.digital_twin.chat_assistant_language AS "chatAssistantLanguage",
 		platform.digital_twin.chat_assistant_second_language AS "chatAssistantSecondLanguage",
@@ -197,9 +190,8 @@ export const getDigitalTwinsByGroupId = async (groupId: number): Promise<IDigita
 		`SELECT platform.digital_twin.id, platform.group.org_id AS "orgId",
 		platform.digital_twin.group_id AS "groupId", platform.digital_twin.asset_id AS "assetId",
 		platform.digital_twin.digital_twin_uid AS "digitalTwinUid",
-		platform.digital_twin.scope, platform.digital_twin.description,
+		platform.digital_twin.description,
 		platform.digital_twin.type, platform.digital_twin.max_num_resfem_files AS "maxNumResFemFiles",
-		platform.digital_twin.dashboard_id AS "dashboardId",
 		platform.digital_twin.chat_assistant_enabled AS "chatAssistantEnabled",
 		platform.digital_twin.chat_assistant_language AS "chatAssistantLanguage",
 		platform.digital_twin.chat_assistant_second_language AS "chatAssistantSecondLanguage",
@@ -234,9 +226,8 @@ export const getDigitalTwinsByGroupsIdArray = async (groupsIdArray: number[]): P
 		`SELECT platform.digital_twin.id, platform.group.org_id AS "orgId",
 		platform.digital_twin.group_id AS "groupId", platform.digital_twin.asset_id AS "assetId",
 		platform.digital_twin.digital_twin_uid AS "digitalTwinUid",
-		platform.digital_twin.scope, platform.digital_twin.description,
+		platform.digital_twin.description,
 		platform.digital_twin.type, platform.digital_twin.max_num_resfem_files AS "maxNumResFemFiles",
-		platform.digital_twin.dashboard_id AS "dashboardId",
 		platform.digital_twin.chat_assistant_enabled AS "chatAssistantEnabled",
 		platform.digital_twin.chat_assistant_language AS "chatAssistantLanguage",
 		platform.digital_twin.chat_assistant_second_language AS "chatAssistantSecondLanguage",
@@ -272,10 +263,9 @@ export const getDigitalTwinByProp = async (propName: string, propValue: string |
 		platform.digital_twin.group_id AS "groupId", 
 		platform.digital_twin.asset_id AS "assetId",
 		platform.digital_twin.digital_twin_uid AS "digitalTwinUid",
-		platform.digital_twin.scope, platform.digital_twin.description,
+		platform.digital_twin.description,
 		platform.digital_twin.type, 
 		platform.digital_twin.max_num_resfem_files AS "maxNumResFemFiles",
-		platform.digital_twin.dashboard_id AS "dashboardId",
 		platform.digital_twin.chat_assistant_enabled AS "chatAssistantEnabled",
 		platform.digital_twin.chat_assistant_language AS "chatAssistantLanguage",
 		platform.digital_twin.chat_assistant_second_language AS "chatAssistantSecondLanguage",
@@ -299,17 +289,6 @@ export const getDigitalTwinByProp = async (propName: string, propValue: string |
 		[propValue]
 	);
 	return response.rows[0] as IDigitalTwin;
-};
-
-export const checkDigitalTwinConstraint = async (groupId: number, assetId: number, scope: string): Promise<boolean> => {
-	const response = await readQuery(
-		`SELECT platform.digital_twin.id FROM platform.digital_twin
-		WHERE platform.digital_twin.group_id = $1 AND
-		platform.digital_twin.asset_id = $2 AND
-		platform.digital_twin.scope = $3;`,
-		[groupId, assetId, scope]
-	);
-	return response.rows[0] === undefined;
 };
 
 export const updateDigitalTwinById = async (
@@ -406,7 +385,6 @@ export const deleteDigitalTwin = async (digitalTwin: IDigitalTwin): Promise<void
 export const deleteDigitalTwinById = async (digitalTwin: IDigitalTwin): Promise<void> => {
 	await deleteTopicsOfDT(digitalTwin.id);
 	await deleteDigitalTwin(digitalTwin);
-	await deleteDashboard(digitalTwin.dashboardId);
 };
 
 export const deleteTopicsOfDT = async (digitalTwinId: number): Promise<void> => {
@@ -420,10 +398,9 @@ export const getStateOfAllDigitalTwins = async (): Promise<IDigitalTwinState[]> 
 	const response = await readQuery(
 		`SELECT platform.digital_twin.id AS "digitalTwinId", platform.group.org_id AS "orgId",
 			platform.digital_twin.group_id AS "groupId", platform.digital_twin.asset_id AS "assetId",
-			grafanadb.alert.state
+			NULL::text AS state
 			FROM platform.digital_twin
 			INNER JOIN platform.group ON platform.digital_twin.group_id = platform.group.id
-			LEFT JOIN grafanadb.alert ON platform.digital_twin.dashboard_id = grafanadb.alert.dashboard_id
 			ORDER BY platform.group.org_id ASC,
 					platform.digital_twin.group_id ASC,
 					platform.digital_twin.id ASC;`
@@ -435,10 +412,9 @@ export const getStateOfDigitalTwinsByGroupsIdArray = async (groupsIdArray: numbe
 	const response = await readQuery(
 		`SELECT platform.digital_twin.id AS "digitalTwinId", platform.group.org_id AS "orgId",
 		platform.digital_twin.group_id AS "groupId", platform.digital_twin.asset_id AS "assetId",
-		grafanadb.alert.state
+		NULL::text AS state
 		FROM platform.digital_twin
 		INNER JOIN platform.group ON platform.digital_twin.group_id = platform.group.id
-		LEFT JOIN grafanadb.alert ON platform.digital_twin.dashboard_id = grafanadb.alert.dashboard_id
 		WHERE platform.digital_twin.group_id = ANY($1::bigint[])
 		ORDER BY platform.group.org_id ASC,
 				platform.digital_twin.group_id ASC,
@@ -536,7 +512,6 @@ export const uploadMobilePhoneModel = async (
 	sensorsRef: string[]
 ): Promise<void> => {
 	await uploadMobilePhoneGltfFile(`${modelKeyBase(digitalTwin, FIRST_SLIDE_ID)}/gltfFile/mobile_phone.gltf`);
-	await ensureSlideModelTable();
 	await setSlideModelRow(digitalTwin.id, FIRST_SLIDE_ID, "mobile_phone.gltf", sensorsRef);
 };
 
@@ -603,17 +578,7 @@ const createDigitalTwinPipelineTopic = async (
 	await createDigitalTwinTopic(digitalTwinId, topic.id, topicRef, isDefault);
 };
 
-// Deletes the former inject_1..inject_5 topics; their digital_twin_topic rows go with them.
-const deleteLegacyInjectTopics = async (groupId: number, storedDTTopics: IDigitalTwinTopic[]): Promise<void> => {
-	for (const dtTopic of storedDTTopics) {
-		if (isLegacyInjectTopicRef(dtTopic.topicRef)) {
-			await deleteTopicById(groupId, dtTopic.topicId);
-		}
-	}
-};
-
-// Makes sure the digital twin has its pipeline topics and none of the former per-node
-// inject ones. Idempotent: it does nothing once the digital twin is up to date.
+// Makes sure the digital twin has its pipeline topics. Idempotent: it does nothing once the digital twin is up to date.
 export const ensureDigitalTwinPipelineTopics = async (
 	groupId: number,
 	digitalTwinId: number,
@@ -624,17 +589,6 @@ export const ensureDigitalTwinPipelineTopics = async (
 		if (!storedDTTopics.some((dtTopic) => dtTopic.topicRef === topicRef)) {
 			await createDigitalTwinPipelineTopic(topicRef, groupId, digitalTwinId, digitalTwinUid);
 		}
-	}
-	await deleteLegacyInjectTopics(groupId, storedDTTopics);
-};
-
-// Brings every digital twin up to date with its pipeline topics (upgrade from
-// inject_1..inject_5, and the "approval" topic). It needs the NATS connection, because
-// the pipelines service learns the changes through the admin events.
-export const migrateDigitalTwinsPipelineTopics = async (): Promise<void> => {
-	const digitalTwins = await getAllDigitalTwins();
-	for (const digitalTwin of digitalTwins) {
-		await ensureDigitalTwinPipelineTopics(digitalTwin.groupId, digitalTwin.id, digitalTwin.digitalTwinUid);
 	}
 };
 
@@ -801,7 +755,6 @@ export const verifyAndCorrectDigitalTwinReferences = async (
 			}
 		}
 	}
-	await deleteLegacyInjectTopics(groupId, storedDTTopics);
 };
 
 const SystemMonitoringTopicMap = new Map();
@@ -880,11 +833,6 @@ export const getMqttTopicsDataFromDigitalTwinData = async (
 	return mqttTopicsData;
 };
 
-export const demoDigitalTwinDescription = (group: IGroup, dashboardType: string): string => {
-	const digitalTwinDescription = `${dashboardType} dashboard for ${group.acronym.replace(/ /g, "_")} group`;
-	return digitalTwinDescription;
-};
-
 export const generateDigitalTwinUid = (): string => {
 	const digitalTwinUid = `DT_${nanoid(20).replace(/-/g, "x").replace(/_/g, "X")}`;
 	return digitalTwinUid;
@@ -931,18 +879,11 @@ export const createDigitalTwin = async (
 	group: IGroup,
 	asset: IAsset,
 	digitalTwinInput: CreateDigitalTwinDto,
-	dashboardId: number | null = null,
-	isDefault = false,
-	// the twins made by themselves with their asset (asset graph G4b) have no Grafana dashboard: the dashboards go
-	withDashboard = true
+	isDefault = false
 ): Promise<IDigitalTwin | null> => {
 	const groupId = group.id;
 	const assetId = asset.id;
 	const digitalTwinUid = digitalTwinInput.digitalTwinUid;
-
-	// no Grafana dashboard is made any more (asset graph G4d: all the charts are in the Viewer); dashboardId and
-	// withDashboard are kept for the callers of before
-	const digitalTwinDashboardId = withDashboard ? dashboardId : null;
 
 	const digitalTwinUpdated: Partial<IDigitalTwin> = {
 		groupId,
@@ -950,7 +891,6 @@ export const createDigitalTwin = async (
 		digitalTwinUid: digitalTwinInput.digitalTwinUid,
 		description: digitalTwinInput.description,
 		type: digitalTwinInput.type,
-		dashboardId: digitalTwinDashboardId,
 		maxNumResFemFiles: digitalTwinInput.maxNumResFemFiles,
 		chatAssistantEnabled: digitalTwinInput.chatAssistantEnabled,
 		chatAssistantLanguage: digitalTwinInput.chatAssistantLanguage,
@@ -1202,27 +1142,6 @@ export const getMqttTopicsData = async (group: IGroup, digitalTwin: IDigitalTwin
 	return mqttTopicsData;
 };
 
-export const addDashboardUrls = async (digitalTwins: IDigitalTwin[]): Promise<IDigitalTwin[]> => {
-	const dashboardIdArray: number[] = [];
-	digitalTwins.forEach((digitalTwin) => {
-		if (digitalTwin.dashboardId && dashboardIdArray.findIndex((id) => id === digitalTwin.dashboardId) === -1) {
-			dashboardIdArray.push(digitalTwin.dashboardId);
-		}
-	});
-
-	const markedDashboards = await markInexistentDashboards(dashboardIdArray);
-	const dashboardsInfo = await getDashboardsInfoFromIdArray(markedDashboards, "read");
-	const digitalTwinsExtended = [...digitalTwins];
-	digitalTwinsExtended.forEach((digitalTwin) => {
-		const dashboardInformation = dashboardsInfo.filter(
-			(dashboardInfo) => dashboardInfo.dashboardId === digitalTwin.dashboardId
-		)[0];
-		// a twin without dashboard (all since G4d): no link
-		digitalTwin.dashboardUrl = dashboardInformation ? generateDashboardsUrl([dashboardInformation])[0] : "";
-	});
-	return digitalTwinsExtended;
-};
-
 const generateMqttTopic = (mqttTopicInfo: IMqttTopicInfo | IMqttDigitalTwinTopicInfo): string => {
 	const topicType = mqttTopicInfo.topicType;
 	const groupHash = mqttTopicInfo.groupHash;
@@ -1266,21 +1185,6 @@ export const createSensorInDigitalTwin = async (digitalTwinId: number, sensorId:
 	const result = await pool.query(queryString, [digitalTwinId, sensorId]);
 	await refreshTopicsMessageSchema(await topicIdsOfDigitalTwin(digitalTwinId));
 	return result.rows[0] as IDigitalTwinTopic;
-};
-
-export const generateDashboardsUrl = (dashboardsInfo: IDashboardInfo[]): string[] => {
-	const domainNameUrl = getDomainUrl();
-	const dashboarsdUrl: string[] = [];
-	for (const dashboardInfo of dashboardsInfo) {
-		if (dashboardInfo.slug === "Inexistent") {
-			const dashboardUrl = `Warning: Dashboard with id: ${dashboardInfo.dashboardId} not exists any more`;
-			dashboarsdUrl.push(dashboardUrl);
-		} else {
-			const dashboardUrl = `${domainNameUrl}/grafana/d/${dashboardInfo.uid}/${dashboardInfo.slug}`;
-			dashboarsdUrl.push(dashboardUrl);
-		}
-	}
-	return dashboarsdUrl;
 };
 
 // Every key under a folder. The prefix always ends in "/": without it,
@@ -1433,28 +1337,3 @@ export const chatVoiceLanguageOf = (value: unknown): string =>
 // Chat channels: the Telegram chat whose messages go to the chat ("": none), a chat id (negative for groups)
 export const chatTelegramChatIdOf = (value: unknown): string =>
 	typeof value === "string" && /^-?\d{1,20}$/.test(value.trim()) ? value.trim() : "";
-
-// Digital twins of older versions: the columns of the bilingual chat (as viewer_settings below)
-export const ensureDigitalTwinChatLanguageColumns = async (): Promise<void> => {
-	await pool.query(
-		"ALTER TABLE platform.digital_twin ADD COLUMN IF NOT EXISTS chat_assistant_second_language VARCHAR(20) NOT NULL DEFAULT 'none'"
-	);
-	await pool.query(
-		"ALTER TABLE platform.digital_twin ADD COLUMN IF NOT EXISTS chat_assistant_voice_language VARCHAR(20) NOT NULL DEFAULT 'question'"
-	);
-	// the chat channels: voice messages of the phone and a Telegram chat
-	await pool.query(
-		"ALTER TABLE platform.digital_twin ADD COLUMN IF NOT EXISTS chat_mobile_voice_enabled BOOLEAN NOT NULL DEFAULT FALSE"
-	);
-	await pool.query(
-		"ALTER TABLE platform.digital_twin ADD COLUMN IF NOT EXISTS chat_telegram_chat_id VARCHAR(32) NOT NULL DEFAULT ''"
-	);
-};
-
-// Digital twins of older versions: the viewer_settings column. Run by every replica at start, before
-// serving (IF NOT EXISTS: the first one adds it, the others find it).
-export const ensureDigitalTwinViewerSettingsColumn = async (): Promise<void> => {
-	await pool.query(
-		"ALTER TABLE platform.digital_twin ADD COLUMN IF NOT EXISTS viewer_settings jsonb NOT NULL DEFAULT '{}'::jsonb"
-	);
-};

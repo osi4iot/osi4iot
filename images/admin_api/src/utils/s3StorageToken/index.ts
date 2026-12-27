@@ -53,9 +53,9 @@ export const isS3StorageTokenValid = async (
 			finalDate !== decoded.finalDate
 		) return false;
 		const orgId = group.orgId;
-		const teamId = group.teamId;
-		let isGroupAdmin = await haveThisUserGroupAdminPermissions(user.id, teamId, orgId);
-		if (user.isGrafanaAdmin) isGroupAdmin = true;
+		const groupId = group.id;
+		let isGroupAdmin = await haveThisUserGroupAdminPermissions(user.id, groupId, orgId);
+		if (user.isPlatformAdmin) isGroupAdmin = true;
 		if (!isGroupAdmin) return false;
 		return true;
 	} catch (err) {

@@ -2,7 +2,7 @@ import { IsEnum } from "class-validator";
 import { RoleInGroupOption, RoleInGroupOptions } from "./RoleInGroupOptions";
 
 class UpdateGroupMemberDto {
-	@IsEnum(RoleInGroupOptions, {message: " 'Editor', 'Viewer' or 'Admin' are the only valid options for folderPermission."})
+	@IsEnum(RoleInGroupOptions, {message: " 'Editor', 'Viewer' or 'Admin' are the only valid options for roleInGroup."})
 	public roleInGroup: RoleInGroupOption;
 }
 

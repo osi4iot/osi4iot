@@ -10,12 +10,16 @@ const organizationExists = async (
 	next: NextFunction
 ): Promise<void> => {
 	const { orgId } = request.params;
-	const existingOrganization = await getOrganizationByProp("id", orgId);
-	if (!existingOrganization) {
-		next(new OrganizationNotFoundException(request, response, "id", orgId));
-	} else {
-		request.organization = { ...existingOrganization };
-		next();
+	try {
+		const existingOrganization = /^\d{1,15}$/.test(orgId) ? await getOrganizationByProp("id", orgId) : undefined;
+		if (!existingOrganization) {
+			next(new OrganizationNotFoundException(request, response, "id", orgId));
+		} else {
+			request.organization = { ...existingOrganization };
+			next();
+		}
+	} catch (error) {
+		next(error);
 	}
 }
 

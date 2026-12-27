@@ -7,15 +7,9 @@ import (
 
 type Org struct {
 	ID                int64     `json:"id"`
-	Version           int       `json:"version"`
 	Name              string    `json:"name"`
-	Address1          string    `json:"address1"`
-	Address2          string    `json:"address2"`
 	City              string    `json:"city"`
-	State             string    `json:"state"`
-	ZipCode           string    `json:"zip_code"`
 	Country           string    `json:"country"`
-	BillingEmail      string    `json:"billing_email"`
 	Acronym           string    `json:"acronym"`
 	Role              string    `json:"role"`
 	BuildingID        int64     `json:"building_id"`
@@ -25,23 +19,25 @@ type Org struct {
 	Updated           time.Time `json:"updated"`
 }
 
+// GetOrgsManagedByUserId are the organizations the user administers: as their administrator or as that of their account
+// (the view org_admin)
 func (m *AuthModel) GetOrgsManagedByUserId(userId int) ([]Org, error) {
 	var orgs []Org
 	// city and country are those of the organization's building (as admin_api reads them); without them the
 	// query returned 7 columns for the 9 destinations of the Scan, and every organization administrator got no
 	// permissions ("number of field descriptions must equal number of destinations, got 7 and 9")
-	queryString := `SELECT grafanadb.org.id, COALESCE(grafanadb.org.name, ''),
-	COALESCE(grafanadb.org.acronym, ''), COALESCE(grafanadb.org.role, ''),
-	COALESCE(grafanadb.building.city, '') AS city,
-	COALESCE(grafanadb.building.country, '') AS country,
-	COALESCE(grafanadb.org.building_id, 0) AS "buildingId", COALESCE(grafanadb.org.org_hash, '') AS "orgHash",
-	COALESCE(` + accessControlOf("grafanadb.org.*") + `, 'None') AS "natsAccessControl"
-	FROM grafanadb.org
-	INNER JOIN grafanadb.org_user ON grafanadb.org.id = grafanadb.org_user.org_id
-	LEFT JOIN grafanadb.building ON grafanadb.building.id = grafanadb.org.building_id
-	WHERE grafanadb.org_user.user_id = $1 AND grafanadb.org_user.role = $2
-	ORDER BY grafanadb.org.id ASC`
-	rows, err := m.db.Query(context.Background(), queryString, userId, "Admin")
+	queryString := `SELECT platform.org.id, COALESCE(platform.org.name, ''),
+	COALESCE(platform.org.acronym, ''), COALESCE(platform.org.role, ''),
+	COALESCE(platform.building.city, '') AS city,
+	COALESCE(platform.building.country, '') AS country,
+	COALESCE(platform.org.building_id, 0) AS "buildingId", COALESCE(platform.org.org_hash, '') AS "orgHash",
+	COALESCE(platform.org.nats_access_control, 'None') AS "natsAccessControl"
+	FROM platform.org
+	INNER JOIN platform.org_admin ON platform.org.id = platform.org_admin.org_id
+	LEFT JOIN platform.building ON platform.building.id = platform.org.building_id
+	WHERE platform.org_admin.user_id = $1
+	ORDER BY platform.org.id ASC`
+	rows, err := m.db.Query(context.Background(), queryString, userId)
 	if err != nil {
 		return nil, err
 	}

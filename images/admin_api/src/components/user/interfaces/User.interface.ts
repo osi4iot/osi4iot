@@ -5,7 +5,7 @@ export default interface IUser {
 	surname: string;
 	email: string;
 	login: string;
-	isGrafanaAdmin: boolean;
+	isPlatformAdmin: boolean;
 	isDisabled: boolean;
 	lastSeenAt: string;
 	lastSeenAtAge: string;

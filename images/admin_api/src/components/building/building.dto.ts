@@ -1,6 +1,11 @@
-import { IsBoolean, IsIn, IsNumber, IsOptional, IsString } from "class-validator";
+import { IsBoolean, IsIn, IsInt, IsNumber, IsOptional, IsString } from "class-validator";
 
 class CreateBuildingDto {
+	// the account it is of, only when it is made (by default, the main one)
+	@IsOptional()
+	@IsInt()
+	public accountId?: number;
+
 	@IsString()
 	public name: string;
 

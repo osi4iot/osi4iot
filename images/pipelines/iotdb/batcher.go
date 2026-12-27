@@ -92,11 +92,11 @@ func (b *Batcher) Start() {
 func (b *Batcher) CopyFromSaver(ctx context.Context, pool *pgxpool.Pool, batch []common.ThingData) error {
     rows := make([][]interface{}, len(batch))
     for i, r := range batch {
-        rows[i] = []interface{}{r.GroupUID, r.TopicUID, r.Topic, r.Payload, r.Timestamp, r.Deleted}
+        rows[i] = []interface{}{r.AccountId, r.GroupUID, r.TopicUID, r.Topic, r.Payload, r.Timestamp, r.Deleted}
     }
     _, err := pool.CopyFrom(ctx,
         pgx.Identifier{"iot_data", "thingdata"},
-        []string{"group_uid", "topic_uid", "topic", "payload", "timestamp", "deleted"},
+        []string{"account_id", "group_uid", "topic_uid", "topic", "payload", "timestamp", "deleted"},
         pgx.CopyFromRows(rows),
     )
     return err

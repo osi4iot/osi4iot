@@ -70,11 +70,11 @@ export const linkTelegramUser = async (
 		}
 		const userId = spent.rows[0].user_id;
 		await client.query(
-			"UPDATE grafanadb.user SET telegram_user_id = NULL, telegram_username = '' WHERE telegram_user_id = $1 AND id <> $2",
+			"UPDATE platform.user SET telegram_user_id = NULL, telegram_username = '' WHERE telegram_user_id = $1 AND id <> $2",
 			[telegramUserId, userId]
 		);
 		const updated = await client.query<{ login: string }>(
-			"UPDATE grafanadb.user SET telegram_user_id = $1, telegram_username = $2 WHERE id = $3 RETURNING login",
+			"UPDATE platform.user SET telegram_user_id = $1, telegram_username = $2 WHERE id = $3 RETURNING login",
 			[telegramUserId, telegramUsername.slice(0, 64), userId]
 		);
 		await client.query("COMMIT");
@@ -88,50 +88,45 @@ export const linkTelegramUser = async (
 };
 
 export const unlinkTelegramUser = async (userId: number): Promise<void> => {
-	await pool.query("UPDATE grafanadb.user SET telegram_user_id = NULL, telegram_username = '' WHERE id = $1", [userId]);
+	await pool.query("UPDATE platform.user SET telegram_user_id = NULL, telegram_username = '' WHERE id = $1", [userId]);
 	await pool.query("DELETE FROM platform.telegram_link_code WHERE user_id = $1", [userId]);
 };
 
 export const getTelegramLink = async (userId: number): Promise<ITelegramLink> => {
 	const result = await readQuery<ITelegramLink>(
 		`SELECT telegram_user_id IS NOT NULL AS "telegramLinked", telegram_username AS "telegramUsername"
-		FROM grafanadb.user WHERE id = $1`,
+		FROM platform.user WHERE id = $1`,
 		[userId]
 	);
 	if (result.rows.length === 0) return { telegramLinked: false, telegramUsername: "" };
 	return result.rows[0];
 };
 
-// The login of the enabled user linked to the Telegram account when it
-// administers the group: group administrator (team permission 4, as for its
-// NATS permissions in auth_callout), administrator of the group's
-// organization, or platform administrator. null otherwise.
 // The login of the enabled user linked to the Telegram account when it may use the chat of the group's
-// digital twins: member of the group's team (any permission, as for its NATS chat subjects), administrator of
+// digital twins: member of the group (any role, as for its NATS chat subjects), administrator of
 // the group's organization, or platform administrator. null otherwise (not linked, or no access).
 export const getTelegramGroupMember = async (groupId: number, telegramUserId: number): Promise<string | null> => {
 	const result = await readQuery<{ login: string }>(
-		`SELECT u.login FROM grafanadb.user u, platform.group g
+		`SELECT u.login FROM platform.user u, platform.group g
 		WHERE u.telegram_user_id = $1 AND g.id = $2 AND NOT u.is_disabled AND (
-			u.is_admin
-			OR EXISTS (SELECT 1 FROM grafanadb.team_member tm WHERE tm.team_id = g.team_id AND tm.user_id = u.id)
-			OR EXISTS (SELECT 1 FROM grafanadb.org_user ou
-				WHERE ou.org_id = g.org_id AND ou.user_id = u.id AND ou.role = 'Admin')
+			u.is_platform_admin
+			OR EXISTS (SELECT 1 FROM platform.group_member tm WHERE tm.group_id = g.id AND tm.user_id = u.id)
+			OR EXISTS (SELECT 1 FROM platform.org_admin oa WHERE oa.org_id = g.org_id AND oa.user_id = u.id)
 		)`,
 		[telegramUserId, groupId]
 	);
 	return result.rows.length !== 0 ? result.rows[0].login : null;
 };
 
+// The same for the approvals: an editor or an administrator of the group
 export const getTelegramApprover = async (groupId: number, telegramUserId: number): Promise<string | null> => {
 	const result = await readQuery<{ login: string }>(
-		`SELECT u.login FROM grafanadb.user u, platform.group g
+		`SELECT u.login FROM platform.user u, platform.group g
 		WHERE u.telegram_user_id = $1 AND g.id = $2 AND NOT u.is_disabled AND (
-			u.is_admin
-			OR EXISTS (SELECT 1 FROM grafanadb.team_member tm
-				WHERE tm.team_id = g.team_id AND tm.user_id = u.id AND tm.permission >= 2)
-			OR EXISTS (SELECT 1 FROM grafanadb.org_user ou
-				WHERE ou.org_id = g.org_id AND ou.user_id = u.id AND ou.role = 'Admin')
+			u.is_platform_admin
+			OR EXISTS (SELECT 1 FROM platform.group_member tm
+				WHERE tm.group_id = g.id AND tm.user_id = u.id AND tm.role IN ('Editor', 'Admin'))
+			OR EXISTS (SELECT 1 FROM platform.org_admin oa WHERE oa.org_id = g.org_id AND oa.user_id = u.id)
 		)`,
 		[telegramUserId, groupId]
 	);
@@ -140,21 +135,17 @@ export const getTelegramApprover = async (groupId: number, telegramUserId: numbe
 // The role of a platform user (by login) in a group, for pipelines (who may act on the alarms and requests of the
 // viewer): "Admin" (platform, organization or group administrator), "Editor", "Viewer", or null when not a member
 export const groupRoleOfLogin = async (groupId: number, login: string): Promise<"Admin" | "Editor" | "Viewer" | null> => {
-	const result = await readQuery<{ isAdmin: boolean; orgAdmin: boolean; permission: number | null }>(
-		`SELECT u.is_admin AS "isAdmin",
-			EXISTS (SELECT 1 FROM grafanadb.org_user ou
-				WHERE ou.org_id = g.org_id AND ou.user_id = u.id AND ou.role = 'Admin') AS "orgAdmin",
-			(SELECT MAX(tm.permission) FROM grafanadb.team_member tm
-				WHERE tm.team_id = g.team_id AND tm.user_id = u.id) AS "permission"
-		FROM grafanadb.user u, platform.group g
+	const result = await readQuery<{ isAdmin: boolean; orgAdmin: boolean; role: "Admin" | "Editor" | "Viewer" | null }>(
+		`SELECT u.is_platform_admin AS "isAdmin",
+			EXISTS (SELECT 1 FROM platform.org_admin oa WHERE oa.org_id = g.org_id AND oa.user_id = u.id) AS "orgAdmin",
+			(SELECT tm.role FROM platform.group_member tm
+				WHERE tm.group_id = g.id AND tm.user_id = u.id) AS "role"
+		FROM platform.user u, platform.group g
 		WHERE u.login = $1 AND g.id = $2 AND NOT u.is_disabled`,
 		[login, groupId]
 	);
 	const row = result.rows[0];
 	if (!row) return null;
 	if (row.isAdmin || row.orgAdmin) return "Admin";
-	if (row.permission === null || row.permission === undefined) return null;
-	if (Number(row.permission) >= 4) return "Admin";
-	if (Number(row.permission) >= 2) return "Editor";
-	return "Viewer";
+	return row.role;
 };

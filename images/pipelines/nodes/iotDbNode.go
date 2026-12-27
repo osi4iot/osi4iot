@@ -17,6 +17,7 @@ import (
 
 type IotDbParams struct {
 	Action      string
+	AccountId   int
 	GroupUID    string
 	InsertTopic string
 	ReadQuery   string
@@ -121,6 +122,7 @@ func CreateIoTDbNode(node common.NodeData, fm common.Manager, p common.Pipeline)
 		QueryMode: queryMode,
 		Params: IotDbParams{
 			Action:      action,
+			AccountId:   group.AccountId,
 			GroupUID:    groupUid,
 			InsertTopic: insertTopic,
 			ReadQuery:   readQuery,
@@ -190,6 +192,7 @@ func (n *IoTDbNode) processMessage(msg common.Message, log *logger.Logger) error
 		action = sqlData.Action
 		params = IotDbParams{
 			Action:      sqlData.Action,
+			AccountId:   n.Params.AccountId,
 			GroupUID:    n.Params.GroupUID,
 			ReadQuery:   readQuery,
 			InsertTopic: sqlData.InsertTopic,
@@ -318,6 +321,7 @@ func (n *IoTDbNode) CreateAndSendRow(msg common.Message, params IotDbParams, log
 
 	topicUid := strings.Split(params.InsertTopic, "_")[1]
 	n.Fm.SendToIotDataChannel(common.ThingData{
+		AccountId: params.AccountId,
 		GroupUID:  params.GroupUID,
 		TopicUID:  topicUid,
 		Topic:     params.InsertTopic,

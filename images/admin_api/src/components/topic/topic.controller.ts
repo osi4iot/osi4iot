@@ -12,11 +12,10 @@ import organizationExists from "../../middleware/organizationExists.middleware";
 import CreateTopicDto from "./topic.dto";
 import IRequestWithOrganization from "../organization/interfaces/requestWithOrganization.interface";
 import IRequestWithGroup from "../group/interfaces/requestWithGroup.interface";
-import { getDashboardsDataWithRawSqlOfGroup, updateDashboardsDataRawSqlOfTopic } from "../group/dashboardDAL";
 import LoginDto from "../Authentication/login.dto";
 import IRequestWithUser from "../../interfaces/requestWithUser.interface";
 import ITopic from "./topic.interface";
-import { getAllGroupsInOrgArray, getGroupsManagedByUserId, getGroupsThatCanBeEditatedAndAdministratedByUserId } from "../group/groupDAL";
+import { getAllGroupsInOrgArray, getGroupsManagedByUserId, getGroupsOfMemberByUserId } from "../group/groupDAL";
 import {
 	announceTopicUpdate,
 	changeTopicUidByUid,
@@ -133,10 +132,10 @@ class TopicController implements IController {
 	): Promise<void> => {
 		try {
 			let topics: ITopic[] = [];
-			if (req.user.isGrafanaAdmin) {
+			if (req.user.isPlatformAdmin) {
 				topics = await getAllTopics();
 			} else {
-				const groups = await getGroupsThatCanBeEditatedAndAdministratedByUserId(req.user.id);
+				const groups = await getGroupsOfMemberByUserId(req.user.id);
 				const organizations = await getOrganizationsManagedByUserId(req.user.id);
 				if (organizations.length !== 0) {
 					const orgIdsArray = organizations.map(org => org.id);
@@ -164,7 +163,7 @@ class TopicController implements IController {
 	): Promise<void> => {
 		try {
 			let topics: IMobileTopic[] = [];
-			if (req.user.isGrafanaAdmin) {
+			if (req.user.isPlatformAdmin) {
 				topics = await getAllMobileTopics();
 			} else {
 				// only the groups the user edits or administers: the phone publishes on the group's topics, and a
@@ -306,9 +305,7 @@ class TopicController implements IController {
 			const { topicId } = req.params;
 			const topic = await getTopicByProp("id", topicId);
 			if (!topic) throw new ItemNotFoundException(req, res, "The topic", "id", topicId);
-			const dashboards = await getDashboardsDataWithRawSqlOfGroup(req.group);
 			const newTopicUid = await changeTopicUidByUid(topic);
-			await updateDashboardsDataRawSqlOfTopic(topic, newTopicUid, dashboards);
 			await updateMeasurementsTopicByTopic(topic, newTopicUid)
 			// pipelines listens on the new subject, and the open graphs read it again
 			await announceTopicUpdate(Number(req.group.id), topic.id);

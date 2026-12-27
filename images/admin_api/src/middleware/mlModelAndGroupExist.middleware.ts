@@ -5,21 +5,27 @@ import { getMLModelByProp } from "../components/ml_model/ml_modelDAL";
 import MLModelNotFoundException from "../exceptions/MLModelNotFoundException";
 import IRequestWithMLModelAndGroup from "../components/ml_model/requestWithMLModelAndGroup.interface";
 
+const isId = (value: string) => /^\d{1,15}$/.test(value);
 
 const mlModelAndGroupExist = async (
 	request: IRequestWithMLModelAndGroup,
 	response: Response,
 	next: NextFunction
 ): Promise<void> => {
-	const { groupId, mlModelId } = request.params;
-	const existingGroup = await getGroupByProp("id", groupId);
-	const existMlModel = await getMLModelByProp("id", mlModelId);
-	if (!existingGroup) next(new GroupNotFoundException(request, response, "id", groupId));
-	if (!existMlModel) next(new MLModelNotFoundException(request, response, "id", mlModelId));
-	if (existingGroup && existMlModel) {
+	try {
+		const { groupId, mlModelId } = request.params;
+		const existingGroup = isId(groupId) ? await getGroupByProp("id", groupId) : undefined;
+		if (!existingGroup) return next(new GroupNotFoundException(request, response, "id", groupId));
+		const existMlModel = isId(mlModelId) ? await getMLModelByProp("id", mlModelId) : undefined;
+		// one of another group is not found here: the role in the group must not reach it
+		if (!existMlModel || Number(existMlModel.groupId) !== Number(existingGroup.id)) {
+			return next(new MLModelNotFoundException(request, response, "id", mlModelId));
+		}
 		request.group = { ...existingGroup };
 		request.mlModel = { ...existMlModel };
 		next();
+	} catch (error) {
+		next(error);
 	}
 }
 

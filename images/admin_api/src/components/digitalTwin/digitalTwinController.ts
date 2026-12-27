@@ -14,7 +14,7 @@ import organizationExists from "../../middleware/organizationExists.middleware";
 import IRequestWithOrganization from "../organization/interfaces/requestWithOrganization.interface";
 import IRequestWithGroup from "../group/interfaces/requestWithGroup.interface";
 import IRequestWithUser from "../../interfaces/requestWithUser.interface";
-import { getAllGroupsInOrgArray, getGroupsThatCanBeEditatedAndAdministratedByUserId } from "../group/groupDAL";
+import { getAllGroupsInOrgArray, getGroupsOfMemberByUserId } from "../group/groupDAL";
 import CreateDigitalTwinDto from "./digitalTwin.dto";
 import {
 	createDigitalTwin,
@@ -35,9 +35,7 @@ import {
 	removeFilesFromBucketFolder,
 	checkMaxNumberOfFemResFiles,
 	checkNumberOfGltfFiles,
-	checkDigitalTwinConstraint,
 	checkExistentSensorsRef,
-	addDashboardUrls,
 	getDigitalTwinGlbFile,
 	getDigitalTwinData,
 	getDigitalTwinGltfFile,
@@ -675,10 +673,10 @@ class DigitalTwinController implements IController {
 	): Promise<void> => {
 		try {
 			let digitalTwins: IDigitalTwin[] = [];
-			if (req.user.isGrafanaAdmin) {
+			if (req.user.isPlatformAdmin) {
 				digitalTwins = await getAllDigitalTwins();
 			} else {
-				const groups = await getGroupsThatCanBeEditatedAndAdministratedByUserId(req.user.id);
+				const groups = await getGroupsOfMemberByUserId(req.user.id);
 				const organizations = await getOrganizationsManagedByUserId(req.user.id);
 				if (organizations.length !== 0) {
 					const orgIdsArray = organizations.map((org) => org.id);
@@ -693,8 +691,7 @@ class DigitalTwinController implements IController {
 					digitalTwins = await getDigitalTwinsByGroupsIdArray(groupsIdArray);
 				}
 			}
-			const digitalTwinsExtended = await addDashboardUrls(digitalTwins);
-			res.status(200).send(digitalTwinsExtended);
+			res.status(200).send(digitalTwins);
 		} catch (error) {
 			next(error);
 		}
@@ -707,10 +704,10 @@ class DigitalTwinController implements IController {
 	): Promise<void> => {
 		try {
 			let digitalTwinsState: IDigitalTwinState[] = [];
-			if (req.user.isGrafanaAdmin) {
+			if (req.user.isPlatformAdmin) {
 				digitalTwinsState = await getStateOfAllDigitalTwins();
 			} else {
-				const groups = await getGroupsThatCanBeEditatedAndAdministratedByUserId(req.user.id);
+				const groups = await getGroupsOfMemberByUserId(req.user.id);
 				const organizations = await getOrganizationsManagedByUserId(req.user.id);
 				if (organizations.length !== 0) {
 					const orgIdsArray = organizations.map((org) => org.id);
@@ -948,21 +945,16 @@ class DigitalTwinController implements IController {
 			if (above) {
 				throw new HttpException(req, res, 409, "This asset is a subasset: only its root asset has a digital twin");
 			}
-			const isConstraintOk = await checkDigitalTwinConstraint(group.id, asset.id, "Asset");
-			if (!isConstraintOk)
-				throw new HttpException(
-					req,
-					res,
-					400,
-					"The unique constraint for groupId, assetId and scope is violated"
-				);
+			if (await getDigitalTwinByProp("asset_id", asset.id)) {
+				throw new HttpException(req, res, 409, "This asset has already a digital twin");
+			}
 
 			const isSensorsRefOk = await checkExistentSensorsRef(asset.id, digitalTwinData.sensorsRef);
 			if (!isSensorsRefOk) throw new HttpException(req, res, 500, "Some indicated sensor has not been defined");
 
 			const digitalTwin = await createDigitalTwin(group, asset, digitalTwinData);
 			if (!digitalTwin)
-				throw new HttpException(req, res, 400, "The entered value of dashboardUid is not correct");
+				throw new HttpException(req, res, 400, "The digital twin could not be created");
 
 			const response = {
 				message: `A new digital twin has been created`,
@@ -1143,10 +1135,10 @@ class DigitalTwinController implements IController {
 	): Promise<void> => {
 		try {
 			let digitalTwinTopics: IDigitalTwinTopic[] = [];
-			if (req.user.isGrafanaAdmin) {
+			if (req.user.isPlatformAdmin) {
 				digitalTwinTopics = await getAllDTTopics();
 			} else {
-				const groups = await getGroupsThatCanBeEditatedAndAdministratedByUserId(req.user.id);
+				const groups = await getGroupsOfMemberByUserId(req.user.id);
 				const organizations = await getOrganizationsManagedByUserId(req.user.id);
 				if (organizations.length !== 0) {
 					const orgIdsArray = organizations.map((org) => org.id);

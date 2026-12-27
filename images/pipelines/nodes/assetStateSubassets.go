@@ -218,7 +218,7 @@ func (n *AssetStateNode) writeSubassetGeolocation(assetUid string, t *geolocatio
 	}
 	route := keep && routePoint(g.routes[assetUid], p)
 	g.mu.Unlock()
-	if err := iotdb.SetAssetGeolocation(n.ctxOrBackground(), pool, n.GroupUid, assetUid, p.state(), n.GetDigitalTwinUid()+"/"+n.NodeUid, route); err != nil {
+	if err := iotdb.SetAssetGeolocation(n.ctxOrBackground(), pool, n.accountId(), n.GroupUid, assetUid, p.state(), n.GetDigitalTwinUid()+"/"+n.NodeUid, route); err != nil {
 		t.forget()
 		return fmt.Errorf("failed to write the geolocation of asset %s: %w", assetUid, err)
 	}

@@ -345,7 +345,7 @@ const timeAgo = (at: number | null, now: number): string => {
 };
 
 const twinTypeLabel = (type: string): string => {
-    if (type === "Grafana dashboard") return "Dashboard";
+    if (type === "No 3D model") return "Dashboard";
     if (type === "Gltf 3D model" || type === "Glb 3D model") return "3D model";
     return type;
 };

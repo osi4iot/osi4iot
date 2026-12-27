@@ -4,7 +4,7 @@
 // (gltfFile and femResJson of a slide's model, slideModels.ts; viewerImages); these functions keep the database in
 // step with them.
 //
-// The type of a twin ("Glb 3D model", "Gltf 3D model", "Grafana dashboard") is no longer chosen in its forms: it says
+// The type of a twin ("Glb 3D model", "Gltf 3D model", "No 3D model") is no longer chosen in its forms: it says
 // whether it has a 3D model, and of which kind, and it follows the model loaded (modelTypeOf). It is kept for
 // what still reads it.
 import pool from "../../config/dbconfig";
@@ -22,7 +22,7 @@ import {
 import UpdateDigitalTwinDto from "./digitalTwinUpdate.dto";
 import { copyPrefix, femModelKeyBase, getSlideModels, modelKeyBase, refreshTwinFromModels, removePrefix, setSlideModelRow } from "./slideModels";
 
-export const NO_MODEL_TYPE = "Grafana dashboard";
+export const NO_MODEL_TYPE = "No 3D model";
 export const MODEL_FILE_NAME = /^[^/\\]{1,200}\.(glb|gltf)$/i;
 export const MAX_FEM_RESULT_FILES = 100;
 const MAX_SIMULATOR_PARAMETERS = 200;

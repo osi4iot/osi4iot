@@ -602,7 +602,7 @@ func main() {
 	//
 	// Network access to this port is NOT limited to haproxy_patroni:
 	// the Patroni nodes also sit on internal_net, which admin_api,
-	// pipelines, grafana, vector and the rest share, so any of those
+	// pipelines, vector and the rest share, so any of those
 	// containers can reach :8091 — including /switchover and
 	// /reset_raft. The platform CLI generates the token and puts it in
 	// this node's secret and in system_manager's, the one legitimate

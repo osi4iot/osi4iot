@@ -3,7 +3,6 @@
 --
 -- Executed ONCE by post_init.sh when the metrics cluster is first bootstrapped.
 -- Variables substituted by envsubst at runtime:
---   ${GRAFANA_DATASOURCE_PASSWORD} — read from Docker secret timescaledb_grafana.txt
 --   ${DATA_RETENTION_INTERVAL}     — read from Docker secret timescaledb_data_ret_int.txt
 -- =============================================================================
 
@@ -32,12 +31,14 @@ CREATE SCHEMA IF NOT EXISTS iot_datasource;
 CREATE SCHEMA IF NOT EXISTS observability;
 
 -- =============================================================================
--- GRAFANA DATASOURCE USER — grants inside iot_data_db
--- User is created in post_init.sh against the postgres database
+-- ACCOUNTS
+--
+-- Every table of iot_data has the account its rows are of (account_id: that of
+-- the group, platform.account of patroni_admin): what an account has can be
+-- counted, taken to another cell or deleted without asking the other database.
+-- Who writes a row gives it. The tables of observability are of the machines
+-- and services of the platform, which are of no account.
 -- =============================================================================
-
-GRANT USAGE ON SCHEMA iot_datasource  TO data_source_user_org_1;
-GRANT USAGE ON SCHEMA observability   TO data_source_user_org_1;
 
 -- =============================================================================
 -- IOT DATA — thingData hypertable
@@ -45,6 +46,7 @@ GRANT USAGE ON SCHEMA observability   TO data_source_user_org_1;
 
 CREATE TABLE IF NOT EXISTS iot_data.thingData (
     timestamp  TIMESTAMPTZ   NOT NULL DEFAULT NOW(),
+    account_id BIGINT        NOT NULL,
     group_uid  varchar(42)   NOT NULL,
     topic_uid  varchar(42)   NOT NULL,
     topic      varchar(1024) NOT NULL,
@@ -79,6 +81,7 @@ SELECT add_retention_policy(
 -- kept (cause 'geolocation'), of the asset and of its subassets: set on a root
 -- asset for its whole fleet (docs/grafo_assets.md).
 CREATE TABLE IF NOT EXISTS iot_data.assetState (
+    account_id               BIGINT      NOT NULL,
     group_uid                varchar(42) NOT NULL,
     asset_uid                varchar(42) NOT NULL,
     state                    jsonb       NOT NULL,
@@ -103,6 +106,7 @@ CREATE TABLE IF NOT EXISTS iot_data.assetState (
 
 CREATE TABLE IF NOT EXISTS iot_data.asset_state_history (
     time            TIMESTAMPTZ  NOT NULL,
+    account_id      BIGINT       NOT NULL,
     group_uid       VARCHAR(42)  NOT NULL,
     asset_uid       VARCHAR(42)  NOT NULL,
     cause           VARCHAR(16)  NOT NULL,
@@ -141,6 +145,7 @@ SELECT add_retention_policy(
 
 CREATE TABLE IF NOT EXISTS iot_data.llm_usage (
     created_at        TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+    account_id        BIGINT       NOT NULL,
     org_id            BIGINT       NOT NULL,
     group_id          BIGINT,
     digital_twin_id   BIGINT,
@@ -194,6 +199,7 @@ CREATE MATERIALIZED VIEW IF NOT EXISTS iot_data.llm_usage_monthly
 WITH (timescaledb.continuous, timescaledb.materialized_only = false) AS
 SELECT
     time_bucket(INTERVAL '1 month', created_at) AS month,
+    account_id,
     org_id,
     source,
     provider_type,
@@ -208,7 +214,7 @@ SELECT
     SUM(audio_seconds)     AS audio_seconds,
     SUM(characters)        AS characters
 FROM iot_data.llm_usage
-GROUP BY 1, 2, 3, 4, 5, 6
+GROUP BY 1, 2, 3, 4, 5, 6, 7
 WITH NO DATA;
 
 SELECT add_continuous_aggregate_policy(
@@ -241,6 +247,7 @@ SELECT add_retention_policy(
 CREATE TABLE IF NOT EXISTS iot_data.alarm (
     time                     TIMESTAMPTZ   NOT NULL,
     event_id                 UUID          NOT NULL,
+    account_id               BIGINT        NOT NULL,
     org_id                   BIGINT        NOT NULL,
     group_id                 BIGINT        NOT NULL,
     group_uid                VARCHAR(42)   NOT NULL DEFAULT '',
@@ -306,6 +313,7 @@ SELECT add_retention_policy(
 CREATE TABLE IF NOT EXISTS iot_data.approval (
     time                     TIMESTAMPTZ   NOT NULL,
     event_id                 UUID          NOT NULL,
+    account_id               BIGINT        NOT NULL,
     org_id                   BIGINT        NOT NULL,
     group_id                 BIGINT        NOT NULL,
     group_uid                VARCHAR(42)   NOT NULL DEFAULT '',
@@ -345,6 +353,50 @@ CREATE INDEX IF NOT EXISTS idx_approval_request ON iot_data.approval (request_id
 
 SELECT add_retention_policy(
     'iot_data.approval',
+    drop_after    => INTERVAL '730 days',
+    if_not_exists => TRUE
+);
+
+-- =============================================================================
+-- IOT DATA — fem_runner_usage hypertable (FEM and CFD jobs of the organizations)
+--
+-- One row per job of fem_runner when it ends, by admin_api
+-- (components/femJob/femJobDAL.ts); read by the "FEM usage" panel. Kept 2 years.
+-- =============================================================================
+
+CREATE TABLE IF NOT EXISTS iot_data.fem_runner_usage (
+    time            TIMESTAMPTZ      NOT NULL,
+    job_id          VARCHAR(64)      NOT NULL,
+    kind            VARCHAR(20)      NOT NULL,
+    status          VARCHAR(20)      NOT NULL,
+    account_id      BIGINT           NOT NULL,
+    org_id          BIGINT           NOT NULL,
+    group_id        BIGINT           NOT NULL,
+    asset_id        BIGINT,
+    digital_twin_id BIGINT,
+    source          VARCHAR(20)      NOT NULL DEFAULT '',
+    node_uid        VARCHAR(40)      NOT NULL DEFAULT '',
+    user_name       VARCHAR(190)     NOT NULL DEFAULT '',
+    pool            VARCHAR(40)      NOT NULL DEFAULT '',
+    replica         VARCHAR(190)     NOT NULL DEFAULT '',
+    attempts        INTEGER          NOT NULL DEFAULT 1,
+    cpu_seconds     DOUBLE PRECISION NOT NULL DEFAULT 0,
+    wall_seconds    DOUBLE PRECISION NOT NULL DEFAULT 0,
+    peak_memory_mb  INTEGER          NOT NULL DEFAULT 0,
+    result_bytes    BIGINT           NOT NULL DEFAULT 0
+);
+
+SELECT create_hypertable(
+    'iot_data.fem_runner_usage', 'time',
+    chunk_time_interval => INTERVAL '30 days',
+    if_not_exists       => TRUE
+);
+
+CREATE INDEX IF NOT EXISTS idx_fem_runner_usage_org
+    ON iot_data.fem_runner_usage (org_id, time DESC);
+
+SELECT add_retention_policy(
+    'iot_data.fem_runner_usage',
     drop_after    => INTERVAL '730 days',
     if_not_exists => TRUE
 );
@@ -410,7 +462,6 @@ SELECT add_retention_policy(
     if_not_exists => TRUE
 );
 
-GRANT SELECT ON TABLE observability.log_entries TO data_source_user_org_1;
 
 -- =============================================================================
 -- OBSERVABILITY — host_metrics hypertable
@@ -492,7 +543,6 @@ SELECT add_retention_policy(
     if_not_exists => TRUE
 );
 
-GRANT SELECT ON TABLE observability.host_metrics TO data_source_user_org_1;
 
 -- =============================================================================
 -- OBSERVABILITY — host_node_state (upsert via view + INSTEAD OF trigger)
@@ -562,7 +612,6 @@ CREATE OR REPLACE TRIGGER trg_upsert_host_node_state
     INSTEAD OF INSERT ON observability.host_node_state
     FOR EACH ROW EXECUTE FUNCTION observability.upsert_host_node_state();
 
-GRANT SELECT ON observability.host_node_state TO data_source_user_org_1;
 
 -- =============================================================================
 -- OBSERVABILITY — container_metrics hypertable
@@ -657,7 +706,6 @@ SELECT add_retention_policy(
     if_not_exists => TRUE
 );
 
-GRANT SELECT ON TABLE observability.container_metrics TO data_source_user_org_1;
 
 -- =============================================================================
 -- OBSERVABILITY — volume_metrics hypertable
@@ -732,7 +780,6 @@ SELECT add_retention_policy(
     if_not_exists => TRUE
 );
 
-GRANT SELECT ON TABLE observability.volume_metrics TO data_source_user_org_1;
 
 -- =============================================================================
 -- WAL ARCHIVER HEALTH — observability.wal_archiver_metrics
@@ -807,7 +854,6 @@ SELECT add_retention_policy(
     if_not_exists => TRUE
 );
 
-GRANT SELECT ON TABLE observability.wal_archiver_metrics TO data_source_user_org_1;
 
 -- =============================================================================
 -- CONTINUOUS AGGREGATES — observability
@@ -822,7 +868,6 @@ GRANT SELECT ON TABLE observability.wal_archiver_metrics TO data_source_user_org
 --   - Continuous aggregate policy (refresh every bucket interval)
 --   - Compression policy          (compress_after > start_offset)
 --   - Retention policy            (drop after 7 days)
---   - GRANT SELECT                to data_source_user_org_1
 -- =============================================================================
 
 -- =============================================================================
@@ -913,7 +958,6 @@ SELECT add_retention_policy(
     if_not_exists => TRUE
 );
 
-GRANT SELECT ON observability.host_metrics_1m TO data_source_user_org_1;
 
 -- =============================================================================
 -- 2. CONTAINER METRICS — 1 minute
@@ -1014,7 +1058,6 @@ SELECT add_retention_policy(
     if_not_exists => TRUE
 );
 
-GRANT SELECT ON observability.container_metrics_1m TO data_source_user_org_1;
 
 -- =============================================================================
 -- 3. VOLUME METRICS — 5 minutes
@@ -1091,5 +1134,3 @@ SELECT add_retention_policy(
     drop_after    => INTERVAL '7 days',
     if_not_exists => TRUE
 );
-
-GRANT SELECT ON observability.volume_metrics_5m TO data_source_user_org_1;

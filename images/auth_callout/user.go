@@ -11,31 +11,33 @@ import (
 )
 
 type User struct {
-	ID             int       `json:"id"`
-	Username       string    `json:"login"`
-	FirstName      string    `json:"first_name"`
-	LastName       string    `json:"surname"`
-	Email          string    `json:"email"`
-	PasswordHash   string    `json:"password"`
-	Salt           string    `json:"salt"`
-	NatsNKey       string    `json:"nats_nkey"`
-	IsGrafanaAdmin bool      `json:"is_admin"`
-	IsDisabled     bool      `json:"is_disabled"`
-	CreatedAt      time.Time `json:"created"`
-	UpdatedAt      time.Time `json:"updated"`
+	ID              int    `json:"id"`
+	Username        string `json:"login"`
+	FirstName       string `json:"first_name"`
+	LastName        string `json:"surname"`
+	Email           string `json:"email"`
+	PasswordHash    string `json:"-"`
+	NatsNKey        string `json:"nats_nkey"`
+	IsPlatformAdmin bool   `json:"is_platform_admin"`
+	IsDisabled      bool   `json:"is_disabled"`
+	// IsServiceAccount: a user of the platform itself (dev2pdb, group_…, svc_…): only these have the permissions of their
+	// name, which anybody could take for a login
+	IsServiceAccount bool      `json:"is_service_account"`
+	CreatedAt        time.Time `json:"created"`
+	UpdatedAt        time.Time `json:"updated"`
 }
 
 // userSelectColumns are the columns of a user, in the order of the Scans of this file; NULL (a user without
 // first name, NKey...) becomes the zero value, which pgx can scan (see groupSelectColumns).
-const userSelectColumns = `grafanadb.user.id, COALESCE(grafanadb.user.login, ''),
-	COALESCE(grafanadb.user.first_name, ''), COALESCE(grafanadb.user.surname, ''),
-	COALESCE(grafanadb.user.password, ''), COALESCE(grafanadb.user.salt, ''),
-	COALESCE(grafanadb.user.nats_nkey, ''), COALESCE(grafanadb.user.is_admin, false),
-	COALESCE(grafanadb.user.is_disabled, false),
-	COALESCE(grafanadb.user.created, to_timestamp(0)), COALESCE(grafanadb.user.updated, to_timestamp(0))`
+const userSelectColumns = `platform."user".id, COALESCE(platform."user".login, ''),
+	COALESCE(platform."user".first_name, ''), COALESCE(platform."user".surname, ''),
+	COALESCE(platform."user".password_hash, ''),
+	COALESCE(platform."user".nats_nkey, ''), COALESCE(platform."user".is_platform_admin, false),
+	COALESCE(platform."user".is_disabled, false), COALESCE(platform."user".is_service_account, false),
+	COALESCE(platform."user".created, to_timestamp(0)), COALESCE(platform."user".updated, to_timestamp(0))`
 
 func (u *User) GetPermissions(authModel *AuthModel, group *Group, svc *Service) jwt.Permissions {
-	if u.IsGrafanaAdmin {
+	if u.IsPlatformAdmin {
 		return jwt.Permissions{
 			Pub: jwt.Permission{
 				Allow: []string{">"},
@@ -47,7 +49,7 @@ func (u *User) GetPermissions(authModel *AuthModel, group *Group, svc *Service) 
 				MaxMsgs: 1,
 			},
 		}
-	} else if u.Username == "dev2pdb" {
+	} else if u.IsServiceAccount && u.Username == "dev2pdb" {
 		subjectArrray := []string{}
 		dev2pdbTopicTypeArray := []string{"dev2pdb", "dev2pdb_ma", "dev2pdb_wt", "dtm2pdb"}
 		for _, topicType := range dev2pdbTopicTypeArray {
@@ -65,7 +67,7 @@ func (u *User) GetPermissions(authModel *AuthModel, group *Group, svc *Service) 
 				MaxMsgs: 1,
 			},
 		}
-	} else if len(u.Username) >= 6 && u.Username[:6] == "group_" {
+	} else if u.IsServiceAccount && len(u.Username) >= 6 && u.Username[:6] == "group_" {
 		// the group is resolved only for the password and NKey logins: a "group_" login that arrives another way
 		// (e.g. a JWT of the web) gets nothing, instead of a nil pointer that would stop the service
 		if group == nil {
@@ -73,7 +75,7 @@ func (u *User) GetPermissions(authModel *AuthModel, group *Group, svc *Service) 
 			return defaultPermissions
 		}
 		return group.GroupPermissions(authModel)
-	} else if len(u.Username) >= 4 && u.Username[:4] == "svc_" {
+	} else if u.IsServiceAccount && len(u.Username) >= 4 && u.Username[:4] == "svc_" {
 		if svc == nil {
 			slog.Error("Service login without its service: no permissions", "username", u.Username)
 			return defaultPermissions
@@ -101,12 +103,12 @@ func (u *User) GetPermissions(authModel *AuthModel, group *Group, svc *Service) 
 		// pipeline logs, dtmlog) and only publishes to its own copies of the chat
 		// topics (questions to the agent, the chat's history, the list of the
 		// alarms and requests: pipelines refuses a Viewer's decisions on them).
-		editors, err := authModel.GetSQLGroupsOfMemberWithRole(u, []int{2})
+		editors, err := authModel.GetSQLGroupsOfMemberWithRole(u, []string{"Editor"})
 		if err != nil {
 			slog.Error("Error getting the groups the user edits: no permissions", "username", u.Username, "error", err)
 			return defaultPermissions
 		}
-		viewers, err := authModel.GetSQLGroupsOfMemberWithRole(u, []int{0, 1})
+		viewers, err := authModel.GetSQLGroupsOfMemberWithRole(u, []string{"Viewer"})
 		if err != nil {
 			slog.Error("Error getting the groups the user views: no permissions", "username", u.Username, "error", err)
 			return defaultPermissions
@@ -178,14 +180,14 @@ type SimulatedAuthorizationRequest struct {
 func (m *AuthModel) GetUserByUsernameOrEmail(username string) (*User, error) {
 	var user User
 	query := `SELECT ` + userSelectColumns + `
-	FROM grafanadb.user WHERE grafanadb.user.login = $1 OR grafanadb.user.email = $1`
+	FROM platform."user" WHERE lower(platform."user".login) = lower($1) OR lower(platform."user".email) = lower($1)`
 	err := m.db.QueryRow(context.Background(), query, username).
 		Scan(&user.ID,
 			&user.Username,
 			&user.FirstName, &user.LastName,
-			&user.PasswordHash, &user.Salt,
-			&user.NatsNKey, &user.IsGrafanaAdmin,
-			&user.IsDisabled, &user.CreatedAt,
+			&user.PasswordHash,
+			&user.NatsNKey, &user.IsPlatformAdmin,
+			&user.IsDisabled, &user.IsServiceAccount, &user.CreatedAt,
 			&user.UpdatedAt,
 		)
 	if err != nil {
@@ -197,17 +199,17 @@ func (m *AuthModel) GetUserByUsernameOrEmail(username string) (*User, error) {
 func (m *AuthModel) GetUserByNatsNKey(natsNKey string) (*User, error) {
 	var user User
 	query := `SELECT ` + userSelectColumns + `
-	FROM grafanadb.user WHERE grafanadb.user.nats_nkey = $1`
+	FROM platform."user" WHERE platform."user".nats_nkey = $1`
 	err := m.db.QueryRow(context.Background(), query, natsNKey).
 		Scan(&user.ID,
 			&user.Username,
 			&user.FirstName,
 			&user.LastName,
 			&user.PasswordHash,
-			&user.Salt,
 			&user.NatsNKey,
-			&user.IsGrafanaAdmin,
+			&user.IsPlatformAdmin,
 			&user.IsDisabled,
+			&user.IsServiceAccount,
 			&user.CreatedAt,
 			&user.UpdatedAt,
 		)

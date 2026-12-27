@@ -199,7 +199,7 @@ func (n *AssetStateNode) writeGeolocation(p geolocationPosition) error {
 	n.routeMu.Lock()
 	route := keep && routePoint(n.routeLast, p)
 	n.routeMu.Unlock()
-	if err := iotdb.SetAssetGeolocation(n.Ctx, pool, n.GroupUid, n.AssetUid, p.state(), n.GetDigitalTwinUid()+"/"+n.NodeUid, route); err != nil {
+	if err := iotdb.SetAssetGeolocation(n.Ctx, pool, n.accountId(), n.GroupUid, n.AssetUid, p.state(), n.GetDigitalTwinUid()+"/"+n.NodeUid, route); err != nil {
 		n.geolocation.forget()
 		return fmt.Errorf("failed to write the geolocation of the asset: %w", err)
 	}
@@ -248,10 +248,11 @@ func (n *AssetStateNode) processUpsertQuery(msg common.Message, log *logger.Logg
 	}
 
 	assetState := iotdb.AssetState{
-		GroupUid: n.GroupUid,
-		AssetUid: n.AssetUid,
-		State:    state,
-		Writer:   n.GetDigitalTwinUid() + "/" + n.NodeUid,
+		AccountId: n.accountId(),
+		GroupUid:  n.GroupUid,
+		AssetUid:  n.AssetUid,
+		State:     state,
+		Writer:    n.GetDigitalTwinUid() + "/" + n.NodeUid,
 	}
 
 	pool := n.Fm.GetDbPool()

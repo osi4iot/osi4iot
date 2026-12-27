@@ -62,7 +62,7 @@ import {
 import IRequestWithGroup from "../group/interfaces/requestWithGroup.interface";
 import IRequestWithUser from "../../interfaces/requestWithUser.interface";
 import IAsset from "./asset.interface";
-import { getAllGroupsInOrgArray, getGroupsThatCanBeEditatedAndAdministratedByUserId } from "../group/groupDAL";
+import { getAllGroupsInOrgArray, getGroupsOfMemberByUserId } from "../group/groupDAL";
 import { getOrganizationByProp, getOrganizationsManagedByUserId } from "../organization/organizationDAL";
 import { controlRoomProblem, createControlRoom, isControlRoomAssetType, isVirtualContext } from "./controlRoom";
 import { getControlRoomData } from "./controlRoomData";
@@ -258,9 +258,9 @@ class AssetController implements IController {
 
 	private getOrganizationOverview = async (req: IRequestWithGroupRole, res: Response, next: NextFunction): Promise<void> => {
 		try {
-			const user = req.user as { id: number; isGrafanaAdmin?: boolean };
+			const user = req.user as { id: number; isPlatformAdmin?: boolean };
 			const orgId = Number(req.group.orgId);
-			if (user.isGrafanaAdmin !== true && !(await isThisUserOrgAdmin(user.id, orgId))) {
+			if (user.isPlatformAdmin !== true && !(await isThisUserOrgAdmin(user.id, orgId))) {
 				// 403 (not 401): a 401 makes the browser renew its session and retry
 				throw new HttpException(req, res, 403, "The organization overview is only for the organization's administrators");
 			}
@@ -322,8 +322,8 @@ class AssetController implements IController {
 
 	// a template of the platform (of every organization, stage G3d) is changed only by a platform administrator
 	private checkPlatformTemplate = (req: Request, res: Response, assetType: IAssetType): void => {
-		const user = (req as IRequestWithUser).user as { isGrafanaAdmin?: boolean } | undefined;
-		if (assetType.isPlatform && user?.isGrafanaAdmin !== true) {
+		const user = (req as IRequestWithUser).user as { isPlatformAdmin?: boolean } | undefined;
+		if (assetType.isPlatform && user?.isPlatformAdmin !== true) {
 			throw new HttpException(req, res, 403, "A template of the platform is changed only by a platform administrator");
 		}
 	};
@@ -442,7 +442,7 @@ class AssetController implements IController {
 	): Promise<void> => {
 		try {
 			let assetTypes: IAssetType[] = [];
-			if (req.user.isGrafanaAdmin) {
+			if (req.user.isPlatformAdmin) {
 				assetTypes = await getAllAssetTypes();
 			} else {
 				const orgIdsArray: number[] = [];
@@ -450,7 +450,7 @@ class AssetController implements IController {
 				if (organizations.length !== 0) {
 					orgIdsArray.push(...organizations.map((org) => org.id));
 				}
-				const groups = await getGroupsThatCanBeEditatedAndAdministratedByUserId(req.user.id);
+				const groups = await getGroupsOfMemberByUserId(req.user.id);
 				for (const group of groups) {
 					if (orgIdsArray.indexOf(group.orgId) === -1) {
 						orgIdsArray.push(group.orgId);
@@ -634,10 +634,10 @@ class AssetController implements IController {
 	): Promise<void> => {
 		try {
 			let assets: IAsset[] = [];
-			if (req.user.isGrafanaAdmin) {
+			if (req.user.isPlatformAdmin) {
 				assets = await getAllAssets();
 			} else {
-				const groups = await getGroupsThatCanBeEditatedAndAdministratedByUserId(req.user.id);
+				const groups = await getGroupsOfMemberByUserId(req.user.id);
 				const organizations = await getOrganizationsManagedByUserId(req.user.id);
 				if (organizations.length !== 0) {
 					const orgIdsArray = organizations.map((org) => org.id);
@@ -1064,10 +1064,10 @@ class AssetController implements IController {
 	): Promise<void> => {
 		try {
 			let assetTopics: IAssetTopic[] = [];
-			if (req.user.isGrafanaAdmin) {
+			if (req.user.isPlatformAdmin) {
 				assetTopics = await getAllAssetTopics();
 			} else {
-				const groups = await getGroupsThatCanBeEditatedAndAdministratedByUserId(req.user.id);
+				const groups = await getGroupsOfMemberByUserId(req.user.id);
 				const organizations = await getOrganizationsManagedByUserId(req.user.id);
 				if (organizations.length !== 0) {
 					const orgIdsArray = organizations.map((org) => org.id);

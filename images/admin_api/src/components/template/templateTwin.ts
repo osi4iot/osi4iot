@@ -166,7 +166,7 @@ export const twinFromTemplate = async (
 	const missing = await missingSensorsRef(Number(asset.id), sensorsRef);
 	const created = await createDigitalTwin(group, asset, {
 		description: `${asset.description || twinData.description}`.slice(0, 190),
-		type: twinData.type || "Grafana dashboard",
+		type: twinData.type || "No 3D model",
 		digitalTwinUid: nanoid(20).replace(/-/g, "x").replace(/_/g, "X"),
 		topicSensorTypes: [],
 		maxNumResFemFiles: Number(twinData.maxNumResFemFiles) || 1,

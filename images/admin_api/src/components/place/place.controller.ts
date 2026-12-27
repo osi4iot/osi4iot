@@ -1,5 +1,5 @@
 // Sites, floors and spaces, and who has them (docs/lugares_y_espacios.md; the buildings and floors themselves, in
-// building.controller.ts). The administrator of the platform makes the sites and gives them to the organizations; the
+// building.controller.ts). The administrator of an account makes its sites and gives them to its organizations; the
 // one of an organization gives them, or some of their floors and spaces, to its groups.
 //
 //   GET    /building_spaces/user_groups_managed/    the spaces of the organizations of the user (as its buildings)
@@ -7,7 +7,7 @@
 //   GET    /building_geojson/:buildingId            the site in one file, with its floors and spaces
 //   POST   /building_geojson/:buildingId/check      { geoJsonData, floorNumber? }: what that file, of the site or of one
 //                                                   of its floors, would change
-//   GET    /organization_buildings                  those of every organization
+//   GET    /organization_buildings                  those of every organization of the accounts of the user
 //   GET    /organization_buildings/:orgId           { buildingIds, mainBuildingId }
 //   PUT    /organization_buildings/:orgId           the same and confirm
 //   GET    /group_places/:groupId                   { mode: all | restricted, places: [{ buildingId | floorId | spaceId }] }
@@ -19,11 +19,18 @@ import { NextFunction, Request, Response, Router } from "express";
 import IController from "../../interfaces/controller.interface";
 import IRequestWithUser from "../../interfaces/requestWithUser.interface";
 import HttpException from "../../exceptions/HttpException";
-import { groupViewerAuth, organizationAdminAuth, superAdminAuth, userAuth } from "../../middleware/auth.middleware";
+import { groupViewerAuth, organizationAdminAuth, userAuth } from "../../middleware/auth.middleware";
+import {
+	orgAccountAdminAuth,
+	siteAccountAdminAuth,
+	someAccountAdminAuth,
+	spaceAccountAdminAuth,
+} from "../../middleware/accountAuth.middleware";
 import groupExists from "../../middleware/groupExists.middleware";
 import organizationExists from "../../middleware/organizationExists.middleware";
 import infoLogger from "../../utils/logger/infoLogger";
 import natsClient from "../../config/natsConfig";
+import { accountsAdministeredBy } from "../account/accountDAL";
 import { getBuildingByProp } from "../building/buildingDAL";
 import IRequestWithGroup from "../group/interfaces/requestWithGroup.interface";
 import { getGroupsOfMemberByUserId } from "../group/groupDAL";
@@ -56,12 +63,12 @@ class PlaceController implements IController {
 	constructor() {
 		this.router
 			.get("/building_spaces/user_groups_managed/", userAuth, this.route(this.getSpacesOfUser))
-			.patch("/building_space/:spaceId", superAdminAuth, this.route(this.patchSpace))
-			.get("/building_geojson/:buildingId", superAdminAuth, this.route(this.getFile))
-			.post("/building_geojson/:buildingId/check", superAdminAuth, this.route(this.checkFile))
-			.get("/organization_buildings", superAdminAuth, this.route(this.getAllBuildings))
+			.patch("/building_space/:spaceId", spaceAccountAdminAuth, this.route(this.patchSpace))
+			.get("/building_geojson/:buildingId", siteAccountAdminAuth, this.route(this.getFile))
+			.post("/building_geojson/:buildingId/check", siteAccountAdminAuth, this.route(this.checkFile))
+			.get("/organization_buildings", someAccountAdminAuth, this.route(this.getAllBuildings))
 			.get("/organization_buildings/:orgId", organizationAdminAuth, organizationExists, this.route(this.getBuildings))
-			.put("/organization_buildings/:orgId", superAdminAuth, organizationExists, this.route(this.putBuildings))
+			.put("/organization_buildings/:orgId", orgAccountAdminAuth, organizationExists, this.route(this.putBuildings))
 			.get("/group_places/:groupId", groupExists, groupViewerAuth, this.route(this.getPlaces))
 			.put("/group_places/:orgId/:groupId", organizationAdminAuth, groupExists, this.route(this.putPlaces));
 	}
@@ -78,7 +85,7 @@ class PlaceController implements IController {
 
 	private getSpacesOfUser = async (req: Request, res: Response): Promise<void> => {
 		const user = (req as IRequestWithUser).user;
-		if (user.isGrafanaAdmin) {
+		if (user.isPlatformAdmin) {
 			res.status(200).json(await getSpaces(null));
 			return;
 		}
@@ -117,8 +124,8 @@ class PlaceController implements IController {
 		res.status(200).json({ floors: await saveSiteFloors(id, site, { name: "-", date: "-" }, { dryRun: true }) });
 	};
 
-	private getAllBuildings = async (_req: Request, res: Response): Promise<void> => {
-		res.status(200).json(await getAllOrgBuildings());
+	private getAllBuildings = async (req: Request, res: Response): Promise<void> => {
+		res.status(200).json(await getAllOrgBuildings(await accountsAdministeredBy((req as IRequestWithUser).user)));
 	};
 
 	private getBuildings = async (req: Request, res: Response): Promise<void> => {

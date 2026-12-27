@@ -5,23 +5,28 @@ import { getDigitalTwinByProp } from "../components/digitalTwin/digitalTwinDAL";
 import DigitalTwinNotFoundException from "../exceptions/DigitalTwinNotFoundException";
 import IRequestWithDigitalTwinAndGroup from "../components/group/interfaces/requestWithDigitalTwinAndGroup.interface";
 
+const isId = (value: string) => /^\d{1,15}$/.test(value);
 
 const digitalTwinAndGroupExist = async (
 	request: IRequestWithDigitalTwinAndGroup,
 	response: Response,
 	next: NextFunction
 ): Promise<void> => {
-	const { groupId, digitalTwinId } = request.params;
-	const existingGroup = await getGroupByProp("id", groupId);
-	const existDigitalTwin = await getDigitalTwinByProp("id", digitalTwinId);
-	if (!existingGroup) return next(new GroupNotFoundException(request, response, "id", groupId));
-	// a twin of another group is not found here: the group's role must not reach it (IDOR)
-	if (!existDigitalTwin || Number(existDigitalTwin.groupId) !== Number(existingGroup.id)) {
-		return next(new DigitalTwinNotFoundException(request, response, "id", digitalTwinId));
+	try {
+		const { groupId, digitalTwinId } = request.params;
+		const existingGroup = isId(groupId) ? await getGroupByProp("id", groupId) : undefined;
+		const existDigitalTwin = isId(digitalTwinId) ? await getDigitalTwinByProp("id", digitalTwinId) : undefined;
+		if (!existingGroup) return next(new GroupNotFoundException(request, response, "id", groupId));
+		// a twin of another group is not found here: the group's role must not reach it (IDOR)
+		if (!existDigitalTwin || Number(existDigitalTwin.groupId) !== Number(existingGroup.id)) {
+			return next(new DigitalTwinNotFoundException(request, response, "id", digitalTwinId));
+		}
+		request.group = { ...existingGroup };
+		request.digitalTwin = { ...existDigitalTwin };
+		next();
+	} catch (error) {
+		next(error);
 	}
-	request.group = { ...existingGroup };
-	request.digitalTwin = { ...existDigitalTwin };
-	next();
 }
 
 export default digitalTwinAndGroupExist;

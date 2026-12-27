@@ -200,46 +200,6 @@ const subassetsListener = (functionUid: string): PipelineNodeDto => ({
 	wires: [[{ nodeEndUid: functionUid }]],
 });
 
-// The nodes of a default pipeline of before with that of the subassets; null: it has it, or it is not the default one
-export const withSubassetsListener = (nodes: PipelineNodeDto[]): PipelineNodeDto[] | null => {
-	const topicOf = (node: PipelineNodeDto): unknown => {
-		try {
-			return node.type === "Listen" ? JSON.parse(node.settings)?.topic : undefined;
-		} catch {
-			return undefined;
-		}
-	};
-	if (!Array.isArray(nodes) || nodes.some((node) => topicOf(node) === SUBASSETS_TOPIC_REF)) return null;
-	const wired = (nodes.find((node) => topicOf(node) === "all_dev2pdb")?.wires ?? []).flat();
-	const store = nodes.find((node) => node.name === "Set sql query" && node.type === "Function" && wired.some((w) => w.nodeEndUid === node.nodeUid));
-	return store ? [...nodes, subassetsListener(store.nodeUid)] : null;
-};
-
-// The default pipelines of before store also the measurements of the subassets (at start, one replica)
-export const migrateDefaultPipelines = async (log: (message: string) => void): Promise<number> => {
-	const twins = await pool.query<{ id: string; groupId: string; name: string; data: string }>(
-		`SELECT id, group_id AS "groupId", pipeline_file_name AS name, pipeline_file_data AS data
-		FROM platform.digital_twin WHERE pipeline_file_name = $1 AND pipeline_file_data NOT LIKE $2 ORDER BY id`,
-		[DEFAULT_PIPELINE_FILE_NAMES[0], `%${SUBASSETS_TOPIC_REF}%`]
-	);
-	let changed = 0;
-	for (const twin of twins.rows) {
-		try {
-			const nodes = withSubassetsListener(JSON.parse(twin.data || "[]"));
-			if (!nodes) continue;
-			await updateDigitalTwinPipeline(
-				Number(twin.id),
-				{ pipelineFileName: twin.name, pipelineFileLastModifDate: new Date().toISOString(), nodes },
-				Number(twin.groupId)
-			);
-			changed++;
-		} catch (error) {
-			log(`The default pipeline of digital twin ${twin.id} was not changed: ${error instanceof Error ? error.message : String(error)}`);
-		}
-	}
-	return changed;
-};
-
 export const createDefaultPipelineDataForDigitalTwin = (withGeolocation = false): PipelineDto => {
 	const defaultPipeline: PipelineDto = {
 		pipelineFileName: "pipeline_all_dev2pdb.yml",

@@ -1,3 +1,4 @@
+import { accountsAdministeredBy, getAccounts } from "../account/accountDAL";
 import { Router, NextFunction, Request, Response } from "express";
 import passport from "passport";
 import jwt from "jsonwebtoken";
@@ -9,9 +10,16 @@ import CreateChangePasswordDto from "./changePassword.dto";
 import IRequestWithUser from "../../interfaces/requestWithUser.interface";
 import passportInitialize from "../../config/passportHandler";
 import { userAuth, registerAuth, superAdminAuth } from "../../middleware/auth.middleware";
-import grafanaApi from '../../GrafanaApi';
 import UserRegisterDto from "./userRegister.dto";
-import { getUserLoginDatadByEmailOrLogin, isUserProfileDataCorrect, updateOrganizationUser, updateUserProfileById, updateUserTimezoneById } from "../user/userDAL";
+import {
+	changeUserPassword,
+	getUserLoginDatadByEmailOrLogin,
+	isUserProfileDataCorrect,
+	updateOrganizationUser,
+	updateUserProfileById,
+	updateUserTimezoneById,
+	userHasBeenSeen,
+} from "../user/userDAL";
 import IUser from "../user/interfaces/User.interface";
 import RefreshTokenToDisableDto from "./refreshTokenToDisableDTO";
 import {
@@ -30,7 +38,7 @@ import IComponentsManagedByUser from "./ComponentsManagedByUser.interface";
 import generateLastSeenAtAgeString from "../../utils/helpers/generateLastSeenAtAgeString";
 import CreateUserDto from "../user/interfaces/User.dto";
 import UserProfileDto from "../user/interfaces/UserProfile.dto";
-import verifiyPassword from "../../utils/helpers/verifiyPassword";
+import { verifyPassword } from "../../utils/helpers/password";
 import process_env from "../../config/api_config";
 import {
 	getNumAssetTypes,
@@ -64,8 +72,6 @@ class AuthenticationController implements IController {
 	public path = "/auth";
 
 	public router = Router();
-
-	private grafanaRepository = grafanaApi;
 
 	constructor() {
 		this.initializeRoutes();
@@ -150,6 +156,7 @@ class AuthenticationController implements IController {
 			await insertRefreshToken(user.id, refreshToken);
 		}
 
+		await userHasBeenSeen(user.id);
 		const loginOutput: ILoginOutput = {
 			userName: user.login,
 			accessToken,
@@ -191,17 +198,11 @@ class AuthenticationController implements IController {
 				throw new HttpException(req, res, 400, errorMessage);
 			}
 			registerDto.userId = user.id;
-			const { message } = await this.grafanaRepository.changeUserPassword(user.id, registerDto.password);
 			await updateOrganizationUser(registerDto);
-
-			if (message !== "User password updated") {
-				const errorMessage = "The password could not be updated";
-				throw new HttpException(req, res, 400, errorMessage);
-			} else {
-				const okMessage = `A user with username: ${registerDto.login} has been registered successfully`;
-				infoLogger(req, res, 200, okMessage);
-				res.status(200).json({ message: okMessage });
-			}
+			await changeUserPassword(user.id, registerDto.password);
+			const okMessage = `A user with username: ${registerDto.login} has been registered successfully`;
+			infoLogger(req, res, 200, okMessage);
+			res.status(200).json({ message: okMessage });
 		} catch (error) {
 			return next(error);
 		}
@@ -294,26 +295,21 @@ class AuthenticationController implements IController {
 	private changePassword = async (req: IRequestWithUser, res: Response, next: NextFunction): Promise<void> => {
 		try {
 			const { user } = req;
-			if (user.isGrafanaAdmin) {
+			if (user.isPlatformAdmin) {
 				throw new HttpException(req, res, 403, "Platform admin password can not be modified.")
 			}
 			const { oldPassword, newPassword } = req.body;
 			const { email } = user;
 			const storedUserData = await getUserLoginDatadByEmailOrLogin(email);
-			const match = verifiyPassword(oldPassword, storedUserData.password, storedUserData.salt);
+			const match = await verifyPassword(oldPassword, storedUserData.passwordHash);
 			if (!match) {
 				const errorMessage = "The entred value for old password is not correct.";
 				throw new HttpException(req, res, 403, errorMessage);
 			}
-			const { message } = await this.grafanaRepository.changeUserPassword(user.id, newPassword);
-			if (message !== "User password updated") {
-				const errorMessage = `The password of user with email: ${email} could not be modified`;
-				throw new HttpException(req, res, 403, errorMessage);
-			} else {
-				const okMessage = `Password of username: ${user.login} modified successfully`;
-				infoLogger(req, res, 200, okMessage);
-				res.status(200).json({ message: okMessage });
-			}
+			await changeUserPassword(user.id, newPassword);
+			const okMessage = `Password of username: ${user.login} modified successfully`;
+			infoLogger(req, res, 200, okMessage);
+			res.status(200).json({ message: okMessage });
 		} catch (error) {
 			return next(error);
 		}
@@ -382,6 +378,7 @@ class AuthenticationController implements IController {
 		try {
 			const componentsManaged: IComponentsManagedByUser = {
 				userRole: "User",
+				numAccountsManaged: 0,
 				numOrganizationsManaged: 0,
 				numGroupsManaged: 0,
 				numAssetsManaged: 0,
@@ -391,8 +388,9 @@ class AuthenticationController implements IController {
 				numMLModelsManaged: 0,
 			};
 
-			if (req.user.isGrafanaAdmin) {
+			if (req.user.isPlatformAdmin) {
 				componentsManaged.userRole = "PlatformAdmin";
+				componentsManaged.numAccountsManaged = (await getAccounts(null)).length;
 				componentsManaged.numOrganizationsManaged = await getNumOrganizations();
 				componentsManaged.numGroupsManaged = await getNumGroups();
 				componentsManaged.numAssetsManaged = await getNumAssets();
@@ -423,6 +421,11 @@ class AuthenticationController implements IController {
 						componentsManaged.numGroupsManaged = groupsManagedByUser.length;
 						groupsIdArray.push(...allGroupsManagedByUser.map(group => group.id));
 					}
+				}
+				const accounts = await accountsAdministeredBy(req.user);
+				if (accounts.length) {
+					componentsManaged.userRole = "AccountAdmin"; // (also before its account has any organization)
+					componentsManaged.numAccountsManaged = accounts.length;
 				}
 				componentsManaged.numAssetTypesManaged = await getNumAssetTypesByOrgsIdArray(orgIdsArray);
 				componentsManaged.numAssetsManaged = await getNumAssetsByGroupsIdArray(groupsIdArray);

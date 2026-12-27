@@ -9,29 +9,6 @@ export interface IViewerLayoutRow {
 	updatedAt: string;
 }
 
-export const VIEWER_LAYOUT_DDL = `
-CREATE TABLE IF NOT EXISTS platform.viewer_layout(
-	digital_twin_id bigint PRIMARY KEY,
-	group_id bigint NOT NULL,
-	layout jsonb NOT NULL,
-	updated_by VARCHAR(255) NOT NULL DEFAULT '',
-	updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-	CONSTRAINT fk_viewer_layout_digital_twin
-		FOREIGN KEY(digital_twin_id)
-		REFERENCES platform.digital_twin(id)
-		ON DELETE CASCADE,
-	CONSTRAINT fk_viewer_layout_group
-		FOREIGN KEY(group_id)
-		REFERENCES platform.group(id)
-		ON DELETE CASCADE
-);
-CREATE INDEX IF NOT EXISTS idx_viewer_layout_group ON platform.viewer_layout(group_id);`;
-
-// Every replica at start, before serving (IF NOT EXISTS: new platforms and older versions)
-export const ensureViewerLayoutTable = async (): Promise<void> => {
-	await pool.query(VIEWER_LAYOUT_DDL);
-};
-
 export const getViewerLayout = async (groupId: number, digitalTwinId: number): Promise<IViewerLayoutRow | null> => {
 	const result = await readQuery<IViewerLayoutRow>(
 		`SELECT layout, updated_by AS "updatedBy", updated_at AS "updatedAt"

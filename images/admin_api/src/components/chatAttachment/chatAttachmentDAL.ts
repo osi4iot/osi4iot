@@ -119,13 +119,6 @@ export const cleanChatAttachmentName = (name: unknown, fallback: string): string
 	return base ? base.slice(0, 120) : fallback;
 };
 
-// Groups of older versions: the column of the setting (every replica, before serving)
-export const ensureGroupChatAttachmentsColumn = async (): Promise<void> => {
-	await pool.query(
-		"ALTER TABLE platform.group ADD COLUMN IF NOT EXISTS chat_attachments_enabled BOOLEAN NOT NULL DEFAULT false"
-	);
-};
-
 // Whether the files attached to the chat of the group's digital twins may be sent to the LLM provider: the
 // group allows it and the LLM is enabled for the group and its organization
 export const areChatAttachmentsAllowed = async (group: IGroup): Promise<boolean> => {

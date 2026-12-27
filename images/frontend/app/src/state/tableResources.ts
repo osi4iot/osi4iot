@@ -106,7 +106,7 @@ const withoutApiAdmin = <R extends { login: string }>(rows: R[]) => rows.filter(
 
 const globalUsersTransform = (data: IGlobalUser[]) =>
     withoutApiAdmin(data).map((user: any) => {
-        user.roleInPlatform = user.isGrafanaAdmin ? "Admin" : "";
+        user.roleInPlatform = user.isPlatformAdmin ? "Admin" : "";
         user.lastSeenAtAge = elaspsedTimeFormat(user.lastSeenAtAge);
         return user as IGlobalUser;
     });

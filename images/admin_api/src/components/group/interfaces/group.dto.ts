@@ -1,6 +1,5 @@
 import { Type } from "class-transformer";
-import { IsBoolean, IsEnum, IsNumber, IsObject, IsOptional, IsString, ValidateNested } from "class-validator";
-import { FolderPermissionOptions, FolderPermissionOption } from "./FolerPermissionsOptions";
+import { IsBoolean, IsNumber, IsObject, IsOptional, IsString, ValidateNested } from "class-validator";
 import { IGroupPlaces } from "../../place/placeDAL";
 import CreateGroupAdminDto from "./groupAdmin.dto";
 import { IsTimeZone } from "../../../utils/validators/isTimeZone";
@@ -21,9 +20,6 @@ class CreateGroupDto {
 	public telegramChatId?: string;
 
 	public isOrgDefaultGroup?: boolean;
-
-	@IsEnum(FolderPermissionOptions, { message: " 'Editor' or 'Viewer' are the only valid options for folderPermission." })
-	public folderPermission: FolderPermissionOption;
 
 	public outerBounds?: number[][];
 

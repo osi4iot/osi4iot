@@ -1,10 +1,7 @@
 export default interface IGroup {
 	id?: number;
 	orgId: number;
-	teamId: number;
-	folderId: number;
-	folderUid: string;
-	folderPermission?: string;
+	accountId?: number;
 	name: string;
 	acronym: string;
 	groupUid: string;

@@ -27,7 +27,7 @@ interface IRequestWithTemplate extends IRequestWithOrganization {
 }
 
 const isPlatformAdmin = (req: IRequestWithOrganization): boolean =>
-	(req as unknown as { user?: { isGrafanaAdmin?: boolean } }).user?.isGrafanaAdmin === true;
+	(req as unknown as { user?: { isPlatformAdmin?: boolean } }).user?.isPlatformAdmin === true;
 
 // the template of the route, of the route's organization, and the file path of ?path=
 const templateOfRoute = async (req: IRequestWithTemplate, res: Response, next: NextFunction): Promise<void> => {

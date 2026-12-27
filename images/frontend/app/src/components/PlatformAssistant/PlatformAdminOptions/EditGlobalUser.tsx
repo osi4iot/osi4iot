@@ -81,7 +81,7 @@ const EditGlobalUser: FC<EditGlobalUserProps> = ({ globalUsers, backToTable, ref
         email: globalUsers[globalUserRowIndex].email,
         login: globalUsers[globalUserRowIndex].login,
         password: "",
-        isGrafanaAdmin: globalUsers[globalUserRowIndex].roleInPlatform === "Admin" ? true : false
+        isPlatformAdmin: globalUsers[globalUserRowIndex].roleInPlatform === "Admin" ? true : false
     }
 
     const validationSchema = Yup.object().shape({
@@ -96,7 +96,7 @@ const EditGlobalUser: FC<EditGlobalUserProps> = ({ globalUsers, backToTable, ref
             .matches(/^[a-zA-Z0-9._-]{8,20}$/, "Only the following characters are allowed for username: a-zA-Z0-9._-")
             .min(4, "The minimum number of characters allowed is 8")
             .max(20, "The maximum number of characters allowed is 20"),        
-        isGrafanaAdmin: Yup.boolean().required('Required'),
+        isPlatformAdmin: Yup.boolean().required('Required'),
     });
 
     const onCancel = (e: SyntheticEvent) => {
@@ -147,7 +147,7 @@ const EditGlobalUser: FC<EditGlobalUserProps> = ({ globalUsers, backToTable, ref
                                     <FormikControl
                                         control='select'
                                         label='Platform admin'
-                                        name="isGrafanaAdmin"
+                                        name="isPlatformAdmin"
                                         options={platformAdminOptions}
                                         type='text'
                                     />

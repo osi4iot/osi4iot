@@ -1,5 +1,4 @@
-import { IsBoolean, IsEnum, IsNumber, IsOptional, IsString } from "class-validator";
-import { FolderPermissionOptions, FolderPermissionOption } from "./FolerPermissionsOptions";
+import { IsBoolean, IsNumber, IsOptional, IsString } from "class-validator";
 import { IsTimeZone } from "../../../utils/validators/isTimeZone";
 
 class UpdateGroupDto {
@@ -14,9 +13,6 @@ class UpdateGroupDto {
 
 	@IsString()
 	public telegramChatId?: string;
-
-	@IsEnum(FolderPermissionOptions, { message: " 'Editor' or 'Viewer' are the only valid options for folderPermission." })
-	public folderPermission: FolderPermissionOption;
 
 	@IsNumber()
 	public floorNumber: number;

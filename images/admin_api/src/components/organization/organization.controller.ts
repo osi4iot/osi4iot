@@ -2,18 +2,16 @@ import { logger } from "../../config/winston";
 import { setOrgBuildings } from "../place/placeDAL";
 import { Router, NextFunction, Request, Response } from "express";
 import { deleteHistoryOfOrg } from "../../utils/eventHistory/eventHistory";
-import { point, polygon } from "@turf/helpers";
 import IController from "../../interfaces/controller.interface";
 import validationMiddleware from "../../middleware/validation.middleware";
 import organizationExists from "../../middleware/organizationExists.middleware";
 import CreateOrganizationDto from "./interfaces/organization.dto";
 import IRequestWithOrganization from "./interfaces/requestWithOrganization.interface";
 import { organizationAdminAuth, superAdminAuth, userAuth } from "../../middleware/auth.middleware";
-import IOrganizationGrafanaDTO from "../../GrafanaApi/interfaces/IOrganizationGrafanaDTO";
-import grafanaApi from "../../GrafanaApi";
 import AlreadyExistingItemException from "../../exceptions/AlreadyExistingItemException";
 import {
-	insertOrganizationToken,
+	insertOrganization,
+	deleteOrganizationById,
 	exitsOrganizationWithName,
 	exitsOrganizationWithAcronym,
 	getOrganizations,
@@ -25,6 +23,7 @@ import {
 	getOrganizationsManagedByUserId,
 	updateOrgUserRoleInDefaultOrgGroup,
 	organizationsWhichTheLoggedUserIsUser,
+	getOrganizationsOfAccounts,
 	getOrganizationsWithIdsArray,
 	getOrganizationsFullInfo,
 	getOrganizationFullInfoByProp,
@@ -34,13 +33,15 @@ import CreateUserDto from "../user/interfaces/User.dto";
 import {
 	getUserLoginDatadByEmailOrLogin,
 	getOrganizationUsers,
+	changeUserRoleInOrganization,
 	createOrganizationUsers,
 	getOrganizationUserByProp,
 	getUsersIdByEmailsArray,
 	isUsersDataCorrect,
-	getOrganizationUsersWithGrafanaAdmin,
+	getOrganizationUsersWithPlatformAdmin,
 	getOrganizationUsersForOrgIdsArray,
-	getOrganizationUserWithGrafanaAdminByProp,
+	getOrganizationUserWithPlatformAdminByProp,
+	removeUsersFromOrganization,
 } from "../user/userDAL";
 import ItemNotFoundException from "../../exceptions/ItemNotFoundException";
 import IRequestWithOrganizationAndUser from "./interfaces/requestWithOrganizationAndUser.interface";
@@ -61,9 +62,8 @@ import {
 	removeMembersInGroup,
 	removeMembersInGroupsArray,
 } from "../group/groupDAL";
-import IMessage from "../../GrafanaApi/interfaces/Message";
+import IMessage from "../../interfaces/message.interface";
 import InvalidPropNameExeception from "../../exceptions/InvalidPropNameExeception";
-import { FolderPermissionOption } from "../group/interfaces/FolerPermissionsOptions";
 import CreateGroupAdminDto from "../group/interfaces/groupAdmin.dto";
 import { RoleInGroupOption } from "../group/interfaces/RoleInGroupOptions";
 import IRequestWithUser from "../../interfaces/requestWithUser.interface";
@@ -71,25 +71,12 @@ import IOrganization from "./interfaces/organization.interface";
 import UpdateOrganizationDto from "./interfaces/updateOrganization.dto";
 import IGroupMember from "../group/interfaces/GroupMember.interface";
 import IUser from "../user/interfaces/User.interface";
-import {
-	createDigitalTwin,
-	removeFilesFromBucketFolder,
-	uploadMobilePhoneModel,
-} from "../digitalTwin/digitalTwinDAL";
-import { existsBuildingWithId, getFloorByOrgIdAndFloorNumber } from "../building/buildingDAL";
-import process_env from "../../config/api_config";
-import { createTimescaledbOrgDataSource } from "../group/datasourceDAL";
-import { createNewAsset, createNewAssetType, getAssetTypeByTypeAndOrgId } from "../asset/assetDAL";
-import { createNewSensorType } from "../sensor/sensorDAL";
+import { removeFilesFromBucketFolder } from "../digitalTwin/digitalTwinDAL";
+import { accountOfBuilding, accountOfOrg, accountsAdministeredBy, administersAccount, getAccountUser } from "../account/accountDAL";
+import { orgByPropAccountAdminAuth, someAccountAdminAuth } from "../../middleware/accountAuth.middleware";
 import { nanoid } from "nanoid";
 import infoLogger from "../../utils/logger/infoLogger";
-import { predefinedSensorTypes } from "../../initialization/predefinedSensorTypes";
-import ISensorType from "../sensor/sensorType.interface";
-import pointOnFeature from "@turf/point-on-feature";
-import rhumbDestination from "@turf/rhumb-destination";
-import { findGroupGeojsonData } from "../../utils/geolocation.ts/geolocation";
-import { predefinedAssetTypes } from "../../initialization/predefinedAssetTypes";
-import IAssetType from "../asset/assetType.interface";
+import { createDefaultTemplates, createMobileAssetOfGroup } from "../../initialization/defaultContents";
 import natsClient from "../../config/natsConfig";
 import asHandler from "../../utils/routeHelpers/asyncRequestHandler";
 
@@ -97,8 +84,6 @@ class OrganizationController implements IController {
 	public path = "/organization";
 
 	public router = Router();
-
-	private grafanaRepository = grafanaApi;
 
 	constructor() {
 		this.initializeRoutes();
@@ -169,22 +154,22 @@ class OrganizationController implements IController {
 			this.getOrganizationUsers
 		);
 
-		this.router.get(`${this.path}s`, superAdminAuth, this.getAllOrganization);
+		this.router.get(`${this.path}s`, someAccountAdminAuth, this.getAllOrganization);
 
 		this.router
 			.get(`${this.path}s/full_info/`, superAdminAuth, this.getOrganizationsFullInfo)
 			.get(`${this.path}_full_info/:propName/:propValue`, superAdminAuth, this.getOrganizationFullInfoByProp)
-			.get(`${this.path}/:propName/:propValue`, superAdminAuth, this.getOrganizationFullInfoByProp)
+			.get(`${this.path}/:propName/:propValue`, orgByPropAccountAdminAuth, this.getOrganizationFullInfoByProp)
 			.patch(
 				`${this.path}/:propName/:propValue`,
-				superAdminAuth,
+				orgByPropAccountAdminAuth,
 				validationMiddleware<UpdateOrganizationDto>(UpdateOrganizationDto, true),
 				this.modifyOrganizationByProp
 			)
-			.delete(`${this.path}/:propName/:propValue`, superAdminAuth, this.deleteOrganizationByProp)
+			.delete(`${this.path}/:propName/:propValue`, orgByPropAccountAdminAuth, this.deleteOrganizationByProp)
 			.post(
 				this.path,
-				superAdminAuth,
+				someAccountAdminAuth,
 				validationMiddleware<CreateOrganizationDto>(CreateOrganizationDto),
 				this.createOrganization
 			);
@@ -192,7 +177,7 @@ class OrganizationController implements IController {
 
 	private organizationsManagedByUser = async (user: IUser): Promise<IOrganization[]> => {
 		let organizations: IOrganization[];
-		if (user.isGrafanaAdmin) {
+		if (user.isPlatformAdmin) {
 			organizations = await getOrganizations();
 		} else {
 			organizations = await getOrganizationsManagedByUserId(user.id);
@@ -237,7 +222,7 @@ class OrganizationController implements IController {
 	// orgs of the groups the user administers or edits (viewable: of every group it is a member of, for the map)
 	private organizationsOfGroupsManagedByUser = async (user: IUser, viewable = false): Promise<IOrganization[]> => {
 		let organizations: IOrganization[];
-		if (user.isGrafanaAdmin) {
+		if (user.isPlatformAdmin) {
 			organizations = await getOrganizations();
 		} else {
 			let orgsManagedIdArray: number[] = [];
@@ -332,304 +317,39 @@ class OrganizationController implements IController {
 		}
 	};
 
-	private createOrganization = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+	// The administrators of an organization are named by that of its account
+	private administersAccountOf = async (user: IUser, orgId: number): Promise<boolean> => administersAccount(user, await accountOfOrg(orgId));
+
+	private createOrganization = async (req: IRequestWithUser, res: Response, next: NextFunction): Promise<void> => {
 		try {
 			const organizationData: CreateOrganizationDto = req.body;
 			organizationData.acronym = organizationData.acronym.replace(/ /g, "_").toUpperCase();
 			organizationData.orgHash = nanoid(20).replace(/-/g, "x").replace(/_/g, "X");
-			const orgGrafanaDTO: IOrganizationGrafanaDTO = { name: organizationData.name };
-			const exits_OrganizationWithName = await exitsOrganizationWithName(organizationData.name);
-			const exits_OrganizationWithAcronym = await exitsOrganizationWithAcronym(organizationData.acronym);
-			if (exits_OrganizationWithName || exits_OrganizationWithAcronym) {
-				if (exits_OrganizationWithName)
-					throw new AlreadyExistingItemException(
-						req,
-						res,
-						"An",
-						"Organization",
-						["name"],
-						[organizationData.name]
-					);
-				if (exits_OrganizationWithAcronym)
-					throw new AlreadyExistingItemException(
-						req,
-						res,
-						"An",
-						"Organization",
-						["acronym"],
-						[organizationData.acronym]
-					);
-			} else {
-				if (!(await isUsersDataCorrect(organizationData.orgAdminArray)))
-					throw new HttpException(
-						req,
-						res,
-						400,
-						"The same values of name, login and email of some user already exists."
-					);
-				if (!(await existsBuildingWithId(organizationData.buildingId))) {
-					throw new HttpException(req, res, 400, "There is no building with the indicated buildingId");
-				}
-				const newOrg = await this.grafanaRepository.createOrganization(orgGrafanaDTO);
-				const orgId = newOrg.orgId;
-
-				// await natsClient.jsPublish("org", "create", orgId);
-				await grafanaApi.createOrgApiAdminUser(orgId);
-				if (organizationData.llmEnabled && organizationData.llmProviderApiKey !== "") {
-					const hashedLlmProviderApiKey = encrypt(organizationData.llmProviderApiKey);
-					organizationData.hashedLlmProviderApiKey = hashedLlmProviderApiKey;
-				}
-				if (organizationData.telegramEnabled && organizationData.telegramBotToken !== "") {
-					const hashedTelegramBotToken = encrypt(organizationData.telegramBotToken);
-					organizationData.hashedTelegramBotToken = hashedTelegramBotToken;
-					const telegramWebhookSecretToken = nanoid(20).replace(/-/g, "x").replace(/_/g, "X");
-					organizationData.hashedTelegramWebhookSecretToken = encrypt(telegramWebhookSecretToken);
-				}
-				await updateOrganizationByProp("id", orgId, organizationData, "create");
-				if (organizationData.buildingIds?.length) {
-					const main = organizationData.buildingId;
-					await setOrgBuildings(orgId, [main, ...organizationData.buildingIds], main, true).catch((error) =>
-						logger.log("error", `The sites of the organization ${orgId} were not saved: %s`, error instanceof Error ? error.message : String(error))
-					);
-				}
-				const apyKeyName = `ApiKey_${organizationData.acronym.replace(/"/g, "")}`;
-				const apiKeyData = { name: apyKeyName, role: "Admin" };
-				await grafanaApi.switchOrgContextForAdmin(orgId);
-				const apiKeyObj = await grafanaApi.createApiKeyToken(apiKeyData, orgId);
-				const hashedApiKey = encrypt(apiKeyObj.key);
-				await insertOrganizationToken(orgId, apiKeyObj.id, hashedApiKey);
-				await grafanaApi.changeUserRoleInOrganization(orgId, 1, "Admin"); // Giving org. admin permissions to Grafana Admin
-				await createTimescaledbOrgDataSource(orgId, apiKeyObj.key);
-				const groupAdminDataArray: CreateGroupAdminDto[] = [];
-				const platformAdminEmail = process_env.PLATFORM_ADMIN_EMAIL;
-				const orgAdminArrayFiltered = organizationData.orgAdminArray.filter(
-					(orgAdmin) => orgAdmin.email === platformAdminEmail
+			if (organizationData.role === "Main") {
+				throw new HttpException(req, res, 400, "The platform has already its main organization.");
+			}
+			if (!(await administersAccount(req.user, await accountOfBuilding(organizationData.buildingId)))) {
+				throw new HttpException(req, res, 400, "There is no building with the indicated buildingId");
+			}
+			if (!req.user.isPlatformAdmin) this.withoutPlatformSettings(organizationData);
+			if (await exitsOrganizationWithName(organizationData.name, organizationData.buildingId)) {
+				throw new AlreadyExistingItemException(req, res, "An", "Organization", ["name"], [organizationData.name]);
+			}
+			if (await exitsOrganizationWithAcronym(organizationData.acronym, organizationData.buildingId)) {
+				throw new AlreadyExistingItemException(req, res, "An", "Organization", ["acronym"], [organizationData.acronym]);
+			}
+			if (!(await isUsersDataCorrect(organizationData.orgAdminArray))) {
+				throw new HttpException(req, res, 400, "The login or the email of some user is already taken.");
+			}
+			const orgId = await insertOrganization(organizationData);
+			try {
+				await this.completeNewOrganization(orgId, organizationData, req.user);
+			} catch (error) {
+				// (half made it would be of no use, and its name would be taken)
+				await deleteOrganizationById(orgId).catch((failure) =>
+					logger.log("error", `The organization ${orgId} could not be removed: %s`, failure instanceof Error ? failure.message : String(failure))
 				);
-				if (orgAdminArrayFiltered.length === 0) {
-					organizationData.orgAdminArray.push({
-						name: `${process_env.PLATFORM_ADMIN_FIRST_NAME} ${process_env.PLATFORM_ADMIN_SURNAME}`,
-						firstName: process_env.PLATFORM_ADMIN_FIRST_NAME,
-						surname: process_env.PLATFORM_ADMIN_SURNAME,
-						email: process_env.PLATFORM_ADMIN_EMAIL,
-						login: process_env.PLATFORM_ADMIN_USER_NAME,
-						password: process_env.PLATFORM_ADMIN_PASSWORD,
-					});
-				}
-				organizationData.orgAdminArray.forEach((user) => {
-					groupAdminDataArray.push({
-						firstName: user.firstName,
-						surname: user.surname,
-						email: user.email,
-						roleInGroup: "Admin" as RoleInGroupOption,
-					});
-				});
-				const groupName = defaultOrgGroupName(organizationData.name, organizationData.acronym);
-				const defaultOrgGroupAcronym = `${organizationData.acronym
-					.replace(/ /g, "_")
-					.replace(/"/g, "")
-					.toUpperCase()}_GRAL`;
-				const defaultOrgGroup = {
-					name: groupName,
-					acronym: defaultOrgGroupAcronym,
-					email: `${organizationData.acronym
-						.replace(/ /g, "_")
-						.replace(/"/g, "")
-						.toLocaleLowerCase()}_general@test.com`,
-					telegramChatId: "-111",
-					telegramInvitationLink: "http://a.com",
-					folderPermission: "Viewer" as FolderPermissionOption,
-					groupAdminDataArray,
-					floorNumber: 0,
-					featureIndex: 1,
-					natsAccessControl: "Pub & Sub",
-					llmEnabled: false,
-					gpuUsageEnabled: false,
-				};
-				const adminIdArray = await addAdminToOrganization(orgId, organizationData.orgAdminArray);
-				defaultOrgGroup.groupAdminDataArray.forEach((admin, index) => (admin.userId = adminIdArray[index]));
-				const group = await createGroup(orgId, defaultOrgGroup, organizationData.name, true);
-				await addOrgUsersToDefaultOrgGroup(orgId, organizationData.orgAdminArray);
-
-				const floorData = await getFloorByOrgIdAndFloorNumber(orgId, group.floorNumber);
-				const geoJsonDataString = findGroupGeojsonData(floorData, group.featureIndex);
-				const geojsonObj = JSON.parse(geoJsonDataString);
-				let centerGroupAreaLongitude = 0.0;
-				let centerGroupAreaLatitude = 0.0;
-				let assetLongitude = 0.0;
-				let assetLatitude = 0.0;
-				if (geojsonObj.features) {
-					const geoPolygon = polygon(geojsonObj.features[0].geometry.coordinates);
-					const center = pointOnFeature(geoPolygon);
-					centerGroupAreaLongitude = center.geometry.coordinates[0];
-					centerGroupAreaLatitude = center.geometry.coordinates[1];
-					const ptCenterGroupArea = point([centerGroupAreaLongitude, centerGroupAreaLatitude]);
-					const ptAsset = rhumbDestination(ptCenterGroupArea, 0.001, 180);
-					assetLongitude = ptAsset.geometry.coordinates[0];
-					assetLatitude = ptAsset.geometry.coordinates[1];
-				}
-
-				const sensorTypes: ISensorType[] = [];
-				for (const sensorType of predefinedSensorTypes) {
-					const defaultSensorTypeData = {
-						orgId,
-						type: sensorType.type,
-						iconSvgFileName: sensorType.iconSvgFileName,
-						iconSvgString: sensorType.iconSvgString,
-						defaultMeasurements: JSON.stringify(sensorType.defaultMeasurements),
-						isPredefined: true,
-						dashboardRefreshString: sensorType.dashboardRefreshString,
-						dashboardTimeWindow: sensorType.dashboardTimeWindow,
-					};
-					const newSensorType = await createNewSensorType(defaultSensorTypeData);
-					sensorTypes.push(newSensorType);
-				}
-
-				for (const assetType of predefinedAssetTypes as IAssetType[]) {
-					const defaultAssetTypeData = {
-						orgId,
-						type: assetType.type,
-						iconSvgFileName: assetType.iconSvgFileName,
-						iconSvgString: assetType.iconSvgString,
-						geolocationMode: assetType.geolocationMode,
-						markerSvgFileName: assetType.markerSvgFileName,
-						markerSvgString: assetType.markerSvgString,
-						assetStateFormat: "{}",
-						isPredefined: true,
-					};
-					await createNewAssetType(defaultAssetTypeData);
-				}
-
-				const mobileAssetType = await getAssetTypeByTypeAndOrgId(orgId, "Mobile");
-				const defaultAssetData = {
-					assetTypeId: mobileAssetType.id,
-					description: `Mobile for group ${group.acronym}`,
-					type: "Mobile",
-					iconRadio: 1.0,
-					iconSizeFactor: 1.0,
-					longitude: assetLongitude,
-					latitude: assetLatitude,
-					geolocationMode: "dynamic",
-					topicsRef: [
-						{
-							topicRef: "dev2pdb_1",
-							topicType: "dev2pdb_wt",
-							description: `Mobile geolocation topic`,
-							natsAccessControl: "Pub & Sub",
-							messageSchema: "{}",
-						},
-						{
-							topicRef: "dev2pdb_2",
-							topicType: "dev2pdb_wt",
-							description: `Mobile accelerations topic`,
-							natsAccessControl: "Pub & Sub",
-							messageSchema: "{}",
-						},
-						{
-							topicRef: "dev2pdb_3",
-							topicType: "dev2pdb_wt",
-							description: `Mobile orientation topic`,
-							natsAccessControl: "Pub & Sub",
-							messageSchema: "{}",
-						},
-						{
-							topicRef: "dev2pdb_4",
-							topicType: "dev2pdb_wt",
-							description: `Mobile motion topic`,
-							natsAccessControl: "Pub & Sub",
-							messageSchema: "{}",
-						},
-						{
-							topicRef: "dev2dtm_1",
-							topicType: "dev2dtm",
-							description: `Mobile photo topic`,
-							natsAccessControl: "Pub & Sub",
-							messageSchema: "{}",
-						},
-						{
-							topicRef: "dev2dtm_2",
-							topicType: "dev2dtm",
-							description: `Mobile video topic`,
-							natsAccessControl: "Pub & Sub",
-							messageSchema: "{}",
-						},
-						{
-							topicRef: "dev2dtm_3",
-							topicType: "dev2dtm",
-							description: `Mobile audio topic`,
-							natsAccessControl: "Pub & Sub",
-							messageSchema: "{}",
-						},
-					],
-					sensorsRef: [
-						{
-							sensorRef: "sensor_1",
-							sensorType: "Mobile geolocation",
-							topicRef: "dev2pdb_1",
-							description: `Mobile geolocation`,
-							measurements: JSON.stringify(predefinedSensorTypes[0].defaultMeasurements),
-						},
-						{
-							sensorRef: "sensor_2",
-							sensorType: "Mobile accelerations",
-							topicRef: "dev2pdb_2",
-							description: `Mobile accelerations`,
-							measurements: JSON.stringify(predefinedSensorTypes[1].defaultMeasurements),
-						},
-						{
-							sensorRef: "sensor_3",
-							sensorType: "Mobile orientation",
-							topicRef: "dev2pdb_3",
-							description: `Mobile orientation`,
-							measurements: JSON.stringify(predefinedSensorTypes[2].defaultMeasurements),
-						},
-						{
-							sensorRef: "sensor_4",
-							sensorType: "Mobile motion",
-							topicRef: "dev2pdb_4",
-							description: `Mobile motion`,
-							measurements: JSON.stringify(predefinedSensorTypes[3].defaultMeasurements),
-						},
-						{
-							sensorRef: "sensor_5",
-							sensorType: "Mobile photo",
-							topicRef: "dev2dtm_1",
-							description: `Mobile photo`,
-							measurements: JSON.stringify(predefinedSensorTypes[4].defaultMeasurements),
-						},
-						{
-							sensorRef: "sensor_6",
-							sensorType: "Mobile video",
-							topicRef: "dev2dtm_2",
-							description: `Mobile video`,
-							measurements: JSON.stringify(predefinedSensorTypes[5].defaultMeasurements),
-						},
-						{
-							sensorRef: "sensor_7",
-							sensorType: "Mobile audio",
-							topicRef: "dev2dtm_3",
-							description: `Mobile audio`,
-							measurements: JSON.stringify(predefinedSensorTypes[6].defaultMeasurements),
-						},
-					],
-				};
-				const asset = await createNewAsset(group, defaultAssetData);
-
-				const digitalTwinData = {
-					description: "Mobile phone default DT",
-					type: "Gltf 3D model",
-					digitalTwinUid: nanoid(20).replace(/-/g, "x").replace(/_/g, "X"),
-					topicSensorTypes: ["dev2pdb_wt"],
-					maxNumResFemFiles: 1,
-					chatAssistantEnabled: false,
-					chatAssistantLanguage: "none",
-					digitalTwinSimulationFormat: "{}",
-					sensorsRef: ["sensor_3"],
-					pipelineFileName: "-",
-					pipelineFileLastModifDate: "-",
-					pipelineFileData: "",
-				};
-				const digitalTwin = await createDigitalTwin(group, asset, digitalTwinData);
-				await uploadMobilePhoneModel({ orgId, groupId: group.id, id: digitalTwin.id }, ["sensor_3"]);
+				throw error;
 			}
 			const message = { message: "Organization created successfully" };
 			infoLogger(req, res, 200, message.message);
@@ -637,6 +357,81 @@ class OrganizationController implements IController {
 		} catch (error) {
 			next(error);
 		}
+	};
+
+	// What an organization takes of the machines of the platform is given by the administrator of the platform
+	private withoutPlatformSettings = (data: Partial<CreateOrganizationDto>, kept?: IOrganization): void => {
+		data.gpuUsageEnabled = kept?.gpuUsageEnabled ?? false;
+		delete data.femMonthlyCpuSeconds;
+		delete data.femMaxRunningOrg;
+		delete data.femMaxRunningGroup;
+		delete data.femPool;
+	};
+
+	// Its keys, sites, administrators, templates, and its default group with the mobile asset
+	private completeNewOrganization = async (orgId: number, organizationData: CreateOrganizationDto, creator: IUser): Promise<void> => {
+		if (organizationData.llmEnabled && organizationData.llmProviderApiKey !== "") {
+			const hashedLlmProviderApiKey = encrypt(organizationData.llmProviderApiKey);
+			organizationData.hashedLlmProviderApiKey = hashedLlmProviderApiKey;
+		}
+		if (organizationData.telegramEnabled && organizationData.telegramBotToken !== "") {
+			const hashedTelegramBotToken = encrypt(organizationData.telegramBotToken);
+			organizationData.hashedTelegramBotToken = hashedTelegramBotToken;
+			const telegramWebhookSecretToken = nanoid(20).replace(/-/g, "x").replace(/_/g, "X");
+			organizationData.hashedTelegramWebhookSecretToken = encrypt(telegramWebhookSecretToken);
+		}
+		await updateOrganizationByProp("id", orgId, organizationData, "create");
+		if (organizationData.buildingIds?.length) {
+			const main = organizationData.buildingId;
+			await setOrgBuildings(orgId, [main, ...organizationData.buildingIds], main, true).catch((error) =>
+				logger.log("error", `The sites of the organization ${orgId} were not saved: %s`, error instanceof Error ? error.message : String(error))
+			);
+		}
+		const groupAdminDataArray: CreateGroupAdminDto[] = [];
+		// Without administrators, whoever makes it. That of the platform is of those of its own accounts, and not of those of
+		// its customers, which it can administer all the same
+		const admins = organizationData.orgAdminArray;
+		const isIn = (user: IUser) => admins.some((admin) => admin.email.toLowerCase() === user.email.toLowerCase());
+		const ownAccount = creator.isPlatformAdmin && (await getAccountUser(await accountOfOrg(orgId), creator.id)) !== undefined;
+		if (!isIn(creator) && (admins.length === 0 || ownAccount)) {
+			const { firstName, surname, email, login } = creator;
+			admins.push({ firstName, surname, email, login, password: "" });
+		}
+		organizationData.orgAdminArray.forEach((user) => {
+			groupAdminDataArray.push({
+				firstName: user.firstName,
+				surname: user.surname,
+				email: user.email,
+				roleInGroup: "Admin" as RoleInGroupOption,
+			});
+		});
+		const groupName = defaultOrgGroupName(organizationData.name, organizationData.acronym);
+		const defaultOrgGroupAcronym = `${organizationData.acronym
+			.replace(/ /g, "_")
+			.replace(/"/g, "")
+			.toUpperCase()}_GRAL`;
+		const defaultOrgGroup = {
+			name: groupName,
+			acronym: defaultOrgGroupAcronym,
+			email: `${organizationData.acronym
+				.replace(/ /g, "_")
+				.replace(/"/g, "")
+				.toLocaleLowerCase()}_general@test.com`,
+			telegramChatId: "-111",
+			telegramInvitationLink: "http://a.com",
+			groupAdminDataArray,
+			floorNumber: 0,
+			featureIndex: 1,
+			natsAccessControl: "Pub & Sub",
+			llmEnabled: false,
+			gpuUsageEnabled: false,
+		};
+		const adminIdArray = await addAdminToOrganization(orgId, organizationData.orgAdminArray);
+		defaultOrgGroup.groupAdminDataArray.forEach((admin, index) => (admin.userId = adminIdArray[index]));
+		const group = await createGroup(orgId, defaultOrgGroup, organizationData.name, true);
+
+		await createDefaultTemplates(orgId);
+		await createMobileAssetOfGroup(group);
 	};
 
 	private addUserToOrganization = async (
@@ -659,12 +454,12 @@ class OrganizationController implements IController {
 			let user_msg: IMessage;
 			if (!orgUserData.roleInOrg) orgUserData.roleInOrg = "Viewer";
 			else {
-				if (!req.user.isGrafanaAdmin && orgUserData.roleInOrg === "Admin") {
+				if (orgUserData.roleInOrg === "Admin" && !(await this.administersAccountOf(req.user, organization.id))) {
 					throw new HttpException(
 						req,
 						res,
 						401,
-						"To assign organization admin role to a user, platform administrator privileges are needed."
+						"To assign organization admin role to a user, account administrator privileges are needed."
 					);
 				}
 			}
@@ -695,16 +490,17 @@ class OrganizationController implements IController {
 		try {
 			const { organization } = req;
 			const orgUsersData: CreateUserDto[] = req.body.users;
+			const mayNameAdmins = await this.administersAccountOf(req.user, organization.id);
 			orgUsersData.forEach((user: CreateUserDto) => {
 				user.OrgId = organization.id;
 				if (!user.roleInOrg) user.roleInOrg = "Viewer";
 				else {
-					if (!req.user.isGrafanaAdmin && user.roleInOrg === "Admin") {
+					if (!mayNameAdmins && user.roleInOrg === "Admin") {
 						throw new HttpException(
 							req,
 							res,
 							401,
-							"To assign organization admin role to a user, platform administrator privileges are needed."
+							"To assign organization admin role to a user, account administrator privileges are needed."
 						);
 					}
 				}
@@ -762,18 +558,15 @@ class OrganizationController implements IController {
 			if (!this.isValidUserPropName(propName)) throw new InvalidPropNameExeception(req, res, propName);
 			const user = await getOrganizationUserByProp(organization.id, propName, propValue);
 			if (!user) throw new ItemNotFoundException(req, res, "The user", propName, propValue);
-			if (user.isGrafanaAdmin) {
+			if (user.isPlatformAdmin) {
 				throw new HttpException(req, res, 403, "A platform administrator user cannot be removed from an org.");
-			}
-			if (user.login.slice(-9) === "api_admin") {
-				throw new HttpException(req, res, 403, "An api admin user can not be removed from the org.");
 			}
 			const groupsArray = await getGroupsOfOrgIdWhereUserIdIsMember(organization.id, user.userId);
 			if (groupsArray.length !== 0) {
 				const groupMember = await getGroupMemberByProp(groupsArray[0], "id", user.userId);
 				await removeMembersInGroupsArray(groupsArray, [groupMember]);
 			}
-			await grafanaApi.removeUserFromOrganization(organization.id, user.userId);
+			await removeUsersFromOrganization(organization.id, [user.userId]);
 			const message = { message: `User removed from the organization` };
 			res.status(200).json(message);
 		} catch (error) {
@@ -790,15 +583,15 @@ class OrganizationController implements IController {
 			const { whoToRemove } = req.params;
 			if (!this.isValidWhoToRemove(whoToRemove)) throw new InvalidPropNameExeception(req, res, whoToRemove);
 			const { organization } = req;
-			if (!req.user.isGrafanaAdmin && whoToRemove === "allUsers") {
+			if (whoToRemove === "allUsers" && !(await this.administersAccountOf(req.user, organization.id))) {
 				throw new HttpException(
 					req,
 					res,
 					401,
-					"To remove organization admin users, platform administrator privileges are needed."
+					"To remove organization admin users, account administrator privileges are needed."
 				);
 			}
-			const usersArray = await getOrganizationUsersWithGrafanaAdmin(organization.id);
+			const usersArray = await getOrganizationUsersWithPlatformAdmin(organization.id);
 			const groupsArray = await getAllGroupsInOrganization(organization.id);
 			if (groupsArray.length !== 0) {
 				for (const group of groupsArray) {
@@ -807,7 +600,7 @@ class OrganizationController implements IController {
 					if (whoToRemove === "allUsers" || whoToRemove === "allNotOrgAdminUsers") {
 						groupMembersToRemove = [...groupMembers];
 					} else {
-						groupMembers.filter((member) => member.roleInGroup !== "Admin");
+						groupMembersToRemove = groupMembers.filter((member) => member.roleInGroup !== "Admin");
 					}
 					await removeMembersInGroup(group, groupMembersToRemove);
 				}
@@ -815,11 +608,11 @@ class OrganizationController implements IController {
 
 			let usersIdArray: number[];
 			if (whoToRemove === "allUsers") {
-				usersIdArray = usersArray.filter((user) => !user.isGrafanaAdmin).map((user) => user.userId);
+				usersIdArray = usersArray.filter((user) => !user.isPlatformAdmin).map((user) => user.userId);
 			} else {
 				usersIdArray = usersArray.filter((user) => user.roleInOrg !== "Admin").map((user) => user.userId);
 			}
-			await grafanaApi.removeUsersFromOrganization(organization.id, usersIdArray);
+			await removeUsersFromOrganization(organization.id, usersIdArray);
 			const message = { message: `Users removed from the organization` };
 			res.status(200).json(message);
 		} catch (error) {
@@ -836,7 +629,7 @@ class OrganizationController implements IController {
 			const { organization } = req;
 			const { propName, propValue } = req.params;
 			if (!this.isValidUserPropName(propName)) throw new InvalidPropNameExeception(req, res, propName);
-			const existUserInOrg = await getOrganizationUserWithGrafanaAdminByProp(
+			const existUserInOrg = await getOrganizationUserWithPlatformAdminByProp(
 				organization.id,
 				propName,
 				propValue
@@ -844,15 +637,15 @@ class OrganizationController implements IController {
 			if (!existUserInOrg) throw new ItemNotFoundException(req, res, "The user", propName, propValue);
 			const userInOrgData: UserInOrgToUpdateDto = req.body;
 			if (userInOrgData.roleInOrg) {
-				if (!req.user.isGrafanaAdmin && userInOrgData.roleInOrg === "Admin") {
+				if (userInOrgData.roleInOrg === "Admin" && !(await this.administersAccountOf(req.user, organization.id))) {
 					throw new HttpException(
 						req,
 						res,
 						401,
-						"To assign organization admin role to a user, platform administrator privileges are needed."
+						"To assign organization admin role to a user, account administrator privileges are needed."
 					);
 				}
-				if (!req.user.isGrafanaAdmin && existUserInOrg.isGrafanaAdmin) {
+				if (!req.user.isPlatformAdmin && existUserInOrg.isPlatformAdmin) {
 					throw new HttpException(
 						req,
 						res,
@@ -861,7 +654,7 @@ class OrganizationController implements IController {
 					);
 				}
 				if (userInOrgData.roleInOrg !== existUserInOrg.roleInOrg) {
-					await grafanaApi.changeUserRoleInOrganization(
+					await changeUserRoleInOrganization(
 						organization.id,
 						existUserInOrg.userId,
 						userInOrgData.roleInOrg
@@ -912,16 +705,18 @@ class OrganizationController implements IController {
 		}
 	};
 
-	private getAllOrganization = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+	private getAllOrganization = async (req: IRequestWithUser, res: Response, next: NextFunction): Promise<void> => {
 		try {
-			const organizations = await getOrganizations();
+			const organizations = req.user.isPlatformAdmin
+				? await getOrganizations()
+				: await getOrganizationsOfAccounts(await accountsAdministeredBy(req.user));
 			res.status(200).send(organizations);
 		} catch (error) {
 			next(error);
 		}
 	};
 
-	private modifyOrganizationByProp = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+	private modifyOrganizationByProp = async (req: IRequestWithUser, res: Response, next: NextFunction): Promise<void> => {
 		try {
 			const { propName, propValue } = req.params;
 			if (!this.isValidOrganizationPropName(propName)) throw new InvalidPropNameExeception(req, res, propName);
@@ -932,6 +727,13 @@ class OrganizationController implements IController {
 			if (oldOrganizationData.role === "Main" && orgDataToUpdate.role && orgDataToUpdate.role !== "Main") {
 				throw new HttpException(req, res, 400, "The role of the main organization cannot be modified.");
 			}
+			if (oldOrganizationData.role !== "Main" && orgDataToUpdate.role === "Main") {
+				throw new HttpException(req, res, 400, "The platform has already its main organization.");
+			}
+			if (orgDataToUpdate.buildingId && (await accountOfBuilding(orgDataToUpdate.buildingId)) !== Number(oldOrganizationData.accountId)) {
+				throw new HttpException(req, res, 400, "There is no building with the indicated buildingId");
+			}
+			if (!req.user.isPlatformAdmin) this.withoutPlatformSettings(orgDataToUpdate, oldOrganizationData);
 			const newOrganizationData = { ...oldOrganizationData, ...orgDataToUpdate };
 			if (orgDataToUpdate.llmEnabled) {
 				if (orgDataToUpdate.changeLlmProviderApiKey) {
@@ -967,27 +769,21 @@ class OrganizationController implements IController {
 			if (!this.isValidOrganizationPropName(propName)) throw new InvalidPropNameExeception(req, res, propName);
 			const organization = await getOrganizationByProp(propName, propValue);
 			if (!organization) throw new ItemNotFoundException(req, res, "The Organization", propName, propValue);
-			if (organization.id === 1) throw new HttpException(req, res, 400, "Main organization can not be deleted");
-			await grafanaApi.switchOrgContextForAdmin(1);
-			await grafanaApi.deleteOrgApiAdminUser(organization.id);
-			const deleteOrgMessage = await grafanaApi.deleteOrganizationById(organization.id);
+			if (organization.role === "Main") throw new HttpException(req, res, 400, "Main organization can not be deleted");
+			await deleteOrganizationById(organization.id);
 			await natsClient.jsPublish("org", "delete", organization.id);
 			// the history of alarms and approvals of its groups (deleted with it)
 			await deleteHistoryOfOrg(organization.id);
 			const bucketFolder = `org_data/org_${organization.id}`;
 			await removeFilesFromBucketFolder(bucketFolder);
-			if (deleteOrgMessage.message === "Organization deleted") {
-				res.status(200).json({ message: `Organization deleted successfully` });
-			} else {
-				throw new HttpException(req, res, 400, `Organization with id=${organization.id} could not be deleted`);
-			}
+			res.status(200).json({ message: `Organization deleted successfully` });
 		} catch (error) {
 			next(error);
 		}
 	};
 
 	private isValidOrganizationPropName = (propName: string) => {
-		const validPropName = ["id", "name", "acronym"];
+		const validPropName = ["id"]; // (the names are of each account: two organizations may have the same one)
 		return validPropName.indexOf(propName) !== -1;
 	};
 

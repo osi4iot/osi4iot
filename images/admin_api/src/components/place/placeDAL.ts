@@ -27,8 +27,6 @@ import {
 	SPACE_NAME_MAX,
 } from "./placeGeometry";
 
-const LOCK_KEY = 4_736_121; // pg_advisory_xact_lock of the tables and the migration
-
 // refused: 400 what is asked is wrong, 404 it does not exist, 409 it is in use (it can be confirmed)
 export class PlaceRefused extends Error {
 	constructor(public status: number, message: string) {
@@ -80,59 +78,6 @@ const transaction = async <T>(work: (client: PoolClient) => Promise<T>, dryRun =
 	} finally {
 		client.release();
 	}
-};
-
-export const ensurePlaceTables = async (): Promise<void> =>
-	transaction(async (client) => {
-		await client.query("SELECT pg_advisory_xact_lock($1)", [LOCK_KEY]);
-		await client.query(`ALTER TABLE platform.building ADD COLUMN IF NOT EXISTS kind varchar(16) NOT NULL DEFAULT 'building'`);
-		await client.query(`ALTER TABLE platform.floor ADD COLUMN IF NOT EXISTS name varchar(${SPACE_NAME_MAX})`);
-		await client.query(`CREATE TABLE IF NOT EXISTS platform.space(
-			id serial PRIMARY KEY,
-			space_uid varchar(40) NOT NULL UNIQUE,
-			floor_id integer NOT NULL REFERENCES platform.floor(id) ON DELETE CASCADE,
-			name varchar(${SPACE_NAME_MAX}) NOT NULL,
-			feature_index integer NOT NULL,
-			geometry jsonb NOT NULL,
-			outer_bounds float8[2][2],
-			created timestamptz NOT NULL DEFAULT NOW(),
-			updated timestamptz NOT NULL DEFAULT NOW(),
-			CONSTRAINT space_name_in_floor UNIQUE (floor_id, name) DEFERRABLE INITIALLY DEFERRED
-		)`);
-		await client.query(`CREATE TABLE IF NOT EXISTS platform.org_building(
-			org_id bigint NOT NULL REFERENCES grafanadb.org(id) ON DELETE CASCADE,
-			building_id integer NOT NULL REFERENCES platform.building(id) ON DELETE CASCADE,
-			PRIMARY KEY (org_id, building_id)
-		)`);
-		// null: a group of an older version, or made by its form (floor and feature): derivePlaces gives it its places
-		await client.query(`ALTER TABLE platform.group ADD COLUMN IF NOT EXISTS places_mode varchar(16)`);
-		await client.query(`CREATE TABLE IF NOT EXISTS platform.group_place(
-			id serial PRIMARY KEY,
-			group_id bigint NOT NULL REFERENCES platform.group(id) ON DELETE CASCADE,
-			building_id integer REFERENCES platform.building(id) ON DELETE CASCADE,
-			floor_id integer REFERENCES platform.floor(id) ON DELETE CASCADE,
-			space_id integer REFERENCES platform.space(id) ON DELETE CASCADE,
-			CONSTRAINT group_place_is_one CHECK (num_nonnulls(building_id, floor_id, space_id) = 1),
-			UNIQUE (group_id, building_id),
-			UNIQUE (group_id, floor_id),
-			UNIQUE (group_id, space_id)
-		)`);
-		await client.query(`ALTER TABLE platform.asset
-			ADD COLUMN IF NOT EXISTS floor_id integer REFERENCES platform.floor(id) ON DELETE SET NULL,
-			ADD COLUMN IF NOT EXISTS space_id integer REFERENCES platform.space(id) ON DELETE SET NULL`);
-	});
-
-// The first start of a platform makes its organization and its group before these tables (initialization/migration.ts):
-// migratePlaces completes them afterwards
-let ready = false;
-const tablesReady = async (): Promise<boolean> => {
-	if (ready) return true;
-	const result = await pool.query<{ ok: boolean }>(
-		`SELECT EXISTS (SELECT 1 FROM information_schema.columns
-			WHERE table_schema = 'platform' AND table_name = 'asset' AND column_name = 'space_id') AS ok`
-	);
-	ready = result.rows[0].ok;
-	return ready;
 };
 
 // ── the floors and spaces of a site ──────────────────────────
@@ -366,7 +311,7 @@ export const usesOfSite = async (what: { buildingId?: number; floorId?: number }
 
 // the organizations whose main building it is: it cannot be deleted
 export const orgsWithMainBuilding = async (buildingId: number): Promise<string[]> => {
-	const result = await pool.query<{ name: string }>(`SELECT name FROM grafanadb.org WHERE building_id = $1 ORDER BY name`, [buildingId]);
+	const result = await pool.query<{ name: string }>(`SELECT name FROM platform.org WHERE building_id = $1 ORDER BY name`, [buildingId]);
 	return result.rows.map((r) => r.name);
 };
 
@@ -434,7 +379,7 @@ const floorsOfGroup = async (client: PoolClient, groupId: number): Promise<IPlac
 const followPlaces = async (client: PoolClient, groupIds: number[]): Promise<void> => {
 	for (const groupId of groupIds) {
 		const group = await client.query<{ mode: string | null; buildingId: number | null }>(
-			`SELECT g.places_mode AS mode, o.building_id::int AS "buildingId" FROM platform.group g JOIN grafanadb.org o ON o.id = g.org_id WHERE g.id = $1`,
+			`SELECT g.places_mode AS mode, o.building_id::int AS "buildingId" FROM platform.group g JOIN platform.org o ON o.id = g.org_id WHERE g.id = $1`,
 			[groupId]
 		);
 		// (null: its floor and feature are what it has)
@@ -465,7 +410,7 @@ const followPlaces = async (client: PoolClient, groupIds: number[]): Promise<voi
 const derive = async (client: PoolClient, groupId: number): Promise<void> => {
 	const found = await client.query<{ name: string; featureIndex: number; floorId: number | null; spaceId: number | null }>(
 		`SELECT g.name, g.feature_index AS "featureIndex", f.id AS "floorId", s.id AS "spaceId"
-		FROM platform.group g JOIN grafanadb.org o ON o.id = g.org_id
+		FROM platform.group g JOIN platform.org o ON o.id = g.org_id
 		LEFT JOIN platform.floor f ON f.building_id = o.building_id AND f.floor_number = g.floor_number
 		LEFT JOIN platform.space s ON s.floor_id = f.id AND s.feature_index = g.feature_index
 		WHERE g.id = $1 ORDER BY f.id LIMIT 1`,
@@ -489,7 +434,6 @@ const derive = async (client: PoolClient, groupId: number): Promise<void> => {
 
 // After the form of a group has written its floor and feature
 export const derivePlaces = async (groupId: number): Promise<void> => {
-	if (!(await tablesReady())) return;
 	await transaction((client) => derive(client, groupId));
 };
 
@@ -609,16 +553,19 @@ export const setGroupPlaces = async (groupId: number, wanted: IGroupPlaces, conf
 
 export const getOrgBuildings = async (orgId: number): Promise<{ buildingIds: number[]; mainBuildingId: number }> => {
 	const rows = await pool.query<{ id: number }>(`SELECT building_id AS id FROM platform.org_building WHERE org_id = $1 ORDER BY building_id`, [orgId]);
-	const main = await pool.query<{ id: number }>(`SELECT building_id::int AS id FROM grafanadb.org WHERE id = $1`, [orgId]);
+	const main = await pool.query<{ id: number }>(`SELECT building_id::int AS id FROM platform.org WHERE id = $1`, [orgId]);
 	return { buildingIds: rows.rows.map((r) => r.id), mainBuildingId: main.rows[0]?.id };
 };
 
 // those of every organization: which ones have a site
-export const getAllOrgBuildings = async () => {
+// (of the organizations of some accounts, or of all with null)
+export const getAllOrgBuildings = async (accountIds: number[] | null) => {
 	const result = await pool.query<{ orgId: number; orgName: string; buildingIds: number[]; mainBuildingId: number }>(
 		`SELECT o.id::int AS "orgId", o.name AS "orgName", o.building_id::int AS "mainBuildingId",
 			COALESCE(array_agg(b.building_id ORDER BY b.building_id) FILTER (WHERE b.building_id IS NOT NULL), '{}') AS "buildingIds"
-		FROM grafanadb.org o LEFT JOIN platform.org_building b ON b.org_id = o.id GROUP BY o.id, o.name, o.building_id ORDER BY o.name`
+		FROM platform.org o LEFT JOIN platform.org_building b ON b.org_id = o.id
+		WHERE $1::bigint[] IS NULL OR o.account_id = ANY($1) GROUP BY o.id, o.name, o.building_id ORDER BY o.name`,
+		[accountIds]
 	);
 	return result.rows;
 };
@@ -627,7 +574,7 @@ export const setOrgBuildings = async (orgId: number, buildingIds: number[], main
 	const wanted = [...new Set(buildingIds)];
 	if (!wanted.includes(mainBuildingId)) throw new PlaceRefused(400, "The main site of the organization is one of its sites");
 	await transaction(async (client) => {
-		const known = await client.query(`SELECT id FROM platform.building WHERE id = ANY($1::int[])`, [wanted]);
+		const known = await client.query(`SELECT b.id FROM platform.building b JOIN platform.org o ON o.id = $2 AND o.account_id = b.account_id WHERE b.id = ANY($1::int[])`, [wanted, orgId]);
 		if (known.rowCount !== wanted.length) throw new PlaceRefused(400, "Some of the sites do not exist");
 		const groups = (await client.query<{ id: number; name: string }>(`SELECT id, name FROM platform.group WHERE org_id = $1`, [orgId])).rows;
 		const groupIds = groups.map((g) => Number(g.id));
@@ -648,7 +595,7 @@ export const setOrgBuildings = async (orgId: number, buildingIds: number[], main
 			`INSERT INTO platform.org_building (org_id, building_id) SELECT $1, unnest($2::int[]) ON CONFLICT DO NOTHING`,
 			[orgId, wanted]
 		);
-		await client.query(`UPDATE grafanadb.org SET building_id = $2 WHERE id = $1`, [orgId, mainBuildingId]);
+		await client.query(`UPDATE platform.org SET building_id = $2 WHERE id = $1`, [orgId, mainBuildingId]);
 		await assetsOut(client, groupIds, confirm);
 		await followPlaces(client, groupIds);
 	});
@@ -657,9 +604,8 @@ export const setOrgBuildings = async (orgId: number, buildingIds: number[], main
 // After the form of an organization has written its building (org.building_id). With one site, the new one replaces it,
 // as before, and its groups are in the same floor and feature of the new one; with several, it is one more.
 export const followMainBuilding = async (orgId: number): Promise<void> => {
-	if (!(await tablesReady())) return;
 	await transaction(async (client) => {
-		const main = (await client.query<{ id: number | null }>(`SELECT building_id::int AS id FROM grafanadb.org WHERE id = $1`, [orgId])).rows[0]?.id;
+		const main = (await client.query<{ id: number | null }>(`SELECT building_id::int AS id FROM platform.org WHERE id = $1`, [orgId])).rows[0]?.id;
 		if (!main) return;
 		const has = (await client.query<{ id: number }>(`SELECT building_id AS id FROM platform.org_building WHERE org_id = $1`, [orgId])).rows;
 		if (has.some((b) => b.id === main)) return;
@@ -681,7 +627,7 @@ export const followMainBuilding = async (orgId: number): Promise<void> => {
 
 const mainFloorOf = async (client: PoolClient, groupId: number): Promise<number | null> => {
 	const result = await client.query<{ id: number }>(
-		`SELECT f.id FROM platform.group g JOIN grafanadb.org o ON o.id = g.org_id
+		`SELECT f.id FROM platform.group g JOIN platform.org o ON o.id = g.org_id
 		JOIN platform.floor f ON f.building_id = o.building_id AND f.floor_number = g.floor_number WHERE g.id = $1 ORDER BY f.id LIMIT 1`,
 		[groupId]
 	);
@@ -740,7 +686,6 @@ export const setAssetPlace = async (
 	assetId: number,
 	place?: { floorId: number; spaceId: number | null } | null
 ): Promise<void> => {
-	if (!(await tablesReady())) return;
 	if (place !== undefined) {
 		await pool.query(`UPDATE platform.asset SET floor_id = $2, space_id = $3 WHERE id = $1`, [assetId, place?.floorId ?? null, place?.spaceId ?? null]);
 		return;
@@ -750,7 +695,6 @@ export const setAssetPlace = async (
 
 // A subasset without a place of its own is where its root asset is
 export const copyAssetPlace = async (fromId: number, toId: number): Promise<void> => {
-	if (!(await tablesReady())) return;
 	await pool.query(
 		`UPDATE platform.asset a SET floor_id = r.floor_id, space_id = r.space_id FROM platform.asset r WHERE r.id = $1 AND a.id = $2`,
 		[fromId, toId]
@@ -774,7 +718,6 @@ export interface IGraphPlaces {
 
 // The places of a group with their names and where its assets are: what the AI agents know of them (stage L6)
 export const placesOfGraph = async (groupId: number): Promise<IGraphPlaces | null> => {
-	if (!(await tablesReady())) return null;
 	const client = await pool.connect();
 	try {
 		const own = new Map((await floorsOfGroup(client, groupId)).map((f) => [f.floorId, f]));
@@ -803,37 +746,4 @@ export const placesOfGraph = async (groupId: number): Promise<IGraphPlaces | nul
 	} finally {
 		client.release();
 	}
-};
-
-// ── the platforms of before ──────────────────────────────────
-
-// Completes what an older version left, and what the first start of a platform makes: the spaces of the floors, the
-// building of each organization and the places of the groups and of their assets. Only what is missing: at each start.
-export const migratePlaces = async (): Promise<{ floors: number; groups: number }> => {
-	const floors = await pool.query<{ id: number; geo: { features?: IFeature[] } }>(
-		`SELECT f.id, f.geodata AS geo FROM platform.floor f
-		WHERE jsonb_typeof(f.geodata -> 'features') = 'array' AND jsonb_array_length(f.geodata -> 'features') > 1
-			AND NOT EXISTS (SELECT 1 FROM platform.space s WHERE s.floor_id = f.id)`
-	);
-	for (const floor of floors.rows) {
-		try {
-			await transaction((client) => syncSpaces(client, floor.id, floor.geo.features, false));
-		} catch (err) {
-			logger.log("error", `The spaces of the floor ${floor.id} could not be made: %s`, err instanceof Error ? err.message : String(err));
-		}
-	}
-	await pool.query(
-		`INSERT INTO platform.org_building (org_id, building_id)
-		SELECT o.id, o.building_id FROM grafanadb.org o JOIN platform.building b ON b.id = o.building_id
-		WHERE NOT EXISTS (SELECT 1 FROM platform.org_building x WHERE x.org_id = o.id) ON CONFLICT DO NOTHING`
-	);
-	const groups = await pool.query<{ id: number }>(`SELECT id FROM platform.group WHERE places_mode IS NULL ORDER BY id`);
-	for (const g of groups.rows) {
-		try {
-			await derivePlaces(Number(g.id));
-		} catch (err) {
-			logger.log("error", `The places of the group ${g.id} could not be made: %s`, err instanceof Error ? err.message : String(err));
-		}
-	}
-	return { floors: floors.rows.length, groups: groups.rows.length };
 };

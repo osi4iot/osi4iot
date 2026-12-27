@@ -46,10 +46,10 @@ func (m *AuthModel) GetDeviceByUID(deviceUID string) (*Device, error) {
 	d := &Device{}
 	err := m.db.QueryRow(context.Background(), `SELECT d.id, d.group_id, d.device_uid, d.name,
 		COALESCE(d.secret_hash, ''), COALESCE(d.secret_salt, ''), d.is_disabled,
-		COALESCE(g.group_uid, ''), COALESCE(`+accessControlOf("g")+`, 'None'), COALESCE(`+accessControlOf("o")+`, 'None')
-		FROM grafanadb.device d
-		JOIN grafanadb.group g ON g.id = d.group_id
-		LEFT JOIN grafanadb.org o ON o.id = g.org_id
+		COALESCE(g.group_uid, ''), COALESCE(g.nats_access_control, 'None'), COALESCE(o.nats_access_control, 'None')
+		FROM platform.device d
+		JOIN platform.group g ON g.id = d.group_id
+		LEFT JOIN platform.org o ON o.id = g.org_id
 		WHERE d.device_uid = $1`, deviceUID).
 		Scan(&d.ID, &d.GroupID, &d.DeviceUID, &d.Name, &d.SecretHash, &d.SecretSalt, &d.IsDisabled,
 			&d.GroupUID, &d.NATSAccessControl, &d.OrgNATSAccessControl)
@@ -62,11 +62,11 @@ func (m *AuthModel) GetDeviceByUID(deviceUID string) (*Device, error) {
 // GetDeviceTopics gives the topics under a device in the asset graph
 func (m *AuthModel) GetDeviceTopics(deviceID int64) ([]DeviceTopic, error) {
 	rows, err := m.db.Query(context.Background(), `SELECT COALESCE(tp.topic_type, ''), COALESCE(tp.topic_uid, ''),
-		COALESCE(`+accessControlOf("tp")+`, 'Pub & Sub')
-		FROM grafanadb.asset_graph_node dn
-		JOIN grafanadb.asset_graph_edge e ON e.parent_id = dn.id AND e.relation = 'contains'
-		JOIN grafanadb.asset_graph_node tn ON tn.id = e.child_id AND tn.kind = 'topic'
-		JOIN grafanadb.topic tp ON tp.id = tn.topic_id
+		COALESCE(tp.nats_access_control, 'Pub & Sub')
+		FROM platform.asset_graph_node dn
+		JOIN platform.asset_graph_edge e ON e.parent_id = dn.id AND e.relation = 'contains'
+		JOIN platform.asset_graph_node tn ON tn.id = e.child_id AND tn.kind = 'topic'
+		JOIN platform.topic tp ON tp.id = tn.topic_id
 		WHERE dn.device_id = $1`, deviceID)
 	if err != nil {
 		return nil, err
@@ -138,7 +138,7 @@ func (m *AuthModel) AuthenticateDevice(userName, password string) (jwt.Permissio
 	if d.SecretHash == "" || d.SecretSalt == "" {
 		return defaultPermissions, "device without credentials"
 	}
-	if !VerifyPassword(password, d.SecretHash, d.SecretSalt) {
+	if !VerifyDeviceSecret(password, d.SecretHash, d.SecretSalt) {
 		return defaultPermissions, "invalid credentials"
 	}
 	if d.IsDisabled {

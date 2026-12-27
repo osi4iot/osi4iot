@@ -14,7 +14,7 @@ import CreateSensorDto from "./sensor.dto";
 import IRequestWithOrganization from "../organization/interfaces/requestWithOrganization.interface";
 import IRequestWithGroup from "../group/interfaces/requestWithGroup.interface";
 import IRequestWithUser from "../../interfaces/requestWithUser.interface";
-import { getAllGroupsInOrgArray, getGroupsThatCanBeEditatedAndAdministratedByUserId } from "../group/groupDAL";
+import { getAllGroupsInOrgArray, getGroupsOfMemberByUserId } from "../group/groupDAL";
 import { getOrganizationsManagedByUserId } from "../organization/organizationDAL";
 import ISensor from "./sensor.interface";
 import {
@@ -71,7 +71,7 @@ class SensorController implements IController {
 				this.getSensorTypesInOrg
 			)
 			.get(
-				`${this.path}}_type/:orgId/:propName/:propValue`,
+				`${this.path}_type/:orgId/:propName/:propValue`,
 				organizationAdminAuth,
 				organizationExists,
 				this.getSensorTypeByProp
@@ -162,7 +162,7 @@ class SensorController implements IController {
 	): Promise<void> => {
 		try {
 			let sensorTypes: ISensorType[] = [];
-			if (req.user.isGrafanaAdmin) {
+			if (req.user.isPlatformAdmin) {
 				sensorTypes = await getAllSensorTypes();
 			} else {
 				const orgIdsArray: number[] = [];
@@ -170,7 +170,7 @@ class SensorController implements IController {
 				if (organizations.length !== 0) {
 					orgIdsArray.push(...organizations.map(org => org.id));
 				}
-				const groups = await getGroupsThatCanBeEditatedAndAdministratedByUserId(req.user.id);
+				const groups = await getGroupsOfMemberByUserId(req.user.id);
 				for (const group of groups) {
 					if (orgIdsArray.indexOf(group.orgId) === -1) {
 						orgIdsArray.push(group.orgId);
@@ -293,10 +293,10 @@ class SensorController implements IController {
 	): Promise<void> => {
 		try {
 			let sensors: ISensor[] = [];
-			if (req.user.isGrafanaAdmin) {
+			if (req.user.isPlatformAdmin) {
 				sensors = await getAllSensors();
 			} else {
-				const groups = await getGroupsThatCanBeEditatedAndAdministratedByUserId(req.user.id);
+				const groups = await getGroupsOfMemberByUserId(req.user.id);
 				const organizations = await getOrganizationsManagedByUserId(req.user.id);
 				if (organizations.length !== 0) {
 					const orgIdsArray = organizations.map(org => org.id);
@@ -324,10 +324,10 @@ class SensorController implements IController {
 	): Promise<void> => {
 		try {
 			let sensorsState: ISensorState[] = [];
-			if (req.user.isGrafanaAdmin) {
+			if (req.user.isPlatformAdmin) {
 				sensorsState = await getStateOfAllSensors();
 			} else {
-				const groups = await getGroupsThatCanBeEditatedAndAdministratedByUserId(req.user.id);
+				const groups = await getGroupsOfMemberByUserId(req.user.id);
 				const organizations = await getOrganizationsManagedByUserId(req.user.id);
 				if (organizations.length !== 0) {
 					const orgIdsArray = organizations.map(org => org.id);

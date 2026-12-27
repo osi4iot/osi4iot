@@ -1,6 +1,6 @@
 // What a route of a group names must be of that group. groupExists (which every route with :groupId goes through)
 // calls groupOwnershipProblem after it finds the group: the ids of the path (:assetId, :digitalTwinId, :mlModelId,
-// :topicId, :dashboardId), the item of a route by property (/asset/:groupId/:propName/:propValue and the same for
+// :topicId), the item of a route by property (/asset/:groupId/:propName/:propValue and the same for
 // digital twins, sensors, topics, ML models and S3 folders) and the topicId of a body (sensors) must belong to the
 // group of the route. Otherwise the item is "not found", as if it did not exist: the roles of a group (Viewer,
 // Editor, Admin) give nothing over the items of another group.
@@ -9,14 +9,13 @@
 // which refuses it.
 import pool from "../config/dbconfig";
 
-type ItemKind = "asset" | "digitalTwin" | "mlModel" | "topic" | "dashboard" | "sensor" | "s3Folder";
+type ItemKind = "asset" | "digitalTwin" | "mlModel" | "topic" | "sensor" | "s3Folder";
 
 const KIND_TEXT: Record<ItemKind, string> = {
 	asset: "asset",
 	digitalTwin: "digital twin",
 	mlModel: "ML model",
 	topic: "topic",
-	dashboard: "dashboard",
 	sensor: "sensor",
 	s3Folder: "S3 folder",
 };
@@ -27,7 +26,6 @@ const ID_PARAMS: Record<string, ItemKind> = {
 	digitalTwinId: "digitalTwin",
 	mlModelId: "mlModel",
 	topicId: "topic",
-	dashboardId: "dashboard",
 };
 
 // the routes by property of each kind (the path of the route, as the controllers declare it)
@@ -48,15 +46,13 @@ const PROP_COLUMNS: Record<ItemKind, Record<string, string>> = {
 	topic: { id: "id", topicUid: "topic_uid", topic_uid: "topic_uid" },
 	mlModel: { id: "id", mlModelUid: "ml_model_uid", ml_model_uid: "ml_model_uid" },
 	s3Folder: { id: "id", folderName: "folderName" },
-	dashboard: { id: "id" },
 };
 
 interface GroupRow {
 	groupId: number | string;
 }
 
-// The groups of the items of a kind whose column has the value (several: an S3 folder's versions, a dashboard
-// shared with several teams)
+// The groups of the items of a kind whose column has the value (several: an S3 folder's versions)
 const groupsOfItem = async (kind: ItemKind, column: string, value: string | number): Promise<number[]> => {
 	let sql: string;
 	switch (kind) {
@@ -80,12 +76,6 @@ const groupsOfItem = async (kind: ItemKind, column: string, value: string | numb
 		case "s3Folder":
 			sql = `SELECT group_id AS "groupId" FROM platform.s3_folder WHERE ${column} = $1`;
 			break;
-		case "dashboard":
-			sql = `SELECT platform.group.id AS "groupId" FROM grafanadb.dashboard
-				INNER JOIN grafanadb.dashboard_acl ON grafanadb.dashboard.folder_id = grafanadb.dashboard_acl.dashboard_id
-				INNER JOIN platform.group ON grafanadb.dashboard_acl.team_id = platform.group.team_id
-				WHERE grafanadb.dashboard.${column} = $1`;
-			break;
 	}
 	const result = await pool.query<GroupRow>(sql, [value]);
 	return result.rows.map((row) => Number(row.groupId));
@@ -105,8 +95,8 @@ export const groupOwnershipProblem = async (req: OwnershipRequest, groupId: numb
 	for (const [param, kind] of Object.entries(ID_PARAMS)) {
 		const value = req.params[param];
 		if (value === undefined) continue;
-		// a malformed id: the controller says what is wrong with it
-		if (!isId(value)) continue;
+		// (a controller could read "12abc" as 12)
+		if (!isId(value)) return `The ${KIND_TEXT[kind]} with id ${value} was not found in this group`;
 		checks.push({ kind, column: "id", value: Number(value), shown: `id ${value}` });
 	}
 	const routePath = typeof req.route?.path === "string" ? req.route.path : "";

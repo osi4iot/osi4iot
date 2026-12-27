@@ -1,15 +1,19 @@
+export interface IEmailChannelSettings {
+	addresses: string; // separated by ;
+}
+
+export interface ITelegramChannelSettings {
+	bottoken: string;
+	chatid: string;
+}
+
 export default interface INotificationChannel {
 	id: number;
 	orgId: number;
+	uid: string;
 	name: string;
-	type: string;
-	settings: string;
+	type: "email" | "telegram";
+	settings: string; // JSON: IEmailChannelSettings or ITelegramChannelSettings
 	created: string;
 	updated: string;
-	isDefault: boolean;
-	frequency: number;
-	sendReminder: boolean;
-	disableResolveMessage: boolean;
-	uid: string;
-	secureSettings: string;
 }

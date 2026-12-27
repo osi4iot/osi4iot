@@ -5,7 +5,7 @@
 #
 # $1 is the connection string to the default "postgres" database
 # passed by Patroni. We use it to:
-#   1. Create iot_data_db and the grafana datasource user
+#   1. Create iot_data_db and the roles
 #   2. Connect to iot_data_db to create schemas, extensions,
 #      hypertables and policies
 # =============================================================
@@ -30,11 +30,6 @@ fi
 
 echo "post_init: initializing metrics cluster..."
 
-if [ -z "${GRAFANA_DATASOURCE_PASSWORD:-}" ]; then
-    echo "ERROR: GRAFANA_DATASOURCE_PASSWORD is not set in environment"
-    exit 1
-fi
-
 if [ -z "${DATA_RETENTION_INTERVAL:-}" ]; then
     echo "ERROR: DATA_RETENTION_INTERVAL is not set in environment"
     exit 1
@@ -44,7 +39,7 @@ fi
 export DATA_RETENTION_INTERVAL=$(echo "${DATA_RETENTION_INTERVAL}" | tr -d '"')
 
 # ── Step 1: run against the default postgres database ($1) ───────────────────
-# Creates iot_data_db and the grafana datasource user.
+# Creates iot_data_db and the roles.
 # Also tightens global public schema permissions.
 echo "post_init: creating iot_data_db and roles..."
 psql "$1" << SQL
@@ -79,9 +74,6 @@ CREATE DATABASE iot_data_db
          LC_COLLATE 'C'
          LC_CTYPE 'C.UTF-8'
          TEMPLATE template0;
-
-CREATE USER data_source_user_org_1
-    WITH PASSWORD '${GRAFANA_DATASOURCE_PASSWORD}';
 
 GRANT CONNECT ON DATABASE iot_data_db TO ${SUPERADMIN_USER};
 SQL

@@ -13,9 +13,7 @@
 //           femResJson/, femResParquet/   its FEM results, as those of the scene
 //
 // fem.SaveToSlide writes a FEM model (by default "fem"), never the scene: a scene is a file of its own, that a person
-// (or a tool that builds scenes) owns, and the FEM results are of the vertices of their meshes, in order. Before
-// several FEM models, a slide had one in femGltfFile/ with its results in femResJson/: migrateFemGltfFiles moves them
-// to femModels/fem.
+// (or a tool that builds scenes) owns, and the FEM results are of the vertices of their meshes, in order.
 //
 // A slide with a canvas can have a 3D Model panel in each frame of its drawing: the scope of such a model is
 // "<slideId>:<frameId>" (MODEL_SCOPE), its files under slides/<slideId>/frames/<frameId>/ (the same folders). The
@@ -26,9 +24,7 @@
 // points at: the twin's sensors (digital_twin_sensor) are the union of those of all its models.
 //
 // The files of a slide are removed when the group's layout is saved without it, or without its 3D Model panel
-// (removedModelSlides), and copied when a slide is duplicated (copySlideFiles). Before this version a twin had one
-// model, at the root of its folder: migrateRootModels moves it to the slides that show it.
-import { withoutCompatibilityView } from "../../initialization/platformSchema";
+// (removedModelSlides), and copied when a slide is duplicated (copySlideFiles).
 import { CopyObjectCommand, DeleteObjectsCommand, ListObjectsV2Command } from "@aws-sdk/client-s3";
 import pool, { readQuery } from "../../config/dbconfig";
 import process_env from "../../config/api_config";
@@ -107,45 +103,6 @@ export const slideOfQuery = (value: unknown): string | null => {
 export const scopeOfQuery = (value: unknown): string | null => {
 	if (value === undefined || value === "") return "";
 	return typeof value === "string" && MODEL_SCOPE.test(value) ? value : null;
-};
-
-export const SLIDE_MODEL_DDL = `
-CREATE TABLE IF NOT EXISTS platform.digital_twin_slide_model(
-	digital_twin_id bigint NOT NULL,
-	slide_id VARCHAR(81) NOT NULL,
-	file_name VARCHAR(200) NOT NULL,
-	sensors_ref TEXT[] NOT NULL DEFAULT '{}',
-	updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-	PRIMARY KEY (digital_twin_id, slide_id),
-	CONSTRAINT fk_slide_model_digital_twin
-		FOREIGN KEY(digital_twin_id)
-		REFERENCES platform.digital_twin(id)
-		ON DELETE CASCADE
-);`;
-
-// Every replica at start, before serving
-export const ensureSlideModelTable = async (): Promise<void> => {
-	await pool.query(SLIDE_MODEL_DDL);
-	// slide_id is a scope (slide:frame) since the frames of a canvas have models: the tables of older versions grow
-	const width = await pool.query(
-		`SELECT character_maximum_length AS len FROM information_schema.columns
-		WHERE table_schema = 'platform' AND table_name = 'digital_twin_slide_model' AND column_name = 'slide_id'`
-	);
-	const len = Number(width.rows[0]?.len ?? 81);
-	if (len >= 81) return;
-	const client = await pool.connect();
-	try {
-		await client.query("BEGIN");
-		await withoutCompatibilityView(client, "digital_twin_slide_model", () =>
-			client.query("ALTER TABLE platform.digital_twin_slide_model ALTER COLUMN slide_id TYPE VARCHAR(81)")
-		);
-		await client.query("COMMIT");
-	} catch (err) {
-		await client.query("ROLLBACK").catch((): void => undefined);
-		throw err;
-	} finally {
-		client.release();
-	}
 };
 
 export interface ISlideModelRow {
@@ -310,7 +267,7 @@ const modelTypeOf = (fileName: string): string => {
 	const name = fileName.toLowerCase();
 	if (name.endsWith(".glb")) return "Glb 3D model";
 	if (name.endsWith(".gltf")) return "Gltf 3D model";
-	return "Grafana dashboard";
+	return "No 3D model";
 };
 
 // the union of the sensors of all the twin's models (digital_twin_sensor) and its type (that of a model: the twin
@@ -484,109 +441,6 @@ export const slidesInOrder = (layout: IViewerLayout | null, stored: string[]): s
 	const order = layout ? layout.slides.map((s) => s.id) : [FIRST_SLIDE_ID];
 	const ofSlide = (id: string) => stored.filter((s) => slideOfScope(s) === id).sort((a, b) => (a === id ? -1 : b === id ? 1 : a.localeCompare(b)));
 	return [...order.flatMap(ofSlide), ...stored.filter((s) => !order.includes(slideOfScope(s))).sort()];
-};
-
-// ---------------------------------------------------------------------------------------------------------
-// Twins of older versions: the model at the root of their folder
-
-// The slides that get the model of the root: those of the saved layout with a 3D Model panel; none, or no saved
-// layout: the first slide (that of the automatic layout)
-export const rootModelTargets = (layout: IViewerLayout | null): string[] => {
-	const slides = [...modelSlides(layout)];
-	if (slides.length > 0) return slides;
-	return [layout?.slides[0]?.id ?? FIRST_SLIDE_ID];
-};
-
-// Moves the model and the FEM results at the root of each twin's folder to its slides (rootModelTargets), with the
-// twin's current sensors; the root's Parquet is removed (pipelines converts each slide's again). Replica 1, at
-// start; nothing to do once moved.
-export const migrateRootModels = async (log: (message: string) => void): Promise<number> => {
-	const twins = (
-		await readQuery<IDigitalTwin & { layout: IViewerLayout | null }>(
-			`SELECT platform.digital_twin.id, platform.digital_twin.group_id AS "groupId",
-			platform.digital_twin.asset_id AS "assetId", platform.group.org_id AS "orgId",
-			platform.viewer_layout.layout
-			FROM platform.digital_twin
-			INNER JOIN platform.group ON platform.group.id = platform.digital_twin.group_id
-			LEFT JOIN platform.viewer_layout ON platform.viewer_layout.digital_twin_id = platform.digital_twin.id`,
-			[]
-		)
-	).rows;
-	let moved = 0;
-	for (const twin of twins) {
-		const root = twinKeyBase(twin);
-		const objects = [...(await listObjects(`${root}/gltfFile`)), ...(await listObjects(`${root}/femResJson`))];
-		if (objects.length === 0) continue;
-		const targets = rootModelTargets(twin.layout);
-		const sensorsRef = (
-			await readQuery<{ sensorRef: string }>(
-				`SELECT platform.sensor.sensor_ref AS "sensorRef" FROM platform.sensor
-				INNER JOIN platform.digital_twin_sensor ON platform.digital_twin_sensor.sensor_id = platform.sensor.id
-				WHERE platform.digital_twin_sensor.digital_twin_id = $1`,
-				[twin.id]
-			)
-		).rows.map((r) => r.sensorRef);
-		const model = objects
-			.filter((o) => o.key.startsWith(`${root}/gltfFile/`))
-			.sort((a, b) => new Date(b.lastModified).getTime() - new Date(a.lastModified).getTime())[0];
-		for (const slideId of targets) {
-			await copyPrefix(root, modelKeyBase(twin, slideId), ["gltfFile", "femResJson"]);
-			if (model) await setSlideModelRow(twin.id, slideId, model.key.split("/").pop() ?? "", sensorsRef);
-		}
-		await deleteKeys(objects.map((o) => o.key));
-		await removePrefix(`${root}/femResParquet`);
-		for (const slideId of targets) {
-			await natsClient.jsPublish("femResults", "create", twin.id, { groupId: twin.groupId, digitalTwinId: twin.id, slideId });
-		}
-		log(`Digital twin ${twin.id}: its 3D model and FEM results moved to the slides ${targets.join(", ")}`);
-		moved++;
-	}
-	return moved;
-};
-
-// ---------------------------------------------------------------------------------------------------------
-// Slides of before several FEM models: their FEM model in femGltfFile
-
-// Moves the FEM model of each slide (femGltfFile) and its results (the slide's femResJson: they were that model's)
-// to the FEM model DEFAULT_FEM_MODEL; the Parquet is removed (pipelines converts it again). Replica 1, at start;
-// nothing to do once moved. A layout's femPlacement is read as femPlacements.fem (viewerLayoutValidation, and the
-// frontend's workspaceLayout.ts).
-export const migrateFemGltfFiles = async (log: (message: string) => void): Promise<number> => {
-	const twins = (
-		await readQuery<IDigitalTwin>(
-			`SELECT platform.digital_twin.id, platform.digital_twin.group_id AS "groupId", platform.group.org_id AS "orgId"
-			FROM platform.digital_twin INNER JOIN platform.group ON platform.group.id = platform.digital_twin.group_id`,
-			[]
-		)
-	).rows;
-	let moved = 0;
-	for (const twin of twins) {
-		const base = twinKeyBase(twin);
-		const objects = await listObjects(`${base}/slides`);
-		const scopes = new Set<string>();
-		for (const o of objects) {
-			const found = modelFileOfKey(o.key.slice(`${base}/slides/`.length));
-			if (found && !found.fem && found.folder === "femGltfFile") scopes.add(found.scope);
-		}
-		for (const scope of scopes) {
-			const slide = modelKeyBase(twin, scope);
-			const target = femModelKeyBase(twin, scope, DEFAULT_FEM_MODEL);
-			await copyPrefix(`${slide}/femGltfFile`, `${target}/gltfFile`);
-			await copyPrefix(`${slide}/femResJson`, `${target}/femResJson`);
-			await removePrefix(`${slide}/femGltfFile`);
-			await removePrefix(`${slide}/femResJson`);
-			await removePrefix(`${slide}/femResParquet`);
-			await natsClient.jsPublish("femResults", "create", twin.id, {
-				groupId: twin.groupId,
-				digitalTwinId: twin.id,
-				slideId: scope,
-				femModel: DEFAULT_FEM_MODEL,
-			});
-			log(`Digital twin ${twin.id}: the FEM model of ${scope} moved to its FEM model "${DEFAULT_FEM_MODEL}"`);
-			moved++;
-		}
-	}
-	return moved;
 };
 
 // the FEM models of a scope that have results (to convert them again when they are copied or moved), "" the scene's

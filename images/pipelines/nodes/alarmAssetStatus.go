@@ -32,6 +32,14 @@ func (n *BaseNode) assetOfPipeline() (groupUid, assetUid string, err error) {
 	return group.GroupUID, asset.AssetUid, nil
 }
 
+// accountId is the account of the digital twin's group: the rows of the IoT DB say it
+func (n *BaseNode) accountId() int {
+	if group := n.Fm.GetGroup(n.Pipeline.GetGroupId()); group != nil {
+		return group.AccountId
+	}
+	return 0
+}
+
 // setAssetStatus writes the status of the digital twin's asset (status and
 // state_description), merged into its stored state.
 func (n *BaseNode) setAssetStatus(status, description string) (bool, error) {
@@ -48,7 +56,7 @@ func (n *BaseNode) mergeAssetState(fields map[string]any, section string, entrie
 	if pool == nil {
 		return fmt.Errorf("the IoT DB is not available")
 	}
-	if err := iotdb.MergeAssetStateBy(n.Ctx, pool, groupUid, assetUid, fields, section, entries, n.GetDigitalTwinUid()+"/"+n.NodeUid); err != nil {
+	if err := iotdb.MergeAssetStateBy(n.Ctx, pool, n.accountId(), groupUid, assetUid, fields, section, entries, n.GetDigitalTwinUid()+"/"+n.NodeUid); err != nil {
 		return err
 	}
 	announceAssetState(n.Fm, groupUid, assetUid)

@@ -6,7 +6,7 @@ export default interface IUserInOrg {
 	login: string;
 	email: string;
 	roleInOrg: string;
-	isGrafanaAdmin?: boolean;
+	isPlatformAdmin?: boolean;
 	isDisabled: boolean;
 	lastSeenAt: string;
 	lastSeenAtAge: string;

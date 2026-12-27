@@ -88,7 +88,7 @@ class FemJobController implements IController {
 
 	private submit = async (req: IRequestWithUserAndGroup, res: Response, next: NextFunction): Promise<void> => {
 		try {
-			const trusted = req.user?.isGrafanaAdmin === true;
+			const trusted = req.user?.isPlatformAdmin === true;
 			const request = readFemJobRequest(req.body, trusted, req.user?.login ?? "");
 			if (typeof request === "string") throw new HttpException(req, res, 400, request);
 			let assetId: number | null = null;

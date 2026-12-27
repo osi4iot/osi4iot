@@ -1,6 +1,4 @@
 import { Router, NextFunction, Request, Response } from "express";
-import pointOnFeature from "@turf/point-on-feature";
-import { point, polygon } from "@turf/helpers";
 import IController from "../../interfaces/controller.interface";
 import validationMiddleware from "../../middleware/validation.middleware";
 import organizationExists from "../../middleware/organizationExists.middleware";
@@ -18,11 +16,12 @@ import {
 	getAllGroupsInOrganization,
 	getAllGroupsInOrgArray,
 	getGroupByProp,
-	getGroupByWithFolderPermissionProp,
+	getGroupOfOrgByProp,
+	existsGroupWithName,
 	getGroupMemberByProp,
 	getGroupMembers,
 	getGroupMembersByEmailsArray,
-	getGroupMembersInTeamIdArray,
+	getGroupMembersInGroupIdArray,
 	getGroupsManagedByUserId,
 	getGroupsOfMemberByUserId,
 	getNotificationAllChannels,
@@ -35,7 +34,7 @@ import {
 } from "./groupDAL";
 import InvalidPropNameExeception from "../../exceptions/InvalidPropNameExeception";
 import ItemNotFoundException from "../../exceptions/ItemNotFoundException";
-import { getOrganizationKey, getOrganizationsManagedByUserId } from "../organization/organizationDAL";
+import { getOrganizationsManagedByUserId } from "../organization/organizationDAL";
 import { getOrganizationUserByProp, getOrganizationUsersByEmailArray, isThisUserOrgAdmin } from "../user/userDAL";
 import HttpException from "../../exceptions/HttpException";
 import { checkPlacesOfOrg, getPlacesOfGroups, PlaceRefused, placesOfBody } from "../place/placeDAL";
@@ -47,23 +46,13 @@ import UpdateGroupDto from "./interfaces/group_update.dto";
 import UpdateGroupMemberDto from "./interfaces/groupMemberUpdate.dto";
 import IRequestWithUser from "../../interfaces/requestWithUser.interface";
 import IGroup from "./interfaces/Group.interface";
-import { getDashboardsDataWithRawSqlOfGroup, updateDashboardsDataRawSqlOfGroup } from "./dashboardDAL";
 import IUser from "../user/interfaces/User.interface";
-import {
-	createDigitalTwin,
-	removeFilesFromBucketFolder,
-	uploadMobilePhoneModel,
-} from "../digitalTwin/digitalTwinDAL";
-import { getFloorByOrgIdAndFloorNumber } from "../building/buildingDAL";
-import { findGroupGeojsonData } from "../../utils/geolocation.ts/geolocation";
+import { removeFilesFromBucketFolder } from "../digitalTwin/digitalTwinDAL";
 import UpdateGroupManagedDto from "./interfaces/groupManagedUpdate.dto";
-import rhumbDestination from "@turf/rhumb-destination";
 import { updateMeasurementsGroupUid } from "../mesurement/measurementDAL";
-import { createNewAsset, getAssetTypeByTypeAndOrgId } from "../asset/assetDAL";
-import { nanoid } from "nanoid";
 import sslGroupCerticatesGenerator from "./sslGroupCerticatesGenerator";
 import infoLogger from "../../utils/logger/infoLogger";
-import { predefinedSensorTypes } from "../../initialization/predefinedSensorTypes";
+import { createMobileAssetOfGroup } from "../../initialization/defaultContents";
 
 class GroupController implements IController {
 	public path = "/group";
@@ -185,7 +174,7 @@ class GroupController implements IController {
 
 	private groupsManagedByUsers = async (user: IUser): Promise<IGroup[]> => {
 		let groups: IGroup[] = [];
-		if (user.isGrafanaAdmin) {
+		if (user.isPlatformAdmin) {
 			groups = (await getAllGroups()).map((group) => ({ ...group, roleInGroup: "Admin" }));
 		} else {
 			groups = await getGroupsManagedByUserId(user.id);
@@ -208,7 +197,7 @@ class GroupController implements IController {
 	// The groups the user sees in the map and the viewer: those it is a member of, with its role, and those of the
 	// organizations it administers (Admin); all of them for a platform administrator
 	private groupsViewableByUsers = async (user: IUser): Promise<IGroup[]> => {
-		if (user.isGrafanaAdmin) return (await getAllGroups()).map((group) => ({ ...group, roleInGroup: "Admin" }));
+		if (user.isPlatformAdmin) return (await getAllGroups()).map((group) => ({ ...group, roleInGroup: "Admin" }));
 		const managed = await this.groupsManagedByUsers(user);
 		const byId = new Map<number, IGroup>(managed.map((group) => [Number(group.id), group]));
 		for (const group of await getGroupsOfMemberByUserId(user.id)) {
@@ -277,8 +266,8 @@ class GroupController implements IController {
 	): Promise<void> => {
 		try {
 			const groups = await this.groupsManagedByUsers(req.user);
-			const teamIdsArray = groups.map((group) => group.teamId);
-			const groupMembers = await getGroupMembersInTeamIdArray(teamIdsArray);
+			const groupIds = groups.map((group) => group.id);
+			const groupMembers = await getGroupMembersInGroupIdArray(groupIds);
 			res.status(200).send(groupMembers);
 		} catch (error) {
 			next(error);
@@ -291,8 +280,7 @@ class GroupController implements IController {
 			groupInput.acronym = groupInput.acronym.replace(/ /g, "_").toUpperCase();
 			groupInput.email = `${groupInput.acronym.toLocaleLowerCase()}@test.com`;
 			const orgId = parseInt(req.params.orgId, 10);
-			const existentGroup = await getGroupByProp("name", groupInput.name);
-			if (existentGroup)
+			if (await existsGroupWithName(groupInput.name, req.organization.accountId))
 				throw new AlreadyExistingItemException(req, res, "A", "Group", ["name"], [groupInput.name]);
 			const usersArray = await getOrganizationUsersByEmailArray(
 				orgId,
@@ -317,155 +305,7 @@ class GroupController implements IController {
 				await checkPlacesOfOrg(orgId, groupInput.groupPlaces);
 			}
 			const groupCreated = await createGroup(orgId, groupInput, req.organization.name);
-			const floorData = await getFloorByOrgIdAndFloorNumber(groupCreated.orgId, groupCreated.floorNumber);
-			const geoJsonDataString = findGroupGeojsonData(floorData, groupCreated.featureIndex);
-			const geojsonObj = JSON.parse(geoJsonDataString);
-			let centerGroupAreaLongitude = 0.0;
-			let centerGroupAreaLatitude = 0.0;
-			let assetLongitude = 0.0;
-			let assetLatitude = 0.0;
-			if (geojsonObj.features) {
-				const geoPolygon = polygon(geojsonObj.features[0].geometry.coordinates);
-				const center = pointOnFeature(geoPolygon);
-				centerGroupAreaLongitude = center.geometry.coordinates[0];
-				centerGroupAreaLatitude = center.geometry.coordinates[1];
-				const ptCenterGroupArea = point([centerGroupAreaLongitude, centerGroupAreaLatitude]);
-				const ptAsset = rhumbDestination(ptCenterGroupArea, 0.001, 180);
-				assetLongitude = ptAsset.geometry.coordinates[0];
-				assetLatitude = ptAsset.geometry.coordinates[1];
-			}
-
-			const assetType = await getAssetTypeByTypeAndOrgId(orgId, "Mobile");
-			const defaultAssetData = {
-				assetTypeId: assetType.id,
-				description: `Mobile for group ${groupCreated.acronym}`,
-				type: "Mobile",
-				iconRadio: 1.0,
-				iconSizeFactor: 1.0,
-				longitude: assetLongitude,
-				latitude: assetLatitude,
-				geolocationMode: "dynamic",
-				topicsRef: [
-					{
-						topicRef: "dev2pdb_1",
-						topicType: "dev2pdb_wt",
-						description: `Mobile geolocation topic`,
-						natsAccessControl: "Pub & Sub",
-						messageSchema: "{}",
-					},
-					{
-						topicRef: "dev2pdb_2",
-						topicType: "dev2pdb_wt",
-						description: `Mobile accelerations topic`,
-						natsAccessControl: "Pub & Sub",
-						messageSchema: "{}",
-					},
-					{
-						topicRef: "dev2pdb_3",
-						topicType: "dev2pdb_wt",
-						description: `Mobile orientation topic`,
-						natsAccessControl: "Pub & Sub",
-						messageSchema: "{}",
-					},
-					{
-						topicRef: "dev2pdb_4",
-						topicType: "dev2pdb_wt",
-						description: `Mobile motion topic`,
-						natsAccessControl: "Pub & Sub",
-						messageSchema: "{}",
-					},
-					{
-						topicRef: "dev2dtm_1",
-						topicType: "dev2dtm",
-						description: `Mobile photo topic`,
-						natsAccessControl: "Pub & Sub",
-						messageSchema: "{}",
-					},
-					{
-						topicRef: "dev2dtm_2",
-						topicType: "dev2dtm",
-						description: `Mobile video topic`,
-						natsAccessControl: "Pub & Sub",
-						messageSchema: "{}",
-					},
-					{
-						topicRef: "dev2dtm_3",
-						topicType: "dev2dtm",
-						description: `Mobile audio topic`,
-						natsAccessControl: "Pub & Sub",
-						messageSchema: "{}",
-					},
-				],
-				sensorsRef: [
-					{
-						sensorRef: "sensor_1",
-						sensorType: "Mobile geolocation",
-						topicRef: "dev2pdb_1",
-						description: `Mobile geolocation`,
-						measurements: JSON.stringify(predefinedSensorTypes[0].defaultMeasurements),
-					},
-					{
-						sensorRef: "sensor_2",
-						sensorType: "Mobile accelerations",
-						topicRef: "dev2pdb_2",
-						description: `Mobile accelerations`,
-						measurements: JSON.stringify(predefinedSensorTypes[1].defaultMeasurements),
-					},
-					{
-						sensorRef: "sensor_3",
-						sensorType: "Mobile orientation",
-						topicRef: "dev2pdb_3",
-						description: `Mobile orientation`,
-						measurements: JSON.stringify(predefinedSensorTypes[2].defaultMeasurements),
-					},
-					{
-						sensorRef: "sensor_4",
-						sensorType: "Mobile motion",
-						topicRef: "dev2pdb_4",
-						description: `Mobile motion`,
-						measurements: JSON.stringify(predefinedSensorTypes[3].defaultMeasurements),
-					},
-					{
-						sensorRef: "sensor_5",
-						sensorType: "Mobile photo",
-						topicRef: "dev2dtm_1",
-						description: `Mobile photo`,
-						measurements: JSON.stringify(predefinedSensorTypes[4].defaultMeasurements),
-					},
-					{
-						sensorRef: "sensor_6",
-						sensorType: "Mobile video",
-						topicRef: "dev2dtm_2",
-						description: `Mobile video`,
-						measurements: JSON.stringify(predefinedSensorTypes[5].defaultMeasurements),
-					},
-					{
-						sensorRef: "sensor_7",
-						sensorType: "Mobile audio",
-						topicRef: "dev2dtm_3",
-						description: `Mobile audio`,
-						measurements: JSON.stringify(predefinedSensorTypes[6].defaultMeasurements),
-					},
-				],
-			};
-			const asset = await createNewAsset(groupCreated, defaultAssetData);
-
-			const digitalTwinData = {
-				description: "Mobile phone default DT",
-				type: "Gltf 3D model",
-				digitalTwinUid: nanoid(20).replace(/-/g, "x").replace(/_/g, "X"),
-				topicSensorTypes: ["dev2pdb_wt"],
-				maxNumResFemFiles: 1,
-				chatAssistantEnabled: false,
-				chatAssistantLanguage: "none",
-				digitalTwinSimulationFormat: "{}",
-				sensorsRef: ["sensor_3"],
-				pipelineFileName: "-",
-				pipelineFileLastModifDate: "-",
-				pipelineFileData: "",
-			};
-			const digitalTwin = await createDigitalTwin(groupCreated, asset, digitalTwinData);
-			await uploadMobilePhoneModel({ orgId, groupId: groupCreated.id, id: digitalTwin.id }, ["sensor_3"]);
+			await createMobileAssetOfGroup(groupCreated);
 
 			const groupHash = `Group_${groupCreated.groupUid}`;
 			const tableHash = `Table_${groupCreated.groupUid}`;
@@ -493,7 +333,7 @@ class GroupController implements IController {
 		try {
 			const { propName, propValue } = req.params;
 			if (!this.isValidGroupPropName(propName)) throw new InvalidPropNameExeception(req, res, propName);
-			const group = await getGroupByWithFolderPermissionProp(propName, propValue);
+			const group = await getGroupOfOrgByProp(Number(req.params.orgId), propName, propValue);
 			if (!group) throw new ItemNotFoundException(req, res, "The group", propName, propValue);
 			res.status(200).send(group);
 		} catch (error) {
@@ -506,7 +346,7 @@ class GroupController implements IController {
 			const groupInput: UpdateGroupDto = req.body;
 			const { propName, propValue } = req.params;
 			if (!this.isValidGroupPropName(propName)) throw new InvalidPropNameExeception(req, res, propName);
-			const existentGroup = await getGroupByWithFolderPermissionProp(propName, propValue);
+			const existentGroup = await getGroupOfOrgByProp(Number(req.params.orgId), propName, propValue);
 			if (!existentGroup) throw new ItemNotFoundException(req, res, "The group", propName, propValue);
 			await updateGroup(groupInput, existentGroup);
 			const message = { message: "Group updated successfully" };
@@ -521,13 +361,12 @@ class GroupController implements IController {
 		try {
 			const { groupId } = req.params;
 			const groupManagedInput: UpdateGroupManagedDto = req.body;
-			const existentGroup = await getGroupByWithFolderPermissionProp("id", groupId);
+			const existentGroup = await getGroupByProp("id", groupId);
 			if (!existentGroup) throw new ItemNotFoundException(req, res, "The group", "id", groupId);
 
-			const folderPermission = groupManagedInput.folderPermission;
 			const telegramInvitationLink = groupManagedInput.telegramInvitationLink;
 			const telegramChatId = groupManagedInput.telegramChatId;
-			const groupManagedUpdate = { ...existentGroup, folderPermission, telegramInvitationLink, telegramChatId };
+			const groupManagedUpdate = { ...existentGroup, telegramInvitationLink, telegramChatId };
 			await updateGroup(groupManagedUpdate, existentGroup);
 			const message = { message: "Group managed updated successfully" };
 			infoLogger(req, res, 200, message.message);
@@ -542,10 +381,9 @@ class GroupController implements IController {
 			const { propName, propValue } = req.params;
 			const orgId = parseInt(req.params.orgId, 10);
 			if (!this.isValidGroupPropName(propName)) throw new InvalidPropNameExeception(req, res, propName);
-			const group = await getGroupByProp(propName, propValue);
+			const group = await getGroupOfOrgByProp(Number(req.params.orgId), propName, propValue);
 			if (!group) throw new ItemNotFoundException(req, res, "The group", propName, propValue);
-			const orgKey = await getOrganizationKey(orgId);
-			const message = await deleteGroup(group, orgKey);
+			const message = await deleteGroup(group);
 			// Everything of the group in the bucket, its knowledge base included.
 			const bucketFolder = `org_data/org_${orgId}/group_${group.id}`;
 			await removeFilesFromBucketFolder(bucketFolder);
@@ -591,14 +429,6 @@ class GroupController implements IController {
 								"To assign group admin role to a user, organization administrator privileges are needed."
 							);
 						}
-						if (member.roleInGroup === "Viewer" && req.group.folderPermission === "Edit") {
-							throw new HttpException(
-								req,
-								res,
-								401,
-								"A roleInGroup: 'Viewer' when folderPermission: 'Edit' is not allowed."
-							);
-						}
 					}
 				});
 				usersArray.forEach((user, index) => {
@@ -635,7 +465,7 @@ class GroupController implements IController {
 				);
 			} else {
 				const isOrgAdminUser = await isThisUserOrgAdmin(req.user.id, req.group.orgId);
-				const numMembersWithAdminRole = await getNumberOfGroupMemberWithAdminRole(req.group.teamId);
+				const numMembersWithAdminRole = await getNumberOfGroupMemberWithAdminRole(req.group.id);
 				let numAdminRoleToBeRemoved = 0;
 				groupMembersArray.forEach((member: CreateGroupMemberDto, index) => {
 					if (member.roleInGroup) {
@@ -645,14 +475,6 @@ class GroupController implements IController {
 								res,
 								401,
 								"To assign group admin role to a user, organization administrator privileges are needed."
-							);
-						}
-						if (member.roleInGroup === "Viewer" && req.group.folderPermission === "Edit") {
-							throw new HttpException(
-								req,
-								res,
-								401,
-								"A roleInGroup: 'Viewer' when folderPermission: 'Edit' is not allowed."
 							);
 						}
 						if (existentGroupMemberArray[index].roleInGroup === "Admin" && member.roleInGroup !== "Admin") {
@@ -701,16 +523,8 @@ class GroupController implements IController {
 						"To assign group admin role to a user, organization administrator privileges are needed."
 					);
 				}
-				if (groupMember.roleInGroup === "Viewer" && req.group.folderPermission === "Edit") {
-					throw new HttpException(
-						req,
-						res,
-						401,
-						"A roleInGroup: 'Viewer' when folderPermission: 'Edit' is not allowed."
-					);
-				}
 				if (existentGroupMember.roleInGroup === "Admin" && groupMember.roleInGroup !== "Admin") {
-					const numMembersWithAdminRole = await getNumberOfGroupMemberWithAdminRole(req.group.teamId);
+					const numMembersWithAdminRole = await getNumberOfGroupMemberWithAdminRole(req.group.id);
 					if (numMembersWithAdminRole === 1) {
 						throw new HttpException(req, res, 405, "At least one group member must have admin role");
 					}
@@ -749,14 +563,6 @@ class GroupController implements IController {
 							res,
 							401,
 							"To assign group admin role to a user, organization administrator privileges are needed."
-						);
-					}
-					if (groupMember.roleInGroup === "Viewer" && req.group.folderPermission === "Edit") {
-						throw new HttpException(
-							req,
-							res,
-							401,
-							"A roleInGroup: 'Viewer' when folderPermission: 'Edit' is not allowed."
 						);
 					}
 				}
@@ -832,7 +638,7 @@ class GroupController implements IController {
 						"To remove a member with admin role, organization administrator privileges are needed."
 					);
 				} else {
-					const numMembersWithAdminRole = await getNumberOfGroupMemberWithAdminRole(req.group.teamId);
+					const numMembersWithAdminRole = await getNumberOfGroupMemberWithAdminRole(req.group.id);
 					if (numMembersWithAdminRole === 1)
 						throw new HttpException(req, res, 405, "At least one group member must have admin role");
 				}
@@ -863,9 +669,7 @@ class GroupController implements IController {
 
 	private changeGroupUid = async (req: IRequestWithGroup, res: Response, next: NextFunction): Promise<void> => {
 		try {
-			const dashboards = await getDashboardsDataWithRawSqlOfGroup(req.group);
 			const newGroupUid = await changeGroupUidByUid(req.group);
-			await updateDashboardsDataRawSqlOfGroup(req.group, newGroupUid, dashboards);
 			await updateMeasurementsGroupUid(req.group, newGroupUid);
 			const message = { message: "Group hash changed successfully" };
 			infoLogger(req, res, 200, message.message);

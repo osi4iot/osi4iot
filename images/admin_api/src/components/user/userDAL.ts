@@ -1,5 +1,6 @@
 import pool, { readQuery } from "../../config/dbconfig";
-import grafanaApi from "../../GrafanaApi";
+import IMessage from "../../interfaces/message.interface";
+import { hashPassword } from "../../utils/helpers/password";
 import { QueryResult } from "pg";
 import CreateUserDto from "./interfaces/User.dto";
 import IUser from "./interfaces/User.interface";
@@ -10,13 +11,13 @@ import { sendUserRegistrationInvitationEmail } from "./userEmailFactory";
 import { passwordGenerator } from "../../utils/passwordGenerator";
 import UserProfileDto from "./interfaces/UserProfile.dto";
 import CreateGlobalUserDto from "./interfaces/GlobalUser.dto";
+import notify from "../../utils/sendEmail/notify";
 import normalizeString from "../../utils/helpers/normalizeString";
 
-export const getUserLoginDatadByEmailOrLogin = async (
-	emailOrLogin: string
-): Promise<IUserLoginData> => {
+export const getUserLoginDatadByEmailOrLogin = async (emailOrLogin: string): Promise<IUserLoginData> => {
 	const response: QueryResult = await readQuery(
-		"SELECT id, login, email, password, salt FROM grafanadb.user WHERE email = $1 OR login = $1",
+		`SELECT id, login, email, password_hash AS "passwordHash", is_disabled AS "isDisabled"
+		FROM platform.user WHERE lower(email) = lower($1) OR lower(login) = lower($1)`,
 		[emailOrLogin]
 	);
 	return response.rows[0] as IUserLoginData;
@@ -26,7 +27,7 @@ export const getUsersIdByEmailsArray = async (
 	emailArray: string[]
 ): Promise<(Partial<IUser> | null)[]> => {
 	const response: QueryResult = await readQuery(
-		"SELECT id, name, login, email FROM grafanadb.user WHERE email =  ANY($1::varchar(190)[])",
+		"SELECT id, name, login, email FROM platform.user WHERE lower(email) = ANY(SELECT lower(unnest($1::text[])))",
 		[emailArray]
 	);
 	return response.rows as (Partial<IUser> | null)[];
@@ -37,24 +38,28 @@ export const getUserByProp = async (
 	propValue: string | number
 ): Promise<IUser> => {
 	const response: QueryResult = await readQuery(
-		`SELECT id, name, login, email, is_admin as "isGrafanaAdmin",
-					is_disabled as "isDisabled", last_seen_at as lastSeenAt,
+		`SELECT id, name, login, email, is_platform_admin as "isPlatformAdmin",
+					is_disabled as "isDisabled", last_seen_at as "lastSeenAt",
 					AGE(NOW(),last_seen_at) as "lastSeenAtAge"
-					FROM grafanadb.user WHERE ${propName} = $1`,
+					FROM platform.user WHERE ${propName} = $1`,
 		[propValue]
 	);
 	return response.rows[0] as IUser;
 };
 
-// The lists of users leave out the service accounts of Grafana (sa-<orgId>-…: the key with which admin_api manages
-// the data sources of an organization): they are nobody's, and without them that key stops working.
-export const getGlobalUsers = async (): Promise<IUser[]> => {
+// The users a user may choose from: all, for the administrator of the platform; for the others, those of the accounts they
+// administer or have an organization of theirs in. (The lists leave out the service accounts: they are nobody's)
+export const getGlobalUsers = async (user: { id: number; isPlatformAdmin?: boolean }): Promise<IUser[]> => {
 	const query = `SELECT id, first_name as "firstName", surname, login, email,
-					is_admin as "isGrafanaAdmin", is_disabled as "isDisabled", last_seen_at as lastSeenAt,
+					is_platform_admin as "isPlatformAdmin", is_disabled as "isDisabled", last_seen_at as "lastSeenAt",
 					AGE(NOW(),last_seen_at) as "lastSeenAtAge"
-					FROM grafanadb.user WHERE login != $1 AND is_service_account IS NOT TRUE
+					FROM platform.user WHERE NOT is_service_account AND ($1 OR id IN (
+						SELECT m.user_id FROM platform.account_member m WHERE m.account_id IN (
+							SELECT account_id FROM platform.account_member WHERE user_id = $2 AND role = 'Admin'
+							UNION
+							SELECT account_id FROM platform.org_member WHERE user_id = $2 AND role = 'Admin')))
 					ORDER BY id ASC`;
-	const result = await readQuery(query, ["dev2pdb"]);
+	const result = await readQuery(query, [user.isPlatformAdmin === true, user.id]);
 	return result.rows as IUser[];
 };
 
@@ -63,186 +68,225 @@ export const getUserdByEmailOrLogin = async (
 ): Promise<IUser> => {
 	const response: QueryResult = await readQuery(
 		`SELECT id, first_name as "firstName", surname, login, email,
-		is_admin as "isGrafanaAdmin",
+		is_platform_admin as "isPlatformAdmin",
 		is_disabled as "isDisabled", last_seen_at as "lastSeenAt",
 		AGE(NOW(),last_seen_at) as "lastSeenAtAge", timezone
-		FROM grafanadb.user WHERE email = $1 OR login = $1`,
+		FROM platform.user WHERE email = $1 OR login = $1`,
 		[emailOrLogin]
 	);
 	return response.rows[0] as IUser;
 };
 
-export const createOrganizationUsers = async (
-	orgId: number,
-	usersData: CreateUserDto[],
-	sendInvitationEmail = true
-) => {
-	usersData.forEach((user) => {
-		if (!user.name || user.name === "")
-			user.name = `${user.firstName} ${user.surname}`;
-		if (!user.OrgId) user.OrgId = orgId;
-		if (!user.login || user.login === "") {
-			const username = `${user.firstName
-				.replace(/ /g, ".")
-				.toLocaleLowerCase()}.${user.surname
-				.replace(/ /g, ".")
-				.toLocaleLowerCase()}`;
-			user.login = normalizeString(username);
-		}
-		if (!user.password || user.password === "") {
-			const password = passwordGenerator(10);
-			user.password = normalizeString(password);
-		}
-		if (!user.natsNkey) {
-			user.natsNkey = "undefined";
-		}
-	});
-	const msg_users = await grafanaApi.createUsers(usersData);
-	const numCreatedUsers = msg_users.filter(
-		(msg) => msg.message === "User created"
-	).length;
+// What the forms may leave out: the login and the password (the user changes them when it registers)
+const completeUserData = (user: CreateUserDto): void => {
+	if (!user.name) user.name = `${user.firstName} ${user.surname}`;
+	if (!user.login) {
+		const username = `${user.firstName}.${user.surname}`.replace(/ /g, ".").toLocaleLowerCase();
+		user.login = normalizeString(username);
+	}
+	if (!user.password) user.password = normalizeString(passwordGenerator(10));
+};
 
-	if (numCreatedUsers) {
-		const usersModificationQuery = [];
-		for (let i = 0; i < usersData.length; i++) {
-			usersModificationQuery[i] = pool.query(
-				"UPDATE grafanadb.user SET first_name = $1, surname = $2, nats_nkey = $3 WHERE email = $4",
-				[
-					usersData[i].firstName,
-					usersData[i].surname,
-					usersData[i].natsNkey,
-					usersData[i].email,
-				]
-			);
-		}
-		await Promise.all(usersModificationQuery);
+export interface IUserOptions {
+	orgId?: number; // the organization it is added to, with its roleInOrg
+	isPlatformAdmin?: boolean;
+	isServiceAccount?: boolean;
+}
 
-		const usersIdArray = msg_users
-			.filter((msg) => msg.message === "User created")
-			.map((msg) => msg.id);
-		const usersRoleArray: string[] = [];
-		const usersCreatedArray: CreateUserDto[] = [];
-		msg_users.forEach((msg, index) => {
-			if (msg.message === "User created") {
-				usersRoleArray.push(usersData[index].roleInOrg);
-				usersCreatedArray.push(usersData[index]);
-			}
-		});
-		await grafanaApi.changeUsersRoleInOrganization(
-			orgId,
-			usersIdArray,
-			usersRoleArray
+// A new user, and its place in an organization: both or none
+export const createUser = async (user: CreateUserDto, options: IUserOptions = {}): Promise<IMessage> => {
+	completeUserData(user);
+	const passwordHash = await hashPassword(user.password);
+	const client = await pool.connect();
+	try {
+		await client.query("BEGIN");
+		const created = await client.query<{ id: number }>(
+			`INSERT INTO platform.user (login, email, name, first_name, surname, password_hash, nats_nkey,
+				is_platform_admin, is_service_account)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+			ON CONFLICT DO NOTHING RETURNING id`,
+			[
+				user.login,
+				user.email,
+				user.name,
+				user.firstName ?? "",
+				user.surname ?? "",
+				passwordHash,
+				user.natsNkey || null,
+				options.isPlatformAdmin === true,
+				options.isServiceAccount === true,
+			]
 		);
-		if (sendInvitationEmail) {
-			await sendUserRegistrationInvitationEmail(usersCreatedArray);
+		if (created.rows.length === 0) {
+			await client.query("ROLLBACK");
+			return { message: "User already exists" };
 		}
+		const { id } = created.rows[0];
+		if (options.orgId !== undefined) {
+			await client.query("INSERT INTO platform.org_member (org_id, user_id, role) VALUES ($1, $2, $3)", [
+				options.orgId,
+				id,
+				user.roleInOrg || "Viewer",
+			]);
+		}
+		await client.query("COMMIT");
+		return { id, message: "User created" };
+	} catch (err) {
+		await client.query("ROLLBACK");
+		throw err;
+	} finally {
+		client.release();
 	}
-
-	return msg_users;
 };
 
-export const createGlobalUser = async (userData: CreateUserDto) => {
-	const user_msg = await createOrganizationUsers(1, [userData]);
-	await grafanaApi.removeUserFromOrganization(1, user_msg[0].id);
-	await sendUserRegistrationInvitationEmail([userData]);
-	return user_msg[0];
+const createUsers = async (usersData: CreateUserDto[], orgId?: number): Promise<IMessage[]> => {
+	const messages: IMessage[] = [];
+	for (const user of usersData) messages.push(await createUser(user, { orgId }));
+	const created = usersData.filter((_, index) => messages[index].message === "User created");
+	if (created.length > 0) notify("The invitations of the new users were not sent", sendUserRegistrationInvitationEmail(created));
+	return messages;
 };
 
-export const createFictitiousUserForService = async (
-	serviceUserData: CreateUserDto
-) => {
-	if (!(serviceUserData.password || serviceUserData.password === "")) {
-		const password = passwordGenerator(10);
-		serviceUserData.password = normalizeString(password);
+export const createOrganizationUsers = (orgId: number, usersData: CreateUserDto[]): Promise<IMessage[]> =>
+	createUsers(usersData, orgId);
+
+export const createGlobalUsers = (usersData: CreateUserDto[]): Promise<IMessage[]> => createUsers(usersData);
+
+export const changeUserPassword = async (userId: number, newPassword: string): Promise<void> => {
+	const passwordHash = await hashPassword(newPassword);
+	await pool.query("UPDATE platform.user SET password_hash = $1, updated = NOW() WHERE id = $2", [passwordHash, userId]);
+};
+
+export const userHasBeenSeen = async (userId: number): Promise<void> => {
+	await pool.query("UPDATE platform.user SET last_seen_at = NOW() WHERE id = $1", [userId]);
+};
+
+export const deleteGlobalUser = async (userId: number): Promise<void> => {
+	await pool.query("DELETE FROM platform.user WHERE id = $1", [userId]);
+};
+
+export interface IPlatformStatistics {
+	accounts: number;
+	orgs: number;
+	groups: number;
+	users: number;
+	activeUsers: number; // seen in the last 30 days
+}
+
+export const getPlatformStatistics = async (): Promise<IPlatformStatistics> => {
+	const result = await readQuery(`SELECT
+		(SELECT count(*)::int FROM platform.account) AS accounts,
+		(SELECT count(*)::int FROM platform.org) AS orgs,
+		(SELECT count(*)::int FROM platform.group) AS groups,
+		(SELECT count(*)::int FROM platform.user WHERE NOT is_service_account) AS users,
+		(SELECT count(*)::int FROM platform.user
+			WHERE NOT is_service_account AND last_seen_at > NOW() - INTERVAL '30 days') AS "activeUsers"`);
+	return result.rows[0] as IPlatformStatistics;
+};
+
+// Users that exist, added to an organization: with their id or their email
+export const addExistingUsersToOrganization = async (orgId: number, usersData: CreateUserDto[]): Promise<IMessage[]> => {
+	const messages: IMessage[] = [];
+	for (const user of usersData) {
+		const found = await pool.query<{ id: number }>("SELECT id FROM platform.user WHERE lower(email) = lower($1)", [user.email]);
+		if (found.rows.length === 0) {
+			messages.push({ orgId, message: "User not found" });
+			continue;
+		}
+		const userId = found.rows[0].id;
+		const added = await pool.query(
+			"INSERT INTO platform.org_member (org_id, user_id, role) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING RETURNING user_id",
+			[orgId, userId, user.roleInOrg || "Viewer"]
+		);
+		const message = added.rows.length > 0 ? "User added to organization" : "User is already member of this organization";
+		messages.push({ userId, orgId, message });
 	}
-	const user_msg = await grafanaApi.createUsers([serviceUserData]);
-	await grafanaApi.removeUserFromOrganization(1, user_msg[0].id);
-	return user_msg[0];
+	return messages;
 };
 
-export const createGlobalUsers = async (usersData: CreateUserDto[]) => {
-	const users_msg = await createOrganizationUsers(1, usersData);
-	const userIdArray = users_msg.map((msg) => msg.id);
-	await grafanaApi.removeUsersFromOrganization(1, userIdArray);
-	await sendUserRegistrationInvitationEmail(usersData);
-	return users_msg;
+export const changeUserRoleInOrganization = async (orgId: number, userId: number, role: string): Promise<void> => {
+	await pool.query("UPDATE platform.org_member SET role = $1, updated = NOW() WHERE org_id = $2 AND user_id = $3", [
+		role,
+		orgId,
+		userId,
+	]);
 };
 
-export const isThisUserOrgAdmin = async (
-	userId: number,
-	orgId: number
-): Promise<boolean> => {
+// Out of the organization. The users stay in its account, until its administrator takes them out (accountDAL.ts)
+export const removeUsersFromOrganization = async (orgId: number, userIds: number[]): Promise<void> => {
+	await pool.query("DELETE FROM platform.org_member WHERE org_id = $1 AND user_id = ANY($2::bigint[])", [orgId, userIds]);
+};
+
+// (the administrators of its account too: the view org_admin)
+export const isThisUserOrgAdmin = async (userId: number, orgId: number): Promise<boolean> => {
+	const result = await readQuery("SELECT 1 FROM platform.org_admin WHERE user_id = $1 AND org_id = $2", [userId, orgId]);
+	return result.rows.length !== 0;
+};
+
+export const isThisUserAdminOfSomeOrg = async (userId: number): Promise<boolean> => {
+	// (that of an account, before it has any organization)
 	const result = await readQuery(
-		"SELECT COUNT(*) FROM grafanadb.org_user WHERE user_id = $1 AND org_id = $2 AND role = $3",
-		[userId, orgId, "Admin"]
+		`SELECT 1 FROM platform.org_admin WHERE user_id = $1
+		UNION ALL SELECT 1 FROM platform.account_member WHERE user_id = $1 AND role = 'Admin' LIMIT 1`,
+		[userId]
 	);
-	return result.rows[0].count !== 0;
-};
-
-export const isThisUserAdminOfSomeOrg = async (
-	userId: number
-): Promise<boolean> => {
-	const result = await readQuery(
-		"SELECT COUNT(*) FROM grafanadb.org_user WHERE user_id = $1 AND role = $2",
-		[userId, "Admin"]
-	);
-	return result.rows[0].count !== 0;
+	return result.rows.length !== 0;
 };
 
 export const getOrganizationUsers = async (
 	orgId: number
 ): Promise<IUserInOrg[]> => {
-	const query = `SELECT grafanadb.user.id as "userId", first_name AS "firstName", surname, login, email,
-					grafanadb.org_user.org_id as "orgId", role as "roleInOrg",
+	const query = `SELECT platform.user.id as "userId", first_name AS "firstName", surname, login, email,
+					platform.org_member.org_id as "orgId", role as "roleInOrg",
 					last_seen_at as "lastSeenAt", AGE(NOW(),last_seen_at) as "lastSeenAtAge"
-					FROM grafanadb.user
-					INNER JOIN grafanadb.org_user ON grafanadb.org_user.user_id = grafanadb.user.id
-					WHERE grafanadb.org_user.org_id = $1 AND login != $2 AND is_service_account IS NOT TRUE
-					ORDER BY grafanadb.user.id ASC`;
-	const result = await readQuery(query, [orgId, "dev2pdb"]);
+					FROM platform.user
+					INNER JOIN platform.org_member ON platform.org_member.user_id = platform.user.id
+					WHERE platform.org_member.org_id = $1 AND NOT is_service_account
+					ORDER BY platform.user.id ASC`;
+	const result = await readQuery(query, [orgId]);
 	return result.rows as IUserInOrg[];
 };
 
 export const getOrganizationUsersForOrgIdsArray = async (
 	orgIdsArray: number[]
 ): Promise<IUserInOrg[]> => {
-	const query = `SELECT grafanadb.user.id as "userId", first_name AS "firstName", surname, login, email,
-					grafanadb.org_user.org_id as "orgId", role as "roleInOrg",
+	const query = `SELECT platform.user.id as "userId", first_name AS "firstName", surname, login, email,
+					platform.org_member.org_id as "orgId", role as "roleInOrg",
 					last_seen_at as "lastSeenAt", AGE(NOW(),last_seen_at) as "lastSeenAtAge"
-					FROM grafanadb.user
-					INNER JOIN grafanadb.org_user ON grafanadb.org_user.user_id = grafanadb.user.id
-					WHERE grafanadb.org_user.org_id = ANY($1::bigint[]) AND login != $2 AND is_service_account IS NOT TRUE
-					ORDER BY grafanadb.user.id ASC, grafanadb.org_user.org_id ASC`;
-	const result = await readQuery(query, [orgIdsArray, "dev2pdb"]);
+					FROM platform.user
+					INNER JOIN platform.org_member ON platform.org_member.user_id = platform.user.id
+					WHERE platform.org_member.org_id = ANY($1::bigint[]) AND NOT is_service_account
+					ORDER BY platform.user.id ASC, platform.org_member.org_id ASC`;
+	const result = await readQuery(query, [orgIdsArray]);
 	return result.rows as IUserInOrg[];
 };
 
-export const getOrganizationUsersWithGrafanaAdmin = async (
+export const getOrganizationUsersWithPlatformAdmin = async (
 	orgId: number
 ): Promise<IUserInOrg[]> => {
-	const query = `SELECT grafanadb.user.id as "userId", first_name AS "firstName", surname,  login, email,
-					grafanadb.org_user.org_id as "orgId", role as "roleInOrg", is_admin as "isGrafanaAdmin",
+	const query = `SELECT platform.user.id as "userId", first_name AS "firstName", surname,  login, email,
+					platform.org_member.org_id as "orgId", role as "roleInOrg", is_platform_admin as "isPlatformAdmin",
 					is_disabled as "isDisabled", last_seen_at as "lastSeenAt",
 					AGE(NOW(),last_seen_at) as "lastSeenAtAge"
-					FROM grafanadb.user
-					INNER JOIN grafanadb.org_user ON grafanadb.org_user.user_id = grafanadb.user.id
-					WHERE grafanadb.org_user.org_id = $1 AND is_service_account IS NOT TRUE
-					ORDER BY grafanadb.user.id ASC`;
+					FROM platform.user
+					INNER JOIN platform.org_member ON platform.org_member.user_id = platform.user.id
+					WHERE platform.org_member.org_id = $1 AND NOT is_service_account
+					ORDER BY platform.user.id ASC`;
 	const result = await readQuery(query, [orgId]);
 	return result.rows as IUserInOrg[];
 };
 
-export const getOrganizationUserWithGrafanaAdminByProp = async (
+export const getOrganizationUserWithPlatformAdminByProp = async (
 	orgId: number,
 	propName: string,
 	propValue: string | number
 ): Promise<IUserInOrg> => {
-	const query = `SELECT grafanadb.user.id as "userId", first_name AS "firstName", surname, login,  email,
-					grafanadb.org_user.org_id as "orgId", role as "roleInOrg",  is_admin as "isGrafanaAdmin",
+	const query = `SELECT platform.user.id as "userId", first_name AS "firstName", surname, login,  email,
+					platform.org_member.org_id as "orgId", role as "roleInOrg",  is_platform_admin as "isPlatformAdmin",
 					last_seen_at as "lastSeenAt", AGE(NOW(),last_seen_at) as "lastSeenAtAge"
-					FROM grafanadb.user
-					INNER JOIN grafanadb.org_user ON grafanadb.org_user.user_id = grafanadb.user.id
-					WHERE grafanadb.org_user.org_id = $1 AND grafanadb.user.${propName} = $2`;
+					FROM platform.user
+					INNER JOIN platform.org_member ON platform.org_member.user_id = platform.user.id
+					WHERE platform.org_member.org_id = $1 AND platform.user.${propName} = $2`;
 	const result = await readQuery(query, [orgId, propValue]);
 	return result.rows[0] as IUserInOrg;
 };
@@ -252,14 +296,14 @@ export const getOrganizationUserByProp = async (
 	propName: string,
 	propValue: string | number
 ): Promise<IUserInOrg> => {
-	const query = `SELECT grafanadb.user.id as "userId", first_name AS "firstName", surname, login,  email,
-					grafanadb.org_user.org_id as "orgId", role as "roleInOrg",
-					grafanadb.user.is_admin as "isGrafanaAdmin",
+	const query = `SELECT platform.user.id as "userId", first_name AS "firstName", surname, login,  email,
+					platform.org_member.org_id as "orgId", role as "roleInOrg",
+					platform.user.is_platform_admin as "isPlatformAdmin",
 					last_seen_at as "lastSeenAt", AGE(NOW(),last_seen_at) as "lastSeenAtAge"
-					FROM grafanadb.user
-					INNER JOIN grafanadb.org_user ON grafanadb.org_user.user_id = grafanadb.user.id
-					WHERE grafanadb.org_user.org_id = $1 AND grafanadb.user.${propName} = $2  AND login != $3`;
-	const result = await readQuery(query, [orgId, propValue, "dev2pdb"]);
+					FROM platform.user
+					INNER JOIN platform.org_member ON platform.org_member.user_id = platform.user.id
+					WHERE platform.org_member.org_id = $1 AND platform.user.${propName} = $2 AND NOT is_service_account`;
+	const result = await readQuery(query, [orgId, propValue]);
 	return result.rows[0] as IUserInOrg;
 };
 
@@ -267,13 +311,13 @@ export const getOrganizationUsersByEmailArray = async (
 	orgId: number,
 	emailsArray: string[]
 ): Promise<IUserInOrg[]> => {
-	const query = `SELECT grafanadb.user.id as "userId", first_name AS "firstName", surname, login, email,
-	                grafanadb.org_user.org_id as "orgId", role as "roleInOrg", is_disabled as "isDisabled",
+	const query = `SELECT platform.user.id as "userId", first_name AS "firstName", surname, login, email,
+	                platform.org_member.org_id as "orgId", role as "roleInOrg", is_disabled as "isDisabled",
 					last_seen_at as "lastSeenAt", AGE(NOW(),last_seen_at) as "lastSeenAtAge"
-					FROM grafanadb.user
-					INNER JOIN grafanadb.org_user ON grafanadb.org_user.user_id = grafanadb.user.id
-					WHERE grafanadb.org_user.org_id = $1 AND grafanadb.user.email =  ANY($2::varchar(190)[]) AND login != $3`;
-	const result = await readQuery(query, [orgId, emailsArray, "dev2pdb"]);
+					FROM platform.user
+					INNER JOIN platform.org_member ON platform.org_member.user_id = platform.user.id
+					WHERE platform.org_member.org_id = $1 AND platform.user.email =  ANY($2::varchar(190)[]) AND NOT is_service_account`;
+	const result = await readQuery(query, [orgId, emailsArray]);
 	return result.rows as IUserInOrg[];
 };
 
@@ -281,7 +325,7 @@ export const updateOrganizationUser = async (
 	userData: IUserInOrg | UserRegisterDto
 ) => {
 	const name = `${userData.firstName} ${userData.surname}`;
-	const query = `UPDATE grafanadb.user
+	const query = `UPDATE platform.user
                 	SET  name = $1, first_name = $2, surname = $3,  login = $4, email = $5
 		       		WHERE id = $6`;
 	await pool.query(query, [
@@ -296,8 +340,8 @@ export const updateOrganizationUser = async (
 
 export const updateGlobalUser = async (userData: IUser) => {
 	const name = `${userData.firstName} ${userData.surname}`;
-	const query = `UPDATE grafanadb.user
-                	SET  name = $1, first_name = $2, surname = $3, login = $4, email = $5, is_admin = $6
+	const query = `UPDATE platform.user
+                	SET  name = $1, first_name = $2, surname = $3, login = $4, email = $5, is_platform_admin = $6
 		       		WHERE id = $7`;
 	await pool.query(query, [
 		name,
@@ -305,19 +349,19 @@ export const updateGlobalUser = async (userData: IUser) => {
 		userData.surname,
 		userData.login,
 		userData.email,
-		userData.isGrafanaAdmin,
+		userData.isPlatformAdmin,
 		userData.id,
 	]);
 };
 
 // The user's default time zone (IANA name; "": the browser's).
 export const updateUserTimezoneById = async (userId: number, timezone: string): Promise<void> => {
-	await pool.query(`UPDATE grafanadb.user SET timezone = $1 WHERE id = $2`, [timezone, userId]);
+	await pool.query(`UPDATE platform.user SET timezone = $1 WHERE id = $2`, [timezone, userId]);
 };
 
 export const updateUserProfileById = async (userData: CreateUserDto) => {
 	const name = `${userData.firstName} ${userData.surname}`;
-	const query = `UPDATE grafanadb.user
+	const query = `UPDATE platform.user
                 	SET  name = $1, first_name = $2, surname = $3, login = $4, email = $5
 		       		WHERE id = $6`;
 	await pool.query(query, [
@@ -330,73 +374,24 @@ export const updateUserProfileById = async (userData: CreateUserDto) => {
 	]);
 };
 
-export const isUsersDataCorrect = async (
-	usersInputData: (CreateUserDto | CreateGlobalUserDto)[]
-): Promise<boolean> => {
-	usersInputData.forEach(
-		(user) => (user.name = `${user.firstName} ${user.surname}`)
-	);
-	const namesArray = usersInputData.map((user) => user.name);
-	const emailsArray = usersInputData.map((user) => user.email);
-	const loginArray = usersInputData
-		.map((user) => user.login)
-		.filter((item) => !!item);
-	if (loginArray.length !== 0 && namesArray.length !== loginArray.length) {
-		throw new Error("Each user must have the same amount of data");
+// Whether the users can be created: nobody else has the login or the email of any of them (one with both is that user)
+export const isUsersDataCorrect = async (usersInputData: (CreateUserDto | CreateGlobalUserDto)[]): Promise<boolean> => {
+	for (const user of usersInputData) {
+		user.name = `${user.firstName} ${user.surname}`;
+		if (!user.login) continue;
+		const others = await pool.query(
+			"SELECT 1 FROM platform.user WHERE (lower(login) = lower($1)) <> (lower(email) = lower($2)) LIMIT 1",
+			[user.login, user.email]
+		);
+		if (others.rows.length > 0) return false;
 	}
-	const forbiddenUserNames = loginArray.filter(
-		(username) => username.slice(-9) === "api_admin"
-	);
-	if (forbiddenUserNames.length !== 0) {
-		throw new Error('Usernames ending with "api_admin" are forbidden');
-	}
-
-	const response: QueryResult = await pool.query(
-		`SELECT id, name, login, email FROM grafanadb.user
-						WHERE name =  ANY($1::varchar(225)[])
-						OR login =  ANY($2::varchar(190)[])
-						OR email =  ANY($3::varchar(190)[])`,
-		[namesArray, loginArray, emailsArray]
-	);
-	const existentUsers = response.rows;
-
-	if (existentUsers.length > usersInputData.length) return false;
-	for (const user of existentUsers) {
-		const sameName = namesArray.indexOf(user.name) !== -1;
-		const sameEmail = emailsArray.indexOf(user.email) !== -1;
-		if (loginArray.length !== 0) {
-			const sameLogin = loginArray.indexOf(user.login) !== -1;
-			if (
-				(sameName && sameEmail && sameLogin) !==
-				(sameName || sameEmail || sameLogin)
-			)
-				return false;
-		} else {
-			if ((sameName && sameEmail) !== (sameName || sameEmail))
-				return false;
-		}
-	}
-
 	return true;
 };
 
-export const isUserProfileDataCorrect = async (
-	userProfileData: UserProfileDto
-): Promise<boolean> => {
-	userProfileData.name = `${userProfileData.firstName} ${userProfileData.surname}`;
-	const response: QueryResult = await pool.query(
-		`SELECT id, name, login, email FROM grafanadb.user
-						WHERE name = $1
-						OR login =  $2
-						OR email =  $3`,
-		[userProfileData.name, userProfileData.login, userProfileData.email]
+export const isUserProfileDataCorrect = async (userProfileData: UserProfileDto): Promise<boolean> => {
+	const others = await pool.query(
+		"SELECT 1 FROM platform.user WHERE (lower(login) = lower($1) OR lower(email) = lower($2)) AND id <> $3 LIMIT 1",
+		[userProfileData.login, userProfileData.email, userProfileData.userId]
 	);
-	const existentUsers = response.rows;
-
-	if (existentUsers.length > 1) return false;
-	else {
-		if (existentUsers[0].id !== userProfileData.userId) return false;
-	}
-
-	return true;
+	return others.rows.length === 0;
 };

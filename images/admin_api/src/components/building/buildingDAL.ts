@@ -7,9 +7,10 @@ import IFloor from "./floor.interface";
 export const createBuilding = async (buildingInput: CreateBuildingDto): Promise<IBuiliding> => {
 	const result = await pool.query(`INSERT INTO platform.building (name, kind, geodata,
 		outer_bounds, address, city, zip_code, state, country,
-		geolocation, building_file_name, building_file_last_modif_date, created, updated)
-        VALUES ($1, $12, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NOW(), NOW())
-        RETURNING  id, name, kind, geodata AS "geoJsonData", outer_bounds AS "outerBounds",
+		geolocation, building_file_name, building_file_last_modif_date, account_id)
+        VALUES ($1, $12, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11,
+		COALESCE($13, (SELECT min(id) FROM platform.account)))
+        RETURNING  id, account_id AS "accountId", name, kind, geodata AS "geoJsonData", outer_bounds AS "outerBounds",
         geolocation[0] AS longitude, geolocation[1] AS latitude,
         building_file_name AS "buildingFileName",
 		building_file_last_modif_date AS "buildingFileLastModifDate",
@@ -26,14 +27,15 @@ export const createBuilding = async (buildingInput: CreateBuildingDto): Promise<
 		`(${buildingInput.longitude},${buildingInput.latitude})`,
 		buildingInput.buildingFileName,
 		buildingInput.buildingFileLastModifDate,
-		buildingInput.kind ?? "building"
+		buildingInput.kind ?? "building",
+		buildingInput.accountId ?? null
 	]);
 	return result.rows[0] as IBuiliding;
 };
 
 export const getBuildingByProp = async (propName: string, propValue: (string | number)): Promise<IBuiliding> => {
 	const response = await readQuery(`
-		SELECT id, name, kind, geodata AS "geoJsonData",
+		SELECT id, account_id AS "accountId", name, kind, geodata AS "geoJsonData",
 		outer_bounds[1:2][1:2] AS "outerBounds",
 		geolocation[0] AS longitude, geolocation[1] AS latitude,
 		address, city, zip_code AS "zipCode", state, country,
@@ -59,15 +61,15 @@ export const getBuildingByOrgId = async (orgId: number): Promise<IBuiliding> => 
 		AGE(NOW(), platform.building.created) AS "createdAtAge",
 		AGE(NOW(), platform.building.updated) AS "updatedAtAge"
 		FROM platform.building
-		INNER JOIN grafanadb.org ON platform.building.id = grafanadb.org.building_id
-		WHERE grafanadb.org.id = $1`, [orgId]);
+		INNER JOIN platform.org ON platform.building.id = platform.org.building_id
+		WHERE platform.org.id = $1`, [orgId]);
 	return response.rows[0] as IBuiliding;
 };
 
-export const existsBuildingWithId = async (buildingId: number): Promise<boolean> => {
-	const result = await readQuery(`SELECT COUNT(*) FROM platform.building
-									WHERE platform.building.id = $1`, [buildingId]);
-	return result.rows[0].count !== 0;
+// (the names of the sites are of their account)
+export const existsBuildingWithName = async (name: string, accountId: number, exceptId = 0): Promise<boolean> => {
+	const result = await pool.query(`SELECT 1 FROM platform.building WHERE name = $1 AND account_id = $2 AND id <> $3`, [name, accountId, exceptId]);
+	return result.rows.length !== 0;
 };
 
 export const getFloorByBuildingIdAndFloorNumber = async (buildingId: number, floorNumber: number): Promise<IFloor> => {
@@ -116,8 +118,8 @@ export const getFloorByOrgIdAndFloorNumber = async (orgId: number, floorNumber: 
 		AGE(NOW(), platform.floor.updated) AS "updatedAtAge"
 		FROM platform.floor
 		INNER JOIN platform.building ON platform.building.id = platform.floor.building_id
-		INNER JOIN grafanadb.org ON platform.floor.building_id = grafanadb.org.building_id
-		WHERE grafanadb.org.id = $1
+		INNER JOIN platform.org ON platform.floor.building_id = platform.org.building_id
+		WHERE platform.org.id = $1
 		AND platform.floor.floor_number = $2`, [orgId, floorNumber]);
 	return response.rows[0] as IFloor;
 };
@@ -202,9 +204,10 @@ export const updateFloorById = async (floorId: number, floor: IFloor): Promise<I
 	return response.rows[0] as IFloor;
 };
 
-export const getAllBuildings = async (): Promise<IBuiliding[]> => {
+// (those of some accounts, or all with null)
+export const getAllBuildings = async (accountIds: number[] | null = null): Promise<IBuiliding[]> => {
 	const response = await readQuery(`
-		SELECT id, name, kind,
+		SELECT id, account_id AS "accountId", name, kind,
 		geolocation[0] AS longitude, geolocation[1] AS latitude,
 		geodata AS "geoJsonData",
 		outer_bounds[1:2][1:2] AS "outerBounds",
@@ -214,13 +217,14 @@ export const getAllBuildings = async (): Promise<IBuiliding[]> => {
 		AGE(NOW(), created) AS "createdAtAge",
 		AGE(NOW(), updated) AS "updatedAtAge"
 		FROM platform.building
-		ORDER BY id ASC;`);
+		WHERE $1::bigint[] IS NULL OR account_id = ANY($1)
+		ORDER BY id ASC;`, [accountIds]);
 	return response.rows as IBuiliding[];
 };
 
 export const getBuildingsFromOrgIdArray = async (orgIdArray: number[]): Promise<IBuiliding[]> => {
 	const response = await readQuery(`
-		SELECT DISTINCT platform.building.id, platform.building.name, platform.building.kind,
+		SELECT DISTINCT platform.building.id, platform.building.account_id AS "accountId", platform.building.name, platform.building.kind,
 		platform.building.geodata AS "geoJsonData",
 		platform.building.outer_bounds AS "outerBounds",
 		platform.building.geolocation[0] AS longitude, platform.building.geolocation[1] AS latitude,
@@ -236,12 +240,12 @@ export const getBuildingsFromOrgIdArray = async (orgIdArray: number[]): Promise<
 		AGE(NOW(), platform.building.updated) AS "updatedAtAge"
 		FROM platform.building
 		INNER JOIN platform.org_building ON platform.org_building.building_id = platform.building.id
-		WHERE platform.org_building.org_id = ANY($1::integer[])
+		WHERE platform.org_building.org_id = ANY($1::bigint[])
 		ORDER BY id ASC;`, [orgIdArray]);
 	return response.rows as IBuiliding[];
 };
 
-export const getAllFloors = async (): Promise<IFloor[]> => {
+export const getAllFloors = async (accountIds: number[] | null = null): Promise<IFloor[]> => {
 	const response = await readQuery(`
 		SELECT platform.floor.id, platform.floor.building_id AS "buildingId",
 		platform.building.name AS "buildingName",
@@ -255,9 +259,10 @@ export const getAllFloors = async (): Promise<IFloor[]> => {
 		AGE(NOW(), platform.floor.updated) AS "updatedAtAge"
 		FROM platform.floor
 		INNER JOIN platform.building ON platform.building.id = platform.floor.building_id
+		WHERE $1::bigint[] IS NULL OR platform.floor.account_id = ANY($1)
 		ORDER BY platform.floor.id ASC,
 				platform.floor.building_id ASC,
-				platform.floor.floor_number ASC;`);
+				platform.floor.floor_number ASC;`, [accountIds]);
 	return response.rows as IFloor[];
 };
 
@@ -277,7 +282,7 @@ export const getAllFloorsFromOrgIdArray = async (orgIdArray: number[]): Promise<
 		FROM platform.floor
 		INNER JOIN platform.building ON platform.building.id = platform.floor.building_id
 		INNER JOIN platform.org_building ON platform.org_building.building_id = platform.building.id
-		WHERE platform.org_building.org_id = ANY($1::integer[])
+		WHERE platform.org_building.org_id = ANY($1::bigint[])
 		ORDER BY platform.floor.id ASC,
 				platform.floor.building_id ASC,
 				platform.floor.floor_number ASC;`, [orgIdArray]);

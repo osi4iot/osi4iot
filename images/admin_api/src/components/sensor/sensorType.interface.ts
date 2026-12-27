@@ -7,8 +7,6 @@ export default interface ISensorType {
 	iconSvgString: string;
 	isPredefined: boolean;
 	defaultMeasurements: string;
-	dashboardRefreshString?: string;
-	dashboardTimeWindow?: string;
 	created?: string;
 	updated?: string;
 }

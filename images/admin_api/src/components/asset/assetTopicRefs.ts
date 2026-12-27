@@ -7,9 +7,6 @@
 //                                                                     IoT database: their sensors are computed sensors)
 // The digital twin keeps its own "dev2dtm", "dtm2dev" and "dtm2pdb" (without number): a general channel (the chat's
 // voice, tests, the data the digital twin stores without sensors).
-import pool, { readQuery } from "../../config/dbconfig";
-import natsClient from "../../config/natsConfig";
-import { logger } from "../../config/winston";
 
 // Prefix of the reference of each topic type; types without one (system...) are free
 export const assetTopicRefPrefix = (topicType: string): string | null => {
@@ -68,64 +65,4 @@ export const assetTopicDescription = (topicType: string, topicRef: string, descr
 	const own = (description ?? "").replace(TRACE, "").trim();
 	const trace = `${topicRef} for Asset_${assetUid}`;
 	return own && own !== trace ? `${own} · ${trace}` : trace;
-};
-
-// The device topics of the existing assets named otherwise (the mobile asset had dev2pdb_5..7 for photo, video and
-// audio) get the name of their type, the next free number of the asset, and the traceable description. Pipelines learn
-// it through the admin events (asset_topic delete + create).
-export const migrateAssetDeviceTopicRefs = async (): Promise<void> => {
-	const result = await readQuery(
-		`SELECT platform.asset_topic.asset_id AS "assetId", platform.asset_topic.topic_id AS "topicId",
-			platform.asset_topic.topic_ref AS "topicRef", platform.topic.topic_type AS "topicType",
-			platform.topic.description, platform.asset.asset_uid AS "assetUid", platform.asset.group_id AS "groupId"
-		FROM platform.asset_topic
-		INNER JOIN platform.topic ON platform.topic.id = platform.asset_topic.topic_id
-		INNER JOIN platform.asset ON platform.asset.id = platform.asset_topic.asset_id
-		ORDER BY platform.asset_topic.asset_id, platform.asset_topic.topic_id`,
-		[]
-	);
-	const rows = result.rows as {
-		assetId: number;
-		topicId: number;
-		topicRef: string;
-		topicType: string;
-		description: string;
-		assetUid: string;
-		groupId: number;
-	}[];
-	const refsOfAsset = new Map<number, Set<string>>();
-	for (const r of rows) {
-		if (!refsOfAsset.has(r.assetId)) refsOfAsset.set(r.assetId, new Set());
-		refsOfAsset.get(r.assetId).add(r.topicRef);
-	}
-	let renamed = 0;
-	for (const r of rows) {
-		if (!DEVICE_TOPIC_TYPES.includes(r.topicType)) continue;
-		const prefix = assetTopicRefPrefix(r.topicType);
-		let ref = r.topicRef;
-		if (!new RegExp(`^${prefix}_\\d+$`).test(ref)) {
-			const refs = refsOfAsset.get(r.assetId);
-			let i = 1;
-			while (refs.has(`${prefix}_${i}`)) i++;
-			ref = `${prefix}_${i}`;
-			refs.delete(r.topicRef);
-			refs.add(ref);
-			await pool.query(
-				"UPDATE platform.asset_topic SET topic_ref = $1 WHERE asset_id = $2 AND topic_id = $3",
-				[ref, r.assetId, r.topicId]
-			);
-			await natsClient.jsPublish("asset_topic", "delete", r.assetId, { topicRef: r.topicRef, topicId: r.topicId });
-			await natsClient.jsPublish("asset_topic", "create", r.assetId, { topicRef: ref, topicId: r.topicId });
-			renamed++;
-		}
-		const description = assetTopicDescription(r.topicType, ref, r.description, r.assetUid);
-		if (description !== r.description) {
-			await pool.query("UPDATE platform.topic SET description = $1, updated = NOW() WHERE id = $2", [
-				description,
-				r.topicId,
-			]);
-			await natsClient.jsPublish("topic", "update", r.topicId, { groupId: r.groupId });
-		}
-	}
-	if (renamed > 0) logger.log("info", `Asset device topics renamed to their type (dev2dtm_n, dtm2dev_n): ${renamed}`);
 };

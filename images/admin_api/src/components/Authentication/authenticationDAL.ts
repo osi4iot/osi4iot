@@ -13,13 +13,6 @@ export const insertRefreshToken = async (userId: number, refreshToken: string): 
 // One refresh token per user (one session per identity). When it is renewed (near its expiry), the one it
 // replaces stays valid (previous_token) until its own expiry, which the JWT strategy checks: the other
 // devices of the user that still have it are not logged out, they get the new one on their next renewal.
-export const ensureRefreshTokenPreviousColumn = async (): Promise<void> => {
-	await pool.query("ALTER TABLE platform.refresh_token ADD COLUMN IF NOT EXISTS previous_token TEXT");
-	await pool.query(
-		"CREATE INDEX IF NOT EXISTS idx_refresh_token_previous ON platform.refresh_token(previous_token)"
-	);
-};
-
 // the user's refresh token, or the one it replaced
 export const exitsRefreshToken = async (refreshToken: string): Promise<boolean> => {
 	const result = await readQuery(
@@ -55,7 +48,7 @@ export const deleteUserRefreshTokens = async (userId: number): Promise<string> =
 	else return "None user refresh tokens are been disabled";
 };
 
-// the new refresh token; the old one is kept as previous_token (see ensureRefreshTokenPreviousColumn)
+// the new refresh token; the old one is kept as previous_token (another device may still have it)
 // false when another request renewed it first (the old one is no longer the current one)
 export const updateRefreshToken = async (oldRefreshToken: string, newRefreshToken: string): Promise<boolean> => {
 	const result = await pool.query(

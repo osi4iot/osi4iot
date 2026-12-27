@@ -6,7 +6,11 @@ const errorMiddleware = (error: HttpException, req: Request, res: Response, next
 	if (res.headersSent) {
 		next(error);
 	} else {
-		const status = error.status || 500;
+		// (what the database refuses: a name already taken, or something of another account, or an id
+		// that is not a number)
+		const { code } = error as { code?: unknown };
+		const refused = code === "23505" ? 409 : typeof code === "string" && /^(23|22P02|22003)/.test(code) ? 400 : 500;
+		const status = error.status || refused;
 		let errorMessage = error.message;
 		if (error.detail) {
 			errorMessage = `${errorMessage} - ${error.detail}`;

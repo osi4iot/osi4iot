@@ -24,21 +24,6 @@ export const isGeoProvider = (value: string): value is GeoProvider =>
 // the associated data of a key: admin_api and pipelines must use the same one
 export const geoKeyContext = (orgId: number, provider: GeoProvider): string => `org:${orgId}:geo:${provider}`;
 
-const GEO_PROVIDER_KEY_DDL = `
-CREATE TABLE IF NOT EXISTS platform.geo_provider_key (
-	org_id INTEGER NOT NULL REFERENCES grafanadb.org(id) ON DELETE CASCADE,
-	provider VARCHAR(40) NOT NULL,
-	encrypted_key TEXT NOT NULL,
-	key_end VARCHAR(4) NOT NULL DEFAULT '',
-	updated_by VARCHAR(255) NOT NULL DEFAULT '',
-	updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-	PRIMARY KEY (org_id, provider)
-);`;
-
-export const ensureGeoProviderKeyTable = async (): Promise<void> => {
-	await pool.query(GEO_PROVIDER_KEY_DDL);
-};
-
 export interface IGeoProviderKeyInfo {
 	provider: GeoProvider;
 	label: string;

@@ -1,0 +1,159 @@
+package main
+
+import (
+	"context"
+	"os"
+	"sort"
+	"strings"
+	"testing"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+// The queries on the schema of the platform, when AUTH_TEST_DSN is set: a database to spend, just made by admin_api's
+// preparePlatformSchema (images/admin_api/src/initialization/schema).
+func testModel(t *testing.T) *AuthModel {
+	t.Helper()
+	dsn := os.Getenv("AUTH_TEST_DSN")
+	if dsn == "" {
+		t.Skip("AUTH_TEST_DSN not set")
+	}
+	pool, err := pgxpool.New(context.Background(), dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	return NewAuthModel(pool)
+}
+
+func TestPermissionsByAccount(t *testing.T) {
+	m := testModel(t)
+	exec := func(sql string, args ...any) int64 {
+		t.Helper()
+		var id int64
+		if err := m.db.QueryRow(context.Background(), sql+" RETURNING 1", args...).Scan(&id); err != nil {
+			t.Fatalf("%s: %v", sql, err)
+		}
+		return id
+	}
+	idOf := func(sql string, args ...any) (id int64) {
+		t.Helper()
+		if err := m.db.QueryRow(context.Background(), sql+" RETURNING id", args...).Scan(&id); err != nil {
+			t.Fatalf("%s: %v", sql, err)
+		}
+		return id
+	}
+	if _, err := m.db.Exec(context.Background(), `TRUNCATE platform.account, platform."user" CASCADE`); err != nil {
+		t.Fatal(err)
+	}
+	user := func(login string, admin, service bool) int64 {
+		return idOf(`INSERT INTO platform."user" (login, email, password_hash, is_platform_admin, is_service_account)
+			VALUES ($1, $2, $3, $4, $5)`, login, login+"@example.org", testHash, admin, service)
+	}
+	// two accounts: A with two organizations of a group each, B with one
+	account := func(n string) int64 {
+		return idOf(`INSERT INTO platform.account (account_uid, name, acronym) VALUES ($1, $1, $1)`, n)
+	}
+	org := func(account int64, n string) int64 {
+		return idOf(`INSERT INTO platform.org (account_id, name, acronym, org_hash, nats_access_control) VALUES ($1, $2, $2, $2, 'Pub & Sub')`, account, n)
+	}
+	group := func(org int64, n string) int64 {
+		return idOf(`INSERT INTO platform."group" (org_id, name, acronym, group_uid, nats_access_control) VALUES ($1, $2, $2, $2, 'Pub & Sub')`, org, n)
+	}
+	a, b := account("A"), account("B")
+	a1, a2, b1 := org(a, "A1"), org(a, "A2"), org(b, "B1")
+	ga1, _, _ := group(a1, "ga1"), group(a2, "ga2"), group(b1, "gb1")
+
+	exec(`INSERT INTO platform.account_member (account_id, user_id, role) VALUES ($1, $2, 'Admin')`, a, user("account.admin", false, false))
+	exec(`INSERT INTO platform.org_member (org_id, user_id, role) VALUES ($1, $2, 'Admin')`, a1, user("org.admin", false, false))
+	user("platform.admin", true, false)
+	for _, role := range []string{"Viewer", "Editor", "Admin"} {
+		id := user("group."+strings.ToLower(role), false, false)
+		exec(`INSERT INTO platform.org_member (org_id, user_id, role) VALUES ($1, $2, 'Viewer')`, a1, id)
+		exec(`INSERT INTO platform.group_member (group_id, user_id, role) VALUES ($1, $2, $3)`, ga1, id, role)
+	}
+	user("group_gb1", false, false) // a person who chose the name of a service account
+	user("dev2pdb", false, false)
+	exec(`INSERT INTO platform.topic (group_id, topic_type, topic_uid, nats_access_control) VALUES ($1, 'dev2pdb', 'shut', 'None')`, ga1)
+
+	publishes := func(login string) string {
+		t.Helper()
+		u, err := m.GetUserByUsernameOrEmail(login)
+		if err != nil {
+			t.Fatalf("%s: %v", login, err)
+		}
+		if !VerifyPassword(testPassword, u.PasswordHash) {
+			t.Fatalf("%s: its password was refused", login)
+		}
+		p := u.GetPermissions(m, nil, nil)
+		seen := map[string]bool{}
+		for _, s := range p.Pub.Allow {
+			if s == ">" {
+				seen["all"] = true
+			}
+			if rest, ok := strings.CutPrefix(s, "dev2pdb.Group_"); ok {
+				seen[strings.SplitN(rest, ".", 2)[0]] = true
+			}
+		}
+		var out []string
+		for g := range seen {
+			out = append(out, g)
+		}
+		sort.Strings(out)
+		return strings.Join(out, " ")
+	}
+	for login, want := range map[string]string{
+		"platform.admin":            "all",
+		"account.admin":             "ga1 ga2", // every organization of its account, none of the other
+		"account.admin@example.org": "ga1 ga2",
+		"org.admin":                 "ga1",
+		"group.admin":               "ga1",
+		"group.editor":              "ga1",
+		"group.viewer":              "",
+		"group_gb1":                 "",
+		"dev2pdb":                   "",
+	} {
+		if got := publishes(login); got != want {
+			t.Errorf("%s publishes to the measurements of %q, want %q", login, got, want)
+		}
+	}
+	// a viewer subscribes, and a topic closed in the platform is closed to everybody of the group
+	u, _ := m.GetUserByUsernameOrEmail("group.viewer")
+	p := u.GetPermissions(m, nil, nil)
+	if !contains(p.Sub.Allow, "dev2pdb.Group_ga1.*") {
+		t.Errorf("the viewer does not see its group: %v", p.Sub.Allow)
+	}
+	if !contains(p.Sub.Deny, "dev2pdb.Group_ga1.Topic_shut") {
+		t.Errorf("the closed topic is not denied: %v", p.Sub.Deny)
+	}
+	if u, _ := m.GetUserByUsernameOrEmail("dev2pdb"); contains(u.GetPermissions(m, nil, nil).Sub.Allow, "dev2pdb.>") {
+		t.Error("a person called dev2pdb reads the measurements of everybody")
+	}
+
+	// a device: its own topic, and nothing else
+	device := idOf(`INSERT INTO platform.device (group_id, device_uid, name, secret_hash, secret_salt) VALUES ($1, 'd1', 'd1', 'x', 'y')`, ga1)
+	dn := idOf(`INSERT INTO platform.asset_graph_node (group_id, node_uid, kind, device_id) VALUES ($1, 'n1', 'device', $2)`, ga1, device)
+	topic := idOf(`INSERT INTO platform.topic (group_id, topic_type, topic_uid, nats_access_control) VALUES ($1, 'dev2pdb', 'own', 'Pub & Sub')`, ga1)
+	tn := idOf(`INSERT INTO platform.asset_graph_node (group_id, node_uid, kind, topic_id) VALUES ($1, 'n2', 'topic', $2)`, ga1, topic)
+	exec(`INSERT INTO platform.asset_graph_edge (group_id, parent_id, child_id, relation) VALUES ($1, $2, $3, 'contains')`, ga1, dn, tn)
+	d, err := m.GetDeviceByUID("d1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	topics, err := m.GetDeviceTopics(d.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(DevicePermissions(d, topics).Pub.Allow, " "); got != "dev2pdb.Group_ga1.Topic_own" {
+		t.Errorf("the device publishes to %q", got)
+	}
+
+	// a service of a group
+	exec(`INSERT INTO platform.nats_service (group_id, svc_hash) VALUES ($1, 'h1')`, ga1)
+	if svc, err := m.GetServiceByHash("h1"); err != nil || svc.GroupId != ga1 {
+		t.Errorf("service: %v %v", svc, err)
+	}
+	if g, err := m.GetGroupByUID("ga1"); err != nil || g.ID != ga1 {
+		t.Errorf("group: %v %v", g, err)
+	}
+}

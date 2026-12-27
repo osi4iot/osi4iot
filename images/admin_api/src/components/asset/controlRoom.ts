@@ -6,7 +6,7 @@
 //
 // A virtual asset has its own asset type (one per organization and kind, predefined: not editable nor deletable),
 // with its icon; it is a conceptual asset, without position (it is not on the map); no device topics nor physical sensors, only topics for computed values
-// (dtm2pdb_n: the first one is created with it); and its digital twin is a "Grafana dashboard" one (no 3D
+// (dtm2pdb_n: the first one is created with it); and its digital twin has no 3D
 // model), created with it. Only the group's administrators create and delete it (README, "Permissions").
 import { nanoid } from "nanoid";
 import pool from "../../config/dbconfig";
@@ -32,33 +32,6 @@ export const ASSET_CONTEXTS: AssetContext[] = ["asset", "group", "organization"]
 
 export const isVirtualContext = (context: unknown): context is VirtualContext =>
 	context === "group" || context === "organization";
-
-// The schema of the context, for the existing databases (migration.ts creates the column for the new ones):
-// it can run again
-export const ensureAssetContextColumn = async (): Promise<void> => {
-	await pool.query(`ALTER TABLE platform.asset
-		ADD COLUMN IF NOT EXISTS context VARCHAR(16) NOT NULL DEFAULT 'asset'`);
-	await pool.query(`DO $$ BEGIN
-		ALTER TABLE platform.asset ADD CONSTRAINT chk_asset_context CHECK (context IN ('asset', 'group', 'organization'));
-	EXCEPTION WHEN duplicate_object THEN NULL; END $$`);
-	// one control room per group, one overview per organization (in its default group)
-	await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS uq_asset_virtual_context
-		ON platform.asset (group_id, context) WHERE context <> 'asset'`);
-};
-
-// The control rooms of older versions were physical assets, in the middle of the area of their group: conceptual, without
-// position nor place (their templates too). How many were changed. After the nature, template and place columns.
-export const makeControlRoomsConceptual = async (): Promise<number> => {
-	await pool.query(
-		`UPDATE platform.asset_type SET nature = 'conceptual' WHERE type = ANY($1::text[]) AND is_predefined AND nature <> 'conceptual'`,
-		[CONTROL_ROOM_TYPE_NAMES]
-	);
-	const changed = await pool.query(
-		`UPDATE platform.asset SET nature = 'conceptual', geolocation = NULL, floor_id = NULL, space_id = NULL, updated = NOW()
-		WHERE context <> 'asset' AND (nature <> 'conceptual' OR geolocation IS NOT NULL)`
-	);
-	return changed.rowCount ?? 0;
-};
 
 // The asset type of each kind of virtual asset (its icon)
 export const CONTROL_ROOM_ASSET_TYPES: Record<VirtualContext, { type: string; iconSvgFileName: string; iconSvgString: string }> = {
@@ -179,7 +152,7 @@ export const createControlRoom = async (
 		created = "both";
 	}
 
-	// its digital twin: no 3D model, no Grafana dashboard (asset graph G4d: its panels are in the Viewer)
+	// its digital twin: no 3D model, its panels are in the Viewer
 	const digitalTwinUid = nanoid(20).replace(/-/g, "x").replace(/_/g, "X");
 	const assetTopic = await getAssetTopicByAssetIdAndTopicRef(asset.id, "dtm2pdb_1");
 	const topic = assetTopic ? await getTopicByProp("id", assetTopic.topicId) : null;
@@ -190,16 +163,13 @@ export const createControlRoom = async (
 		{
 			digitalTwinUid,
 			description: asset.description,
-			type: "Grafana dashboard",
+			type: "No 3D model",
 			maxNumResFemFiles: 1,
 			chatAssistantEnabled: false,
 			chatAssistantLanguage: "none",
 			digitalTwinSimulationFormat: "{}",
 			sensorsRef: [],
-		},
-		null,
-		false,
-		false
+		}
 	);
 	if (!digitalTwin) throw new Error("its digital twin could not be created");
 	logger.log("info", `Control room (${context}) of group ${group.id}: asset ${asset.id}, digital twin ${digitalTwin.id}`);

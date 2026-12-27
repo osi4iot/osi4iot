@@ -5,16 +5,15 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"sync/atomic"
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // AssetState represents a row in the iot_data.assetState table
 type AssetState struct {
+	AccountId   int            `json:"-"` // the account of the group
 	GroupUid    string         `json:"group_uid"`
 	AssetUid    string         `json:"asset_uid"`
 	State       map[string]any `json:"state"`
@@ -40,26 +39,7 @@ const historySnapshotSet = `,
 				OR a.history_last_snapshot <= NOW() - make_interval(mins => a.history_snapshot_minutes))
 				THEN NOW() ELSE a.history_last_snapshot END`
 
-// historyMissingUntil: the history columns or table do not exist yet (a
-// cluster created before them, until admin_api adds them at its start): the
-// state is written without history, and tried again with it a minute later.
-var historyMissingUntil atomic.Int64
-
-func historyMissing(err error) bool {
-	var pgErr *pgconn.PgError
-	if errors.As(err, &pgErr) && (pgErr.Code == "42703" || pgErr.Code == "42P01") {
-		historyMissingUntil.Store(time.Now().Add(time.Minute).UnixNano())
-		return true
-	}
-	return false
-}
-
-func historyAvailable() bool {
-	return time.Now().UnixNano() >= historyMissingUntil.Load()
-}
-
-// execWithHistory runs the state's upsert with its history, or without it
-// when the history's columns are not there. In a transaction that first
+// execWithHistory runs the state's upsert with its history, in a transaction that first
 // locks the row and reads its status: a writer at the same time waits, and
 // then sees the status this one left (args are $1 group, $2 asset, …).
 func execWithHistory(ctx context.Context, pool *pgxpool.Pool, upsert string, args []any, writer string) error {
@@ -70,17 +50,6 @@ func execWithHistory(ctx context.Context, pool *pgxpool.Pool, upsert string, arg
 // route of the asset (route, its JSON; nil: none), a row of cause
 // "geolocation" in the same transaction (docs/grafo_assets.md, 10)
 func execWithHistoryRoute(ctx context.Context, pool *pgxpool.Pool, upsert string, args []any, writer string, route []byte) error {
-	if historyAvailable() {
-		err := upsertWithHistory(ctx, pool, upsert, args, writer, route)
-		if err == nil || !historyMissing(err) {
-			return err
-		}
-	}
-	_, err := pool.Exec(ctx, upsert, args...)
-	return err
-}
-
-func upsertWithHistory(ctx context.Context, pool *pgxpool.Pool, upsert string, args []any, writer string, route []byte) error {
 	tx, err := pool.Begin(ctx)
 	if err != nil {
 		return err
@@ -93,14 +62,15 @@ func upsertWithHistory(ctx context.Context, pool *pgxpool.Pool, upsert string, a
 		return err
 	}
 	var (
+		accountId   int64
 		stateJSON   []byte
 		changes     bool
 		snapshotDue bool
 	)
 	err = tx.QueryRow(ctx, upsert+historySnapshotSet+`
-		RETURNING a.state, a.history_status_changes,
+		RETURNING a.account_id, a.state, a.history_status_changes,
 			a.history_snapshot_minutes > 0 AND a.history_last_snapshot = NOW()`, args...).
-		Scan(&stateJSON, &changes, &snapshotDue)
+		Scan(&accountId, &stateJSON, &changes, &snapshotDue)
 	if err != nil {
 		return err
 	}
@@ -117,17 +87,17 @@ func upsertWithHistory(ctx context.Context, pool *pgxpool.Pool, upsert string, a
 	// start of their transactions
 	for _, cause := range causes {
 		if _, err := tx.Exec(ctx, `INSERT INTO iot_data.asset_state_history
-			(time, group_uid, asset_uid, cause, status, previous_status, writer, state)
-			VALUES (clock_timestamp(), $1, $2, $3, $4, $5, $6, $7)`,
-			args[0], args[1], cause, truncate(status, 64), truncate(previous, 64), truncate(writer, 190), stateJSON); err != nil {
+			(time, group_uid, asset_uid, cause, status, previous_status, writer, state, account_id)
+			VALUES (clock_timestamp(), $1, $2, $3, $4, $5, $6, $7, $8)`,
+			args[0], args[1], cause, truncate(status, 64), truncate(previous, 64), truncate(writer, 190), stateJSON, accountId); err != nil {
 			return err
 		}
 	}
 	if route != nil {
 		if _, err := tx.Exec(ctx, `INSERT INTO iot_data.asset_state_history
-			(time, group_uid, asset_uid, cause, status, previous_status, writer, state)
-			VALUES (clock_timestamp(), $1, $2, 'geolocation', $3, $3, $4, $5)`,
-			args[0], args[1], truncate(status, 64), truncate(writer, 190), route); err != nil {
+			(time, group_uid, asset_uid, cause, status, previous_status, writer, state, account_id)
+			VALUES (clock_timestamp(), $1, $2, 'geolocation', $3, $3, $4, $5, $6)`,
+			args[0], args[1], truncate(status, 64), truncate(writer, 190), route, accountId); err != nil {
 			return err
 		}
 	}
@@ -172,7 +142,7 @@ var projectedSections = []string{AssetStateAlarms, AssetStateMachines}
 // moves: { latitude, longitude, at[, accuracy] }, written by the AssetState
 // node ("Update geolocation of current asset") from the messages of its
 // geolocation sensors and read by admin_api for the map (the position of
-// the asset in grafanadb.asset when there is none). Setting the whole state
+// the asset in platform.asset when there is none). Setting the whole state
 // keeps it too; it is not pruned when a pipeline starts (the last position
 // stays valid whoever wrote it).
 const AssetStateGeolocation = "geolocation"
@@ -182,8 +152,8 @@ const AssetStateGeolocation = "geolocation"
 // into it (alarms, machines), which are kept.
 func UpsertAssetState(ctx context.Context, pool *pgxpool.Pool, as AssetState) error {
 	query := `
-		INSERT INTO iot_data.assetState AS a (group_uid, asset_uid, state, last_updated)
-		VALUES ($1, $2, $3, NOW())
+		INSERT INTO iot_data.assetState AS a (group_uid, asset_uid, state, last_updated, account_id)
+		VALUES ($1, $2, $3, NOW(), $4)
 		ON CONFLICT (group_uid, asset_uid)
 		DO UPDATE SET
 			state        = EXCLUDED.state || jsonb_strip_nulls(jsonb_build_object(
@@ -196,7 +166,7 @@ func UpsertAssetState(ctx context.Context, pool *pgxpool.Pool, as AssetState) er
 		return fmt.Errorf("marshal state: %w", err)
 	}
 
-	err = execWithHistory(ctx, pool, query, []any{as.GroupUid, as.AssetUid, stateJSON}, as.Writer)
+	err = execWithHistory(ctx, pool, query, []any{as.GroupUid, as.AssetUid, stateJSON, as.AccountId}, as.Writer)
 	if err != nil {
 		return fmt.Errorf("UpsertAssetState: %w", err)
 	}
@@ -280,13 +250,13 @@ func mergedState(base string) string {
 // top level (e.g. status and state_description), and entries into a
 // section (alarms, machines; "" none; an entry nil removes it). The other
 // fields and entries are kept.
-func MergeAssetState(ctx context.Context, pool *pgxpool.Pool, groupUid, assetUid string, fields map[string]any, section string, entries map[string]any) error {
-	return MergeAssetStateBy(ctx, pool, groupUid, assetUid, fields, section, entries, "")
+func MergeAssetState(ctx context.Context, pool *pgxpool.Pool, accountId int, groupUid, assetUid string, fields map[string]any, section string, entries map[string]any) error {
+	return MergeAssetStateBy(ctx, pool, accountId, groupUid, assetUid, fields, section, entries, "")
 }
 
 // MergeAssetStateBy is MergeAssetState saying who writes (the history:
 // "<digital twin uid>/<node uid>").
-func MergeAssetStateBy(ctx context.Context, pool *pgxpool.Pool, groupUid, assetUid string, fields map[string]any, section string, entries map[string]any, writer string) error {
+func MergeAssetStateBy(ctx context.Context, pool *pgxpool.Pool, accountId int, groupUid, assetUid string, fields map[string]any, section string, entries map[string]any, writer string) error {
 	if fields == nil {
 		fields = map[string]any{}
 	}
@@ -302,13 +272,13 @@ func MergeAssetStateBy(ctx context.Context, pool *pgxpool.Pool, groupUid, assetU
 		return fmt.Errorf("marshal entries: %w", err)
 	}
 	query := `
-		INSERT INTO iot_data.assetState AS a (group_uid, asset_uid, state, last_updated)
-		VALUES ($1, $2, ` + mergedState("'{}'::jsonb") + `, NOW())
+		INSERT INTO iot_data.assetState AS a (group_uid, asset_uid, state, last_updated, account_id)
+		VALUES ($1, $2, ` + mergedState("'{}'::jsonb") + `, NOW(), $6)
 		ON CONFLICT (group_uid, asset_uid)
 		DO UPDATE SET
 			state        = ` + mergedState("a.state") + `,
 			last_updated = NOW()`
-	if err := execWithHistory(ctx, pool, query, []any{groupUid, assetUid, string(fieldsJSON), section, string(entriesJSON)}, writer); err != nil {
+	if err := execWithHistory(ctx, pool, query, []any{groupUid, assetUid, string(fieldsJSON), section, string(entriesJSON), accountId}, writer); err != nil {
 		return fmt.Errorf("MergeAssetState: %w", err)
 	}
 	return nil
@@ -365,10 +335,10 @@ func RemoveAssetStateEntries(ctx context.Context, pool *pgxpool.Pool, groupUid, 
 // section geolocation, replaced; the rest of the state kept).
 // keepRoute: a row of its route too (the root asset of the fleet keeps it:
 // RouteKept)
-func SetAssetGeolocation(ctx context.Context, pool *pgxpool.Pool, groupUid, assetUid string, position map[string]any, writer string, keepRoute bool) error {
+func SetAssetGeolocation(ctx context.Context, pool *pgxpool.Pool, accountId int, groupUid, assetUid string, position map[string]any, writer string, keepRoute bool) error {
 	query := `
-		INSERT INTO iot_data.assetState AS a (group_uid, asset_uid, state, last_updated)
-		VALUES ($1, $2, jsonb_build_object($3::text, $4::jsonb), NOW())
+		INSERT INTO iot_data.assetState AS a (group_uid, asset_uid, state, last_updated, account_id)
+		VALUES ($1, $2, jsonb_build_object($3::text, $4::jsonb), NOW(), $5)
 		ON CONFLICT (group_uid, asset_uid)
 		DO UPDATE SET
 			state        = COALESCE(a.state, '{}'::jsonb) || jsonb_build_object($3::text, $4::jsonb),
@@ -381,7 +351,7 @@ func SetAssetGeolocation(ctx context.Context, pool *pgxpool.Pool, groupUid, asse
 	if keepRoute {
 		route = positionJSON
 	}
-	if err := execWithHistoryRoute(ctx, pool, query, []any{groupUid, assetUid, AssetStateGeolocation, string(positionJSON)}, writer, route); err != nil {
+	if err := execWithHistoryRoute(ctx, pool, query, []any{groupUid, assetUid, AssetStateGeolocation, string(positionJSON), accountId}, writer, route); err != nil {
 		return fmt.Errorf("SetAssetGeolocation: %w", err)
 	}
 	return nil
@@ -389,7 +359,7 @@ func SetAssetGeolocation(ctx context.Context, pool *pgxpool.Pool, groupUid, asse
 
 // RouteKept says whether an asset keeps the route of itself and of its
 // subassets (history_geolocation of its row, set in admin_api on the root
-// asset of a fleet). A cluster without the column yet: false.
+// asset of a fleet).
 func RouteKept(ctx context.Context, pool *pgxpool.Pool, groupUid, assetUid string) (bool, error) {
 	var kept bool
 	err := pool.QueryRow(ctx, `SELECT history_geolocation FROM iot_data.assetState
@@ -398,10 +368,6 @@ func RouteKept(ctx context.Context, pool *pgxpool.Pool, groupUid, assetUid strin
 		return false, nil
 	}
 	if err != nil {
-		var pgErr *pgconn.PgError
-		if errors.As(err, &pgErr) && pgErr.Code == "42703" {
-			return false, nil
-		}
 		return false, err
 	}
 	return kept, nil

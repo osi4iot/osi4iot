@@ -15,20 +15,12 @@ type Topic struct {
 	NATSAccessControl string `json:"nats_access_control"`
 }
 
-// accessControlOf is the access control of a row of org, group or topic: its column nats_access_control, called
-// mqtt_access_control until admin_api renames it. By either name, so that this service gives the permissions before and
-// after admin_api is updated.
-func accessControlOf(row string) string {
-	return `COALESCE(to_jsonb(` + row + `)->>'nats_access_control', to_jsonb(` + row + `)->>'mqtt_access_control')`
-}
-
 func (m *AuthModel) GetDenyTopicsByGroupId(groupIdArray []int64) ([]*Topic, error) {
 	var topics []*Topic
-	access := accessControlOf("grafanadb.topic.*")
-	queryString := `SELECT grafanadb.topic.id, grafanadb.topic.group_id,
-	grafanadb.topic.topic_type, grafanadb.topic.topic_uid, ` + access + `
-	FROM grafanadb.topic WHERE (grafanadb.topic.group_id = ANY($1::bigint[])) AND
-	` + access + ` IN ('None', 'Pub', 'Sub')`
+	queryString := `SELECT platform.topic.id, platform.topic.group_id,
+	platform.topic.topic_type, platform.topic.topic_uid, platform.topic.nats_access_control
+	FROM platform.topic WHERE (platform.topic.group_id = ANY($1::bigint[])) AND
+	platform.topic.nats_access_control IN ('None', 'Pub', 'Sub')`
 	rows, err := m.db.Query(context.Background(), queryString, groupIdArray)
 	if err != nil {
 		return nil, err

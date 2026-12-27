@@ -7,7 +7,6 @@ export default interface IDigitalTwin {
 	digitalTwinUid: string;
 	description: string;
 	type: string;
-	dashboardId: number;
 	maxNumResFemFiles: number;
 	chatAssistantEnabled: boolean;
 	chatAssistantLanguage: string;
@@ -24,7 +23,6 @@ export default interface IDigitalTwin {
 	// The file the simulation format was loaded from ("-": none)
 	digitalTwinSimulationFormatFileName?: string;
 	digitalTwinSimulationFormatLastModifDate?: string;
-	dashboardUrl: string;
 	sensorsRef: string[];
 	pipelineFileName: string;
 	pipelineFileLastModifDate: string;

@@ -105,6 +105,7 @@ export const normalizeUsageRecord = (raw: unknown): ILlmUsageRecord | null => {
 
 const COLUMNS = [
 	"created_at",
+	"account_id",
 	"org_id",
 	"group_id",
 	"digital_twin_id",
@@ -126,12 +127,24 @@ const COLUMNS = [
 	"characters",
 ];
 
+const accountsOfOrgs = async (orgIds: number[]): Promise<Map<number, number>> => {
+	const result = await readQuery<{ id: number; accountId: number }>(
+		`SELECT id, account_id AS "accountId" FROM platform.org WHERE id = ANY($1::bigint[])`,
+		[[...new Set(orgIds)]]
+	);
+	return new Map(result.rows.map((row) => [row.id, row.accountId]));
+};
+
 export const insertUsageRecords = async (records: ILlmUsageRecord[]): Promise<void> => {
-	if (records.length === 0) return;
+	// (those of an organization deleted meanwhile are of no account)
+	const accounts = await accountsOfOrgs(records.map((r) => r.orgId));
+	const ofAccounts = records.filter((r) => accounts.has(r.orgId));
+	if (ofAccounts.length === 0) return;
 	const values: unknown[] = [];
-	const rows = records.map((r, i) => {
+	const rows = ofAccounts.map((r, i) => {
 		values.push(
 			r.time ?? new Date().toISOString(),
+			accounts.get(r.orgId),
 			r.orgId,
 			r.groupId ?? null,
 			r.digitalTwinId ?? null,
@@ -186,7 +199,7 @@ export const updateOrgTokenStatus = async (orgIds: number[]): Promise<IOrgTokenS
 		await client.query("BEGIN");
 		const orgs = await client.query(
 			`SELECT id, llm_monthly_token_limit, llm_token_warning_percent, llm_token_notified
-			 FROM grafanadb.org WHERE id = ANY($1::bigint[]) FOR UPDATE;`,
+			 FROM platform.org WHERE id = ANY($1::bigint[]) FOR UPDATE;`,
 			[orgIds]
 		);
 		const tokensByOrg = await monthTokensByOrg(orgIds);
@@ -206,7 +219,7 @@ export const updateOrgTokenStatus = async (orgIds: number[]): Promise<IOrgTokenS
 					notify = "warning";
 			}
 			if (notify) {
-				await client.query("UPDATE grafanadb.org SET llm_token_notified = $1 WHERE id = $2;", [
+				await client.query("UPDATE platform.org SET llm_token_notified = $1 WHERE id = $2;", [
 					`${month}:${notify}`,
 					orgId,
 				]);
@@ -225,7 +238,7 @@ export const updateOrgTokenStatus = async (orgIds: number[]): Promise<IOrgTokenS
 
 export const getOrgTokenLimit = async (orgId: number): Promise<{ monthlyTokenLimit: number; warningPercent: number }> => {
 	const result = await readQuery(
-		"SELECT llm_monthly_token_limit, llm_token_warning_percent FROM grafanadb.org WHERE id = $1;",
+		"SELECT llm_monthly_token_limit, llm_token_warning_percent FROM platform.org WHERE id = $1;",
 		[orgId]
 	);
 	const row = result.rows[0] ?? {};
@@ -239,7 +252,7 @@ export const getOrgTokenLimit = async (orgId: number): Promise<{ monthlyTokenLim
 // is cleared.
 export const updateOrgTokenLimit = async (orgId: number, monthlyTokenLimit: number, warningPercent: number): Promise<void> => {
 	await pool.query(
-		`UPDATE grafanadb.org SET llm_monthly_token_limit = $1, llm_token_warning_percent = $2, llm_token_notified = ''
+		`UPDATE platform.org SET llm_monthly_token_limit = $1, llm_token_warning_percent = $2, llm_token_notified = ''
 		 WHERE id = $3;`,
 		[monthlyTokenLimit, warningPercent, orgId]
 	);
@@ -480,14 +493,6 @@ export interface IGroupTokenStatus {
 	notify: "warning" | "limit" | null;
 }
 
-// Groups of older versions: the columns of the limit (every replica, before serving)
-export const ensureGroupTokenLimitColumns = async (): Promise<void> => {
-	await pool.query(
-		`ALTER TABLE platform.group ADD COLUMN IF NOT EXISTS llm_monthly_token_limit BIGINT NOT NULL DEFAULT 0,
-		ADD COLUMN IF NOT EXISTS llm_token_notified VARCHAR(20) NOT NULL DEFAULT ''`
-	);
-};
-
 const monthTokensByGroup = async (groupIds: number[]): Promise<Map<number, number>> => {
 	if (groupIds.length === 0) return new Map();
 	const totals = await timescaledb_pool.query(
@@ -510,7 +515,7 @@ export const updateGroupTokenStatus = async (groupIds: number[] | null): Promise
 		await client.query("BEGIN");
 		const groups = await client.query(
 			`SELECT g.id, g.org_id, g.llm_monthly_token_limit, g.llm_token_notified, o.llm_token_warning_percent
-			 FROM platform.group g INNER JOIN grafanadb.org o ON o.id = g.org_id
+			 FROM platform.group g INNER JOIN platform.org o ON o.id = g.org_id
 			 WHERE g.llm_monthly_token_limit > 0 AND ($1::bigint[] IS NULL OR g.id = ANY($1::bigint[]))
 			 FOR UPDATE OF g;`,
 			[groupIds]

@@ -22,7 +22,7 @@ func (m *AuthModel) GetServiceByHash(svcHash string) (*Service, error) {
 	svc := &Service{}
 	queryString := `SELECT id, COALESCE(svc_hash, ''), COALESCE(group_id, 0), COALESCE(name, ''), COALESCE(description, ''),
 	COALESCE(created, to_timestamp(0)), COALESCE(updated, to_timestamp(0))
-	FROM grafanadb.nats_service 
+	FROM platform.nats_service 
 	WHERE svc_hash = $1`
 	err := m.db.QueryRow(context.Background(), queryString, svcHash).
 		Scan(&svc.ID,
@@ -44,7 +44,7 @@ func (m *AuthModel) GetServicesByGroupID(groupId int64) ([]*Service, error) {
 	svcs := []*Service{}
 	queryString := `SELECT id, COALESCE(svc_hash, ''), COALESCE(group_id, 0), COALESCE(name, ''), COALESCE(description, ''),
 	COALESCE(created, to_timestamp(0)), COALESCE(updated, to_timestamp(0))
-	FROM grafanadb.nats_service 
+	FROM platform.nats_service 
 	WHERE group_id = $1`
 	rows, err := m.db.Query(context.Background(), queryString, groupId)
 	if err != nil {

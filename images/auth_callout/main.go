@@ -234,7 +234,7 @@ func run() error {
 					return
 				}
 
-				if !VerifyPassword(password, user.PasswordHash, user.Salt) {
+				if !VerifyPassword(password, user.PasswordHash) {
 					respondMsg(req, user.Username, userNkey, serverId, "", "invalid credentials")
 					return
 				}

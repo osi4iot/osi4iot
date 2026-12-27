@@ -27,7 +27,7 @@ func (n *BaseNode) historyContext() iotdb.HistoryContext {
 		return hc
 	}
 	if g := n.Fm.GetGroup(hc.GroupId); g != nil {
-		hc.GroupUid = g.GroupUID
+		hc.AccountId, hc.GroupUid = g.AccountId, g.GroupUID
 	}
 	if a := n.Fm.GetOrLoadAsset(n.GetNodeContext(), hc.GroupId, hc.AssetId); a != nil {
 		hc.AssetUid, hc.AssetDescription = a.AssetUid, a.Description

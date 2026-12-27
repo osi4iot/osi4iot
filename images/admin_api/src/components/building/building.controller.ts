@@ -1,7 +1,9 @@
 import { Router, NextFunction, Request, Response } from "express";
 import IController from "../../interfaces/controller.interface";
 import validationMiddleware from "../../middleware/validation.middleware";
-import { superAdminAuth, userAuth } from "../../middleware/auth.middleware";
+import { userAuth } from "../../middleware/auth.middleware";
+import { floorAccountAdminAuth, siteAccountAdminAuth, someAccountAdminAuth } from "../../middleware/accountAuth.middleware";
+import { accountOfBuilding, accountsAdministeredBy, accountWithId, administersAccount } from "../account/accountDAL";
 import AlreadyExistingItemException from "../../exceptions/AlreadyExistingItemException";
 import ItemNotFoundException from "../../exceptions/ItemNotFoundException";
 import HttpException from "../../exceptions/HttpException";
@@ -9,7 +11,7 @@ import generateLastSeenAtAgeString from "../../utils/helpers/generateLastSeenAtA
 import CreateFloorDto from "./floor.dto";
 import CreateBuildingDto from "./building.dto";
 import IRequestWithUser from "../../interfaces/requestWithUser.interface";
-import { createBuilding, createFloor, deleteBuildingById, deleteFloorById, getAllFloors, getAllFloorsFromOrgIdArray, getAllBuildings, getBuildingByProp, getFloorByBuildingIdAndFloorNumber, getFloorById, getBuildingsFromOrgIdArray, updateBuildingById, updateFloorById } from "./buildingDAL";
+import { createBuilding, createFloor, deleteBuildingById, deleteFloorById, getAllFloors, getAllFloorsFromOrgIdArray, getAllBuildings, existsBuildingWithName, getBuildingByProp, getFloorByBuildingIdAndFloorNumber, getFloorById, getBuildingsFromOrgIdArray, updateBuildingById, updateFloorById } from "./buildingDAL";
 import IBuiliding from "./building.interface";
 import { getGroupsOfMemberByUserId } from "../group/groupDAL";
 import { getOrganizationsManagedByUserId, getOrganizationsWithIdsArray } from "../organization/organizationDAL";
@@ -45,54 +47,54 @@ class BuildingController implements IController {
 		this.router
 			.post(
 				`${this.path}_floor`,
-				superAdminAuth,
+				someAccountAdminAuth,
 				validationMiddleware<CreateFloorDto>(CreateFloorDto),
 				this.addFloorToBuilding
 			)
 
 			.get(
 				`${this.path}_floors`,
-				superAdminAuth,
+				someAccountAdminAuth,
 				this.getAllFloors
 			)
 			.get(
 				`${this.path}_floor/:floorId`,
-				superAdminAuth,
+				floorAccountAdminAuth,
 				this.getFloorById
 			)
 			.patch(
 				`${this.path}_floor/:floorId`,
-				superAdminAuth,
+				floorAccountAdminAuth,
 				validationMiddleware<CreateFloorDto>(CreateFloorDto, true),
 				this.updateFloorById
 			)
 			.delete(
 				`${this.path}_floor/:floorId`,
-				superAdminAuth,
+				floorAccountAdminAuth,
 				this.removeFloorById
 			);
 
-		this.router.get(`${this.path}s`, superAdminAuth, this.getAllBuildings);
+		this.router.get(`${this.path}s`, someAccountAdminAuth, this.getAllBuildings);
 
 		this.router
 			.get(
 				`${this.path}/:buildingId`,
-				superAdminAuth,
+				siteAccountAdminAuth,
 				this.getBuildingById
 			)
 			.post(
 				this.path,
-				superAdminAuth,
+				someAccountAdminAuth,
 				validationMiddleware<CreateBuildingDto>(CreateBuildingDto),
 				this.createBuilding
 			)
 			.patch(
 				`${this.path}/:buildingId`,
-				superAdminAuth,
+				siteAccountAdminAuth,
 				validationMiddleware<CreateBuildingDto>(CreateBuildingDto, true),
 				this.updatedBuildingById
 			)
-			.delete(`${this.path}/:buildingId`, superAdminAuth, this.deleteBuildingById);
+			.delete(`${this.path}/:buildingId`, siteAccountAdminAuth, this.deleteBuildingById);
 
 	}
 
@@ -101,7 +103,7 @@ class BuildingController implements IController {
 	private getBuildingsForOrgsWithGroupsManagedByUser = async (req: IRequestWithUser, res: Response, next: NextFunction): Promise<void> => {
 		try {
 			let buildings: IBuiliding[] = [];
-			if (req.user.isGrafanaAdmin) {
+			if (req.user.isPlatformAdmin) {
 				buildings = await getAllBuildings();
 			} else {
 				const organizations = await getOrganizationsManagedByUserId(req.user.id);
@@ -132,7 +134,7 @@ class BuildingController implements IController {
 	private getFloorsForOrgsWithGroupsManagedByUser = async (req: IRequestWithUser, res: Response, next: NextFunction): Promise<void> => {
 		try {
 			let floors: IFloor[] = [];
-			if (req.user.isGrafanaAdmin) {
+			if (req.user.isPlatformAdmin) {
 				floors = await getAllFloors();
 			} else {
 				const organizations = await getOrganizationsManagedByUserId(req.user.id);
@@ -181,11 +183,24 @@ class BuildingController implements IController {
 		return features;
 	};
 
-	private createBuilding = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+	// the account of a new site: the one it says, or the only one the user administers
+	private accountOfNew = async (req: IRequestWithUser, res: Response, asked?: number): Promise<number> => {
+		if (asked !== undefined && asked !== null) {
+			if ((await accountWithId(asked)) !== null && (await administersAccount(req.user, asked))) return asked;
+			throw new HttpException(req, res, 404, "The account does not exist, or you do not administer it");
+		}
+		const own = await accountsAdministeredBy(req.user);
+		if (own?.length === 1) return own[0];
+		const { accountId } = await getBuildingByProp("id", 1) ?? {};
+		if (own === null && accountId) return Number(accountId); // (that of the platform, by default the main one)
+		throw new HttpException(req, res, 400, "accountId is required: you administer several accounts");
+	};
+
+	private createBuilding = async (req: IRequestWithUser, res: Response, next: NextFunction): Promise<void> => {
 		try {
 			const buildingData: CreateBuildingDto = req.body;
-			const existBuilding = await getBuildingByProp("name", buildingData.name)
-			if (existBuilding) {
+			buildingData.accountId = await this.accountOfNew(req, res, buildingData.accountId);
+			if (await existsBuildingWithName(buildingData.name, buildingData.accountId)) {
 				logger.error(`409 || ${res.statusMessage} - ${req.originalUrl} - ${req.method} - ${req.ip}`);
 				throw new AlreadyExistingItemException(req, res, "A", "building", ["name"], [buildingData.name]);
 			}
@@ -214,7 +229,7 @@ class BuildingController implements IController {
 	};
 
 	private addFloorToBuilding = async (
-		req: Request,
+		req: IRequestWithUser,
 		res: Response,
 		next: NextFunction
 	): Promise<void> => {
@@ -223,7 +238,7 @@ class BuildingController implements IController {
 			const buildingId = floorData.buildingId;
 			const floorNumber = floorData.floorNumber;
 			const existBuilding = await getBuildingByProp("id", buildingId);
-			if (!existBuilding) {
+			if (!existBuilding || !(await administersAccount(req.user, await accountOfBuilding(buildingId)))) {
 				throw new ItemNotFoundException(req, res, "The building", "id", buildingId.toString());
 			}
 			const existFloor = await getFloorByBuildingIdAndFloorNumber(buildingId, floorNumber);
@@ -302,6 +317,9 @@ class BuildingController implements IController {
 				throw new ItemNotFoundException(req, res, "The building floor", "id", floorId);
 			}
 			const updatedFloor = { ...existFloor, ...FloorData };
+			if (Number(updatedFloor.buildingId) !== Number(existFloor.buildingId)) {
+				throw new HttpException(req, res, 400, "A floor does not change its building");
+			}
 			const existUpdatedFloor = await getFloorByBuildingIdAndFloorNumber(updatedFloor.buildingId, updatedFloor.floorNumber);
 			if (existUpdatedFloor && existFloor.id !== existUpdatedFloor.id) {
 				throw new AlreadyExistingItemException(
@@ -349,9 +367,9 @@ class BuildingController implements IController {
 	};
 
 
-	private getAllBuildings = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+	private getAllBuildings = async (req: IRequestWithUser, res: Response, next: NextFunction): Promise<void> => {
 		try {
-			const buildings = await getAllBuildings();
+			const buildings = await getAllBuildings(await accountsAdministeredBy(req.user));
 			buildings.forEach(building => {
 				building.createdAtAge = generateLastSeenAtAgeString(building.createdAtAge);
 				building.updatedAtAge = generateLastSeenAtAgeString(building.updatedAtAge);
@@ -362,9 +380,9 @@ class BuildingController implements IController {
 		}
 	};
 
-	private getAllFloors = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+	private getAllFloors = async (req: IRequestWithUser, res: Response, next: NextFunction): Promise<void> => {
 		try {
-			const floors = await getAllFloors();
+			const floors = await getAllFloors(await accountsAdministeredBy(req.user));
 			floors.forEach(floor => {
 				floor.createdAtAge = generateLastSeenAtAgeString(floor.createdAtAge);
 				floor.updatedAtAge = generateLastSeenAtAgeString(floor.updatedAtAge);
@@ -397,6 +415,12 @@ class BuildingController implements IController {
 				throw new ItemNotFoundException(req, res, "The building", "id", buildingId);
 			}
 
+			if (buildingData.accountId && Number(buildingData.accountId) !== Number(existBuilding.accountId)) {
+				throw new HttpException(req, res, 400, "A site does not change its account");
+			}
+			if (buildingData.name && (await existsBuildingWithName(buildingData.name, existBuilding.accountId, existBuilding.id))) {
+				throw new AlreadyExistingItemException(req, res, "A", "building", ["name"], [buildingData.name]);
+			}
 			if (buildingData.kind && buildingData.kind !== existBuilding.kind) {
 				throw new HttpException(req, res, 400, "A building does not become a land, nor a land a building: make another site");
 			}

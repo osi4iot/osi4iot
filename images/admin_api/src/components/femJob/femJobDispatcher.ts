@@ -64,7 +64,7 @@ export const femCfdDeployed = async (): Promise<boolean> => {
 const poolSizes = async (): Promise<Map<string, IPoolSize>> => {
 	const sizes = new Map<string, IPoolSize>();
 	const orgs = await pool.query(
-		`SELECT fem_pool AS pool, COUNT(*) AS orgs FROM grafanadb.org WHERE fem_pool <> '' GROUP BY fem_pool`
+		`SELECT fem_pool AS pool, COUNT(*) AS orgs FROM platform.org WHERE fem_pool <> '' GROUP BY fem_pool`
 	);
 	orgs.rows.forEach((r) => sizes.set(r.pool, { maxReplicas: 0, orgs: Number(r.orgs) }));
 	const js = natsClient.getJetStream();
@@ -238,7 +238,7 @@ const pass = async (): Promise<void> => {
 
 	const waiting = await pool.query(
 		`SELECT j.id, j.org_id AS "orgId", j.group_id AS "groupId", j.pool, o.fem_max_running_org AS "maxRunningOrg",
-		o.fem_max_running_group AS "maxRunningGroup" FROM platform.fem_job j JOIN grafanadb.org o ON o.id = j.org_id
+		o.fem_max_running_group AS "maxRunningGroup" FROM platform.fem_job j JOIN platform.org o ON o.id = j.org_id
 		WHERE j.state = 'queued' AND j.dispatch = 'waiting' AND NOT j.cancel_requested ORDER BY j.created_at, j.id LIMIT $1`,
 		[MAX_LOOKED]
 	);

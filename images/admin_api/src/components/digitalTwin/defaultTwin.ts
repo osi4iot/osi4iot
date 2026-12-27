@@ -1,7 +1,7 @@
 // The digital twin of each root asset (docs/grafo_assets.md §22.3, stage G4b): made with the asset (its template's,
 // or this one: the default pipeline, which stores the asset's measurements, and an empty viewer), removed with it,
 // removed when the asset becomes a subasset (by itself when it was never touched, else after a confirmation) and made
-// again when a subasset becomes a root asset. Assets of before G4b get theirs at start.
+// again when a subasset becomes a root asset.
 import pool from "../../config/dbconfig";
 import IGroup from "../group/interfaces/Group.interface";
 import { getGroupByProp } from "../group/groupDAL";
@@ -24,12 +24,12 @@ export const twinBucketFolder = (twin: Pick<IDigitalTwin, "orgId" | "groupId" | 
 	`org_data/org_${twin.orgId}/group_${twin.groupId}/digitalTwin_${twin.id}`;
 
 // The default digital twin of an asset: no 3D model (its type follows the model loaded later), no chat, the default
-// pipeline, an empty viewer and no Grafana dashboard
+// pipeline, an empty viewer
 export const createDefaultTwin = async (group: IGroup, asset: IAsset): Promise<IDigitalTwin | null> => {
 	const data: CreateDigitalTwinDto = {
 		digitalTwinUid: generateDigitalTwinUid(),
 		description: (asset.description || "Digital twin").slice(0, 190),
-		type: "Grafana dashboard",
+		type: "No 3D model",
 		maxNumResFemFiles: 5,
 		chatAssistantEnabled: false,
 		chatAssistantLanguage: "none",
@@ -37,7 +37,7 @@ export const createDefaultTwin = async (group: IGroup, asset: IAsset): Promise<I
 		sensorsRef: [],
 		pipelineRequiresGpu: false,
 	};
-	return createDigitalTwin(group, asset, data, null, false, false);
+	return createDigitalTwin(group, asset, data);
 };
 
 // Whether a twin was never touched: the default pipeline, no viewer layout saved, no file in its folder
@@ -56,7 +56,7 @@ export const isUntouchedTwin = async (twin: IDigitalTwin): Promise<boolean> => {
 	return files.length === 0;
 };
 
-// Removes a twin with what it has: its calculations, topics, dashboard and files
+// Removes a twin with what it has: its calculations, topics and files
 export const removeTwin = async (twin: IDigitalTwin): Promise<void> => {
 	await cancelFemJobsOfDigitalTwin(Number(twin.id));
 	await deleteDigitalTwinById(twin);
@@ -93,7 +93,7 @@ export const rootAssetsWithoutTwin = async (
 	return result.rows.map((r) => ({ assetId: Number(r.assetId), groupId: Number(r.groupId) }));
 };
 
-// The default twin of each root asset without one (at start, one replica: the assets of before G4b)
+// The default twin of each root asset without one
 export const createMissingRootTwins = async (log: (message: string) => void, minutes = 0): Promise<number> => {
 	let made = 0;
 	for (const { assetId, groupId } of await rootAssetsWithoutTwin(null, minutes)) {

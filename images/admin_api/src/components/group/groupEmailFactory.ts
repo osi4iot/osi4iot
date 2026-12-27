@@ -49,7 +49,6 @@ export const sendGroupAdminInvitationEmail = async (orgName: string, group: IGro
 			<p>Welcome to the organization "${orgName}" of the ${platformName}!!!</p>
 			<p>You have been proposed to be the administrator of the organization "${orgName}".</p>
 			<p>One organization can have several groups but a group called "${group.name}" has been created automatically. You are also administrator of this group.</p>
-			<p>You have to know that all the organization members have by default a "${group.folderPermission}" role in the group "${group.name}".</p>
 			${informationToEditorOrAdmin}`;
 		} else {
 			mailBody = `${mailBody}
@@ -162,7 +161,6 @@ export const sendChangeGroupDataInformationEmail = async (newGroupData: IGroup, 
 			<div style="padding:5px 15px;">
 				<p>Group name: "${newGroupData.name}"</p>
 				<p>Group acronym: "${newGroupData.acronym}"</p>
-				<p>Folder permission: "${newGroupData.folderPermission}"</p>
 				<p>Telegram invitation link: <a href = "${newGroupData.telegramInvitationLink}">${newGroupData.telegramInvitationLink}</a></p>
 			</div>`;
 		if (roleInGroup === "Editor") {

@@ -4,7 +4,7 @@
 //   events of the replicas (femJobEvents.ts): queued, running, and the four that end it (done, failed, cancelled,
 //   timeout). The CPU of each attempt is kept apart (attempt_cpu), so that events that arrive twice or out of order
 //   count once; cpu_seconds is their sum.
-// - grafanadb.org: the limits of each organization, set when it is created: fem_monthly_cpu_seconds (0: no limit),
+// - platform.org: the limits of each organization, set when it is created: fem_monthly_cpu_seconds (0: no limit),
 //   fem_max_running_org and fem_max_running_group (the jobs that its replicas calculate at once; 0: those of its pool,
 //   femJobDispatcher.ts), and fem_pool, the exclusive pool of its jobs ("": the shared one).
 // - The jobs wait in fem_job (dispatch 'waiting') until the dispatcher publishes them in FEM_JOBS (dispatch 'sent'):
@@ -30,126 +30,6 @@ export const FEM_RUNNER_USAGE_RETENTION_DAYS = 730;
 
 const MONTH_START_SQL = "(date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC')";
 
-export const ensureFemJobTables = async (): Promise<void> => {
-	await pool.query(
-		`ALTER TABLE grafanadb.org ADD COLUMN IF NOT EXISTS fem_monthly_cpu_seconds BIGINT NOT NULL DEFAULT 0,
-		ADD COLUMN IF NOT EXISTS fem_max_running_org INTEGER NOT NULL DEFAULT 0,
-		ADD COLUMN IF NOT EXISTS fem_max_running_group INTEGER NOT NULL DEFAULT 0,
-		ADD COLUMN IF NOT EXISTS fem_pool VARCHAR(40) NOT NULL DEFAULT ''`
-	);
-	// the limits of the first design (jobs queued or running), which the running ones replace
-	await pool.query(
-		`ALTER TABLE grafanadb.org DROP COLUMN IF EXISTS fem_max_jobs_org, DROP COLUMN IF EXISTS fem_max_jobs_group`
-	);
-	await pool.query(
-		`CREATE TABLE IF NOT EXISTS platform.fem_job (
-			id VARCHAR(64) PRIMARY KEY,
-			org_id BIGINT NOT NULL,
-			group_id BIGINT NOT NULL,
-			digital_twin_id BIGINT,
-			asset_id BIGINT,
-			kind VARCHAR(20) NOT NULL,
-			state VARCHAR(20) NOT NULL DEFAULT 'queued',
-			state_rank INTEGER NOT NULL DEFAULT 0,
-			attempt INTEGER NOT NULL DEFAULT 0,
-			source VARCHAR(20) NOT NULL,
-			node_uid VARCHAR(40) NOT NULL DEFAULT '',
-			user_name VARCHAR(190) NOT NULL DEFAULT '',
-			pool VARCHAR(40) NOT NULL DEFAULT 'shared',
-			slide VARCHAR(90) NOT NULL DEFAULT '',
-			fem VARCHAR(40) NOT NULL DEFAULT '',
-			by_editor BOOLEAN NOT NULL DEFAULT false,
-			stream_seq BIGINT,
-			max_seconds INTEGER NOT NULL DEFAULT 0,
-			attempt_cpu JSONB NOT NULL DEFAULT '{}'::jsonb,
-			cpu_seconds DOUBLE PRECISION NOT NULL DEFAULT 0,
-			wall_seconds DOUBLE PRECISION NOT NULL DEFAULT 0,
-			peak_memory_mb INTEGER NOT NULL DEFAULT 0,
-			replica VARCHAR(190) NOT NULL DEFAULT '',
-			log TEXT NOT NULL DEFAULT '',
-			error TEXT NOT NULL DEFAULT '',
-			warnings JSONB NOT NULL DEFAULT '[]'::jsonb,
-			files JSONB NOT NULL DEFAULT '[]'::jsonb,
-			set_name VARCHAR(200) NOT NULL DEFAULT '',
-			result_bytes BIGINT NOT NULL DEFAULT 0,
-			saved_to_slide BOOLEAN NOT NULL DEFAULT false,
-			save_error TEXT NOT NULL DEFAULT '',
-			ended BOOLEAN NOT NULL DEFAULT false,
-			cancel_requested BOOLEAN NOT NULL DEFAULT false,
-			created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-			started_at TIMESTAMPTZ,
-			finished_at TIMESTAMPTZ,
-			updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-			CONSTRAINT fk_fem_job_org FOREIGN KEY(org_id) REFERENCES grafanadb.org(id) ON DELETE CASCADE,
-			CONSTRAINT fk_fem_job_group FOREIGN KEY(group_id) REFERENCES platform.group(id) ON DELETE CASCADE
-		)`
-	);
-	// the models of a study (parametric, reduced) done so far, and the points of the last partial set saved in the slide
-	await pool.query(
-		`ALTER TABLE platform.fem_job ADD COLUMN IF NOT EXISTS points_done INTEGER NOT NULL DEFAULT 0,
-		ADD COLUMN IF NOT EXISTS points_total INTEGER NOT NULL DEFAULT 0,
-		ADD COLUMN IF NOT EXISTS partial_done INTEGER NOT NULL DEFAULT 0`
-	);
-	// where a queued job is: its input being saved ('input'), waiting for the dispatcher ('waiting') or in FEM_JOBS
-	// ('sent'; the jobs of the first design were all sent)
-	await pool.query(
-		`ALTER TABLE platform.fem_job ADD COLUMN IF NOT EXISTS dispatch VARCHAR(10) NOT NULL DEFAULT 'sent',
-		ADD COLUMN IF NOT EXISTS dispatched_at TIMESTAMPTZ`
-	);
-	await pool.query(`CREATE INDEX IF NOT EXISTS idx_fem_job_org_state ON platform.fem_job (org_id, state)`);
-	await pool.query(
-		`CREATE INDEX IF NOT EXISTS idx_fem_job_active ON platform.fem_job (dispatch, created_at)
-		WHERE state IN ('queued', 'running')`
-	);
-	await pool.query(
-		`CREATE INDEX IF NOT EXISTS idx_fem_job_group_created ON platform.fem_job (group_id, created_at DESC)`
-	);
-	await pool.query(
-		`CREATE INDEX IF NOT EXISTS idx_fem_job_twin_created ON platform.fem_job (digital_twin_id, created_at DESC)`
-	);
-	// the log of the calculation, a row per event that brings lines of it; the key makes an event that arrives twice
-	// change nothing
-	await pool.query(
-		`CREATE TABLE IF NOT EXISTS platform.fem_job_log (
-			id BIGSERIAL,
-			job_id VARCHAR(64) NOT NULL,
-			attempt INTEGER NOT NULL,
-			line_from INTEGER NOT NULL,
-			lines JSONB NOT NULL,
-			created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-			PRIMARY KEY (job_id, attempt, line_from),
-			CONSTRAINT fk_fem_job_log_job FOREIGN KEY(job_id) REFERENCES platform.fem_job(id) ON DELETE CASCADE
-		)`
-	);
-	await pool.query(`CREATE INDEX IF NOT EXISTS idx_fem_job_log_created ON platform.fem_job_log (created_at)`);
-};
-
-// The usage table, in the metrics database (eventHistory.ts runs it with the other histories, in one replica)
-export const FEM_RUNNER_USAGE_DDL: string[] = [
-	`CREATE TABLE IF NOT EXISTS iot_data.fem_runner_usage (
-		time            TIMESTAMPTZ      NOT NULL,
-		job_id          VARCHAR(64)      NOT NULL,
-		kind            VARCHAR(20)      NOT NULL,
-		status          VARCHAR(20)      NOT NULL,
-		org_id          BIGINT           NOT NULL,
-		group_id        BIGINT           NOT NULL,
-		asset_id        BIGINT,
-		digital_twin_id BIGINT,
-		source          VARCHAR(20)      NOT NULL DEFAULT '',
-		node_uid        VARCHAR(40)      NOT NULL DEFAULT '',
-		user_name       VARCHAR(190)     NOT NULL DEFAULT '',
-		pool            VARCHAR(40)      NOT NULL DEFAULT '',
-		replica         VARCHAR(190)     NOT NULL DEFAULT '',
-		attempts        INTEGER          NOT NULL DEFAULT 1,
-		cpu_seconds     DOUBLE PRECISION NOT NULL DEFAULT 0,
-		wall_seconds    DOUBLE PRECISION NOT NULL DEFAULT 0,
-		peak_memory_mb  INTEGER          NOT NULL DEFAULT 0,
-		result_bytes    BIGINT           NOT NULL DEFAULT 0
-	)`,
-	`SELECT create_hypertable('iot_data.fem_runner_usage', 'time', chunk_time_interval => INTERVAL '30 days', if_not_exists => TRUE)`,
-	`CREATE INDEX IF NOT EXISTS idx_fem_runner_usage_org ON iot_data.fem_runner_usage (org_id, time DESC)`,
-];
-
 export interface IFemRunnerSettings {
 	monthlyCpuSeconds: number; // 0: no limit
 	maxRunningOrg: number; // 0: that of its pool
@@ -159,7 +39,7 @@ export interface IFemRunnerSettings {
 
 export const getFemRunnerSettings = async (orgId: number): Promise<IFemRunnerSettings> => {
 	const result = await readQuery(
-		`SELECT fem_monthly_cpu_seconds, fem_max_running_org, fem_max_running_group, fem_pool FROM grafanadb.org WHERE id = $1`,
+		`SELECT fem_monthly_cpu_seconds, fem_max_running_org, fem_max_running_group, fem_pool FROM platform.org WHERE id = $1`,
 		[orgId]
 	);
 	const row = result.rows[0] ?? {};
@@ -193,7 +73,7 @@ export const femRunnerSettingsProblem = (s: Partial<IFemRunnerSettings>): string
 
 export const updateFemRunnerSettings = async (orgId: number, s: Partial<IFemRunnerSettings>): Promise<void> => {
 	await pool.query(
-		`UPDATE grafanadb.org SET fem_monthly_cpu_seconds = COALESCE($1, fem_monthly_cpu_seconds),
+		`UPDATE platform.org SET fem_monthly_cpu_seconds = COALESCE($1, fem_monthly_cpu_seconds),
 		fem_max_running_org = COALESCE($2, fem_max_running_org), fem_max_running_group = COALESCE($3, fem_max_running_group),
 		fem_pool = COALESCE($4, fem_pool) WHERE id = $5`,
 		[s.monthlyCpuSeconds ?? null, s.maxRunningOrg ?? null, s.maxRunningGroup ?? null, s.pool ?? null, orgId]
@@ -315,7 +195,7 @@ export const admitFemJob = async (job: INewFemJob): Promise<FemJobAdmission> => 
 		await client.query("BEGIN");
 		await client.query(`SELECT pg_advisory_xact_lock(hashtext('fem_job'), $1::int)`, [job.orgId]);
 		const settings = await client.query(
-			`SELECT fem_monthly_cpu_seconds, fem_pool FROM grafanadb.org WHERE id = $1`,
+			`SELECT fem_monthly_cpu_seconds, fem_pool FROM platform.org WHERE id = $1`,
 			[job.orgId]
 		);
 		const s = settings.rows[0] ?? {};
@@ -629,10 +509,15 @@ export const setFemJobSaved = async (jobId: string, saved: boolean, saveError: s
 };
 
 export const insertFemRunnerUsage = async (job: IFemJobRow): Promise<void> => {
+	const account = await pool.query<{ accountId: number }>(
+		`SELECT account_id AS "accountId" FROM platform.org WHERE id = $1`,
+		[job.orgId]
+	);
+	if (account.rows.length === 0) return; // (its organization was deleted meanwhile)
 	await timescaledb_pool.query(
 		`INSERT INTO iot_data.fem_runner_usage (time, job_id, kind, status, org_id, group_id, asset_id, digital_twin_id, source,
-		node_uid, user_name, pool, replica, attempts, cpu_seconds, wall_seconds, peak_memory_mb, result_bytes)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)`,
+		node_uid, user_name, pool, replica, attempts, cpu_seconds, wall_seconds, peak_memory_mb, result_bytes, account_id)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)`,
 		[
 			job.finishedAt ?? new Date().toISOString(),
 			job.id,
@@ -652,6 +537,7 @@ export const insertFemRunnerUsage = async (job: IFemJobRow): Promise<void> => {
 			job.wallSeconds,
 			job.peakMemoryMb,
 			job.resultBytes,
+			account.rows[0].accountId,
 		]
 	);
 };

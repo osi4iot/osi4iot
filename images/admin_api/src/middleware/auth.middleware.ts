@@ -7,6 +7,13 @@ import { isThisUserAdminOfSomeOrg, isThisUserOrgAdmin } from "../components/user
 import { haveThisUserGroupAdminPermissions, isThisUserGroupMember, userRoleInGroup } from "../components/group/groupDAL";
 import IRequestWithUserAndGroup from "../components/group/interfaces/requestWithUserAndGroup.interface";
 
+// passport does not wait for its callback: an error in one that is async would leave the request without an answer
+const answered =
+	(next: NextFunction, check: (err: any, user: any, info: any) => Promise<void>) =>
+	(err: any, user: any, info: any): void => {
+		check(err, user, info).catch(next);
+	};
+
 export const registerAuth = (req: IRequestWithUser, res: Response, next: NextFunction): void => {
 	passport.authenticate("register_jwt", { session: false }, (err: any, user: any, info: any) => {
 		if (info) {
@@ -55,7 +62,7 @@ export const superAdminAuth = (req: IRequestWithUser, res: Response, next: NextF
 		if (!user) {
 			return next(new HttpException(req, res, 401, "You are not allowed to access."));
 		}
-		if (user && !user.isGrafanaAdmin) {
+		if (user && !user.isPlatformAdmin) {
 			return next(new HttpException(req, res, 401, "You don't have administrator privileges."));
 		}
 
@@ -65,7 +72,7 @@ export const superAdminAuth = (req: IRequestWithUser, res: Response, next: NextF
 };
 
 export const adminForSomeOrganizationAuth = async (req: IRequestWithUser, res: Response, next: NextFunction): Promise<void> => {
-	passport.authenticate("access_jwt", { session: false }, async (err: any, user: any, info: any) => {
+	passport.authenticate("access_jwt", { session: false }, answered(next, async (err: any, user: any, info: any) => {
 		if (info) {
 			return next(new HttpException(req, res, 401, info.message));
 		}
@@ -77,18 +84,18 @@ export const adminForSomeOrganizationAuth = async (req: IRequestWithUser, res: R
 		}
 
 		let isAdminOfSomeOrganization = await isThisUserAdminOfSomeOrg(user.id);
-		if (user.isGrafanaAdmin) isAdminOfSomeOrganization = true;
+		if (user.isPlatformAdmin) isAdminOfSomeOrganization = true;
 
 		if (user && !isAdminOfSomeOrganization) {
 			return next(new HttpException(req, res, 401, "You don't have organization administrator privileges."));
 		}
 		req.user = user;
 		return next();
-	})(req, res, next);
+	}))(req, res, next);
 };
 
 export const organizationAdminAuth = async (req: IRequestWithUser, res: Response, next: NextFunction): Promise<void> => {
-	passport.authenticate("access_jwt", { session: false }, async (err: any, user: any, info: any) => {
+	passport.authenticate("access_jwt", { session: false }, answered(next, async (err: any, user: any, info: any) => {
 		if (info) {
 			return next(new HttpException(req, res, 401, info.message));
 		}
@@ -101,18 +108,18 @@ export const organizationAdminAuth = async (req: IRequestWithUser, res: Response
 		const { orgId } = req.params;
 
 		let isOrganizationAdmin = await isThisUserOrgAdmin(user.id, parseInt(orgId, 10));
-		if (user.isGrafanaAdmin) isOrganizationAdmin = true;
+		if (user.isPlatformAdmin) isOrganizationAdmin = true;
 
 		if (user && !isOrganizationAdmin) {
 			return next(new HttpException(req, res, 401, "You don't have organization administrator privileges."));
 		}
 		req.user = user;
 		return next();
-	})(req, res, next);
+	}))(req, res, next);
 };
 
 export const groupAdminAuth = async (req: IRequestWithUserAndGroup, res: Response, next: NextFunction): Promise<void> => {
-	passport.authenticate("access_jwt", { session: false }, async (err: any, user: any, info: any) => {
+	passport.authenticate("access_jwt", { session: false }, answered(next, async (err: any, user: any, info: any) => {
 		if (info) {
 			return next(new HttpException(req, res, 401, info.message));
 		}
@@ -123,21 +130,21 @@ export const groupAdminAuth = async (req: IRequestWithUserAndGroup, res: Respons
 			return next(new HttpException(req, res, 401, "You are not allowed to access."));
 		}
 		const orgId = req.group.orgId;
-		const teamId = req.group.teamId;
+		const groupId = req.group.id;
 
-		let isGroupAdmin = await haveThisUserGroupAdminPermissions(user.id, teamId, orgId);
-		if (user.isGrafanaAdmin) isGroupAdmin = true;
+		let isGroupAdmin = await haveThisUserGroupAdminPermissions(user.id, groupId, orgId);
+		if (user.isPlatformAdmin) isGroupAdmin = true;
 
 		if (user && !isGroupAdmin) {
 			return next(new HttpException(req, res, 401, "You don't have group administrator privileges."));
 		}
 		req.user = user;
 		return next();
-	})(req, res, next);
+	}))(req, res, next);
 };
 
 export const basicGroupAdminAuth = async (req: IRequestWithUserAndGroup, res: Response, next: NextFunction): Promise<void> => {
-	passport.authenticate("local-login", { session: false }, async (err: any, user: any, info: any) => {
+	passport.authenticate("local-login", { session: false }, answered(next, async (err: any, user: any, info: any) => {
 		if (info) {
 			return next(new HttpException(req, res, 401, info.message));
 		}
@@ -151,10 +158,10 @@ export const basicGroupAdminAuth = async (req: IRequestWithUserAndGroup, res: Re
 		}
 
 		const orgId = req.group.orgId;
-		const teamId = req.group.teamId;
+		const groupId = req.group.id;
 
-		let isGroupAdmin = await haveThisUserGroupAdminPermissions(user.id, teamId, orgId);
-		if (user.isGrafanaAdmin) isGroupAdmin = true;
+		let isGroupAdmin = await haveThisUserGroupAdminPermissions(user.id, groupId, orgId);
+		if (user.isPlatformAdmin) isGroupAdmin = true;
 
 		if (user && !isGroupAdmin) {
 			return next(new HttpException(req, res, 401, "You don't have group administrator privileges."));
@@ -162,7 +169,7 @@ export const basicGroupAdminAuth = async (req: IRequestWithUserAndGroup, res: Re
 
 		req.user = user;
 		return next();
-	})(req, res, next);
+	}))(req, res, next);
 }
 
 // A member of the group (any role), an administrator of the group or of its organization, or a platform
@@ -179,11 +186,11 @@ export const groupMemberAuth = async (req: IRequestWithUserAndGroup, res: Respon
 			return next(new HttpException(req, res, 401, "You are not allowed to access."));
 		}
 		try {
-			const { orgId, teamId } = req.group;
+			const { orgId, id: groupId } = req.group;
 			const allowed =
-				user.isGrafanaAdmin === true ||
-				(await isThisUserGroupMember(user.id, teamId)) ||
-				(await haveThisUserGroupAdminPermissions(user.id, teamId, orgId));
+				user.isPlatformAdmin === true ||
+				(await isThisUserGroupMember(user.id, groupId)) ||
+				(await haveThisUserGroupAdminPermissions(user.id, groupId, orgId));
 			if (!allowed) {
 				return next(new HttpException(req, res, 403, "You are not a member of this group."));
 			}
@@ -210,12 +217,12 @@ export interface IRequestWithGroupRole extends IRequestWithUserAndGroup {
 }
 
 export const groupRoleOfUser = async (
-	user: { id: number; isGrafanaAdmin?: boolean },
-	group: { orgId: number; teamId: number }
+	user: { id: number; isPlatformAdmin?: boolean },
+	group: { orgId: number; id?: number }
 ): Promise<GroupRole | null> => {
-	if (user.isGrafanaAdmin === true) return "Admin";
+	if (user.isPlatformAdmin === true) return "Admin";
 	if (await isThisUserOrgAdmin(user.id, group.orgId)) return "Admin";
-	return userRoleInGroup(user.id, group.teamId);
+	return userRoleInGroup(user.id, group.id);
 };
 
 export const groupRoleAuth =

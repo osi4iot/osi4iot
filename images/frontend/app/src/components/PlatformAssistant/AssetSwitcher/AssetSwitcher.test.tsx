@@ -13,7 +13,7 @@ const entries = () =>
             digitalTwins: [
                 { id: 11, assetId: 1, description: "OC4 floating turbine", digitalTwinUid: "dt11", type: "Glb 3D model" },
                 { id: 12, assetId: 1, description: "OC4 rotor study", digitalTwinUid: "dt12", type: "Gltf 3D model" },
-                { id: 21, assetId: 2, description: "Pump dashboard", digitalTwinUid: "dt21", type: "Grafana dashboard" },
+                { id: 21, assetId: 2, description: "Pump dashboard", digitalTwinUid: "dt21", type: "No 3D model" },
             ] as any,
             groups: [{ id: 100, name: "Wind lab", acronym: "WL", orgId: 10, floorNumber: 0 }] as any,
             orgs: [{ id: 10, name: "Lab", acronym: "LAB", buildingId: 5 }] as any,

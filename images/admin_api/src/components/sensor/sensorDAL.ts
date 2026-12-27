@@ -12,17 +12,14 @@ import { CUSTOM_TYPE } from "../../utils/svgIcon";
 
 export const insertSensorType = async (sensorTypeData: ISensorType): Promise<ISensorType> => {
 	const queryString = `INSERT INTO platform.sensor_type (org_id, sensor_type_uid,
-		type, icon_svg_file_name, icon_svg_string, default_measurements, is_predefined,
-		dashboard_refresh_string, dashboard_time_window, created, updated)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NOW(), NOW())
+		type, icon_svg_file_name, icon_svg_string, default_measurements, is_predefined, created, updated)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, NOW(), NOW())
 		RETURNING id, org_id AS "orgId",
 		sensor_type_uid AS "assetTypeUid", type,
 		icon_svg_file_name AS "iconSvgFileName",
 		icon_svg_string AS "iconSvgString", 
 		default_measurements AS "defaultMeasurements",
         is_predefined AS "isPredefined",
-		dashboard_refresh_string AS "dashboardRefreshString",
-		dashboard_time_window AS "dashboardRefreshString",
 		created, updated`;
 
 	const result = await pool.query(queryString, [
@@ -33,8 +30,6 @@ export const insertSensorType = async (sensorTypeData: ISensorType): Promise<ISe
 		sensorTypeData.iconSvgString,
 		sensorTypeMeasurementsString(sensorTypeData),
 		sensorTypeData.isPredefined || false,
-		sensorTypeData.dashboardRefreshString,
-		sensorTypeData.dashboardTimeWindow,
 	]);
 	return result.rows[0] as ISensorType;
 };
@@ -46,16 +41,13 @@ export const updateSensorTypeByPropName = async (
 ): Promise<void> => {
 	const query = `UPDATE platform.sensor_type SET type = $1,
 	            icon_svg_file_name = $2, icon_svg_string = $3,
-				dashboard_refresh_string = $4, dashboard_time_window = $5,
-				default_measurements = $6,
+				default_measurements = $4,
 				updated = NOW()
-				WHERE platform.sensor_type.${propName} = $7;`;
+				WHERE platform.sensor_type.${propName} = $5;`;
 	await pool.query(query, [
 		sensorType.type,
 		sensorType.iconSvgFileName,
 		sensorType.iconSvgString,
-		sensorType.dashboardRefreshString,
-		sensorType.dashboardTimeWindow,
 		sensorTypeMeasurementsString(sensorType),
 		propValue,
 	]);
@@ -92,8 +84,6 @@ export const getAllSensorTypes = async (): Promise<ISensorType[]> => {
 		platform.sensor_type.icon_svg_file_name AS "iconSvgFileName",
 		platform.sensor_type.icon_svg_string AS "iconSvgString",
 		platform.sensor_type.default_measurements AS "defaultMeasurements",
-		platform.sensor_type.dashboard_refresh_string AS "dashboardRefreshString",
-		platform.sensor_type.dashboard_time_window AS "dashboardTimeWindow",
 		platform.sensor_type.is_predefined AS "isPredefined",
 		platform.sensor_type.created, platform.sensor_type.updated
 		FROM platform.sensor_type
@@ -111,8 +101,6 @@ export const getSensorTypesByOrgsIdArray = async (orgsIdArray: number[]): Promis
 		platform.sensor_type.icon_svg_file_name AS "iconSvgFileName",
 		platform.sensor_type.icon_svg_string AS "iconSvgString",
 		platform.sensor_type.default_measurements AS "defaultMeasurements",
-		platform.sensor_type.dashboard_refresh_string AS "dashboardRefreshString",
-		platform.sensor_type.dashboard_time_window AS "dashboardTimeWindow",
 		platform.sensor_type.is_predefined AS "isPredefined",
 		platform.sensor_type.created, platform.sensor_type.updated
 		FROM platform.sensor_type
@@ -132,8 +120,6 @@ export const getSensorTypesByOrgId = async (orgId: number): Promise<ISensorType[
 		platform.sensor_type.icon_svg_file_name AS "iconSvgFileName",
 		platform.sensor_type.icon_svg_string AS "iconSvgString",
 		platform.sensor_type.default_measurements AS "defaultMeasurements",
-		platform.sensor_type.dashboard_refresh_string AS "dashboardRefreshString",
-		platform.sensor_type.dashboard_time_window AS "dashboardTimeWindow",
 		platform.sensor_type.is_predefined AS "isPredefined",
 		platform.sensor_type.created, platform.sensor_type.updated
 		FROM platform.sensor_type
@@ -157,8 +143,6 @@ export const getSensorTypeByPropName = async (
 		platform.sensor_type.icon_svg_file_name AS "iconSvgFileName",
 		platform.sensor_type.icon_svg_string AS "iconSvgString",
 		platform.sensor_type.default_measurements AS "defaultMeasurements",
-		platform.sensor_type.dashboard_refresh_string AS "dashboardRefreshString",
-		platform.sensor_type.dashboard_time_window AS "dashboardTimeWindow",
 		platform.sensor_type.is_predefined AS "isPredefined",
 		platform.sensor_type.created, platform.sensor_type.updated
 		FROM platform.sensor_type
@@ -178,8 +162,6 @@ export const getSensorTypeByTypeAndOrgId = async (orgId: number, type: string): 
 		platform.sensor_type.icon_svg_file_name AS "iconSvgFileName",
 		platform.sensor_type.icon_svg_string AS "iconSvgString",
 		platform.sensor_type.default_measurements AS "defaultMeasurements",
-		platform.sensor_type.dashboard_refresh_string AS "dashboardRefreshString",
-		platform.sensor_type.dashboard_time_window AS "dashboardTimeWindow",
 		platform.sensor_type.is_predefined AS "isPredefined",
 		platform.sensor_type.created, platform.sensor_type.updated
 		FROM platform.sensor_type

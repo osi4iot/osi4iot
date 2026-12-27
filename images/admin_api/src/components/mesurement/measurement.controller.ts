@@ -37,7 +37,7 @@ import SensorMeasurementRequestBodyDto from "./sensorMeasurementRequestBody.dto"
 import DeleteSensorMeasurementsBeforeDateDto from "./deleteSensorMeasurementsBeforeDate.dto";
 import IRequestWithUser from "../../interfaces/requestWithUser.interface";
 import ISensor from "../sensor/sensor.interface";
-import { getAllGroupsInOrgArray, getGroupsThatCanBeEditatedAndAdministratedByUserId } from "../group/groupDAL";
+import { getAllGroupsInOrgArray, getGroupsOfMemberByUserId } from "../group/groupDAL";
 import { getOrganizationsManagedByUserId } from "../organization/organizationDAL";
 import { subassetIdsAmong } from "../assetGraph/assetGraphDAL";
 
@@ -189,10 +189,10 @@ class MeasurementController implements IController {
 	): Promise<void> => {
 		try {
 			let sensors: ISensor[] = [];
-			if (req.user.isGrafanaAdmin) {
+			if (req.user.isPlatformAdmin) {
 				sensors = await getAllGeolocationSensors();
 			} else {
-				const groups = await getGroupsThatCanBeEditatedAndAdministratedByUserId(req.user.id);
+				const groups = await getGroupsOfMemberByUserId(req.user.id);
 				const organizations = await getOrganizationsManagedByUserId(req.user.id);
 				if (organizations.length !== 0) {
 					const orgIdsArray = organizations.map(org => org.id);

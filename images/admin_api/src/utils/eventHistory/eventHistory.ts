@@ -1,12 +1,10 @@
 // The history of the alarms and approvals in the IoT database (patroni_metrics, iot_data_db): the hypertables
 // iot_data.alarm and iot_data.approval, one row per event, written by pipelines (iotdb/history.go) and kept
-// HISTORY_RETENTION_DAYS. The clusters created from now on get them from
-// patroni_metrics/templates/init_metrics.sql.template (run once, when the cluster is bootstrapped); the
-// existing ones from ensureEventHistoryTables, at admin_api's start: these statements must say the same as
-// the template.
+// HISTORY_RETENTION_DAYS. Their tables are made with the cluster, by patroni_metrics/templates/init_metrics.sql.template.
 import timescaledb_pool from "../../config/timescaledb_config";
 import { logger } from "../../config/winston";
-import { FEM_RUNNER_USAGE_DDL, FEM_RUNNER_USAGE_RETENTION_DAYS } from "../../components/femJob/femJobDAL";
+import { FEM_RUNNER_USAGE_RETENTION_DAYS } from "../../components/femJob/femJobDAL";
+import { LLM_USAGE_RETENTION_DAYS } from "../../components/llmUsage/llmUsageDAL";
 
 export const HISTORY_RETENTION_DAYS = 730;
 
@@ -32,101 +30,6 @@ export const historyWhere = (f: IHistoryFilter): { sql: string; params: unknown[
 	return { sql, params };
 };
 
-// As in init_metrics.sql.template (all of them can run again: IF NOT EXISTS / if_not_exists)
-export const EVENT_HISTORY_DDL: string[] = [
-	`CREATE TABLE IF NOT EXISTS iot_data.alarm (
-	    time                     TIMESTAMPTZ   NOT NULL,
-	    event_id                 UUID          NOT NULL,
-	    org_id                   BIGINT        NOT NULL,
-	    group_id                 BIGINT        NOT NULL,
-	    group_uid                VARCHAR(42)   NOT NULL DEFAULT '',
-	    asset_id                 BIGINT,
-	    asset_uid                VARCHAR(42)   NOT NULL DEFAULT '',
-	    asset_description        VARCHAR(190)  NOT NULL DEFAULT '',
-	    digital_twin_id          BIGINT,
-	    digital_twin_uid         VARCHAR(40)   NOT NULL DEFAULT '',
-	    digital_twin_description VARCHAR(190)  NOT NULL DEFAULT '',
-	    node_uid                 VARCHAR(40)   NOT NULL,
-	    node_name                VARCHAR(190)  NOT NULL DEFAULT '',
-	    alarm_name               VARCHAR(190)  NOT NULL DEFAULT '',
-	    alarm_key                VARCHAR(255)  NOT NULL DEFAULT '',
-	    event                    VARCHAR(20)   NOT NULL,
-	    level                    VARCHAR(10)   NOT NULL DEFAULT '',
-	    state                    VARCHAR(20)   NOT NULL DEFAULT '',
-	    shelved                  BOOLEAN       NOT NULL DEFAULT FALSE,
-	    raised_at                TIMESTAMPTZ,
-	    value                    JSONB,
-	    threshold                VARCHAR(255)  NOT NULL DEFAULT '',
-	    property                 VARCHAR(255)  NOT NULL DEFAULT '',
-	    condition                VARCHAR(10)   NOT NULL DEFAULT '',
-	    units                    VARCHAR(40)   NOT NULL DEFAULT '',
-	    description              TEXT          NOT NULL DEFAULT '',
-	    ack_by                   VARCHAR(190)  NOT NULL DEFAULT '',
-	    ack_at                   TIMESTAMPTZ,
-	    user_name                VARCHAR(190)  NOT NULL DEFAULT '',
-	    message                  TEXT          NOT NULL DEFAULT '',
-	    config                   JSONB,
-	    event_data               JSONB,
-	    trigger_topic            VARCHAR(1024) NOT NULL DEFAULT '',
-	    trigger_payload          JSONB
-	);`,
-	`SELECT create_hypertable(
-	    'iot_data.alarm', 'time',
-	    chunk_time_interval => INTERVAL '30 days',
-	    if_not_exists       => TRUE
-	);`,
-	`CREATE UNIQUE INDEX IF NOT EXISTS idx_alarm_event_id ON iot_data.alarm (event_id, time);`,
-	`CREATE INDEX IF NOT EXISTS idx_alarm_group_time ON iot_data.alarm (group_id, time DESC);`,
-	`CREATE INDEX IF NOT EXISTS idx_alarm_occurrence ON iot_data.alarm (node_uid, alarm_key, raised_at);`,
-	`SELECT add_retention_policy(
-	    'iot_data.alarm',
-	    drop_after    => INTERVAL '730 days',
-	    if_not_exists => TRUE
-	);`,
-	`CREATE TABLE IF NOT EXISTS iot_data.approval (
-	    time                     TIMESTAMPTZ   NOT NULL,
-	    event_id                 UUID          NOT NULL,
-	    org_id                   BIGINT        NOT NULL,
-	    group_id                 BIGINT        NOT NULL,
-	    group_uid                VARCHAR(42)   NOT NULL DEFAULT '',
-	    asset_id                 BIGINT,
-	    asset_uid                VARCHAR(42)   NOT NULL DEFAULT '',
-	    asset_description        VARCHAR(190)  NOT NULL DEFAULT '',
-	    digital_twin_id          BIGINT,
-	    digital_twin_uid         VARCHAR(40)   NOT NULL DEFAULT '',
-	    digital_twin_description VARCHAR(190)  NOT NULL DEFAULT '',
-	    node_uid                 VARCHAR(40)   NOT NULL,
-	    node_name                VARCHAR(190)  NOT NULL DEFAULT '',
-	    request_id               VARCHAR(40)   NOT NULL,
-	    event                    VARCHAR(20)   NOT NULL,
-	    title                    TEXT          NOT NULL DEFAULT '',
-	    detail                   TEXT          NOT NULL DEFAULT '',
-	    channel                  VARCHAR(20)   NOT NULL DEFAULT '',
-	    requested_at             TIMESTAMPTZ   NOT NULL,
-	    expires_at               TIMESTAMPTZ,
-	    decided_at               TIMESTAMPTZ,
-	    decided_by               VARCHAR(190)  NOT NULL DEFAULT '',
-	    via                      VARCHAR(20)   NOT NULL DEFAULT '',
-	    comment                  TEXT          NOT NULL DEFAULT '',
-	    wait_seconds             DOUBLE PRECISION,
-	    trigger_topic            VARCHAR(1024) NOT NULL DEFAULT '',
-	    trigger_payload          JSONB
-	);`,
-	`SELECT create_hypertable(
-	    'iot_data.approval', 'time',
-	    chunk_time_interval => INTERVAL '30 days',
-	    if_not_exists       => TRUE
-	);`,
-	`CREATE UNIQUE INDEX IF NOT EXISTS idx_approval_event_id ON iot_data.approval (event_id, time);`,
-	`CREATE INDEX IF NOT EXISTS idx_approval_group_time ON iot_data.approval (group_id, time DESC);`,
-	`CREATE INDEX IF NOT EXISTS idx_approval_request ON iot_data.approval (request_id);`,
-	`SELECT add_retention_policy(
-	    'iot_data.approval',
-	    drop_after    => INTERVAL '730 days',
-	    if_not_exists => TRUE
-	);`
-];
-
 // The retention policy of a hypertable, set to the interval if it has another one (add_retention_policy with
 // if_not_exists does not change an existing policy). Answers whether it changed it.
 export const ensureRetentionPolicy = async (table: string, days: number): Promise<boolean> => {
@@ -147,39 +50,12 @@ export const ensureRetentionPolicy = async (table: string, days: number): Promis
 	return true;
 };
 
-// The history tables of a cluster created before them, and the retention of the LLM usage (2 years).
-// The history of the asset states (as in init_metrics.sql.template): its settings in iot_data.assetState and its
-// hypertable, which pipelines writes (iotdb/assetState.go)
-export const ASSET_STATE_HISTORY_DDL: string[] = [
-	`ALTER TABLE iot_data.assetState
-	    ADD COLUMN IF NOT EXISTS history_status_changes   BOOLEAN NOT NULL DEFAULT false,
-	    ADD COLUMN IF NOT EXISTS history_snapshot_minutes INTEGER NOT NULL DEFAULT 0,
-	    ADD COLUMN IF NOT EXISTS history_last_snapshot    TIMESTAMPTZ,
-	    ADD COLUMN IF NOT EXISTS history_geolocation      BOOLEAN NOT NULL DEFAULT false`,
-	`CREATE TABLE IF NOT EXISTS iot_data.asset_state_history (
-	    time            TIMESTAMPTZ  NOT NULL,
-	    group_uid       VARCHAR(42)  NOT NULL,
-	    asset_uid       VARCHAR(42)  NOT NULL,
-	    cause           VARCHAR(16)  NOT NULL,
-	    status          VARCHAR(64)  NOT NULL DEFAULT '',
-	    previous_status VARCHAR(64)  NOT NULL DEFAULT '',
-	    writer          VARCHAR(190) NOT NULL DEFAULT '',
-	    state           JSONB
-	)`,
-	`SELECT create_hypertable('iot_data.asset_state_history', 'time',
-	    chunk_time_interval => INTERVAL '30 days', if_not_exists => TRUE)`,
-	`CREATE INDEX IF NOT EXISTS idx_asset_state_history_asset
-	    ON iot_data.asset_state_history (group_uid, asset_uid, time DESC)`,
-];
-
-export const ensureEventHistoryTables = async (llmUsageRetentionDays: number): Promise<void> => {
-	for (const statement of [...EVENT_HISTORY_DDL, ...ASSET_STATE_HISTORY_DDL, ...FEM_RUNNER_USAGE_DDL]) {
-		await timescaledb_pool.query(statement);
-	}
+// How long the histories are kept, when these constants change
+export const ensureHistoryRetention = async (): Promise<void> => {
 	await ensureRetentionPolicy("iot_data.asset_state_history", HISTORY_RETENTION_DAYS);
 	await ensureRetentionPolicy("iot_data.alarm", HISTORY_RETENTION_DAYS);
 	await ensureRetentionPolicy("iot_data.approval", HISTORY_RETENTION_DAYS);
-	await ensureRetentionPolicy("iot_data.llm_usage", llmUsageRetentionDays);
+	await ensureRetentionPolicy("iot_data.llm_usage", LLM_USAGE_RETENTION_DAYS);
 	await ensureRetentionPolicy("iot_data.fem_runner_usage", FEM_RUNNER_USAGE_RETENTION_DAYS);
 };
 

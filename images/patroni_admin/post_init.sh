@@ -27,7 +27,7 @@ fi
 
 echo "post_init: initializing admin cluster..."
 
-for var in GRAFANA_DB_PASSWORD SUPERADMIN_PASSWORD SUPERADMIN_USER \
+for var in SUPERADMIN_PASSWORD SUPERADMIN_USER \
            PATRONI_ADMIN_REPLICATOR_PASSWORD PATRONI_ADMIN_REWIND_PASSWORD POSTGRES_DB; do
     if [ -z "${!var:-}" ]; then
         echo "ERROR: $var is not set in environment"
@@ -67,11 +67,6 @@ GRANT SELECT ON pg_tablespace TO rewind_user;
 CREATE ROLE ${SUPERADMIN_USER}
     WITH LOGIN PASSWORD '${SUPERADMIN_PASSWORD}' SUPERUSER;
 
--- Grafana internal role with its own schema
-CREATE ROLE grafanadb
-    WITH LOGIN PASSWORD '${GRAFANA_DB_PASSWORD}';
-ALTER ROLE grafanadb SET search_path TO grafanadb;
-
 -- Platform database
 CREATE DATABASE ${POSTGRES_DB}
     WITH ENCODING 'UTF8'
@@ -80,7 +75,6 @@ CREATE DATABASE ${POSTGRES_DB}
          TEMPLATE template0;
 
 GRANT CONNECT ON DATABASE ${POSTGRES_DB} TO ${SUPERADMIN_USER};
-GRANT CONNECT ON DATABASE ${POSTGRES_DB} TO grafanadb;
 SQL
 
 # ── Step 2: run against iot_platform_db ──────────────────────────────────────
@@ -93,10 +87,9 @@ ALTER DEFAULT PRIVILEGES FOR ROLE patroni_admin IN SCHEMA public
     GRANT ALL ON TABLES TO ${SUPERADMIN_USER};
 ALTER DEFAULT PRIVILEGES FOR ROLE patroni_admin IN SCHEMA public
     GRANT ALL ON SEQUENCES TO ${SUPERADMIN_USER};
-
-CREATE SCHEMA IF NOT EXISTS grafanadb AUTHORIZATION grafanadb;
-GRANT ALL ON SCHEMA grafanadb TO grafanadb;
 SQL
+# (the schema platform, with the tables of the platform, is made by admin_api
+# at its first start: src/initialization/schema)
 
 # ── Probe schema ─────────────────────────────────────────────────────────────
 # Reserved for 'osi4iot service state --probe', which writes one row here

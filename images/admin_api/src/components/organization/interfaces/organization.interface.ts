@@ -2,6 +2,7 @@ import { OrgRoleOption } from "./orgRoleOptions";
 
 export default interface IOrganization {
 	id: number;
+	accountId: number;
 	name: string;
 	acronym: string;
 	role: OrgRoleOption;

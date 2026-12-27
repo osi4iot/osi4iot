@@ -10,7 +10,7 @@ import IRequestWithOrganization from "../organization/interfaces/requestWithOrga
 import IRequestWithGroup from "../group/interfaces/requestWithGroup.interface";
 import IRequestWithUser from "../../interfaces/requestWithUser.interface";
 import IS3Folder from "./s3_folder.interface";
-import { getAllGroupsInOrgArray, getGroupsThatCanBeEditatedAndAdministratedByUserId } from "../group/groupDAL";
+import { getAllGroupsInOrgArray, getGroupsOfMemberByUserId } from "../group/groupDAL";
 import { getOrganizationsManagedByUserId } from "../organization/organizationDAL";
 import infoLogger from "../../utils/logger/infoLogger";
 import CreateS3FolderDto from "./s3_folder.dto";
@@ -114,10 +114,10 @@ class S3FolderController implements IController {
 	): Promise<void> => {
 		try {
 			let s3Folders: IS3Folder[] = [];
-			if (req.user.isGrafanaAdmin) {
+			if (req.user.isPlatformAdmin) {
 				s3Folders = await getAllS3Folders();
 			} else {
-				const groups = await getGroupsThatCanBeEditatedAndAdministratedByUserId(req.user.id);
+				const groups = await getGroupsOfMemberByUserId(req.user.id);
 				const organizations = await getOrganizationsManagedByUserId(req.user.id);
 				if (organizations.length !== 0) {
 					const orgIdsArray = organizations.map((org) => org.id);
@@ -145,10 +145,10 @@ class S3FolderController implements IController {
 	): Promise<void> => {
 		try {
 			let s3Folders: IS3Folder[] = [];
-			if (req.user.isGrafanaAdmin) {
+			if (req.user.isPlatformAdmin) {
 				s3Folders = await getAllS3FoldersWithHistory();
 			} else {
-				const groups = await getGroupsThatCanBeEditatedAndAdministratedByUserId(req.user.id);
+				const groups = await getGroupsOfMemberByUserId(req.user.id);
 				const organizations = await getOrganizationsManagedByUserId(req.user.id);
 				if (organizations.length !== 0) {
 					const orgIdsArray = organizations.map((org) => org.id);

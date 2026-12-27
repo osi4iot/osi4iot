@@ -10,6 +10,8 @@
     "start": "cross-env NODE_ENV=production node ./build/index.js",
     "lint": "eslint -c .eslintrc.js --ext .ts ./src",
     "check:skills": "ts-node --transpile-only ./scripts/checkBuiltinSkills.ts",
+    "test:schema": "ts-node --transpile-only ./scripts/testSchema.ts",
+    "test:accounts": "ts-node --transpile-only ./scripts/testAccounts.ts",
     "check:schema": "ts-node --transpile-only ./scripts/checkSchema.ts"
   },
   "keywords": [],
@@ -19,6 +21,7 @@
     "@aws-sdk/client-s3": "^3.194.0",
     "@aws-sdk/s3-request-presigner": "^3.198.0",
     "@nats-io/nkeys": "^2.0.3",
+    "@node-rs/argon2": "^2.2.2",
     "@turf/helpers": "^6.5.0",
     "@turf/point-on-feature": "^6.5.0",
     "@turf/rhumb-destination": "^6.5.0",

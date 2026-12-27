@@ -4,7 +4,6 @@ import IMobileTopic from "./mobileTopic.interface";
 import IMqttTopicInfo from "./mqttTopicInfo.interface";
 import CreateTopicDto from "./topic.dto";
 import ITopic from "./topic.interface";
-import ITopicInfoForMqttAcl from "./topicInfoForMqttAcl.interface";
 import natsClient from "../../config/natsConfig";
 import { messageSchemaToStore } from "./messageSchema";
 
@@ -149,7 +148,7 @@ const MOBILE_SENSOR_PARAMS = [MOBILE_SENSOR_TYPES_BY_TOPIC_TYPE.dev2pdb_wt, MOBI
 export const getAllMobileTopics = async (): Promise<IMobileTopic[]> => {
 	const response = await readQuery(
 		`SELECT platform.topic.id, 
-		grafanadb.org.acronym AS "orgAcronym",
+		platform.org.acronym AS "orgAcronym",
 		platform.group.acronym AS "groupAcronym",
 		platform.topic.topic_type AS "topicType",
 		platform.sensor.type_name AS "sensorType",
@@ -171,12 +170,12 @@ export const getAllMobileTopics = async (): Promise<IMobileTopic[]> => {
 		) END AS "chatMqttTopic"
 		FROM platform.topic
 		INNER JOIN platform.group ON platform.topic.group_id = platform.group.id
-		INNER JOIN grafanadb.org ON platform.group.org_id = grafanadb.org.id
+		INNER JOIN platform.org ON platform.group.org_id = platform.org.id
 		INNER JOIN platform.asset_topic ON platform.topic.id = platform.asset_topic.topic_id
 		INNER JOIN platform.asset ON platform.asset_topic.asset_id = platform.asset.id
 		INNER JOIN platform.sensor ON platform.sensor.asset_id = platform.asset.id
 		WHERE platform.sensor.topic_id = platform.topic.id AND ${MOBILE_SENSOR_CONDITION}
-		ORDER BY grafanadb.org.acronym ASC,
+		ORDER BY platform.org.acronym ASC,
 				platform.group.acronym ASC,
 				platform.topic.id  ASC;`,
 		MOBILE_SENSOR_PARAMS
@@ -238,7 +237,7 @@ export const getTopicsByGroupsIdArray = async (groupsIdArray: number[]): Promise
 export const getMobileTopicsByGroupsIdArray = async (groupsIdArray: number[]): Promise<IMobileTopic[]> => {
 	const response = await readQuery(
 		`SELECT platform.topic.id, 
-		grafanadb.org.acronym AS "orgAcronym",
+		platform.org.acronym AS "orgAcronym",
 		platform.group.acronym AS "groupAcronym",
 		platform.topic.topic_type AS "topicType",
 		platform.sensor.type_name AS "sensorType",
@@ -260,13 +259,13 @@ export const getMobileTopicsByGroupsIdArray = async (groupsIdArray: number[]): P
 		) END AS "chatMqttTopic"
 		FROM platform.topic
 		INNER JOIN platform.group ON platform.topic.group_id = platform.group.id
-		INNER JOIN grafanadb.org ON platform.group.org_id = grafanadb.org.id
+		INNER JOIN platform.org ON platform.group.org_id = platform.org.id
 		INNER JOIN platform.asset_topic ON platform.topic.id = platform.asset_topic.topic_id
 		INNER JOIN platform.asset ON platform.asset_topic.asset_id = platform.asset.id
 		INNER JOIN platform.sensor ON platform.sensor.asset_id = platform.asset.id
 		WHERE platform.sensor.topic_id = platform.topic.id AND ${MOBILE_SENSOR_CONDITION} AND
 			platform.topic.group_id = ANY($3::bigint[])
-		ORDER BY grafanadb.org.acronym ASC,
+		ORDER BY platform.org.acronym ASC,
 			platform.group.acronym ASC,
 			platform.topic.id  ASC;`,
 		[...MOBILE_SENSOR_PARAMS, groupsIdArray]
@@ -351,25 +350,4 @@ export const getMqttTopicsInfoFromIdArray = async (topicsIdArray: number[]): Pro
 	);
 
 	return response.rows as IMqttTopicInfo[];
-};
-
-export const getTopicInfoForMqttAclByTopicUid = async (topicUid: string): Promise<ITopicInfoForMqttAcl> => {
-	const response = await readQuery(
-		`SELECT platform.topic.id AS "topicId", 
-		platform.group.org_id AS "orgId",
-		platform.topic.group_id AS "groupId",
-		platform.topic.topic_type AS "topicType", 
-		platform.topic.nats_access_control AS "topicAccessControl",
-		platform.group.nats_access_control AS "groupAccessControl",
-		grafanadb.org.nats_access_control AS "orgAccessControl",
-		platform.group.group_uid AS "groupHash",
-		platform.topic.topic_uid AS "topicHash", 
-		platform.group.team_id AS "teamId"
-		FROM platform.topic
-		INNER JOIN platform.group ON platform.topic.group_id = platform.group.id
-		INNER JOIN grafanadb.org ON platform.group.org_id = grafanadb.org.id
-		WHERE platform.topic.topic_uid = $1`,
-		[topicUid]
-	);
-	return response.rows[0] as ITopicInfoForMqttAcl;
 };

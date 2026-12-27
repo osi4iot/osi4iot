@@ -28,9 +28,9 @@ class CreateUserDto {
 	@IsString()
 	public natsNkey?: string;
 
-	@ValidateIf((obj) => obj.isGrafanaAdmin !== undefined)
+	@ValidateIf((obj) => obj.isPlatformAdmin !== undefined)
 	@IsBoolean()
-	public isGrafanaAdmin?: boolean;
+	public isPlatformAdmin?: boolean;
 
 	@ValidateIf((obj) => obj.OrgId !== undefined)
 	@IsNumber()

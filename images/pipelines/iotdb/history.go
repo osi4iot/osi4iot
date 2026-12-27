@@ -26,6 +26,7 @@ const MaxTriggerBytes = 16 * 1024
 // HistoryContext is where an event happened: the node and its digital twin,
 // asset and group (names as they were then, for reading the history).
 type HistoryContext struct {
+	AccountId              int
 	OrgId                  int
 	GroupId                int
 	GroupUid               string
@@ -174,11 +175,11 @@ func nonEmptyTime(t time.Time) time.Time {
 }
 
 func contextArgs(c HistoryContext) []any {
-	return []any{c.OrgId, c.GroupId, c.GroupUid, c.AssetId, c.AssetUid, clip(c.AssetDescription, 190),
+	return []any{c.AccountId, c.OrgId, c.GroupId, c.GroupUid, c.AssetId, c.AssetUid, clip(c.AssetDescription, 190),
 		c.DigitalTwinId, c.DigitalTwinUid, clip(c.DigitalTwinDescription, 190), c.NodeUid, clip(c.NodeName, 190)}
 }
 
-var contextColumns = []string{"org_id", "group_id", "group_uid", "asset_id", "asset_uid", "asset_description",
+var contextColumns = []string{"account_id", "org_id", "group_id", "group_uid", "asset_id", "asset_uid", "asset_description",
 	"digital_twin_id", "digital_twin_uid", "digital_twin_description", "node_uid", "node_name"}
 
 // clip shortens a text to n characters (the varchar columns).

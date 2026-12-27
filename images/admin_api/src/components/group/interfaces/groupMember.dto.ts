@@ -13,7 +13,7 @@ class CreateGroupMemberDto {
 	@IsEmail()
 	public email: string;
 
-	@IsEnum(RoleInGroupOptions, {message: " 'Editor', 'Viewer' or 'Admin' are the only valid options for folderPermission."})
+	@IsEnum(RoleInGroupOptions, {message: " 'Editor', 'Viewer' or 'Admin' are the only valid options for roleInGroup."})
 	public roleInGroup: RoleInGroupOption;
 }
 

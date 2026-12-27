@@ -13,6 +13,9 @@ RUN pnpm build \
 # ---------- Stage 2: execution ----------
 FROM node:24-alpine
 ENV NODE_ENV=production
+# (four by default: some addresses that are not found, of the mail server or of the LLM provider of an organization, kept
+# them all and the connections to the databases waited)
+ENV UV_THREADPOOL_SIZE=16
 
 RUN apk add --no-cache tzdata curl ca-certificates \
  && update-ca-certificates

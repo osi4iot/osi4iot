@@ -11,9 +11,6 @@ import (
 type Group struct {
 	ID                            int64       `json:"id"`
 	OrgID                         int64       `json:"org_id"`
-	TeamID                        int64       `json:"team_id"`
-	FolderID                      int64       `json:"folder_id"`
-	FolderUID                     string      `json:"folder_uid"`
 	Name                          string      `json:"name"`
 	Acronym                       string      `json:"acronym"`
 	GroupUID                      string      `json:"group_uid"`
@@ -32,22 +29,21 @@ type Group struct {
 }
 
 // groupSelectColumns are the columns of a group, in the order of the Scans of this file. Most columns of
-// grafanadb.group may be NULL (the Telegram fields and notification channels, the folder, the access control,
+// platform.group may be NULL (the Telegram fields and notification channels, the access control,
 // the dates...), and pgx cannot scan NULL into a string, an int64, a bool or a time.Time: one group with a NULL
 // made the whole query fail, and the user got no permissions. COALESCE gives the zero value instead.
-var groupSelectColumns = `grafanadb.group.id,
-	COALESCE(grafanadb.group.org_id, 0), COALESCE(grafanadb.group.team_id, 0), COALESCE(grafanadb.group.folder_id, 0),
-	COALESCE(grafanadb.group.folder_uid, ''), COALESCE(grafanadb.group.name, ''), COALESCE(grafanadb.group.acronym, ''),
-	COALESCE(grafanadb.group.group_uid, ''),
-	COALESCE(grafanadb.group.telegram_invitation_link, ''), COALESCE(grafanadb.group.telegram_chatid, ''),
-	COALESCE(grafanadb.group.email_notification_channel_id, 0),
-	COALESCE(grafanadb.group.telegram_notification_channel_id, 0),
-	COALESCE(grafanadb.group.is_org_default_group, false),
-	COALESCE(grafanadb.group.floor_number, 0), COALESCE(grafanadb.group.feature_index, 0),
-	grafanadb.group.outer_bounds,
-	COALESCE(` + accessControlOf("grafanadb.group.*") + `, 'None'),
-	COALESCE(` + accessControlOf("grafanadb.org.*") + `, 'None') AS org_nats_access_control,
-	COALESCE(grafanadb.group.created, to_timestamp(0)), COALESCE(grafanadb.group.updated, to_timestamp(0))`
+const groupSelectColumns = `platform.group.id,
+	COALESCE(platform.group.org_id, 0), COALESCE(platform.group.name, ''), COALESCE(platform.group.acronym, ''),
+	COALESCE(platform.group.group_uid, ''),
+	COALESCE(platform.group.telegram_invitation_link, ''), COALESCE(platform.group.telegram_chatid, ''),
+	COALESCE(platform.group.email_notification_channel_id, 0),
+	COALESCE(platform.group.telegram_notification_channel_id, 0),
+	COALESCE(platform.group.is_org_default_group, false),
+	COALESCE(platform.group.floor_number, 0), COALESCE(platform.group.feature_index, 0),
+	platform.group.outer_bounds,
+	COALESCE(platform.group.nats_access_control, 'None'),
+	COALESCE(platform.org.nats_access_control, 'None') AS org_nats_access_control,
+	COALESCE(platform.group.created, to_timestamp(0)), COALESCE(platform.group.updated, to_timestamp(0))`
 
 // AssetStateSubjects is where pipelines says that the state of an asset of
 // the group changed (the Viewer's "Asset state" panel reads it again at
@@ -157,15 +153,12 @@ func (g *Group) GroupPermissions(authModel *AuthModel) jwt.Permissions {
 func (m *AuthModel) GetGroupByID(id int64) (*Group, error) {
 	var group Group
 	queryString := `SELECT ` + groupSelectColumns + `
-	FROM grafanadb.group
-	INNER JOIN grafanadb.org ON grafanadb.group.org_id = grafanadb.org.id
-	WHERE grafanadb.group.id = $1`
+	FROM platform.group
+	INNER JOIN platform.org ON platform.group.org_id = platform.org.id
+	WHERE platform.group.id = $1`
 	err := m.db.QueryRow(context.Background(), queryString, id).
 		Scan(&group.ID,
 			&group.OrgID,
-			&group.TeamID,
-			&group.FolderID,
-			&group.FolderUID,
 			&group.Name,
 			&group.Acronym,
 			&group.GroupUID,
@@ -191,15 +184,12 @@ func (m *AuthModel) GetGroupByID(id int64) (*Group, error) {
 func (m *AuthModel) GetGroupByUID(groupUid string) (*Group, error) {
 	var group Group
 	queryString := `SELECT ` + groupSelectColumns + `
-	FROM grafanadb.group
-	INNER JOIN grafanadb.org ON grafanadb.group.org_id = grafanadb.org.id
-	WHERE grafanadb.group.group_uid = $1`
+	FROM platform.group
+	INNER JOIN platform.org ON platform.group.org_id = platform.org.id
+	WHERE platform.group.group_uid = $1`
 	err := m.db.QueryRow(context.Background(), queryString, groupUid).
 		Scan(&group.ID,
 			&group.OrgID,
-			&group.TeamID,
-			&group.FolderID,
-			&group.FolderUID,
 			&group.Name,
 			&group.Acronym,
 			&group.GroupUID,
@@ -225,8 +215,8 @@ func (m *AuthModel) GetGroupByUID(groupUid string) (*Group, error) {
 func (m *AuthModel) GetAllGroups() ([]Group, error) {
 	var groups []Group
 	queryString := `SELECT ` + groupSelectColumns + `
-	FROM grafanadb.group
-	INNER JOIN grafanadb.org ON grafanadb.group.org_id = grafanadb.org.id`
+	FROM platform.group
+	INNER JOIN platform.org ON platform.group.org_id = platform.org.id`
 	rows, err := m.db.Query(context.Background(), queryString)
 	if err != nil {
 		return nil, err
@@ -237,9 +227,6 @@ func (m *AuthModel) GetAllGroups() ([]Group, error) {
 		var group Group
 		err := rows.Scan(&group.ID,
 			&group.OrgID,
-			&group.TeamID,
-			&group.FolderID,
-			&group.FolderUID,
 			&group.Name,
 			&group.Acronym,
 			&group.GroupUID,
@@ -266,46 +253,12 @@ func (m *AuthModel) GetAllGroups() ([]Group, error) {
 	return groups, nil
 }
 
-func (m *AuthModel) GetGroupByNatsNKey(natsNKey string) (*Group, error) {
-	var group Group
-	queryString := `SELECT ` + groupSelectColumns + `
-	FROM grafanadb.group
-	INNER JOIN grafanadb.org ON grafanadb.group.org_id = grafanadb.org.id
-	WHERE grafanadb.group.nats_nkey = $1`
-	err := m.db.QueryRow(context.Background(), queryString, natsNKey).
-		Scan(&group.ID,
-			&group.OrgID,
-			&group.TeamID,
-			&group.FolderID,
-			&group.FolderUID,
-			&group.Name,
-			&group.Acronym,
-			&group.GroupUID,
-			&group.TelegramInvitationLink,
-			&group.TelegramChatID,
-			&group.EmailNotificationChannelID,
-			&group.TelegramNotificationChannelID,
-			&group.IsOrgDefaultGroup,
-			&group.FloorNumber,
-			&group.FeatureIndex,
-			&group.OuterBounds,
-			&group.NATSAccessControl,
-			&group.OrgNATSAccessControl,
-			&group.Created,
-			&group.Updated,
-		)
-	if err != nil {
-		return nil, err
-	}
-	return &group, nil
-}
-
 func (m *AuthModel) GetGroupsByOrgId(orgId int64) ([]Group, error) {
 	var groups []Group
 	queryString := `SELECT ` + groupSelectColumns + `
-	FROM grafanadb.group
-	INNER JOIN grafanadb.org ON grafanadb.group.org_id = grafanadb.org.id
-	WHERE grafanadb.group.org_id = $1`
+	FROM platform.group
+	INNER JOIN platform.org ON platform.group.org_id = platform.org.id
+	WHERE platform.group.org_id = $1`
 	rows, err := m.db.Query(context.Background(), queryString, orgId)
 	if err != nil {
 		return nil, err
@@ -316,9 +269,6 @@ func (m *AuthModel) GetGroupsByOrgId(orgId int64) ([]Group, error) {
 		var group Group
 		err := rows.Scan(&group.ID,
 			&group.OrgID,
-			&group.TeamID,
-			&group.FolderID,
-			&group.FolderUID,
 			&group.Name,
 			&group.Acronym,
 			&group.GroupUID,
@@ -346,23 +296,23 @@ func (m *AuthModel) GetGroupsByOrgId(orgId int64) ([]Group, error) {
 }
 
 func (m *AuthModel) GetSQLGroupsManagedByUser(user *User) ([]Group, error) {
-	return m.getSQLGroupsOfMember(user, []int{4})
+	return m.getSQLGroupsOfMember(user, []string{"Admin"})
 }
 
 // GetSQLGroupsOfMemberWithRole are the groups where the user is a member with
-// one of these team permissions (1 Viewer, 2 Editor, 4 Admin)
-func (m *AuthModel) GetSQLGroupsOfMemberWithRole(user *User, permissions []int) ([]Group, error) {
-	return m.getSQLGroupsOfMember(user, permissions)
+// one of these roles (Viewer, Editor, Admin)
+func (m *AuthModel) GetSQLGroupsOfMemberWithRole(user *User, roles []string) ([]Group, error) {
+	return m.getSQLGroupsOfMember(user, roles)
 }
 
-func (m *AuthModel) getSQLGroupsOfMember(user *User, permissions []int) ([]Group, error) {
+func (m *AuthModel) getSQLGroupsOfMember(user *User, roles []string) ([]Group, error) {
 	var groups []Group
 	queryString := `SELECT ` + groupSelectColumns + `
-	FROM grafanadb.group
-	INNER JOIN grafanadb.org ON grafanadb.group.org_id = grafanadb.org.id
-	INNER JOIN grafanadb.team_member ON grafanadb.team_member.team_id = grafanadb.group.team_id
-	WHERE grafanadb.team_member.user_id = $1 AND grafanadb.team_member.permission = ANY($2::int[])`
-	rows, err := m.db.Query(context.Background(), queryString, user.ID, permissions)
+	FROM platform.group
+	INNER JOIN platform.org ON platform.group.org_id = platform.org.id
+	INNER JOIN platform.group_member ON platform.group_member.group_id = platform.group.id
+	WHERE platform.group_member.user_id = $1 AND platform.group_member.role = ANY($2::text[])`
+	rows, err := m.db.Query(context.Background(), queryString, user.ID, roles)
 	if err != nil {
 		return nil, err
 	}
@@ -372,9 +322,6 @@ func (m *AuthModel) getSQLGroupsOfMember(user *User, permissions []int) ([]Group
 		var group Group
 		err := rows.Scan(&group.ID,
 			&group.OrgID,
-			&group.TeamID,
-			&group.FolderID,
-			&group.FolderUID,
 			&group.Name,
 			&group.Acronym,
 			&group.GroupUID,
@@ -405,7 +352,7 @@ func (m *AuthModel) getSQLGroupsOfMember(user *User, permissions []int) ([]Group
 func (m *AuthModel) GetGroupsManagedByUser(user *User) ([]Group, error) {
 	var groups []Group
 	var err error
-	if user.IsGrafanaAdmin {
+	if user.IsPlatformAdmin {
 		groups, err = m.GetAllGroups()
 		if err != nil {
 			return nil, err

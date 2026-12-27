@@ -1,0 +1,270 @@
+// Two accounts in a platform to spend: whether anybody of one reaches what is of the other. It makes them by the API, and
+// calls every route of admin_api, as each kind of user of the account A, with the ids of B: no answer may have anything of
+// B, and nothing of B may change.
+//
+//   ADMIN_API_URL=http://… ADMIN_LOGIN=… ADMIN_PASSWORD=… TEST_DATABASE_URL=postgres://… pnpm test:accounts
+//
+// Never on a platform in use: it leaves its accounts there.
+import "reflect-metadata";
+import { createHash } from "crypto";
+import fs from "fs";
+import path from "path";
+import { Pool } from "pg";
+
+const { ADMIN_API_URL: api, ADMIN_LOGIN, ADMIN_PASSWORD, TEST_DATABASE_URL: dsn } = process.env;
+if (!api || !ADMIN_LOGIN || !ADMIN_PASSWORD || !dsn) throw new Error("ADMIN_API_URL, ADMIN_LOGIN, ADMIN_PASSWORD and TEST_DATABASE_URL are needed");
+const db = new Pool({ connectionString: dsn });
+const PASSWORD = "Test-pass-1";
+const run = Date.now().toString(36);
+
+let failed = 0;
+const check = (name: string, ok: boolean, detail: unknown = ""): void => {
+	if (!ok) failed++;
+	console.log(`${ok ? "ok   " : "FAIL "} ${name}${ok ? "" : ` ${typeof detail === "string" ? detail : JSON.stringify(detail)}`}`);
+};
+
+interface IAnswer { status: number; text: string }
+const call = async (token: string, method: string, url: string, body?: unknown): Promise<IAnswer> => {
+	const answer = await fetch(`${api}${url}`, {
+		method,
+		headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) },
+		body: method === "GET" ? undefined : JSON.stringify(body ?? {}),
+		signal: AbortSignal.timeout(10000),
+	}).catch((error: Error) => ({ status: 0, text: () => Promise.resolve(error.message) }));
+	return { status: answer.status, text: await answer.text() };
+};
+const login = async (emailOrLogin: string, password = PASSWORD): Promise<string> =>
+	JSON.parse((await call("", "POST", "/auth/login", { emailOrLogin, password })).text).accessToken ?? "";
+const must = async (name: string, answer: Promise<IAnswer>): Promise<IAnswer> => {
+	const got = await answer;
+	check(name, got.status >= 200 && got.status < 300, `${got.status} ${got.text.slice(0, 300)}`);
+	return got;
+};
+const refused = async (name: string, answer: Promise<IAnswer>): Promise<void> => {
+	const got = await answer;
+	check(`refused: ${name}`, got.status >= 400 && got.status < 500, `${got.status} ${got.text.slice(0, 300)}`);
+};
+const one = async (sql: string, values: unknown[] = []): Promise<any> => (await db.query(sql, values)).rows[0];
+
+const user = (name: string) => ({ firstName: name, surname: "Test", login: `${name}.${run}`, email: `${name}.${run}@example.org`, password: PASSWORD });
+const square = (x: number, y: number, side: number) => ({
+	type: "Feature",
+	geometry: { type: "Polygon", coordinates: [[[x, y], [x + side, y], [x + side, y + side], [x, y + side], [x, y]]] },
+	properties: {},
+});
+const geoJson = (...features: unknown[]): string => JSON.stringify({ type: "FeatureCollection", features });
+
+// An account with its site, organization, group, asset, topic and sensor. `mark` is in all its names; `shared` are names
+// both accounts use
+const makeAccount = async (root: string, mark: string) => {
+	const admin = user(`${mark}admin`);
+	await must(`${mark}: the account`, call(root, "POST", "/account", { name: `${mark} ${run}`, acronym: `${mark}${run}`, admins: [admin] }));
+	const token = await login(admin.login);
+	check(`${mark}: its administrator logs in`, token !== "");
+	const site = {
+		name: "Main site", longitude: 0, latitude: 0, address: `${mark} street`, city: `${mark} city`, zipCode: "1", state: "S", country: "C",
+		geoJsonData: geoJson(square(2.11, 41.38, 0.01)), buildingFileName: `${mark}.geojson`, buildingFileLastModifDate: "x",
+	};
+	await must(`${mark}: a site`, call(token, "POST", "/building", site));
+	const { id: accountId } = await one("SELECT id FROM platform.account WHERE name = $1", [`${mark} ${run}`]);
+	const { id: buildingId } = await one("SELECT id FROM platform.building WHERE account_id = $1", [accountId]);
+	await must(`${mark}: a floor`, call(token, "POST", "/building_floor", {
+		buildingId: Number(buildingId), floorNumber: 0, floorFileName: `${mark}.geojson`, floorFileLastModifDate: "x", name: `${mark} floor`,
+		geoJsonData: geoJson(square(2.11, 41.38, 0.01), square(2.112, 41.382, 0.002)),
+	}));
+	const orgAdmin = user(`${mark}org`);
+	const organization = {
+		name: "Production", acronym: "PROD", role: "Generic", buildingId: Number(buildingId), natsAccessControl: "Pub & Sub",
+		llmEnabled: true, llmProviderUrl: `http://127.0.0.1:9/${mark}`, llmProviderApiKey: `${mark}key`, gpuUsageEnabled: true, telegramEnabled: false,
+		femPool: "taken", orgAdminArray: [orgAdmin],
+	};
+	await must(`${mark}: an organization`, call(token, "POST", "/organization", organization));
+	const org = await one("SELECT * FROM platform.org WHERE account_id = $1", [accountId]);
+	check(`${mark}: what is of the machines of the platform was not taken`, org.gpu_usage_enabled === false && org.fem_pool === "", org);
+	const viewer = user(`${mark}viewer`);
+	const editor = user(`${mark}editor`);
+	await must(`${mark}: a viewer`, call(token, "POST", `/organization/${org.id}/user/`, { ...viewer, roleInOrg: "Viewer" }));
+	await must(`${mark}: an editor`, call(token, "POST", `/organization/${org.id}/user/`, { ...editor, roleInOrg: "Editor" }));
+	const group = await one(`SELECT * FROM platform."group" WHERE org_id = $1`, [org.id]);
+	await must(`${mark}: a topic`, call(token, "POST", `/topic/${group.id}`, { topicType: "dev2pdb", description: `${mark} topic`, natsAccessControl: "Pub & Sub" }));
+	await must(`${mark}: an asset`, call(token, "POST", `/asset/${group.id}`, {
+		assetTypeId: null, description: `${mark} asset`, iconRadio: 1, iconSizeFactor: 1, longitude: 2.113, latitude: 41.383, nature: "physical", iconSvgFileName: "x.svg",
+		iconSvgString: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="#555"/></svg>',
+	}));
+	await must(`${mark}: a ML model`, call(token, "POST", `/ml_model/${group.id}`, { mlModelUid: `${mark}${run}`, description: `${mark} model` }));
+	const first = async (table: string, more = ""): Promise<any> => one(`SELECT * FROM platform."${table}" WHERE account_id = $1 ${more} ORDER BY id DESC LIMIT 1`, [accountId]);
+	const asset = await first("asset");
+	return {
+		mark, token, accountId, org, group, asset,
+		logins: { admin: admin.login, org: orgAdmin.login, editor: editor.login, viewer: viewer.login },
+		building: await first("building"), floor: await first("floor"), space: await first("space"), topic: await first("topic"),
+		assetType: await first("asset_type"), sensorType: await first("sensor_type"), sensor: await first("sensor"), node: await first("asset_graph_node"),
+		twin: await first("digital_twin"), channel: await first("notification_channel"), folder: await first("s3_folder"), model: await first("ml_model"),
+		userId: (await one(`SELECT id FROM platform."user" WHERE login = $1`, [viewer.login])).id,
+		site, organization,
+	};
+};
+type Account = Awaited<ReturnType<typeof makeAccount>>;
+
+const routes = (): { method: string; path: string }[] => {
+	// (what the controllers ask for when they are loaded: nothing is called)
+	Object.assign(process.env, { ENCRYPTION_SECRET_KEY: "a".repeat(64), ACCESS_TOKEN_SECRET: "x", REFRESH_TOKEN_SECRET: "x", S3_BUCKET_NAME: "x", AWS_ACCESS_KEY_ID: "x", AWS_SECRET_ACCESS_KEY: "x" });
+	const found: { method: string; path: string }[] = [];
+	const walk = (dir: string): void => {
+		for (const name of fs.readdirSync(dir)) {
+			const file = path.join(dir, name);
+			if (fs.statSync(file).isDirectory()) walk(file);
+			else if (/controller\.ts$/i.test(name)) {
+				// eslint-disable-next-line @typescript-eslint/no-var-requires
+				const Controller = require(file).default;
+				for (const layer of new Controller().router.stack) {
+					if (layer.route) for (const method of Object.keys(layer.route.methods)) found.push({ method: method.toUpperCase(), path: layer.route.path });
+				}
+			}
+		}
+	};
+	walk(path.join(__dirname, "../src/components"));
+	return found;
+};
+
+// The path of a route with what is of `other`; `own`: with the organization and the group of the caller, and the rest of
+// `other`; suffix: after the ids of `other` (parseInt reads 12 in "12x")
+const fill = (route: string, other: Account, own?: Account, suffix = ""): string => {
+	const itemOf = (): any => {
+		if (route.startsWith("/asset_type")) return other.assetType;
+		if (route.startsWith("/sensor_type")) return other.sensorType;
+		if (route.startsWith("/asset_s3")) return other.folder;
+		if (route.startsWith("/sensor")) return other.sensor;
+		if (route.startsWith("/topic")) return other.topic;
+		if (route.startsWith("/ml_model")) return other.model;
+		if (route.startsWith("/digital_twin")) return other.twin;
+		if (route.startsWith("/asset")) return other.asset;
+		if (route.startsWith("/group/:orgId")) return other.group;
+		if (/user|member/.test(route)) return { id: other.userId };
+		return other.org;
+	};
+	const values: Record<string, unknown> = {
+		orgId: (own ?? other).org.id, groupId: (own ?? other).group.id, accountId: (own ?? other).accountId, userId: other.userId, propName: "id",
+		propValue: itemOf()?.id, assetId: other.asset.id, digitalTwinId: other.twin?.id, nodeUid: other.node?.node_uid, floorId: other.floor.id,
+		buildingId: other.building.id, spaceId: other.space?.id, topicId: other.topic.id, assetTypeId: other.assetType.id, mlModelId: other.model?.id, id: other.channel?.id,
+		login: other.logins.viewer, whoToRemove: "allNotOrgAdminUsers", provider: "aemet", folderName: other.folder?.foldername, fileName: "a.txt",
+		folder: "3dModel", date: "2026-01-01", initDate: "2026-01-01", finalDate: "2026-12-31", skillName: "test", refreshTokenId: 1, telegramUserId: 1, eventId: 1, jobId: 1, token: "x",
+	};
+	return route.replace(/:(\w+)/g, (_, name: string) =>
+		encodeURIComponent(String(values[name] ?? 1) + (/^(assetId|digitalTwinId|topicId|assetTypeId|mlModelId|propValue|floorId|buildingId|spaceId|userId|id)$/.test(name) ? suffix : ""))
+	);
+};
+
+// A body that most routes accept, with what is of `other` in its references
+const anyBody = (other: Account): object => ({
+	name: "taken", acronym: "TAKEN", description: "taken", text: "taken", role: "Admin", buildingId: Number(other.building.id), buildingIds: [Number(other.building.id)],
+	mainBuildingId: Number(other.building.id), confirm: true, mode: "all", places: [], topicType: "dev2pdb", natsAccessControl: "None", assetTypeId: null,
+	iconRadio: 1, iconSizeFactor: 1, longitude: 1, latitude: 1, sensorRef: "x", topicId: Number(other.topic.id), type: "taken", isPredefined: false,
+	users: [], membersArray: [], groupMembersArray: [], limit: 1, monthlyTokenLimit: 1, timezone: "UTC", llmEnabled: false, gpuUsageEnabled: false,
+	telegramEnabled: false, telegramInvitationLink: "x", telegramChatId: "x", geoJsonData: other.site.geoJsonData, groupAdminDataArray: [], key: "x",
+	floorNumber: 0, address: "x", city: "x", zipCode: "x", state: "x", country: "x", buildingFileName: "x", buildingFileLastModifDate: "x",
+});
+
+const snapshot = async (accountId: number): Promise<Record<string, string>> => {
+	const tables = await db.query<{ name: string }>(
+		`SELECT c.table_name AS name FROM information_schema.columns c JOIN information_schema.tables t USING (table_schema, table_name)
+		WHERE c.table_schema = 'platform' AND c.column_name = 'account_id' AND t.table_type = 'BASE TABLE'`
+	);
+	const sums: Record<string, string> = {};
+	const sum = async (name: string, sql: string) => {
+		const rows = (await db.query(sql, [accountId])).rows.map((row) => JSON.stringify(row)).sort();
+		sums[name] = `${rows.length} ${createHash("md5").update(rows.join("\n")).digest("hex")}`;
+	};
+	for (const { name } of tables.rows) await sum(name, `SELECT * FROM platform."${name}" WHERE account_id = $1`);
+	await sum("account", "SELECT * FROM platform.account WHERE id = $1");
+	await sum(
+		"user",
+		`SELECT u.id, u.login, u.email, u.name, u.password_hash, u.is_disabled, u.is_platform_admin FROM platform."user" u
+		JOIN platform.account_member m ON m.user_id = u.id WHERE m.account_id = $1`
+	);
+	return sums;
+};
+
+const inParallel = async <T>(items: T[], action: (item: T) => Promise<void>, width = 12): Promise<void> => {
+	const queue = [...items];
+	await Promise.all(Array.from({ length: width }, async () => { while (queue.length) await action(queue.shift()); }));
+};
+
+const main = async (): Promise<void> => {
+	const all = routes();
+	const root = await login(ADMIN_LOGIN, ADMIN_PASSWORD);
+	const a = await makeAccount(root, "marka");
+	const b = await makeAccount(root, "markb");
+	check("two accounts with the same names", a.org.name === b.org.name && a.building.name === b.building.name);
+	for (const [what, value] of Object.entries(b)) if (value === undefined) console.log(`     (B has no ${what})`);
+
+	// what the administrator of an account may and may not do
+	const json = async (token: string, url: string): Promise<any> => JSON.parse((await call(token, "GET", url)).text);
+	check("A sees only its account", (await json(a.token, "/accounts/user_managed/")).map((one: any) => Number(one.id)).join() === String(a.accountId));
+	check("A sees its organization", (await json(a.token, "/organizations")).length === 1);
+	check("A sees its site", (await json(a.token, "/buildings")).length === 1);
+	check("A is AccountAdmin", (await json(a.token, "/auth/user_managed_components")).userRole === "AccountAdmin");
+	check("the platform sees the two", (await json(root, "/accounts/user_managed/")).length >= 3);
+	await refused("A makes an account", call(a.token, "POST", "/account", { name: "x", acronym: "X" }));
+	await refused("A names an administrator of its account", call(a.token, "POST", `/account/${a.accountId}/users`, { users: [user("markaother")], role: "Admin" }));
+	await refused("A makes a site in B", call(a.token, "POST", "/building", { ...a.site, name: "Another", accountId: Number(b.accountId) }));
+	await refused("A makes an organization in the site of B", call(a.token, "POST", "/organization", { ...a.organization, name: "Other", acronym: "OTH", buildingId: Number(b.building.id) }));
+	await refused("A moves its organization to the site of B", call(a.token, "PATCH", `/organization/id/${a.org.id}`, { buildingId: Number(b.building.id) }));
+	await refused("A gives its organization the site of B", call(a.token, "PUT", `/organization_buildings/${a.org.id}`, { buildingIds: [Number(a.building.id), Number(b.building.id)], mainBuildingId: Number(a.building.id) }));
+	await refused("A moves its floor to the site of B", call(a.token, "PATCH", `/building_floor/${a.floor.id}`, { buildingId: Number(b.building.id) }));
+	await refused("A makes an organization with a name it has", call(a.token, "POST", "/organization", a.organization));
+	await refused("A tries the key of B in its own address", call(a.token, "POST", "/organization_llm_models_preview", { llmProviderType: "openai", llmProviderUrl: "http://a.invalid", orgId: Number(b.org.id) }));
+	await refused("an asset of A with the template of B", call(a.token, "POST", `/asset/${a.group.id}`, { assetTypeId: Number(b.assetType.id), description: "x", iconRadio: 1, iconSizeFactor: 1, longitude: 2.113, latitude: 41.383 }));
+	await must("A changes its organization", call(a.token, "PATCH", `/organization/id/${a.org.id}`, { name: "Production 2", femPool: "taken", gpuUsageEnabled: true }));
+	const changed = await one("SELECT name, fem_pool, gpu_usage_enabled FROM platform.org WHERE id = $1", [a.org.id]);
+	check("but not what is of the machines", changed.name === "Production 2" && changed.fem_pool === "" && !changed.gpu_usage_enabled, changed);
+	await must("a user of B in A", call(a.token, "POST", `/account/${a.accountId}/users`, { users: [{ ...user("markbviewer"), firstName: "x" }] }));
+	await must("and out", call(a.token, "DELETE", `/account/${a.accountId}/user/${b.userId}`));
+	check("it is still in B", (await one("SELECT count(*)::int AS n FROM platform.account_member WHERE user_id = $1 AND account_id = $2", [b.userId, b.accountId])).n === 1);
+
+	// every route, as each user of A
+	const tokens: Record<string, string> = {};
+	for (const [role, name] of ["viewer", "editor", "org", "admin"].map((role) => [role, a.logins[role as "viewer"]])) tokens[role] = await login(name);
+	const before = await snapshot(b.accountId);
+	const secrets = [b.mark, b.group.group_uid, b.org.org_hash, b.asset.asset_uid, b.topic.topic_uid];
+	const skipped = /^\/auth\/(login|register|update_token|change_password|user_profile)|^\/organization\/:orgId\/users\/:whoToRemove/; // (what would leave A without its users)
+	const broken = new Set<string>();
+	let calls = 0;
+	const tries = Object.keys(tokens).flatMap((role) =>
+		all.flatMap((route) => [undefined, a].filter((own) => !own || /:(orgId|groupId|accountId)/.test(route.path)).flatMap((own) => ["", "x"].map((suffix) => ({ role, route, own, suffix }))))
+	);
+	const attempt = async ({ role, route, own, suffix }: (typeof tries)[0]): Promise<void> => {
+		if (skipped.test(route.path) && route.method !== "GET") return;
+		calls++;
+		const url = fill(route.path, b, own, suffix);
+		const answer = await call(tokens[role], route.method, url, anyBody(b));
+		const name = `${role} ${route.method} ${route.path}${own ? " (in its own)" : ""}${suffix}`;
+		// (a refusal may repeat what the request said)
+		const leaked = answer.status < 400 ? secrets.filter((secret) => answer.text.includes(secret)) : [];
+		if (leaked.length) check(name, false, `answers with ${leaked.join(", ")}: ${answer.text.slice(0, 200)}`);
+		if (answer.status === 0) check(name, false, "was not answered");
+		else if (answer.status >= 500) broken.add(`${route.method} ${route.path}${suffix && " (malformed id)"}: ${answer.status} ${answer.text.replace(/\s+/g, " ").slice(0, 160)}`);
+	};
+	// (first what only reads: the rest changes what A has)
+	await inParallel(tries.filter((one) => one.route.method === "GET"), attempt);
+	await inParallel(tries.filter((one) => one.route.method !== "GET"), attempt);
+	const still = await one(`SELECT count(*)::int AS n FROM platform.group_member WHERE group_id = $1`, [a.group.id]);
+	check("the users of A were still in its group", still.n >= 3, still);
+	const after = await snapshot(b.accountId);
+	const touched = Object.keys(before).filter((table) => before[table] !== after[table]);
+	check(`nothing of B changed after ${calls} calls to ${all.length} routes`, touched.length === 0, touched);
+	if (broken.size) console.log(`\nRoutes that answered with an error of their own (${broken.size}):\n  ${[...broken].join("\n  ")}`);
+
+	// (what the sweep did to A does not matter: these are of B)
+	await refused("an account with organizations is not deleted", call(root, "DELETE", `/account/${b.accountId}`));
+	await must("B deletes its organization", call(b.token, "DELETE", `/organization/id/${b.org.id}`));
+	await must("and its site", call(b.token, "DELETE", `/building/${b.building.id}`));
+	await must("the platform deletes the account", call(root, "DELETE", `/account/${b.accountId}`));
+};
+
+main()
+	.catch((error) => check("the test", false, error instanceof Error ? error.stack : String(error)))
+	.finally(() => {
+		console.log(failed ? `\n${failed} failed` : "\nall right");
+		void db.end().then(() => process.exit(failed ? 1 : 0));
+	});
