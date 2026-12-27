@@ -14,6 +14,7 @@ import { getAxiosInstance } from "../tools/axiosIntance";
 import axiosErrorHandler from "../tools/axiosErrorHandler";
 import MobileOrientationForm from "../components/Tools/MobileOrientationForm";
 import MobileMotionForm from "../components/Tools/MobileMotionForm";
+import { distinctGroupsOfTopics } from "../tools/distinctAcronyms";
 import styled from "styled-components";
 import { AxiosResponse, AxiosError } from "axios";
 import NatsConnect from "../tools/Natsconnection";
@@ -108,7 +109,7 @@ const MobileSensorsPage: FC<ChildrenProp> = ({ children }) => {
 
                 // every asset with at least one mobile sensor (admin_api already lists only those)
                 const mobileTopicsData: IMobileTopic[] = response.data;
-                const mobileTopics = mobileTopicsData.filter((mobileTopic) => isMobileSensorType(mobileTopic.sensorType));
+                const mobileTopics = distinctGroupsOfTopics(mobileTopicsData.filter((mobileTopic) => isMobileSensorType(mobileTopic.sensorType)));
                 if (mobileTopics.length !== 0) {
                     setMobileTopicsManaged(mobileTopics);
                     // the sensor chosen last time on this device, else the first one

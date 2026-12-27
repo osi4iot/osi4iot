@@ -352,7 +352,7 @@ const LinksEditor: FC<{ value: DataLink[] | undefined; onChange: (v: DataLink[])
                         <Input
                             aria-label="Address of the link"
                             aria-invalid={bad}
-                            placeholder="https://… or /grafana/…"
+                            placeholder="https://…"
                             value={l.url}
                             style={bad ? { borderColor: "#ef5b6b" } : undefined}
                             onChange={(e) => update(i, { url: e.target.value })}

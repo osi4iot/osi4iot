@@ -2,6 +2,7 @@ import { FeatureCollection } from 'geojson';
 
 export interface IBuilding {
     id: number;
+    accountId: number;
     // a building, or a land: with only the floor 0, the ground (docs/lugares_y_espacios.md)
     kind: "building" | "land";
     name: string;

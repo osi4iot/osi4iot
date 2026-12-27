@@ -2,7 +2,6 @@ import * as THREE from "three";
 import { AxiosProgressEvent } from "axios";
 import { IThreeMesh } from "../components/PlatformAssistant/DigitalTwin3DViewer/Types/threeInterfaces";
 import { PLATFORM_ASSISTANT_ROUTES } from "../components/PlatformAssistant/Utils/platformAssistantOptions";
-import { useSessionStore } from "../state/sessionStore";
 
 
 export const isRegistrationRequest = () => {
@@ -146,6 +145,7 @@ export const toFirstLetterUpperCase = (text: string) => {
 export const getPlatformAssistantPathForUserRole = (userRole: string) => {
     let platformAssistantPath = PLATFORM_ASSISTANT_ROUTES.HOME;
     if (userRole === "PlatformAdmin") platformAssistantPath = PLATFORM_ASSISTANT_ROUTES.PLATFORM_ADMIN;
+    else if (userRole === "AccountAdmin") platformAssistantPath = PLATFORM_ASSISTANT_ROUTES.ACCOUNT_ADMIN;
     else if (userRole === "OrgAdmin") platformAssistantPath = PLATFORM_ASSISTANT_ROUTES.ORG_ADMIN;
     else if (userRole === "GroupAdmin") platformAssistantPath = PLATFORM_ASSISTANT_ROUTES.GROUP_ADMIN;
     else if (userRole === "User") platformAssistantPath = PLATFORM_ASSISTANT_ROUTES.USER;
@@ -504,28 +504,6 @@ export const changeMaterialPropRecursively = (
             prop,
             propValue
         );
-    }
-}
-
-// Abre (o enfoca si ya está abierta) la pestaña de un dashboard de Grafana o de Node-RED
-export const openWindowTab = (url: string) => {
-    const serviceName = (url.split("/")[3]).split("_")[0];
-    let name = "";
-    if (serviceName === "grafana") {
-        name = (url.split("/")[6]).split("?")[0];
-    } else if (serviceName === "nodered") {
-        name = url.split("/")[3];
-    }
-
-    if (name !== "") {
-        const { windowObjectReferences, setWindowObjectReferences } = useSessionStore.getState();
-        if (!windowObjectReferences[name] || windowObjectReferences[name]?.closed) {
-            const windowObjectRef = window.open(url, name);
-            windowObjectRef?.focus();
-            setWindowObjectReferences({ ...windowObjectReferences, [name]: windowObjectRef });
-        } else {
-            windowObjectReferences[name]?.focus();
-        }
     }
 }
 

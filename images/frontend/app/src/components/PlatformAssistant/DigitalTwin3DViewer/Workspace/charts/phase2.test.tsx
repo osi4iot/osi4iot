@@ -66,7 +66,7 @@ describe("links", () => {
         expect(interpolateLink("https://x.org/d?v=${__value.raw}&s=${__series.name}&${__url_time_range}", { value: 1.5, seriesName: "Line 1", from: 10, to: 20 })).toBe(
             "https://x.org/d?v=1.5&s=Line%201&from=10&to=20",
         );
-        expect(interpolateLink("/grafana/d/abc?t=${__value.time}", { time: 5 })).toBe("/grafana/d/abc?t=5");
+        expect(interpolateLink("/page/abc?t=${__value.time}", { time: 5 })).toBe("/page/abc?t=5");
         expect(interpolateLink("javascript:alert(1)", {})).toBeNull();
         expect(interpolateLink("${__series.name}", { seriesName: "javascript:x" })).toBeNull();
         expect(interpolateTitle("Detail ${__series.name} = ${__value.raw}", { seriesName: "Ay", value: 2 })).toBe("Detail Ay = 2");

@@ -17,7 +17,6 @@ export const initialState = {
         name: "",
         acronym: "",
         orgId: 0,
-        folderPermission: "Viewer",
         natsAccessControl: "Pub & Sub",
         telegramInvitationLink: "",
         telegramChatId: "",

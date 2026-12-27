@@ -15,7 +15,6 @@ export interface IGroupInputData {
 	orgAcronym?: string;
     name: string;
     acronym: string;
-    folderPermission: string;
     telegramInvitationLink: string;
     telegramChatId: string;
 	// the places of its organization it has, when it is created (docs/lugares_y_espacios.md)

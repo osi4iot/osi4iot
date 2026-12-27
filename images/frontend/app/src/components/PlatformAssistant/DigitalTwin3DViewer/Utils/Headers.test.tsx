@@ -12,7 +12,6 @@ const props = (overrides: Record<string, unknown> = {}) => ({
     handleToggleActiveViewer: () => {},
     handleSetActiveViewer: () => {},
     handlePipelineLogsOpen: () => {},
-    handleOpenGrafanaDashboard: () => {},
     handleDigitalTwinStateShield: () => {},
     handleDeployPipeline: () => {},
     handleStopPipeline: () => {},

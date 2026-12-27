@@ -29,7 +29,6 @@ const groupManagedInitInputFormData = {
     name: "",
     acronym: "",
     orgId: 0,
-    folderPermission: "Viewer",
     telegramInvitationLink: "",
     telegramChatId: "",
 }
@@ -59,17 +58,6 @@ const FieldContainer = styled.div`
         width: 100%;
     }
 `;
-
-const folderPermissionOptions = [
-    {
-        label: "Viewer",
-        value: "Viewer"
-    },
-    {
-        label: "Editor",
-        value: "Editor"
-    }
-];
 
 
 const domainName = getDomainName();
@@ -104,7 +92,6 @@ const EditGroupManaged: FC<EditGroupManagedProps> = ({
         setIsSubmitting(true);
 
         const groupManagedUpdateData = {
-            folderPermission: values.folderPermission,
             telegramInvitationLink: values.telegramInvitationLink,
             telegramChatId: values.telegramChatId,
         }
@@ -128,7 +115,6 @@ const EditGroupManaged: FC<EditGroupManagedProps> = ({
     }
 
     const validationSchema = Yup.object().shape({
-        folderPermission: Yup.string().required('Required'),
         telegramInvitationLink: Yup.string().url("Enter a valid url").max(60, "The maximum number of characters allowed is 60").required('Required'),
         telegramChatId: Yup.string().max(15, "The maximum number of characters allowed is 15").required('Required'),
     });
@@ -170,13 +156,6 @@ const EditGroupManaged: FC<EditGroupManagedProps> = ({
                                         <label>NATS access control</label>
                                         <div>{groupsManaged[groupManagedRowIndex].natsAccessControl}</div>
                                     </FieldContainer>
-                                    <FormikControl
-                                        control='select'
-                                        label='Folder permission'
-                                        name="folderPermission"
-                                        options={folderPermissionOptions}
-                                        type='text'
-                                    />
                                     <FormikControl
                                         control='input'
                                         label='Telegram invitation link'

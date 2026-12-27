@@ -389,7 +389,6 @@ const hiddenColumnCondition = (col: any) => {
         col.accessor === "geoJsonData" ||
         col.accessor === "outerBounds" ||
         col.accessor === "gltfData" ||
-        col.accessor === "dashboardId" ||
         col.Header === "Building_Id" ||
         col.Header === "featureIndex" ||
         col.Header === "gltfFileName" ||
@@ -399,8 +398,7 @@ const hiddenColumnCondition = (col: any) => {
         col.Header === "maxNumResFemFiles" ||
         col.Header === "digitalTwinSimulationFormat" ||
         col.Header === "telegramInvitationLink" ||
-        col.Header === "telegramChatId" ||
-        col.Header === "dashboardUrl";
+        col.Header === "telegramChatId";
 
     return condition;
 };

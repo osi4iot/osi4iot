@@ -1,14 +1,15 @@
-// Platform admin → Sites (docs/lugares_y_espacios.md §5): the buildings and lands of the platform with their floors, the
+// Account admin → Sites (docs/lugares_y_espacios.md §5): the buildings and lands of the platform with their floors, the
 // plan of each one with the names of its spaces, which are changed there, and the organizations that have each site.
 import { FC, KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import styled from "styled-components";
 import { Building, Building2, ChevronDown, ChevronRight, Download, Layers, MapPin, Pencil, Plus, RefreshCw, Shapes, Trash2, Trees, Upload } from "lucide-react";
 import { toast } from "react-toastify";
-import { reloadTable, useTable } from "../../../state";
+import { reloadTable, usePersistentState, useTable } from "../../../state";
 import { panelColors as c, focusRing } from "../DigitalTwin3DViewer/AssistantPanel/controls";
 import { IBuilding } from "../TableColumns/buildingsColumns";
 import { IFloor } from "../TableColumns/floorsColumns";
 import { ISpace } from "../TableColumns/spaces";
+import { ACCOUNT_CHOSEN, accountNames } from "../AccountAdminOptions/accountModel";
 import FloorPlan from "../Utils/FloorPlan";
 import { useAdminApi } from "../Utils/useAdminApi";
 import { DeleteForm, FloorForm, SiteForm, UploadForm } from "./SitePanels";
@@ -335,6 +336,7 @@ const reloadAll = () => {
     reloadTable("buildings");
     reloadTable("floors");
     reloadTable("spaces");
+    reloadTable("accounts");
     // (the groups follow their spaces)
     reloadTable("groups");
     reloadTable("groupsManaged");
@@ -343,7 +345,12 @@ const reloadAll = () => {
 
 const SitesContainer: FC = () => {
     const { send } = useAdminApi();
-    const sites = useTable("buildings") as IBuilding[];
+    const accounts = useTable("accounts");
+    const names = useMemo(() => accountNames(accounts), [accounts]);
+    // (with several accounts: the sites of one, or all of them)
+    const [accountId, setAccountId] = usePersistentState<number | null>(ACCOUNT_CHOSEN, null);
+    const allSites = useTable("buildings") as IBuilding[];
+    const sites = useMemo(() => (names.has(accountId ?? 0) ? allSites.filter((s) => s.accountId === accountId) : allSites), [allSites, names, accountId]);
     const floors = useTable("floors") as IFloor[];
     const spaces = useTable("spaces") as ISpace[];
     const [search, setSearch] = useState("");
@@ -423,6 +430,24 @@ const SitesContainer: FC = () => {
         <Page>
             <Bar>
                 <h1>Sites</h1>
+                {names.size > 0 && (
+                    <select
+                        aria-label="Account"
+                        value={accountId ?? ""}
+                        onChange={(e) => {
+                            setAccountId(e.target.value ? Number(e.target.value) : null);
+                            setChosen(null);
+                            setPanel(null);
+                        }}
+                    >
+                        <option value="">All the accounts</option>
+                        {accounts.map((a) => (
+                            <option key={a.id} value={a.id}>
+                                {a.name}
+                            </option>
+                        ))}
+                    </select>
+                )}
                 <input type="search" aria-label="Search" placeholder="Search sites, floors and spaces" value={search} onChange={(e) => setSearch(e.target.value)} style={{ width: 240 }} />
                 <button type="button" className="primary" onClick={() => setPanel("new site")}>
                     <Plus size={14} /> New site
@@ -495,6 +520,8 @@ const SitesContainer: FC = () => {
                     {panel === "new site" && (
                         <SiteForm
                             site={null}
+                            accounts={accounts}
+                            accountId={accountId}
                             onCancel={cancel}
                             onDone={(name) => {
                                 setMade(name);
@@ -533,7 +560,7 @@ const SitesContainer: FC = () => {
                                 <i>{target ? <Layers size={20} /> : site.kind === "land" ? <Trees size={20} /> : <Building size={20} />}</i>
                                 <div>
                                     <h2>{target ? floorLabel(target) : site.name}</h2>
-                                    <span>{target ? site.name : site.kind === "land" ? "Land" : "Building"}</span>
+                                    <span>{[target ? site.name : site.kind === "land" ? "Land" : "Building", names.get(site.accountId)].filter(Boolean).join(" · ")}</span>
                                 </div>
                             </Heading>
                             <Bar>

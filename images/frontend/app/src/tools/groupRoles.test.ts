@@ -11,6 +11,7 @@ describe("roles en los grupos", () => {
         expect(isAdminOfSomeGroup("GroupAdmin", [{ id: 2, roleInGroup: "Editor" }])).toBe(false);
         expect(isAdminOfSomeGroup("GroupAdmin", groups)).toBe(true);
         expect(isAdminOfSomeGroup("OrgAdmin", [])).toBe(true);
+        expect(isAdminOfSomeGroup("AccountAdmin", [{ id: 1, roleInGroup: "Editor" }])).toBe(true);
         expect(isAdminOfSomeGroup("GroupAdmin", [])).toBe(true); // cargando
     });
 });

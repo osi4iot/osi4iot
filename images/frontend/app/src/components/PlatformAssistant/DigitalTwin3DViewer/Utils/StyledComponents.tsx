@@ -3,7 +3,6 @@ import {
     FaShareSquare, 
     FaFolderOpen, 
     FaFolderMinus, 
-    FaChartLine, 
     FaCheckCircle,
     FaRegStopCircle,
     FaQuestionCircle
@@ -119,10 +118,6 @@ const IconBaseStyles = `
 `;
 
 export const ExitIcon = styled(FaShareSquare as any)`
-    ${IconBaseStyles}
-`;
-
-export const DashboardIcon = styled(FaChartLine as any)`
     ${IconBaseStyles}
 `;
 

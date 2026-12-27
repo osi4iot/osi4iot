@@ -115,7 +115,7 @@ export const ChangeGroupHashModal: FC<ChangeGroupHashModalProps> = ({ groupId, r
     const [isSubmitting, setIsSubmitting] = useState(false);
     const title = "CHANGE GROUP HASH";
     const question = "Are you sure to change the group hash?";
-    const consequences = "The mqtt topics of this group must be change to reference to new the hash. Group hash used in dashboards are going to be updated automatically.";
+    const consequences = "The mqtt topics of this group must be change to reference to new the hash.";
     const width = 380;
     const { accessToken, refreshToken } = useAuthState();
     const authDispatch = useAuthDispatch();
@@ -193,7 +193,6 @@ export interface IGroupManaged {
     name: string;
     acronym: string;
     orgId: number;
-    folderPermission: string;
     groupUid: string;
     natsAccessControl: string;
     telegramInvitationLink: string;

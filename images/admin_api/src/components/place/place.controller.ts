@@ -91,7 +91,7 @@ class PlaceController implements IController {
 		}
 		const orgs = (await getOrganizationsManagedByUserId(user.id)).map((o) => Number(o.id));
 		const groups = (await getGroupsOfMemberByUserId(user.id)).map((g) => Number(g.orgId));
-		res.status(200).json(await getSpaces([...new Set([...orgs, ...groups])]));
+		res.status(200).json(await getSpaces([...new Set([...orgs, ...groups])], (await accountsAdministeredBy(user)) ?? []));
 	};
 
 	private patchSpace = async (req: Request, res: Response): Promise<void> => {

@@ -8,10 +8,11 @@ const dispatch = vi.fn();
 vi.mock("../../../contexts/authContext", () => ({ useAuthState: () => auth, useAuthDispatch: () => dispatch, logout: vi.fn() }));
 const reloadTable = vi.fn();
 const outline = { type: "FeatureCollection", features: [{ type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: [] } }] };
+const NONE: unknown[] = [];
 const tables: Record<string, unknown[]> = {
     buildings: [
-        { id: 1, name: "Main hall", kind: "building", address: "", city: "Barcelona", geoJsonData: outline },
-        { id: 2, name: "Yard", kind: "land", geoJsonData: outline },
+        { id: 1, accountId: 1, name: "Main hall", kind: "building", address: "", city: "Barcelona", geoJsonData: outline },
+        { id: 2, accountId: 2, name: "Yard", kind: "land", geoJsonData: outline },
     ],
     floors: [
         { id: 10, buildingId: 1, floorNumber: 0, name: "Ground", geoJsonData: outline },
@@ -22,7 +23,10 @@ const tables: Record<string, unknown[]> = {
         { id: 6, floorId: 20, buildingId: 2, name: "Plot 1", featureIndex: 1 },
     ],
 };
-vi.mock("../../../state", () => ({ useTable: (name: string) => tables[name] ?? [], reloadTable: (...a: unknown[]) => reloadTable(...a) }));
+vi.mock("../../../state", async () => {
+    const { usePersistentState } = await vi.importActual<typeof import("../../../state/uiStore")>("../../../state/uiStore");
+    return { usePersistentState, useTable: (name: string) => tables[name] ?? NONE, reloadTable: (...a: unknown[]) => reloadTable(...a) };
+});
 vi.mock("react-toastify", () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() } }));
 vi.mock("../Utils/FloorPlan", () => ({
     default: (p: { spaces: { id: number; name: string }[]; onSelect: (id: number) => void }) => (
@@ -36,6 +40,7 @@ vi.mock("../Utils/FloorPlan", () => ({
 const picked = vi.fn();
 vi.mock("../../../tools/useFilePicker", () => ({ pickLocalFiles: () => picked() }));
 
+import { useUiStore } from "../../../state/uiStore";
 import SitesContainer from "./SitesContainer";
 import OrgSitesField from "./OrgSitesField";
 
@@ -115,6 +120,21 @@ describe("the Sites page", () => {
         expect(urlOf(http.post)).toBe("building");
         expect(http.post.mock.calls[0][1]).toMatchObject({ name: "Field", kind: "land", buildingFileName: "new.geojson" });
     });
+    it("with several accounts, shows the sites of one and makes a new one in it", async () => {
+        tables.accounts = [{ id: 1, name: "Main" }, { id: 2, name: "Acme" }];
+        render(<SitesContainer />);
+        fireEvent.change(screen.getByLabelText("Account"), { target: { value: "2" } });
+        expect(screen.queryByText("Main hall")).toBeNull();
+        expect(screen.getByText("Land · Acme")).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: "New site" }));
+        fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Hall 2" } });
+        await pick("Choose the GeoJSON file");
+        http.post.mockResolvedValue({ data: {} });
+        await act(async () => fireEvent.click(screen.getByRole("button", { name: "Create" })));
+        expect(http.post.mock.calls[0][1]).toMatchObject({ name: "Hall 2", accountId: 2 });
+        delete tables.accounts;
+        useUiStore.getState().reset();
+    });
     it("deletes what is in use only when it is asked again", async () => {
         render(<SitesContainer />);
         fireEvent.click(screen.getByText("Floor 0 · Ground"));
@@ -136,5 +156,10 @@ describe("the sites of an organization", () => {
         expect((screen.getByLabelText("Main hall") as HTMLInputElement).disabled).toBe(true);
         fireEvent.click(screen.getByLabelText("Yard (land)"));
         expect(onChange).toHaveBeenCalledWith({ buildingIds: [1, 2], mainBuildingId: 1 });
+    });
+    it("are those of its account", () => {
+        render(<OrgSitesField accountId={2} value={{ buildingIds: [2], mainBuildingId: 2 }} onChange={vi.fn()} />);
+        expect(screen.queryByLabelText("Main hall")).toBeNull();
+        expect(screen.getByLabelText("Yard (land)")).toBeTruthy();
     });
 });

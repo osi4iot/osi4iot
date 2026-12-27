@@ -1,4 +1,5 @@
-import { FC, useState, SyntheticEvent, useEffect } from 'react';
+import { distinctAcronyms } from "../../../tools/distinctAcronyms";
+import { useMemo, FC, useState, SyntheticEvent, useEffect } from 'react';
 import styled from "styled-components";
 import { Formik, Form, FormikProps } from 'formik';
 import * as Yup from 'yup';
@@ -151,10 +152,11 @@ interface CreateAssetTypeProps {
 }
 
 const CreateAssetType: FC<CreateAssetTypeProps> = ({
-    orgsManagedTable,
+    orgsManagedTable: orgs,
     backToTable,
     refreshAssetTypes
 }) => {
+    const orgsManagedTable = useMemo(() => distinctAcronyms(orgs), [orgs]);
     const [isSubmitting, setIsSubmitting] = useState(false);
     const { accessToken, refreshToken } = useAuthState();
     const authDispatch = useAuthDispatch();

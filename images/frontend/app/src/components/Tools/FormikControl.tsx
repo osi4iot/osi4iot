@@ -7,7 +7,7 @@ import { Options } from "react-select";
 import Textarea from "./Textarea";
 
 interface IOption {
-    value: string | boolean;
+    value: string | boolean | number;
     label: string;
 }
 

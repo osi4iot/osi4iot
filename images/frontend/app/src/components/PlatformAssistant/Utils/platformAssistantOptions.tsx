@@ -3,6 +3,7 @@ export const PLATFORM_ASSISTANT_OPTION = {
     USER: "User",
     GROUP_ADMIN: "Group_Admin",
     ORG_ADMIN: "Organization_Admin",
+    ACCOUNT_ADMIN: "Account_Admin",
     PLATFORM_ADMIN: "Platform_Admin",
 }
 
@@ -11,6 +12,7 @@ export const PLATFORM_ASSISTANT_ROUTES = {
     USER: "/platform_assistant/user",
     GROUP_ADMIN: "/platform_assistant/group",
     ORG_ADMIN: "/platform_assistant/org",
+    ACCOUNT_ADMIN: "/platform_assistant/account",
     PLATFORM_ADMIN: "/platform_assistant/admin",
 }
 
@@ -21,9 +23,14 @@ export const PLATFORM_ASSISTANT_HOME_OPTIONS = {
     TUTORIAL: "Tutorial",
 }
 
-export const PLATFORM_ADMIN_OPTIONS = {
-    ORGS: "Organizations",
+export const ACCOUNT_ADMIN_OPTIONS = {
+    ACCOUNTS: "Accounts",
+    USERS: "Account users",
     SITES: "Sites",
+    ORGS: "Organizations",
+}
+
+export const PLATFORM_ADMIN_OPTIONS = {
     GLOBAL_USERS: "Global users",
     REFRESH_TOKENS: "Refresh tokens",
     SKILLS: "Skills",

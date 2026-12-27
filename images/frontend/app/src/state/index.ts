@@ -8,5 +8,5 @@ export type { LayerScope } from "./layerScope";
 export { useTable, useTableQuery, useMlModelsInGroup, useTablesPending, reloadTable, reloadTables, setTableData, getTableData } from "./tables";
 export type { TableName, TableTypes } from "./tableResources";
 export { usePersistentState, useUiStore } from "./uiStore";
-export { useSessionStore, useUserRole, useIsPlatformAdmin, useIsOrgAdmin, useIsGroupAdmin, useWindowObjectReferences } from "./sessionStore";
+export { useSessionStore, useUserRole, useIsPlatformAdmin, useIsAccountAdmin, useIsOrgAdmin, useIsGroupAdmin } from "./sessionStore";
 export { resetAllState } from "./resetAll";

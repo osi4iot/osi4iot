@@ -1,8 +1,10 @@
-import React, { FC, useState, useCallback } from 'react'
+import React, { FC, useState, useCallback, useMemo } from 'react'
 import { Landmark, MapPin } from 'lucide-react';
 import { DeleteOrgModal, EditOrg, IOrganization } from '../TableColumns/organizationsColumns';
 import CardList, { CardSort, CardView } from '../Utils/CardList';
-import { byText, CARD_COLORS, newestFirst, placeText, serviceTags } from '../Utils/cardModel';
+import { byText, CARD_COLORS, newestFirst, optionFilter, placeText, serviceTags } from '../Utils/cardModel';
+import { useTable } from '../../../state';
+import { accountNames } from '../AccountAdminOptions/accountModel';
 import CreateOrganization from './CreateOrganization';
 import EditOrganization from './EditOrganization';
 import { ORGS_OPTIONS } from '../Utils/platformAssistantOptions';
@@ -25,6 +27,8 @@ export interface IOrgAdminData {
 export interface IOrgInputData {
     name: string;
     acronym: string;
+    // (with several accounts: that of its sites)
+    accountId?: number;
     // its main site and all of them
     buildingId: number;
     buildingIds?: number[];
@@ -41,7 +45,8 @@ const initialOrgData = {
     name: "",
     acronym: "",
     role: "Generic",
-    buildingId: 1,
+    // (the form takes the first one of the account)
+    buildingId: 0,
     natsAccessControl: "Pub & Sub",
     llmEnabled: false,
     llmProviderUrl: "https://api.openai.com/v1",
@@ -71,6 +76,13 @@ const OrgsContainer: FC<OrgsContainerProps> = ({ organizations, refreshOrgs }) =
     const orgsOptionToShow = useOrgsOptionToShow();
     const [orgInputData, setOrgInputData] = useState<IOrgInputData>(initialOrgData)
 
+    const accounts = useTable("accounts");
+    const names = useMemo(() => accountNames(accounts), [accounts]);
+    const filters = useMemo(
+        () => optionFilter("Account", "All the accounts", names.size ? organizations : [], (o) => o.accountId, (o) => names.get(o.accountId) ?? ""),
+        [names, organizations],
+    );
+
     const showOrgsTableOption = useCallback(() => {
         setOrgsOptionToShow(orgsDispatch, { orgsOptionToShow: ORGS_OPTIONS.TABLE });
         setOrgInputData(initialOrgData);
@@ -83,7 +95,7 @@ const OrgsContainer: FC<OrgsContainerProps> = ({ organizations, refreshOrgs }) =
             icon: <Landmark size={22} />,
             color: CARD_COLORS.blue,
             lines: [{ icon: <MapPin size={14} />, text: placeText(o) }],
-            tags: [...(o.role && o.role !== "Generic" ? [{ label: o.role, color: CARD_COLORS.teal, title: "Role" }] : []), ...serviceTags(o)],
+            tags: [...(names.has(o.accountId) ? [{ label: names.get(o.accountId)!, color: CARD_COLORS.violet, title: "Account" }] : []), ...(o.role && o.role !== "Generic" ? [{ label: o.role, color: CARD_COLORS.teal, title: "Role" }] : []), ...serviceTags(o)],
             actions: (
                 <>
                     <EditOrg orgId={o.id} rowIndex={index} />
@@ -91,7 +103,7 @@ const OrgsContainer: FC<OrgsContainerProps> = ({ organizations, refreshOrgs }) =
                 </>
             ),
         }),
-        [refreshOrgs],
+        [refreshOrgs, names],
     );
     
     return (
@@ -119,6 +131,7 @@ const OrgsContainer: FC<OrgsContainerProps> = ({ organizations, refreshOrgs }) =
                     card={card}
                     searchText={searchText}
                     sorts={SORTS}
+                    filters={filters}
                     itemName="organization"
                     reload={refreshOrgs}
                     onCreate={() => setOrgsOptionToShow(orgsDispatch, { orgsOptionToShow: ORGS_OPTIONS.CREATE_ORG })}

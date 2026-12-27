@@ -1,4 +1,5 @@
-import { FC, useState, SyntheticEvent, useEffect } from "react";
+import { distinctAcronyms } from "../../../tools/distinctAcronyms";
+import { useMemo, FC, useState, SyntheticEvent, useEffect } from "react";
 import { useTable } from "../../../state";
 import styled from "styled-components";
 import { Formik, Form, FormikProps } from "formik";
@@ -162,8 +163,10 @@ const CreateAssetS3Folder: FC<CreateAssetS3FolderProps> = ({ backToTable, refres
     const [isSubmitting, setIsSubmitting] = useState(false);
     const { accessToken, refreshToken } = useAuthState();
     const authDispatch = useAuthDispatch();
-    const orgsOfGroupManaged = useTable("orgsOfGroupsManaged");
-    const groupsManaged = useTable("groupsManaged");
+    const orgs = useTable("orgsOfGroupsManaged");
+    const groups = useTable("groupsManaged");
+    const orgsOfGroupManaged = useMemo(() => distinctAcronyms(orgs), [orgs]);
+    const groupsManaged = useMemo(() => distinctAcronyms(groups), [groups]);
     const assets = useTable("assets");
     const assetS3FolderDispatch = useAssetS3FolderDispatch();
     const [orgOptions, setOrgOptions] = useState<IOption[]>([]);

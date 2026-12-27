@@ -27,9 +27,6 @@ export interface ISensorType {
     isPredefined: boolean;
     isPredefinedString: string;
 	defaultMeasurements: Measurements;
-	// obsolete since the sensors have no dashboards (G2c)
-	dashboardRefreshString?: string;
-	dashboardTimeWindow?: string;   
 }
 
 interface DeleteSensorTypeModalProps {

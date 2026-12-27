@@ -1,7 +1,7 @@
 import OrgSitesField, { OrgSitesValue, sameSites } from "./OrgSitesField";
 import { useAdminApi } from "../Utils/useAdminApi";
 import { FC, SyntheticEvent, useEffect, useState } from "react";
-import { reloadTable } from "../../../state";
+import { reloadTable, useIsPlatformAdmin } from "../../../state";
 import styled from "styled-components";
 import { Formik, Form } from "formik";
 import * as Yup from "yup";
@@ -87,6 +87,8 @@ const roleOptions = [
 ];
 
 const EditOrganization: FC<EditOrganizationProps> = ({ organizations, refreshOrgs, backToTable }) => {
+    // (the GPU is given by the administrator of the platform)
+    const isPlatformAdmin = useIsPlatformAdmin();
     const [isSubmitting, setIsSubmitting] = useState(false);
     const orgsDispatch = useOrgsDispatch();
     const { accessToken, refreshToken } = useAuthState();
@@ -301,6 +303,7 @@ const EditOrganization: FC<EditOrganizationProps> = ({ organizations, refreshOrg
                                     <FormSection title="Sites">
                                         <OrgSitesField
                                             value={sites}
+                                            accountId={organizations[orgRowIndex].accountId}
                                             onChange={(value) => {
                                                 setSites(value);
                                                 setSitesProblem(null);
@@ -319,14 +322,16 @@ const EditOrganization: FC<EditOrganizationProps> = ({ organizations, refreshOrg
                                     options={natsAccessControlOptions}
                                     type="text"
                                 />
-                                <FormikControl
-                                    control="select"
-                                    label="Enable GPU usage"
-                                    name="gpuUsageEnabled"
-                                    options={enableDisableOptions}
-                                    type="text"
-                                    onChange={(e) => onEnableGpuUsageChange(e, formik)}
-                                />
+                                {isPlatformAdmin && (
+                                    <FormikControl
+                                        control="select"
+                                        label="Enable GPU usage"
+                                        name="gpuUsageEnabled"
+                                        options={enableDisableOptions}
+                                        type="text"
+                                        onChange={(e) => onEnableGpuUsageChange(e, formik)}
+                                    />
+                                )}
                                 <FormikControl
                                     control="select"
                                     label="Enable knowledge base (RAG)"

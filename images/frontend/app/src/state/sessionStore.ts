@@ -1,10 +1,10 @@
-// Datos de la sesión del usuario (Zustand): rol y número de elementos que gestiona, y las pestañas de
-// dashboards abiertas. Sustituye a la parte no tabular de PlatformAssistantContext.
+// Datos de la sesión del usuario (Zustand): rol y número de elementos que gestiona.
 import { create } from "zustand";
 
 export interface UserRoleData {
     userRole: string;
-    numOrganizationManaged: number;
+    numAccountsManaged: number;
+    numOrganizationsManaged: number;
     numGroupsManaged: number;
     numAssetTypesManaged: number;
     numAssetsManaged: number;
@@ -14,33 +14,30 @@ export interface UserRoleData {
 }
 
 interface SessionState extends UserRoleData {
-    windowObjectReferences: Record<string, Window | null>;
     setUserRole: (data: Partial<UserRoleData>) => void;
-    setWindowObjectReferences: (refs: Record<string, Window | null>) => void;
     reset: () => void;
 }
 
-const initialSession: UserRoleData & { windowObjectReferences: Record<string, Window | null> } = {
+const initialSession: UserRoleData = {
     userRole: "unknown",
-    numOrganizationManaged: 0,
+    numAccountsManaged: 0,
+    numOrganizationsManaged: 0,
     numGroupsManaged: 0,
     numAssetTypesManaged: 0,
     numAssetsManaged: 0,
     numSensorsManaged: 0,
     numDigitalTwinsManaged: 0,
     numMLModelsManaged: 0,
-    windowObjectReferences: {},
 };
 
 export const useSessionStore = create<SessionState>()((set) => ({
     ...initialSession,
     setUserRole: (data) => set({ ...data }),
-    setWindowObjectReferences: (windowObjectReferences) => set({ windowObjectReferences }),
     reset: () => set({ ...initialSession }),
 }));
 
 export const useUserRole = () => useSessionStore((s) => s.userRole);
 export const useIsPlatformAdmin = () => useSessionStore((s) => s.userRole === "PlatformAdmin");
+export const useIsAccountAdmin = () => useSessionStore((s) => s.userRole === "AccountAdmin");
 export const useIsOrgAdmin = () => useSessionStore((s) => s.userRole === "OrgAdmin");
 export const useIsGroupAdmin = () => useSessionStore((s) => s.userRole === "GroupAdmin");
-export const useWindowObjectReferences = () => useSessionStore((s) => s.windowObjectReferences);

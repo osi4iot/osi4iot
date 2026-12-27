@@ -43,7 +43,7 @@ vi.mock("../../../contexts/groupsOptions", () => ({
     useGroupInputData: () => input,
 }));
 const input = {
-    name: "G", acronym: "G", folderPermission: "Viewer", telegramInvitationLink: "https://t.me/x", telegramChatId: "1",
+    name: "G", acronym: "G", telegramInvitationLink: "https://t.me/x", telegramChatId: "1",
     natsAccessControl: "Pub & Sub", llmEnabled: false, gpuUsageEnabled: false, timezone: "",
 };
 

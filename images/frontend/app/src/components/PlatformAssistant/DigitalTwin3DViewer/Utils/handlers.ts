@@ -40,7 +40,6 @@ interface HandlersParams {
     isAssistantPanelShown: boolean;
     isPipelineLogsOpen: boolean;
     isPipelineUiChanged: boolean;
-    openDashboardTab: (url: string) => void;
     // el panel del asistente estaba abierto en el visor al pasar al pipeline: se vuelve a abrir al volver
     reopenAssistantPanelRef?: { current: boolean };
 }
@@ -148,19 +147,6 @@ export const createHandlers = (
         }
     };
 
-    const handleOpenGrafanaDashboard = () => {
-        const { digitalTwinSelected, openDashboardTab } = params;
-
-        if (digitalTwinSelected) {
-            const dashboardUrl = digitalTwinSelected.dashboardUrl;
-            if (dashboardUrl.slice(0, 7) === "Warning") {
-                toast.warning(dashboardUrl);
-            } else {
-                openDashboardTab(dashboardUrl);
-            }
-        }
-    };
-
     // The logs belong to the pipeline view (their button is only there). Both panels dock on the right,
     // so opening the logs closes the assistant panel when it is shown there (digital twins without a 3D model).
     const handlePipelineLogsOpen = () => {
@@ -252,7 +238,6 @@ export const createHandlers = (
         handleGetLastMeasurementsButton,
         handleLockReadMeasurementsButtonClick,
         handleAssistantPanelOpenAndClose,
-        handleOpenGrafanaDashboard,
         handlePipelineLogsOpen,
         handleSetPipelineLogsOpen,
         handlePipelineUiChanged,

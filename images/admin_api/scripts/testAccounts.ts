@@ -206,6 +206,12 @@ const main = async (): Promise<void> => {
 	check("A is AccountAdmin", (await json(a.token, "/auth/user_managed_components")).userRole === "AccountAdmin");
 	check("the platform sees the two", (await json(root, "/accounts/user_managed/")).length >= 3);
 	await refused("A makes an account", call(a.token, "POST", "/account", { name: "x", acronym: "X" }));
+	// (its viewer and its editor have not signed in yet)
+	await must("A sees the users of its account", call(a.token, "GET", `/account/${a.accountId}/users`));
+	await must("and those of its organizations", call(a.token, "GET", "/organization_users/user_orgs_managed/"));
+	await must("the platform sees all the users", call(root, "GET", "/application/global_users/"));
+	const spaces = await json(a.token, "/building_spaces/user_groups_managed/");
+	check("A sees the spaces of its sites", spaces.length === 1 && Number(spaces[0].buildingId) === Number(a.building.id), spaces);
 	await refused("A names an administrator of its account", call(a.token, "POST", `/account/${a.accountId}/users`, { users: [user("markaother")], role: "Admin" }));
 	await refused("A makes a site in B", call(a.token, "POST", "/building", { ...a.site, name: "Another", accountId: Number(b.accountId) }));
 	await refused("A makes an organization in the site of B", call(a.token, "POST", "/organization", { ...a.organization, name: "Other", acronym: "OTH", buildingId: Number(b.building.id) }));

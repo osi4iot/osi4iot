@@ -1,5 +1,5 @@
 // Menú lateral del asistente de la plataforma: capas (Home, User, Group admin, Organization admin,
-// Platform admin) con sus secciones. La sección abierta de cada capa vive en el almacén de la interfaz
+// Account admin, Platform admin) con sus secciones. La sección abierta de cada capa vive en el almacén de la interfaz
 // ("<capa>.optionToShow"), el mismo valor que lee cada capa; así el menú y la capa siempre coinciden.
 import {
     BellRing,
@@ -7,6 +7,7 @@ import {
     BookOpenText,
     Box,
     BrainCircuit,
+    Briefcase,
     Building,
     ClipboardCheck,
     ServerCog,
@@ -31,6 +32,7 @@ import {
     Wrench,
 } from "lucide-react";
 import {
+    ACCOUNT_ADMIN_OPTIONS,
     GROUP_ADMIN_OPTIONS,
     ORG_ADMIN_OPTIONS,
     PLATFORM_ADMIN_OPTIONS,
@@ -39,7 +41,7 @@ import {
     USER_OPTIONS,
 } from "../PlatformAssistant/Utils/platformAssistantOptions";
 
-export type LayerKey = "home" | "user" | "group" | "org" | "admin";
+export type LayerKey = "home" | "user" | "group" | "org" | "account" | "admin";
 
 export interface NavSection {
     option: string;
@@ -96,7 +98,7 @@ export const NAV_LAYERS: NavLayer[] = [
         icon: Users,
         route: PLATFORM_ASSISTANT_ROUTES.GROUP_ADMIN,
         defaultOption: GROUP_ADMIN_OPTIONS.GROUPS_MANAGED,
-        roles: ["GroupAdmin", "OrgAdmin", "PlatformAdmin"],
+        roles: ["GroupAdmin", "OrgAdmin", "AccountAdmin", "PlatformAdmin"],
         sections: [
             { option: GROUP_ADMIN_OPTIONS.GROUPS_MANAGED, label: "Groups managed", icon: UsersRound },
             { option: GROUP_ADMIN_OPTIONS.GROUP_MEMBERS, label: "Group members", icon: UserPlus , adminOnly: true },
@@ -118,7 +120,7 @@ export const NAV_LAYERS: NavLayer[] = [
         icon: Landmark,
         route: PLATFORM_ASSISTANT_ROUTES.ORG_ADMIN,
         defaultOption: ORG_ADMIN_OPTIONS.ORGS_MANAGED,
-        roles: ["OrgAdmin", "PlatformAdmin"],
+        roles: ["OrgAdmin", "AccountAdmin", "PlatformAdmin"],
         sections: [
             { option: ORG_ADMIN_OPTIONS.ORGS_MANAGED, label: "Orgs managed", icon: Landmark },
             { option: ORG_ADMIN_OPTIONS.ORG_USERS, label: "Org users", icon: Users },
@@ -131,15 +133,27 @@ export const NAV_LAYERS: NavLayer[] = [
         ],
     },
     {
+        key: "account",
+        label: "Account admin",
+        icon: Briefcase,
+        route: PLATFORM_ASSISTANT_ROUTES.ACCOUNT_ADMIN,
+        defaultOption: ACCOUNT_ADMIN_OPTIONS.ACCOUNTS,
+        roles: ["AccountAdmin", "PlatformAdmin"],
+        sections: [
+            { option: ACCOUNT_ADMIN_OPTIONS.ACCOUNTS, label: "Accounts", icon: Briefcase },
+            { option: ACCOUNT_ADMIN_OPTIONS.USERS, label: "Account users", icon: Users },
+            { option: ACCOUNT_ADMIN_OPTIONS.SITES, label: "Sites", icon: Building },
+            { option: ACCOUNT_ADMIN_OPTIONS.ORGS, label: "Organizations", icon: Landmark },
+        ],
+    },
+    {
         key: "admin",
         label: "Platform admin",
         icon: ShieldCheck,
         route: PLATFORM_ASSISTANT_ROUTES.PLATFORM_ADMIN,
-        defaultOption: PLATFORM_ADMIN_OPTIONS.SITES,
+        defaultOption: PLATFORM_ADMIN_OPTIONS.GLOBAL_USERS,
         roles: ["PlatformAdmin"],
         sections: [
-            { option: PLATFORM_ADMIN_OPTIONS.SITES, label: "Sites", icon: Building },
-            { option: PLATFORM_ADMIN_OPTIONS.ORGS, label: "Organizations", icon: Landmark },
             { option: PLATFORM_ADMIN_OPTIONS.GLOBAL_USERS, label: "Global users", icon: Globe },
             { option: PLATFORM_ADMIN_OPTIONS.REFRESH_TOKENS, label: "Refresh tokens", icon: KeyRound },
             { option: PLATFORM_ADMIN_OPTIONS.SKILLS, label: "Skills", icon: Sparkles },

@@ -6,7 +6,6 @@ export interface IDigitalTwin {
     digitalTwinUid: string;
     description: string;
     type: string;
-    dashboardId: string;
     gltfFileName: string;
     gltfFileLastModifDateString: string;
     femSimDataFileName: string;
@@ -24,7 +23,6 @@ export interface IDigitalTwin {
     // archivo del que se cargó el formato de simulación ("-": ninguno)
     digitalTwinSimulationFormatFileName?: string;
     digitalTwinSimulationFormatLastModifDate?: string;
-    dashboardUrl: string;
     digitalTwinRef: string;
     sensorsRef: string[];
     numGltfFilesLocallyStored: number;

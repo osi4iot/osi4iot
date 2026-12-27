@@ -39,7 +39,7 @@ import { sanitizeAnimationCommand, sanitizeViewerCommand, sendAnimationCommand, 
 import { useAuthDispatch, useAuthState, useLoggedUserLogin } from "../../../../contexts/authContext/authContext";
 import { PipelineLog } from "../Pipeline/PipelineLogs";
 import { appendCapped, capLogs } from "../Pipeline/pipelineLogsModel";
-import { axiosAuth, openWindowTab } from "../../../../tools/tools";
+import { axiosAuth } from "../../../../tools/tools";
 import { existFemResFileLocallyStored, readFemResFile, slideModelCacheKey, writeFemResFile } from "../../../../tools/fileSystem";
 import { isFemResultData, withDerived } from "../Objects/femDisplay";
 import { readFemSimulationInfo } from "../ViewerTools/ViewerUtils";
@@ -621,7 +621,6 @@ export const usePipelineLogs = (
     };
 };
 
-export const useOpenWindowTab = () => useCallback((url: string) => openWindowTab(url), []);
 
 export const useLegendRenderer = () => {
     const [legendRenderer, setLegendRenderer] = useState<THREE.WebGLRenderer | null>(null);

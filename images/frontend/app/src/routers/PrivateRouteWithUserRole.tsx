@@ -11,7 +11,7 @@ interface PrivateRouteWithUserRoleProps {
     roleRequired: string;
 }
 
-const userRolesArray = ["User", "GroupAdmin", "OrgAdmin", "PlatformAdmin"];
+const userRolesArray = ["User", "GroupAdmin", "OrgAdmin", "AccountAdmin", "PlatformAdmin"];
 
 export const PrivateRouteWithUserRole: FC<PrivateRouteWithUserRoleProps> = ({ children, roleRequired }) => {
     const location = useLocation();

@@ -3,7 +3,6 @@
 import { FC, ReactNode, useEffect, useRef } from "react";
 import styled, { css, keyframes } from "styled-components";
 import {
-    ChartLine,
     ChevronDown,
     Columns2,
     CircleStop,
@@ -367,9 +366,6 @@ interface HeaderProps {
     handleToggleActiveViewer: () => void;
     handleSetActiveViewer: (viewer: "3D" | "pipeline") => void;
     handlePipelineLogsOpen: () => void;
-    handleOpenGrafanaDashboard: () => void;
-    // the twin has a Grafana dashboard (those of before G4d, until they are deleted): its button
-    hasDashboard?: boolean;
     handleDigitalTwinStateShield: () => void;
     handleDeployPipeline: () => void;
     handleStopPipeline: () => void;
@@ -465,8 +461,6 @@ export const Header: FC<HeaderProps> = ({
     handleSetActiveViewer,
     handlePipelineLogsOpen,
     canEditPipeline = true,
-    handleOpenGrafanaDashboard,
-    hasDashboard = true,
     handleDigitalTwinStateShield,
     handleDeployPipeline,
     handleStopPipeline,
@@ -549,11 +543,6 @@ export const Header: FC<HeaderProps> = ({
             {pipelineErrors > 0 && <ErrorBadge aria-hidden="true">{pipelineErrors > 99 ? "99+" : pipelineErrors}</ErrorBadge>}
         </ToolButton>
     );
-    const dashboardButton = (
-        <ToolButton type="button" aria-label="Grafana dashboard" data-tooltip="Grafana dashboard" onClick={handleOpenGrafanaDashboard}>
-            <ChartLine aria-hidden="true" />
-        </ToolButton>
-    );
 
     return (
         <Bar ref={barRef} $left={left} $right={right} data-testid="viewer-top-bar">
@@ -617,7 +606,6 @@ export const Header: FC<HeaderProps> = ({
             <Spacer />
 
             {activeViewer === "3D" && workspaceControls}
-            {activeViewer === "3D" && hasDashboard && <Group>{dashboardButton}</Group>}
 
             {activeViewer === "pipeline" && (
                 <Group>
@@ -669,7 +657,6 @@ export const Header: FC<HeaderProps> = ({
                             {logsButton}
                         </>
                     )}
-                    {showOnlyPipelineViewer && hasDashboard && dashboardButton}
                 </Group>
             )}
 

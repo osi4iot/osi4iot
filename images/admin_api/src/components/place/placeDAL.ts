@@ -86,12 +86,14 @@ const SPACE_COLUMNS = `s.id, s.space_uid AS "spaceUid", s.floor_id AS "floorId",
 	f.floor_number AS "floorNumber", s.name, s.feature_index AS "featureIndex", s.geometry, s.outer_bounds AS "outerBounds"`;
 
 // the spaces of some organizations; null: all
-export const getSpaces = async (orgIds: number[] | null): Promise<ISpace[]> => {
+// of the sites of those organizations, and of all the sites of those accounts (null: all the spaces)
+export const getSpaces = async (orgIds: number[] | null, accountIds: number[] = []): Promise<ISpace[]> => {
 	const result = await readQuery(
 		`SELECT ${SPACE_COLUMNS} FROM platform.space s JOIN platform.floor f ON f.id = s.floor_id
 		WHERE $1::bigint[] IS NULL OR f.building_id IN (SELECT building_id FROM platform.org_building WHERE org_id = ANY($1::bigint[]))
+			OR s.account_id = ANY($2::bigint[])
 		ORDER BY f.building_id, f.floor_number, s.feature_index`,
-		[orgIds]
+		[orgIds, accountIds]
 	);
 	return result.rows as ISpace[];
 };

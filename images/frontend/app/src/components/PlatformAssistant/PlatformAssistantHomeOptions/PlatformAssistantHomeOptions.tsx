@@ -232,9 +232,6 @@ const getFetchFemResFileWorker = () => {
     return fetchFemResFileWorkerSingleton;
 };
 
-// Aviso de dashboards inexistentes una sola vez por cada carga de los gemelos digitales
-let lastDigitalTwinsWarningAt = 0;
-
 const sameBounds = (a: number[][], b: number[][]) => JSON.stringify(a) === JSON.stringify(b);
 
 const PlatformAssistantHomeOptions: FC<{}> = () => {
@@ -254,7 +251,6 @@ const PlatformAssistantHomeOptions: FC<{}> = () => {
     const onMap = useCallback((assets: IAsset[]) => assets.filter((asset) => asset.parentAssetId == null && !isConceptualAsset(asset)), []);
     const assetsTable = useMemo(() => onMap(allAssetsTable), [onMap, allAssetsTable]);
     const sensorsTable = useTable("sensors");
-    const digitalTwinsQuery = useTableQuery("digitalTwins");
     const digitalTwinsTable = useTable("digitalTwins");
     const assetS3FoldersTable = useTable("assetS3Folders");
     const tablesPending = useTablesPending(HOME_TABLES);
@@ -361,14 +357,6 @@ const PlatformAssistantHomeOptions: FC<{}> = () => {
         setInitialOuterBounds(computedOuterBounds);
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [computedOuterBounds]);
-
-    useEffect(() => {
-        const updatedAt = digitalTwinsQuery.dataUpdatedAt;
-        if (!updatedAt || updatedAt === lastDigitalTwinsWarningAt || !digitalTwinsQuery.data) return;
-        lastDigitalTwinsWarningAt = updatedAt;
-        const inexistentDashboards = digitalTwinsQuery.data.filter((dt) => dt.dashboardUrl?.slice(0, 7) === "Warning");
-        if (inexistentDashboards.length !== 0) toast.warning("Some dashboards no longer exist");
-    }, [digitalTwinsQuery.dataUpdatedAt, digitalTwinsQuery.data]);
 
     const refreshBuildings = useCallback(() => reloadTable("buildings"), []);
     const refreshFloors = useCallback(() => reloadTable("floors"), []);

@@ -1,4 +1,5 @@
-import { FC, useState, SyntheticEvent, useEffect } from "react";
+import { distinctAcronyms } from "../../../tools/distinctAcronyms";
+import { useMemo, FC, useState, SyntheticEvent, useEffect } from "react";
 import styled from "styled-components";
 import { Formik, Form, FormikProps } from "formik";
 import * as Yup from "yup";
@@ -145,7 +146,9 @@ interface CreateMlModelProps {
     groupsManaged: IGroupManaged[];
 }
 
-const CreateMlModel: FC<CreateMlModelProps> = ({ backToTable, refreshMlModels, orgsOfGroupManaged, groupsManaged }) => {
+const CreateMlModel: FC<CreateMlModelProps> = ({ backToTable, refreshMlModels, orgsOfGroupManaged: orgs, groupsManaged: groups }) => {
+    const orgsOfGroupManaged = useMemo(() => distinctAcronyms(orgs), [orgs]);
+    const groupsManaged = useMemo(() => distinctAcronyms(groups), [groups]);
     const [isSubmitting, setIsSubmitting] = useState(false);
     const { accessToken, refreshToken } = useAuthState();
     const authDispatch = useAuthDispatch();

@@ -41,6 +41,15 @@ describe("menú lateral del asistente", () => {
         expect(nav).not.toHaveTextContent("Platform admin");
     });
 
+    it("el administrador de una cuenta ve las capas de sus organizaciones, y no la de la plataforma", () => {
+        act(() => useSessionStore.getState().setUserRole({ userRole: "AccountAdmin" }));
+        renderAt("/platform_assistant", "home");
+        const nav = screen.getByRole("navigation");
+        expect(nav).toHaveTextContent("Account admin");
+        expect(nav).toHaveTextContent("Organization admin");
+        expect(nav).not.toHaveTextContent("Platform admin");
+    });
+
     it("al elegir una sección de otra capa se guarda la sección y se navega a la capa", () => {
         act(() => useSessionStore.getState().setUserRole({ userRole: "PlatformAdmin" }));
         renderAt("/platform_assistant", "home");

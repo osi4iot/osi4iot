@@ -1,5 +1,6 @@
 // Download and load the .zip of an asset template (stage G3c2; assetTemplatePackage.ts)
-import { FC, useRef, useState } from "react";
+import { distinctAcronyms } from "../../../tools/distinctAcronyms";
+import { useMemo, FC, useRef, useState } from "react";
 import { AxiosError } from "axios";
 import { Id, toast } from "react-toastify";
 import { axiosAuth, getDomainName, getProtocol } from "../../../tools/tools";
@@ -7,7 +8,7 @@ import { getAxiosInstance } from "../../../tools/axiosIntance";
 import { useAuthDispatch, useAuthState } from "../../../contexts/authContext";
 import { DownloadButton } from "../Utils/cardActions";
 import { downloadBlob } from "../DigitalTwin3DViewer/Workspace/viewerConfig";
-import { useTable } from "../../../state";
+import { useIsPlatformAdmin, useTable } from "../../../state";
 import { buildTemplateZip, importTemplateZip, readTemplateZip, TemplateFile, TemplatePackage, withViewerData } from "./assetTemplatePackage";
 import { viewerDataToTwin } from "./viewerDataTemplate";
 import { readModel } from "../DigitalTwin3DViewer/Workspace/viewerDataApi";
@@ -84,8 +85,9 @@ export const DownloadTemplateZip: FC<{ orgId: number | null; assetTypeId: number
 
 export const LoadTemplateZip: FC<{ reload: () => void }> = ({ reload }) => {
     const api = useAdminApi();
-    const { userRole } = useAuthState();
-    const orgsManaged = useTable("orgsManaged") as { id: number; acronym: string }[];
+    const isPlatformAdmin = useIsPlatformAdmin();
+    const orgs = useTable("orgsManaged");
+    const orgsManaged = useMemo(() => distinctAcronyms(orgs), [orgs]);
     const input = useRef<HTMLInputElement>(null);
     const [busy, setBusy] = useState(false);
 
@@ -102,7 +104,7 @@ export const LoadTemplateZip: FC<{ reload: () => void }> = ({ reload }) => {
     const load = async (file: File) => {
         // a platform administrator may load it for every organization: one copy of its files (stage G3d)
         const platform =
-            userRole === "PlatformAdmin" &&
+            isPlatformAdmin &&
             window.confirm("Load it as a template of the platform, for every organization? (Cancel: for one organization)");
         const orgId = platform ? orgsManaged[0]?.id ?? null : orgOf();
         if (orgId === null) return;

@@ -15,7 +15,7 @@ describe("página de inicio", () => {
         );
         expect(screen.getByRole("heading", { name: "Open-source platform for IoT and digital twins" })).toBeInTheDocument();
         expect(screen.getByRole("link", { name: "Open platform assistant" })).toHaveAttribute("href", "/platform_assistant");
-        expect(screen.getByRole("button", { name: "Dashboards" })).toBeInTheDocument();
+        expect(screen.queryByRole("button", { name: "Dashboards" })).not.toBeInTheDocument();
         // los conceptos solo tienen sentido con la escena
         expect(screen.queryByRole("group", { name: "Highlight a concept in the scene" })).not.toBeInTheDocument();
     });

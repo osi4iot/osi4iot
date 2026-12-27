@@ -119,7 +119,6 @@ const GroupsManagedContainer: FC<GroupsManagedContainerProps> = ({
             details: [
                 { label: "Id", value: g.id },
                 { label: "Group hash", value: g.groupUid, copy: true },
-                { label: "Folder permission", value: g.folderPermission },
                 { label: "Telegram", value: g.telegramInvitationLink, copy: true },
                 { label: "Telegram chat id", value: g.telegramChatId, copy: true },
             ],
@@ -141,7 +140,6 @@ const GroupsManagedContainer: FC<GroupsManagedContainerProps> = ({
                                 name: g.name,
                                 acronym: g.acronym,
                                 orgId: g.orgId,
-                                folderPermission: g.folderPermission,
                                 telegramInvitationLink: g.telegramInvitationLink,
                                 telegramChatId: g.telegramChatId,
                             }}

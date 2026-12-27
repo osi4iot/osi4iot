@@ -24,7 +24,7 @@ export const personCard = (p: IPerson): CardView => ({
     color: colorOf(p.login),
     lines: [
         { icon: <AtSign size={14} />, text: p.email },
-        { icon: <Clock size={14} />, text: p.lastSeenAtAge && `Last seen ${p.lastSeenAtAge} ago` },
+        { icon: <Clock size={14} />, text: p.lastSeenAtAge === "" ? "Has not signed in yet" : p.lastSeenAtAge && `Last seen ${p.lastSeenAtAge} ago` },
     ],
 });
 

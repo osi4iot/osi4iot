@@ -1,9 +1,10 @@
-// The forms of the side panel of Platform admin → Sites: a site, a floor, a new file for them and what is deleted.
+// The forms of the side panel of Account admin → Sites: a site, a floor, a new file for them and what is deleted.
 import { FC, FormEvent, ReactNode, useState } from "react";
 import { Upload } from "lucide-react";
 import FileDrop from "../../Tools/FileDrop";
 import formatDateString from "../../../tools/formatDate";
 import { pickLocalFiles } from "../../../tools/useFilePicker";
+import { IAccount } from "../AccountAdminOptions/accountModel";
 import { IBuilding } from "../TableColumns/buildingsColumns";
 import { IFloor } from "../TableColumns/floorsColumns";
 import { GraphForm as Form } from "../GroupAdminOptions/GraphAssetForm";
@@ -49,8 +50,16 @@ const ADDRESS = [
     ["country", "Country"],
 ] as const;
 
-export const SiteForm: FC<{ site: IBuilding | null; onDone: (name: string) => void; onCancel: () => void }> = ({ site, onDone, onCancel }) => {
+export const SiteForm: FC<{
+    site: IBuilding | null;
+    // of a new one: those it may be of, and the one it is offered
+    accounts?: IAccount[];
+    accountId?: number | null;
+    onDone: (name: string) => void;
+    onCancel: () => void;
+}> = ({ site, accounts = [], accountId, onDone, onCancel }) => {
     const { send } = useAdminApi();
+    const [account, setAccount] = useState((accounts.find((a) => a.id === accountId) ?? accounts[0])?.id);
     const [kind, setKind] = useState<SiteKind>(site?.kind ?? "building");
     const [values, setValues] = useState({
         name: site?.name ?? "",
@@ -72,6 +81,7 @@ export const SiteForm: FC<{ site: IBuilding | null; onDone: (name: string) => vo
             ? await send("patch", `building/${site.id}`, data)
             : await send("post", "building", {
                   ...data,
+                  ...(account !== undefined && { accountId: account }),
                   kind,
                   longitude: 0,
                   latitude: 0,
@@ -89,6 +99,18 @@ export const SiteForm: FC<{ site: IBuilding | null; onDone: (name: string) => vo
             <h2>{title}</h2>
             {!site && (
                 <>
+                    {accounts.length > 1 && (
+                        <label>
+                            Account
+                            <select value={account} onChange={(e) => setAccount(Number(e.target.value))}>
+                                {accounts.map((a) => (
+                                    <option key={a.id} value={a.id}>
+                                        {a.name}
+                                    </option>
+                                ))}
+                            </select>
+                        </label>
+                    )}
                     <label>
                         Kind
                         <select value={kind} onChange={(e) => setKind(e.target.value as SiteKind)}>

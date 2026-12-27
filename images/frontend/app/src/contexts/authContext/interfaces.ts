@@ -12,7 +12,6 @@ export interface AuthContextProps {
 	accessToken: string;
 	refreshToken: string;
 	expirationDate: string;
-	userRole: string;
 	numOrganizationManaged: number;
 	numGroupsManaged: number; 
 	numAssetTypesManaged: number;
@@ -28,7 +27,6 @@ export interface AuthActionPayload {
 	userName: string;
 	accessToken: string;
 	refreshToken: string;
-	userRole: string;
 	numOrganizationManaged: number;
 	numGroupsManaged: number;
 	numAssetTypesManaged: number;

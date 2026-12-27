@@ -267,7 +267,7 @@ const RemoveButton = styled.button`
 `;
 
 interface IOption {
-    value: string | boolean;
+    value: string | boolean | number;
     label: string;
 }
 

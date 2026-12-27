@@ -32,17 +32,6 @@ import { timeZoneOptions } from "../../../tools/timeZones";
 // the group's is for when it is not known (Telegram, voice notes).
 const timeZoneSelectOptions = timeZoneOptions();
 
-const folderPermissionOptions = [
-    {
-        label: "Viewer",
-        value: "Viewer",
-    },
-    {
-        label: "Editor",
-        value: "Editor",
-    },
-];
-
 const natsAccessControlOptions = [
     {
         label: "Subscribe & Publish",
@@ -153,7 +142,6 @@ const EditGroup: FC<EditGroupProps> = ({
             acronym: values.acronym,
             telegramInvitationLink: values.telegramInvitationLink,
             telegramChatId: values.telegramChatId,
-            folderPermission: values.folderPermission,
             natsAccessControl: values.natsAccessControl,
             llmEnabled: values.llmEnabled,
             gpuUsageEnabled: values.gpuUsageEnabled,
@@ -191,7 +179,6 @@ const EditGroup: FC<EditGroupProps> = ({
     const validationSchema = Yup.object().shape({
         name: Yup.string().max(190, "The maximum number of characters allowed is 200").required("Required"),
         acronym: Yup.string().max(25, "The maximum number of characters allowed is 25").required("Required"),
-        folderPermission: Yup.string().required("Required"),
         telegramInvitationLink: Yup.string()
             .url("Enter a valid url")
             .max(60, "The maximum number of characters allowed is 60")
@@ -219,13 +206,6 @@ const EditGroup: FC<EditGroupProps> = ({
                                 </FieldContainer>
                                 <FormikControl control="input" label="Group name" name="name" type="text" />
                                 <FormikControl control="input" label="Group acronym" name="acronym" type="text" />
-                                <FormikControl
-                                    control="select"
-                                    label="Folder permission"
-                                    name="folderPermission"
-                                    options={folderPermissionOptions}
-                                    type="text"
-                                />
                                 <FormikControl
                                     control="select"
                                     label="NATS access control"

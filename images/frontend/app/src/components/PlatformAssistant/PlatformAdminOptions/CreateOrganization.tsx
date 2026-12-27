@@ -1,6 +1,6 @@
 import OrgSitesField from "./OrgSitesField";
 import { FC, useState, SyntheticEvent } from "react";
-import { reloadTable } from "../../../state";
+import { reloadTable, useIsPlatformAdmin, usePersistentState, useTable } from "../../../state";
 import styled from "styled-components";
 import { Formik, Form } from "formik";
 import * as Yup from "yup";
@@ -14,6 +14,8 @@ import { setOrgsOptionToShow, useOrgsDispatch } from "../../../contexts/orgsOpti
 import { ORGS_OPTIONS } from "../Utils/platformAssistantOptions";
 import { ISelectGlobalUser } from "../TableColumns/selectGlobalUserColumns";
 import SelectGlobalUsers from "./SelectGlobalUsers";
+import { ACCOUNT_CHOSEN } from "../AccountAdminOptions/accountModel";
+import { IBuilding } from "../TableColumns/buildingsColumns";
 import { IOrgInputData } from "./OrgContainer";
 import {
     LLM_PROVIDER_DEFAULT_URLS,
@@ -86,6 +88,12 @@ const CreateOrganization: FC<CreateOrganizationProps> = ({
     orgInputData,
     setOrgInputData,
 }) => {
+    // (the GPU is given by the administrator of the platform)
+    const isPlatformAdmin = useIsPlatformAdmin();
+    const accounts = useTable("accounts");
+    const [accountChosen] = usePersistentState<number | null>(ACCOUNT_CHOSEN, null);
+    const sites = useTable("buildings") as IBuilding[];
+    const sitesOfAccount = (accountId?: number) => sites.filter((s) => accountId === undefined || s.accountId === accountId);
     const [showCreateOrg, setShowCreateOrg] = useState(true);
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [selectedUsersArray, setSelectedUsersArray] = useState<ISelectGlobalUser[]>([]);
@@ -103,6 +111,10 @@ const CreateOrganization: FC<CreateOrganizationProps> = ({
         llmProviderApiKey?: string;
         llmAllowedModelsText?: string;
     } = { ...orgInputData };
+    if (!initialOrgData.buildingId) {
+        initialOrgData.accountId = (accounts.find((a) => a.id === accountChosen) ?? accounts[0])?.id;
+        initialOrgData.buildingId = sitesOfAccount(initialOrgData.accountId)[0]?.id ?? 0;
+    }
     if (selectedUsersArray.length !== 0) {
         const newOrgAdmins = selectedUsersArray.map((user) => {
             const orgAdminData = {
@@ -125,6 +137,7 @@ const CreateOrganization: FC<CreateOrganizationProps> = ({
     const validationSchema = Yup.object().shape({
         name: Yup.string().max(190, "The maximum number of characters allowed is 190").required("Required"),
         acronym: Yup.string().max(20, "The maximum number of characters allowed is 20").required("Required"),
+        buildingId: Yup.number().min(1, "An organization needs a site").required("Required"),
         llmProviderUrl: Yup.string().when("llmEnabled", {
             is: true,
             then: (schema) => schema.url("Enter a valid url").required("Required"),
@@ -175,7 +188,8 @@ const CreateOrganization: FC<CreateOrganizationProps> = ({
         const config = axiosAuth(accessToken);
 
         // The allowed models are edited as text, one id per line.
-        const { llmAllowedModelsText, ...orgData } = values as any;
+        // (its account is that of its sites)
+        const { llmAllowedModelsText, accountId: _account, ...orgData } = values as any;
         orgData.llmAllowedModels = parseAllowedModels(llmAllowedModelsText);
 
         setIsSubmitting(true);
@@ -264,8 +278,25 @@ const CreateOrganization: FC<CreateOrganizationProps> = ({
                                             type="select"
                                             options={roleOptions}
                                         />
+                                        {accounts.length > 1 && (
+                                            <FormikControl
+                                                control="select"
+                                                label="Account"
+                                                name="accountId"
+                                                options={accounts.map((a) => ({ label: a.name, value: a.id }))}
+                                                type="text"
+                                                onChange={(e: { value: number }) => {
+                                                    // its sites are others
+                                                    const first = sitesOfAccount(e.value)[0]?.id ?? 0;
+                                                    void formik.setFieldValue("accountId", e.value);
+                                                    void formik.setFieldValue("buildingIds", first ? [first] : []);
+                                                    void formik.setFieldValue("buildingId", first);
+                                                }}
+                                            />
+                                        )}
                                         <FormSection title="Sites">
                                             <OrgSitesField
+                                                accountId={formik.values.accountId}
                                                 value={{
                                                     buildingIds: formik.values.buildingIds ?? [formik.values.buildingId],
                                                     mainBuildingId: formik.values.buildingId,
@@ -283,14 +314,16 @@ const CreateOrganization: FC<CreateOrganizationProps> = ({
                                             options={natsAccessControlOptions}
                                             type="text"
                                         />
-                                        <FormikControl
-                                            control="select"
-                                            label="Enable GPU usage"
-                                            name="gpuUsageEnabled"
-                                            options={enableDisableOptions}
-                                            type="text"
-                                            onChange={(e) => onEnableGpuUsageChange(e, formik)}
-                                        />
+                                        {isPlatformAdmin && (
+                                            <FormikControl
+                                                control="select"
+                                                label="Enable GPU usage"
+                                                name="gpuUsageEnabled"
+                                                options={enableDisableOptions}
+                                                type="text"
+                                                onChange={(e) => onEnableGpuUsageChange(e, formik)}
+                                            />
+                                        )}
                                         <FormikControl
                                             control="select"
                                             label="Enable knowledge base (RAG)"

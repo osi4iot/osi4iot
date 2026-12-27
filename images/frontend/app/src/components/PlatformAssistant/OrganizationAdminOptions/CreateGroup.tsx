@@ -33,17 +33,6 @@ const timeZoneSelectOptions = timeZoneOptions();
 const domainName = getDomainName();
 const protocol = getProtocol();
 
-const folderPermissionOptions = [
-    {
-        label: "Viewer",
-        value: "Viewer",
-    },
-    {
-        label: "Editor",
-        value: "Editor",
-    },
-];
-
 const natsAccessControlOptions = [
     {
         label: "Subscribe & Publish",
@@ -75,10 +64,9 @@ const enableDisableOptions = [
 ];
 
 export const initialCreateGroupInputData = {
-    orgId: 1,
+    orgId: 0, // (GroupsContainer: the first one of those managed)
     name: "",
     acronym: "",
-    folderPermission: "Viewer",
     telegramInvitationLink: "",
     telegramChatId: "",
     groupPlaces: { mode: "all" as const, places: [] },
@@ -164,7 +152,6 @@ const CreateGroup: FC<CreateGroupProps> = ({
             acronym: values.acronym,
             telegramInvitationLink: values.telegramInvitationLink,
             telegramChatId: values.telegramChatId,
-            folderPermission: values.folderPermission,
             groupAdminDataArray: [...values.groupAdminDataArray],
             groupPlaces: values.groupPlaces,
             natsAccessControl: values.natsAccessControl,
@@ -207,7 +194,6 @@ const CreateGroup: FC<CreateGroupProps> = ({
     const validationSchema = Yup.object().shape({
         name: Yup.string().max(190, "The maximum number of characters allowed is 200").required("Required"),
         acronym: Yup.string().max(25, "The maximum number of characters allowed is 25").required("Required"),
-        folderPermission: Yup.string().required("Required"),
         telegramInvitationLink: Yup.string()
             .url("Enter a valid url")
             .max(60, "The maximum number of characters allowed is 60")
@@ -290,13 +276,6 @@ const CreateGroup: FC<CreateGroupProps> = ({
                                             control="input"
                                             label="Group acronym"
                                             name="acronym"
-                                            type="text"
-                                        />
-                                        <FormikControl
-                                            control="select"
-                                            label="Folder permission"
-                                            name="folderPermission"
-                                            options={folderPermissionOptions}
                                             type="text"
                                         />
                                         <FormikControl

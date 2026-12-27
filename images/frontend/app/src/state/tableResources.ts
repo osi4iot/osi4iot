@@ -1,7 +1,8 @@
 // Tablas que la plataforma pide al servidor: URL de cada una y la preparación de los datos que antes hacía
 // cada capa (XxxOptions.tsx) antes de guardarlos en PlatformAssistantContext. Las cinco capas aplicaban la
 // misma preparación a la misma tabla; solo cambian los edificios y las plantas de la capa del administrador
-// de la plataforma, que son todos (el resto de capas ve los de sus grupos gestionados).
+// de cuentas, que son todos los de sus cuentas (el resto de capas ve los de sus grupos gestionados).
+import { IAccount } from "../components/PlatformAssistant/AccountAdminOptions/accountModel";
 import { IBuilding } from "../components/PlatformAssistant/TableColumns/buildingsColumns";
 import { IFloor } from "../components/PlatformAssistant/TableColumns/floorsColumns";
 import { GroupPlacesRow } from "../components/PlatformAssistant/OrganizationAdminOptions/groupPlacesModel";
@@ -46,6 +47,7 @@ export interface IGeolocationMeasurement {
 export interface TableTypes {
     selectOrgUsers: ISelectOrgUser[];
     organizations: IOrganization[];
+    accounts: IAccount[];
     buildings: IBuilding[];
     floors: IFloor[];
     spaces: ISpace[];
@@ -160,13 +162,14 @@ const orgUsersTransform = (data: IOrgUser[]) =>
 
 export const TABLE_RESOURCES: { [K in TableName]: TableResource<TableTypes[K]> } = {
     selectOrgUsers: { path: "organization_users/user_groups_managed/", transform: withoutApiAdmin },
+    accounts: { path: "accounts/user_managed/" },
     organizations: { path: "organizations" },
     buildings: {
-        path: (scope) => (scope === "admin" ? "buildings" : "buildings/user_groups_managed/"),
+        path: (scope) => (scope === "account" ? "buildings" : "buildings/user_groups_managed/"),
         transform: formatCreatedUpdated,
     },
     floors: {
-        path: (scope) => (scope === "admin" ? "building_floors" : "building_floors/user_groups_managed/"),
+        path: (scope) => (scope === "account" ? "building_floors" : "building_floors/user_groups_managed/"),
         transform: formatCreatedUpdated,
     },
     // the spaces of the floors (docs/lugares_y_espacios.md): those of the same organizations as the buildings

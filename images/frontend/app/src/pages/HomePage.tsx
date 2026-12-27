@@ -15,7 +15,7 @@ import { useEnsureUserRole } from "../tools/useEnsureUserRole";
 import { usePlatformCounts } from "../components/Approvals/useApprovals";
 
 // Approvals and Alarms: only for the administrators of a group (or of an organization or the platform)
-const ADMIN_ROLES = ["GroupAdmin", "OrgAdmin", "PlatformAdmin"];
+const ADMIN_ROLES = ["GroupAdmin", "OrgAdmin", "AccountAdmin", "PlatformAdmin"];
 
 // La escena 3D (three.js, postprocesado) se descarga aparte para no retrasar el resto de la aplicación
 const HeroScene = lazy(() => import("../components/HomeHero/HeroScene"));
@@ -207,10 +207,6 @@ const PendingBadge = styled.span<{ $muted?: boolean }>`
     text-align: center;
 `;
 
-const SecondaryButton = styled.button`
-    ${secondary}
-`;
-
 // --- conceptos que resaltan su parte de la escena ---
 const Concepts = styled.div`
     position: absolute;
@@ -389,7 +385,6 @@ const HomePage: FC<{}> = () => {
         .filter(Boolean)
         .join(", ");
 
-    const openDashboards = () => window.open(`${protocol}://${domainName}/grafana/`, "_blank");
     const focused = CONCEPTS.find((c) => c.key === focus);
 
     return (
@@ -418,9 +413,6 @@ const HomePage: FC<{}> = () => {
                         <PrimaryLink end to="/platform_assistant">
                             Open platform assistant
                         </PrimaryLink>
-                        <SecondaryButton type="button" onClick={openDashboards}>
-                            Dashboards
-                        </SecondaryButton>
                         {showApprovals && (
                             <SecondaryLink
                                 end

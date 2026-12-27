@@ -22,7 +22,7 @@ import { GroupsProvider } from "../../../contexts/groupsOptions";
 import GroupsContainer from "./GroupsContainer";
 
 const group = {
-    id: 7, orgId: 1, name: "Elastic", acronym: "ELAS", folderPermission: "Viewer", groupUid: "u", telegramInvitationLink: "", telegramChatId: "",
+    id: 7, orgId: 1, name: "Elastic", acronym: "ELAS", groupUid: "u", telegramInvitationLink: "", telegramChatId: "",
     natsAccessControl: "Sub", gpuUsageEnabled: false, llmEnabled: true, ragEnabled: false, featureIndex: 1, isOrgDefaultGroup: "Generic",
 };
 const open = (natsAccessControl: string | null) =>

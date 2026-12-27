@@ -110,7 +110,7 @@ const customStyles = {
 }
 
 interface IOption {
-    value: string | boolean;
+    value: string | boolean | number;
     label: string;
 }
 

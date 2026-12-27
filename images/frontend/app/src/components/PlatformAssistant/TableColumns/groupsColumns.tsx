@@ -25,7 +25,6 @@ export interface IGroup {
     orgId: number;
     name: string;
     acronym: string;
-    folderPermission: string;
     groupUid: string;
     telegramInvitationLink: string;
     telegramChatId: string;
@@ -139,7 +138,6 @@ export const EditGroup: FC<EditGroupProps> = ({ rowIndex, groupId, groupInputDat
 export const groupInputDataOf = (group: IGroup): IGroupInputData => ({
     name: group.name,
     acronym: group.acronym,
-    folderPermission: group.folderPermission,
     telegramInvitationLink: group.telegramInvitationLink,
     telegramChatId: group.telegramChatId,
     natsAccessControl: group.natsAccessControl || "Pub & Sub",

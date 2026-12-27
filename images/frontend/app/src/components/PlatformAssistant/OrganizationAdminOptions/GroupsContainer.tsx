@@ -1,3 +1,4 @@
+import { distinctAcronyms } from "../../../tools/distinctAcronyms";
 import { FC, useCallback, useMemo } from "react";
 import { Landmark, MapPin, Users } from "lucide-react";
 import { useTable } from "../../../state";
@@ -22,7 +23,8 @@ interface GroupsContainerProps {
 const GroupsContainer: FC<GroupsContainerProps> = ({ groups, refreshGroups }) => {
     const groupsDispatch = useGroupsDispatch();
     const groupsOptionToShow = useGroupsOptionToShow();
-    const orgsManagedTable = useTable("orgsManaged");
+    const orgsManaged = useTable("orgsManaged");
+    const orgsManagedTable = useMemo(() => distinctAcronyms(orgsManaged), [orgsManaged]);
     const groupPlaces = useTable("groupPlaces");
     // por defecto, la primera organización gestionada; se respeta la elegida en el formulario al volver de
     // "Select user" (antes se sobrescribía siempre con la primera)
@@ -31,7 +33,7 @@ const GroupsContainer: FC<GroupsContainerProps> = ({ groups, refreshGroups }) =>
         () =>
             storedGroupData.orgAcronym
                 ? storedGroupData
-                : { ...storedGroupData, orgAcronym: orgsManagedTable[0]?.acronym ?? "" },
+                : { ...storedGroupData, orgId: orgsManagedTable[0]?.id ?? 0, orgAcronym: orgsManagedTable[0]?.acronym ?? "" },
         [storedGroupData, orgsManagedTable],
     );
     const rows = useMemo(() => {

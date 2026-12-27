@@ -19,7 +19,6 @@ import IAssetS3Folder from "../../TableColumns/assetS3FolderColumns";
 export interface SelectedObjectInfo {
     type: string;
     name: string;
-    dashboardId: string;
     topicId: string;
 }
 

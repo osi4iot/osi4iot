@@ -10,6 +10,7 @@ import RegisterPage from "../pages/RegisterPage";
 import { PrivateRoute } from "./PrivateRoute";
 import { PublicRoute } from "./PublicRoute";
 import PlatformAssistantPage from "../pages/PlatformAssistantPage";
+import PlatformAssistantPageAccount from "../pages/PlatformAssistantPageAccount";
 import PlatformAssistantPageAdmin from "../pages/PlatformAssistantPageAdmin";
 import PlatformAssistantPageGroup from "../pages/PlaformAssitantPageGroup";
 import PlatformAssistantPageOrg from "../pages/PlatformAssistantPageOrg";
@@ -69,6 +70,14 @@ const AppRouter: FC<{}> = () => {
                         element={
                             <PrivateRouteWithUserRole roleRequired="PlatformAdmin">
                                 <PlatformAssistantPageAdmin />
+                            </PrivateRouteWithUserRole>
+                        }
+                    />
+                    <Route
+                        path="/platform_assistant/account"
+                        element={
+                            <PrivateRouteWithUserRole roleRequired="AccountAdmin">
+                                <PlatformAssistantPageAccount />
                             </PrivateRouteWithUserRole>
                         }
                     />

@@ -99,7 +99,6 @@ import {
     useRefs,
     useChatMessages,
     usePipelineLogs,
-    useOpenWindowTab,
     useLegendRenderer,
     useFemResults,
     usePipelineActions,
@@ -581,7 +580,6 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
     }, [orgSelected, orgsOfGroupsManagedTable, dtGroup]);
     const legendRenderer = useLegendRenderer();
     const { connectionStatus, natsClient } = useNatsConnection();
-    const openDashboardTab = useOpenWindowTab();
     const { frameStore, handleImageUrlChange } = useImageFrame();
 
     const {
@@ -834,7 +832,6 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
             isAssistantPanelShown: assistantPanelShown,
             isPipelineLogsOpen: state.isPipelineLogsOpen,
             isPipelineUiChanged: state.isPipelineUiChanged,
-            openDashboardTab,
             reopenAssistantPanelRef,
         },
         {
@@ -3344,7 +3341,6 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                                 genericObjectsVisibilityState={opts.genericObjectsVisibilityState}
                                 natsSubjectsData={digitalTwinGltfData.natsSubjectsData}
                                 topicIdBySensorRef={digitalTwinGltfData.topicIdBySensorRef}
-                                dashboardUrl={digitalTwinSelected?.dashboardUrl as string}
                                 sensorsOpacity={opts.sensorsOpacity}
                                 highlightAllSensors={opts.highlightAllSensors}
                                 showAllSensorsMarker={opts.showAllSensorsMarker}
@@ -3963,8 +3959,6 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                     handleToggleActiveViewer={handlers.handleToggleActiveViewer}
                     handleSetActiveViewer={handlers.handleSetActiveViewer}
                     handlePipelineLogsOpen={handlers.handlePipelineLogsOpen}
-                    handleOpenGrafanaDashboard={handlers.handleOpenGrafanaDashboard}
-                    hasDashboard={!!digitalTwinSelected?.dashboardUrl && !digitalTwinSelected.dashboardUrl.startsWith("Warning")}
                     handleDigitalTwinStateShield={handlers.handleDigitalTwinStateShield}
                     handleDeployPipeline={handleDeployPipeline}
                     handleStopPipeline={handleStopPipeline}

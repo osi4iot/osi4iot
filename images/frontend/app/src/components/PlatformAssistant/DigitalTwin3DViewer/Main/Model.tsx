@@ -108,7 +108,6 @@ interface ModelProps {
     genericObjectsVisibilityState: Record<string, ObjectVisibilityState>;
     natsSubjectsData: INatsSubjectData[];
     topicIdBySensorRef: Record<string, number>;
-    dashboardUrl: string;
     sensorsOpacity: number;
     highlightAllSensors: boolean;
     showAllSensorsMarker: boolean;

@@ -11,7 +11,7 @@ import { useAuthDispatch, useAuthState } from "../../../contexts/authContext";
 import { axiosAuth, getDomainName, getProtocol } from "../../../tools/tools";
 import { getAxiosInstance } from "../../../tools/axiosIntance";
 import axiosErrorHandler from "../../../tools/axiosErrorHandler";
-import { usePersistentState } from "../../../state";
+import { useIsPlatformAdmin, usePersistentState } from "../../../state";
 import { IOrgManaged } from "../TableColumns/organizationsManagedColumns";
 import { panelColors as c } from "../DigitalTwin3DViewer/AssistantPanel/controls";
 import {
@@ -424,7 +424,8 @@ interface FemUsageContainerProps {
 }
 
 const FemUsageContainer: FC<FemUsageContainerProps> = ({ orgsManaged }) => {
-    const { accessToken, refreshToken, userRole } = useAuthState();
+    const { accessToken, refreshToken } = useAuthState();
+    const isPlatformAdmin = useIsPlatformAdmin();
     const authDispatch = useAuthDispatch();
     const [orgId, setOrgId] = usePersistentState<number | null>("org.femUsage.orgId", null);
     const [month, setMonth] = usePersistentState<string>("org.femUsage.month", currentMonth());
@@ -521,7 +522,7 @@ const FemUsageContainer: FC<FemUsageContainerProps> = ({ orgsManaged }) => {
             {!selectedOrg && <Empty>You do not manage any organization.</Empty>}
 
             {settings && (
-                <LimitsCard settings={settings} editable={userRole === "PlatformAdmin"} saving={saving} onSave={saveSettings} />
+                <LimitsCard settings={settings} editable={isPlatformAdmin} saving={saving} onSave={saveSettings} />
             )}
 
             {summary && totals && (

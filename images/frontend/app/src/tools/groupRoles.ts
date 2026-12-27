@@ -1,5 +1,5 @@
 // The roles of a user in the groups (README, "Permissions"): Viewer < Editor < Admin. The administrators of the
-// platform and of an organization are Admin of every group they manage. The groups a user administers or edits come
+// platform, of an account and of an organization are Admin of every group they manage. The groups a user administers or edits come
 // with its role (groupsManaged: roleInGroup "Admin" or "Editor"); a group the user only views is not there.
 export type GroupRole = "Viewer" | "Editor" | "Admin";
 
@@ -13,6 +13,7 @@ interface IGroupWithRole {
 // (while the groups are loading, a group administrator keeps them: they do not blink)
 export const isAdminOfSomeGroup = (userRole: string, groupsManaged: IGroupWithRole[]): boolean =>
     userRole === "PlatformAdmin" ||
+    userRole === "AccountAdmin" ||
     userRole === "OrgAdmin" ||
     groupsManaged.length === 0 ||
     groupsManaged.some((g) => g.roleInGroup !== "Editor");

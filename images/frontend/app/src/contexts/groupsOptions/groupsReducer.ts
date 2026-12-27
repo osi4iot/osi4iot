@@ -8,11 +8,10 @@ export const initialState = {
     groupIdToEdit: 0,
     groupRowIndexToEdit: 0,
     groupInputFormData: {
-        orgId: 1,
+        orgId: 0,
         orgAcronym: "",
         name: "",
         acronym: "",
-        folderPermission: "Viewer",
         telegramInvitationLink: "",
         telegramChatId: "",
         groupPlaces: { mode: "all" as const, places: [] },

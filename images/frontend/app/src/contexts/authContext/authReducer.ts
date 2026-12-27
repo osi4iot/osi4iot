@@ -12,7 +12,6 @@ export const initialState = {
     accessToken: auth.accessToken ?? "",
     refreshToken: auth.refreshToken ?? "",
     expirationDate: auth.expirationDate ?? "",
-    userRole: "user",
     numOrganizationManaged: 0,
     numGroupsManaged: 0,
     numAssetTypesManaged: 0,
@@ -62,7 +61,6 @@ export const AuthReducer = (initialState: AuthContextProps, action: AuthAction) 
 		case "USER_ROLE":
 			return {
 				...initialState,
-				userRole: action.payload.userRole,
 				numOrganizationManaged: action.payload.numOrganizationManaged,
 				numGroupsManaged: action.payload.numGroupsManaged,
 				numAssetTypesManaged: action.payload.numAssetTypesManaged,

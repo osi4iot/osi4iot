@@ -19,6 +19,7 @@ import { AxiosResponse, AxiosError } from "axios";
 
 export interface IOrganization {
     id: number;
+    accountId: number;
     name: string;
     acronym: string;
     role: string;

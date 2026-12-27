@@ -3,13 +3,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const get = vi.fn();
 const put = vi.fn();
-let role = "OrgAdmin";
 vi.mock("../../../tools/axiosIntance", () => ({ getAxiosInstance: () => ({ get, put }) }));
 vi.mock("../../../contexts/authContext", () => ({
-    useAuthState: () => ({ accessToken: "a", refreshToken: "r", userRole: role }),
+    useAuthState: () => ({ accessToken: "a", refreshToken: "r" }),
     useAuthDispatch: () => vi.fn(),
 }));
 
+import { useSessionStore } from "../../../state";
 import FemUsageContainer, { femBreakdownRows, fillFemDays, formatDuration, FemUsageSummary } from "./FemUsageContainer";
 
 const t = (jobs: number, cpuSeconds: number, extra = {}) => ({
@@ -74,7 +74,7 @@ describe("FEM usage", () => {
     });
 
     it("shows the usage and the limits read-only to the organization's administrator", async () => {
-        role = "OrgAdmin";
+        useSessionStore.getState().setUserRole({ userRole: "OrgAdmin" });
         render(<FemUsageContainer orgsManaged={[org]} />);
         expect(await screen.findByText("1 running · 2 waiting")).toBeTruthy();
         expect(screen.getByText("CPU this month: 2.5 h")).toBeTruthy();
@@ -84,7 +84,7 @@ describe("FEM usage", () => {
     });
 
     it("lets the platform administrator change the limits", async () => {
-        role = "PlatformAdmin";
+        useSessionStore.getState().setUserRole({ userRole: "PlatformAdmin" });
         render(<FemUsageContainer orgsManaged={[org]} />);
         const save = await screen.findByRole("button", { name: "Save" });
         fireEvent.change(screen.getByLabelText("CPU hours a month (0: no limit)"), { target: { value: "20" } });

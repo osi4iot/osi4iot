@@ -7,7 +7,6 @@ export interface IGroupManagedData {
     name: string;
     acronym: string;
 	orgId: number;
-	folderPermission: string;
     telegramInvitationLink: string;
     telegramChatId: string;
 }

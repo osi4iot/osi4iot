@@ -70,9 +70,9 @@ describe("tablas con TanStack Query", () => {
         expect(get.mock.calls[0][0]).toMatch(/admin_api\/buildings\/user_groups_managed\/$/);
     });
 
-    it("la capa del administrador de la plataforma pide todos los edificios (otra entrada de caché)", async () => {
+    it("la capa del administrador de cuentas pide todos los edificios de sus cuentas (otra entrada de caché)", async () => {
         const get = vi.spyOn(axios, "get").mockResolvedValue({ data: [] });
-        const { result } = renderHook(() => useTablesPending(["buildings"]), { wrapper: wrapper("admin") });
+        const { result } = renderHook(() => useTablesPending(["buildings"]), { wrapper: wrapper("account") });
         await waitFor(() => expect(result.current).toBe(false));
         expect(get.mock.calls[0][0]).toMatch(/admin_api\/buildings$/);
     });
