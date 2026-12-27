@@ -16,6 +16,7 @@ export const PLATFORM_ASSISTANT_ROUTES = {
 
 export const PLATFORM_ASSISTANT_HOME_OPTIONS = {
     GEOLOCATION: "Geolocation",
+    ASSETS_GRAPH: "Assets graph",
     DIGITAL_TWINS: "Digital twins",
     TUTORIAL: "Tutorial",
 }
@@ -90,7 +91,7 @@ export const GROUP_ADMIN_OPTIONS = {
     ALARM_HISTORY: "Alarm history",
     APPROVAL_HISTORY: "Approval history",
     AI_USAGE: "AI usage",
-    ASSET_GRAPH: "Asset graph",
+    ASSET_GRAPH: "Assets management",
 }
 
 export const GROUPS_MANAGED_OPTIONS = {

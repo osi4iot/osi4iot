@@ -72,6 +72,7 @@ export const NAV_LAYERS: NavLayer[] = [
         roles: [],
         sections: [
             { option: PLATFORM_ASSISTANT_HOME_OPTIONS.GEOLOCATION, label: "Geolocation", icon: MapPin },
+            { option: PLATFORM_ASSISTANT_HOME_OPTIONS.ASSETS_GRAPH, label: "Assets graph", icon: Network },
             // "Digital twin" se añade mientras hay un gemelo digital abierto (ver PlatformAssistantLayout)
             { option: PLATFORM_ASSISTANT_HOME_OPTIONS.TUTORIAL, label: "Tutorial", icon: BookOpen },
         ],
@@ -101,7 +102,7 @@ export const NAV_LAYERS: NavLayer[] = [
             { option: GROUP_ADMIN_OPTIONS.GROUP_MEMBERS, label: "Group members", icon: UserPlus , adminOnly: true },
             // assets, devices, topics, sensors, their measurements and the digital twins are made and changed in the asset
             // graph (G4d: the pages Assets, Sensors, Topics, Measurements, Digital twins and Dashboards are gone)
-            { option: GROUP_ADMIN_OPTIONS.ASSET_GRAPH, label: "Asset graph", icon: Network },
+            { option: GROUP_ADMIN_OPTIONS.ASSET_GRAPH, label: "Assets management", icon: Network },
             { option: GROUP_ADMIN_OPTIONS.S3_STORAGE, label: "S3 storage", icon: HardDrive , adminOnly: true },
             { option: GROUP_ADMIN_OPTIONS.KNOWLEDGE, label: "Knowledge", icon: BookOpenText , adminOnly: true },
             { option: GROUP_ADMIN_OPTIONS.SKILLS, label: "Skills", icon: Sparkles },

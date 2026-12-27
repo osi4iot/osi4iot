@@ -1,4 +1,4 @@
-import { createMissingRootTwins } from "./components/digitalTwin/defaultTwin";
+import { createMissingRootTwins, scheduleRootTwinsCheck } from "./components/digitalTwin/defaultTwin";
 import { migrateDefaultPipelines } from "./components/digitalTwin/pipeline";
 /* istanbul ignore file */
 import "reflect-metadata";
@@ -260,6 +260,7 @@ const main = async (): Promise<void> => {
 				const message = err instanceof Error ? err.message : String(err);
 				logger.log("error", "The digital twins of the root assets could not be made: %s", message);
 			}
+			scheduleRootTwinsCheck((level, message) => logger.log(level, message));
 		}
 		// the default pipelines store also the measurements of the subassets: those of older versions, only of the asset
 		if (process_env.REPLICA === "1") {

@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { configure, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // the names of the root nodes are also in the selector of the root
 configure({ defaultIgnore: "script, style, option" });
@@ -80,7 +80,7 @@ const graph = {
     edges: [],
 };
 
-describe("Group admin → Asset graph", () => {
+describe("Group admin → Assets management", () => {
     beforeEach(() => {
         get.mockReset().mockResolvedValue({ data: graph });
         post.mockReset();
@@ -147,6 +147,65 @@ describe("Group admin → Asset graph", () => {
         expect(screen.getByRole("menuitem", { name: "Expand all below" })).toBeDisabled();
         fireEvent.click(screen.getByRole("menuitem", { name: "Collapse all below" }));
         expect(screen.getAllByRole("treeitem")).toHaveLength(2);
+    });
+
+    describe("with places", () => {
+        beforeEach(() => {
+            tables.assets = [{ id: 41, floorId: 10, spaceId: 100, nature: "physical", context: "asset", geolocationMode: "static" }];
+            tables.buildings = [{ id: 1, kind: "building", name: "Building C1" }];
+            tables.floors = [{ id: 10, buildingId: 1, floorNumber: 0, name: null }];
+            tables.spaces = [{ id: 100, floorId: 10, name: "Space 29" }];
+            const nodes = [
+                { nodeUid: "nd_folder001", kind: "folder", name: "Labs", props: {}, parentUid: null, position: 0 },
+                { nodeUid: "nd_table0001", kind: "asset", name: "Shaking table", props: {}, parentUid: "nd_folder001", position: 0, assetId: 41, nature: "physical" },
+                { nodeUid: "nd_other0001", kind: "folder", name: "Workshop", props: {}, parentUid: null, position: 1 },
+            ];
+            get.mockResolvedValue({ data: { groupId: 7, nodes, edges: [] } });
+        });
+        afterEach(() => {
+            tables.assets = [];
+            tables.buildings = tables.floors = tables.spaces = [];
+        });
+        const names = () => screen.getAllByRole("treeitem").map((r) => r.querySelector(".name")?.textContent);
+
+        it("draws the site, floor and space of an asset in its folder; they are only opened and closed", async () => {
+            render(<AssetGraphContainer />);
+            await screen.findByText("Labs");
+            fireEvent.click(screen.getByRole("button", { name: "Expand all" }));
+            expect(names()).toEqual(["Labs", "Building C1", "Floor 0", "Space 29", "Shaking table", "Workshop"]);
+            // nothing can be made or deleted in a place
+            fireEvent.contextMenu(screen.getByText("Space 29"));
+            expect(screen.getAllByRole("menuitem").map((b) => b.textContent)).toEqual(["Expand all below", "Collapse all below"]);
+            fireEvent.click(screen.getByText("Floor 0"));
+            expect(names()).toEqual(["Labs", "Building C1", "Floor 0", "Workshop"]);
+            fireEvent.click(screen.getByText("Floor 0"));
+            fireEvent.click(screen.getByText("Shaking table"));
+            const side = screen.getByLabelText("Details of the node");
+            expect(side).toHaveTextContent("Building C1 · Floor 0 · Space 29");
+            expect(side).toHaveTextContent("Labs");
+            fireEvent.click(screen.getByLabelText("Places"));
+            expect(names()).toEqual(["Labs", "Shaking table", "Workshop"]);
+        });
+
+        it("moves an asset to another folder and shows it in its place there; a place takes nothing", async () => {
+            render(<AssetGraphContainer />);
+            await screen.findByText("Labs");
+            fireEvent.click(screen.getByRole("button", { name: "Expand all" }));
+            const row = (name: string) => screen.getByText(name).closest('[role="treeitem"]') as HTMLElement;
+            const dataTransfer = { effectAllowed: "" };
+            fireEvent.dragStart(row("Shaking table"), { dataTransfer });
+            fireEvent.drop(row("Space 29"), { dataTransfer });
+            expect(screen.getByRole("alert")).toHaveTextContent(/changed in its form/);
+            expect(post).not.toHaveBeenCalled();
+            const { nodes } = (await get.mock.results[0].value).data;
+            const moved = { data: { groupId: 7, edges: [], nodes: nodes.map((n: { kind: string }) => (n.kind === "asset" ? { ...n, parentUid: "nd_other0001" } : n)) } };
+            post.mockResolvedValue(moved);
+            // (the graph is read again at each render: the mocked session is another one)
+            get.mockResolvedValue(moved);
+            fireEvent.dragStart(row("Shaking table"), { dataTransfer });
+            fireEvent.drop(row("Workshop"), { dataTransfer });
+            await waitFor(() => expect(names()).toEqual(["Labs", "Workshop", "Building C1", "Floor 0", "Space 29", "Shaking table"]));
+        });
     });
 
     it("does the same with Shift in the graph view", async () => {

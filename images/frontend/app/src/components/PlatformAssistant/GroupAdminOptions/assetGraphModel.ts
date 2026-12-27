@@ -1,4 +1,4 @@
-// The asset graph of a group as the Group admin → Asset graph page shows it (docs/grafo_assets.md): folders, assets,
+// The asset graph of a group as the Group admin → Assets management page shows it (docs/grafo_assets.md): folders, assets,
 // devices, topics and sensors joined by contains edges (a tree), and the sensors' measures edges to the assets they
 // measure. admin_api keeps the rules (graphRules.ts); the page repeats the simple ones to say at once where a node may
 // be dropped, and shows the server's reason for the rest. Pure: no React.
@@ -55,8 +55,11 @@ export interface GraphNode {
     sensorUid?: string;
     sensorRef?: string;
     sensorType?: string;
-    // not a node of the graph: what the page draws to hold the topics of a digital twin (withTwinTopics)
-    group?: "twinTopics";
+    // not a node of the graph, only drawn: what holds the topics of a digital twin (withTwinTopics), a place
+    // (assetGraphPlaces.ts) or, in the home page, a group
+    group?: "twinTopics" | "place" | "group";
+    // of a place: what it is ("none": the physical assets without one)
+    place?: "site" | "land" | "floor" | "space" | "none";
 }
 
 export interface GraphEdge {
@@ -113,17 +116,19 @@ export const treeRows = (graph: AssetGraph, collapsed: ReadonlySet<string>): Tre
 
 // The part of the graph with the kinds and the text chosen, the same for the tree and the graph view. A kind left out
 // goes, and what it held is shown under the nearest node above that stays (without devices and topics, the sensors
-// are under their asset); with a text, what matches it and what is above, so that it is seen where it is. The parents
+// are under their asset); with a text, what matches it and what is above, so that it is seen where it is, and of a
+// folder or a place that matches also the folders and assets it holds. A place stays while it holds something. The parents
 // it gives are to be shown: the rules and the changes use those of the whole graph.
 export const filteredGraph = (graph: AssetGraph, query: string, kinds: ReadonlySet<NodeKind>): AssetGraph => {
     const text = query.trim().toLowerCase();
     if (!text && kinds.size === NODE_KINDS.length) return graph;
     const byUid = new Map(graph.nodes.map((n) => [n.nodeUid, n]));
+    const kept = (n: GraphNode): boolean => n.group === "place" || n.group === "group" || kinds.has(n.kind);
     const shownParent = (n: GraphNode): string | null => {
         const seen = new Set<string>([n.nodeUid]);
         let up = n.parentUid ? byUid.get(n.parentUid) : undefined;
         while (up && !seen.has(up.nodeUid)) {
-            if (kinds.has(up.kind)) return up.nodeUid;
+            if (kept(up)) return up.nodeUid;
             seen.add(up.nodeUid);
             up = up.parentUid ? byUid.get(up.parentUid) : undefined;
         }
@@ -132,15 +137,30 @@ export const filteredGraph = (graph: AssetGraph, query: string, kinds: ReadonlyS
     // the position is the place in the whole tree: what goes up keeps its order
     let nodes = treeRows(graph, new Set())
         .map((row, position) => ({ ...row.node, position }))
-        .filter((n) => kinds.has(n.kind))
+        .filter(kept)
         .map((n) => ({ ...n, parentUid: shownParent(n) }));
+    // (from the last row up: the children before their parent)
+    const holding = new Set<string>();
+    nodes = nodes
+        .reverse()
+        .filter((n) => {
+            if (n.group === "place" && !holding.has(n.nodeUid)) return false;
+            if (n.parentUid) holding.add(n.parentUid);
+            return true;
+        })
+        .reverse();
     if (text) {
         const parentOf = new Map(nodes.map((n) => [n.nodeUid, n.parentUid]));
         const keep = new Set<string>();
+        // what is in a folder or a place that matches
+        const inside = new Set<string>();
         for (const n of nodes) {
             if (isTwinTopics(n)) continue;
             const uids = [n.assetUid, n.deviceUid, n.topicUid, n.sensorUid].join(" ").toLowerCase();
-            if (!n.name.toLowerCase().includes(text) && !uids.includes(text)) continue;
+            const matches = n.name.toLowerCase().includes(text) || uids.includes(text);
+            const held = !!n.parentUid && inside.has(n.parentUid) && (n.kind === "folder" || n.kind === "asset");
+            if (!matches && !held) continue;
+            if (held || n.kind === "folder") inside.add(n.nodeUid);
             let uid: string | null | undefined = n.nodeUid;
             while (uid && !keep.has(uid)) {
                 keep.add(uid);
@@ -191,6 +211,9 @@ export const isDeviceTopic = (n: GraphNode): boolean => n.kind === "topic" && DE
 // they are under the asset, so nothing is made, moved or deleted by it.
 export const TWIN_TOPICS_NAME = "Digital twin topics";
 export const isTwinTopics = (n: GraphNode | undefined): boolean => n?.group === "twinTopics";
+// a node of the page and not of the graph: it is only opened and closed
+export const isDrawnNode = (n: GraphNode | undefined): boolean => !!n?.group;
+export const isPlaceNode = (n: GraphNode | undefined): boolean => n?.group === "place";
 const twinTopicsUid = (assetNodeUid: string): string => `twin-topics:${assetNodeUid}`;
 
 export const withTwinTopics = (graph: AssetGraph): AssetGraph => {
@@ -250,12 +273,12 @@ export const treeOf = (graph: AssetGraph, rootUid: string | null): AssetGraph =>
 export const openGraph = (graph: AssetGraph, closed: ReadonlySet<string>): AssetGraph =>
     withOnly(graph, new Set(treeRows(graph, closed).map((row) => row.node.nodeUid)));
 
-// How many nodes each one has under it (all the levels)
-export const heldCounts = (graph: AssetGraph): Map<string, number> => {
+// How many nodes each one has under it (all the levels), or how many of some of them
+export const heldCounts = (graph: AssetGraph, counted: (n: GraphNode) => boolean = () => true): Map<string, number> => {
     const counts = new Map<string, number>();
     // from the last row up: the children before their parent
     for (const { node } of treeRows(graph, new Set()).reverse()) {
-        if (node.parentUid) counts.set(node.parentUid, (counts.get(node.parentUid) ?? 0) + 1 + (counts.get(node.nodeUid) ?? 0));
+        if (node.parentUid) counts.set(node.parentUid, (counts.get(node.parentUid) ?? 0) + (counted(node) ? 1 : 0) + (counts.get(node.nodeUid) ?? 0));
     }
     return counts;
 };
@@ -345,8 +368,10 @@ export const KIND_COLORS: Record<NodeKind | "subasset", string> = {
     sensor: "#e5779b",
 };
 
+export const PLACE_COLOR = "#a3acb8";
+
 export const nodeColor = (node: GraphNode): string =>
-    colorOf(node) ?? KIND_COLORS[node.kind === "asset" && node.isSubasset ? "subasset" : node.kind];
+    (isPlaceNode(node) || node.group === "group" ? PLACE_COLOR : colorOf(node)) ?? KIND_COLORS[node.kind === "asset" && node.isSubasset ? "subasset" : node.kind];
 
 // The sensors that measure an asset (measures edges) and the assets a sensor measures
 export const measuresOf = (graph: AssetGraph, uid: string): { sensors: GraphNode[]; assets: GraphNode[] } => {

@@ -1132,3 +1132,27 @@ hace la plantilla. Los SVG subidos se limpian (pueden llevar código).
   `makeControlRoomsConceptual` (réplica 1, al arrancar) cambia los que ya había, con sus plantillas.
 - **Shift + clic en la flecha** de un nodo lo abre o lo cierra con todo lo que tiene debajo, en Tree y en Graph; lo mismo
   con *Expand all below* y *Collapse all below* en su menú, que Editor y Viewer tienen solo con esas dos entradas.
+
+## 25. Los lugares en el grafo y el grafo de Home (2026-12-27)
+
+- **Los lugares, dentro de las carpetas** (`assetGraphPlaces.ts`, `withPlaces`): entre cada asset físico raíz y la
+  carpeta que lo contiene (o la raíz) se dibuja dónde está, *Site → Floor → Space*; en un terreno, *Site → Space*. La
+  carpeta dice de qué parte del grupo es el asset y el lugar, dónde está: un grupo grande se subdivide con carpetas sin
+  perder los lugares. Solo salen los lugares con algún asset, en cada carpeta los de los suyos, así que un edificio puede
+  salir en varias; buscar un lugar (o una carpeta) lo enseña en todas, con los assets que tiene.
+  - No son nodos del grafo de admin_api: ni se editan ni se arrastran, y no aceptan nada (el lugar de un asset se cambia
+    en su formulario). Un asset arrastrado a otra carpeta se dibuja allí en su lugar.
+  - El lugar es la planta y el espacio del asset; sin ellos y si no se mueve, los de su posición. En un pasillo cuelga de
+    su planta. Los que no están en ningún lugar, en *Without a place*, solo en las carpetas donde otros sí lo tienen.
+    Los subassets van con su asset raíz, y los conceptuales, directamente en su carpeta.
+- **Group admin → Assets management**: la página de siempre (antes *Asset graph*), con los lugares, una casilla *Places*
+  para quitarlos y el lugar en el detalle del asset.
+- **Home → Assets graph** (`HomeAssetsGraph.tsx`, `homeAssetsModel.ts`), para encontrar un asset y abrir su gemelo: los
+  grupos del usuario (si tiene más de uno), las carpetas con assets, los lugares, los assets y sus subassets; sin
+  dispositivos, topics ni sensores. En grafo o en árbol, con buscador. Un clic en un asset abre su Viewer; en un subasset,
+  el de su asset raíz; en lo demás, lo abre o lo cierra. Al cerrar el Viewer se vuelve al grafo como estaba. Cada asset
+  lleva el color de su estado, y lo que lo contiene, el peor de lo que tiene si no está bien. Solo se mira.
+- Las dos páginas comparten el dibujo y el plegado (`assetGraphView.tsx`).
+- **Un asset raíz siempre tiene gemelo**: además de al crearlo y al arrancar (§22.3), admin_api revisa cada 5 minutos
+  (réplica 1, `scheduleRootTwinsCheck`) los assets de más de 10 minutos sin gemelo (su creación falló o se borró por la
+  API) y les da el de por defecto.

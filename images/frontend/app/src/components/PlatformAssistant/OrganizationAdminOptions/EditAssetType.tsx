@@ -340,7 +340,7 @@ const EditAssetType: FC<EditAssetTypeProps> = ({
             })
     }
 
-    // its digital twin (stage G3c): made with "Save as template" in the Asset graph page
+    // its digital twin (stage G3c): made with "Save as template" in the Assets management page
     const templateTwinText = twinSummaryText(assetTypes[assetTypeRowIndex]);
 
     const initialAssetTypeData = {

@@ -100,7 +100,7 @@ El GeoJSON de un edificio puede llevar también sus plantas y sus espacios:
 - *Only these* es un árbol lugar → planta → espacio con casillas, junto al mapa de la planta. Marcar un lugar o una planta
   entera incluye lo que se añada después; marcar sus espacios uno a uno, no.
 
-**Group admin → Asset graph** (el formulario del asset)
+**Group admin → Assets management** (el formulario del asset)
 - Encima del mapa, *Place*: lugar, planta y espacio, solo entre los del grupo. Lo que tenga una única opción no se pregunta.
 - Elegir un espacio lleva el asset a su centro. Arrastrarlo a otro espacio cambia el espacio elegido.
 - Fuera de lo que tiene el grupo no se puede soltar.

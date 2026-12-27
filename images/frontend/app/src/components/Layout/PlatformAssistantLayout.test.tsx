@@ -45,8 +45,8 @@ describe("menú lateral del asistente", () => {
         act(() => useSessionStore.getState().setUserRole({ userRole: "PlatformAdmin" }));
         renderAt("/platform_assistant", "home");
         fireEvent.click(screen.getByRole("button", { name: "Group admin" }));
-        fireEvent.click(screen.getByRole("button", { name: "Asset graph" }));
-        expect(useUiStore.getState().values["group.optionToShow"]).toBe("Asset graph");
+        fireEvent.click(screen.getByRole("button", { name: "Assets management" }));
+        expect(useUiStore.getState().values["group.optionToShow"]).toBe("Assets management");
         expect(screen.getByTestId("path")).toHaveTextContent("/platform_assistant/group");
     });
 

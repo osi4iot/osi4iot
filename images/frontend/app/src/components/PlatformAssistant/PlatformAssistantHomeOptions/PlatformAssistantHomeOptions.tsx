@@ -40,6 +40,7 @@ import {
 } from "../AssetSwitcher/assetSwitcherData";
 import { rememberViewer } from "../../../state/viewerMemoryStore";
 import openDigitalTwin from "../Geolocation/openDigitalTwin";
+import HomeAssetsGraph from "./HomeAssetsGraph";
 import { buildMapPlaces, groupHasFloor, spotOf, spotsOf } from "../Geolocation/mapPlaces";
 import { ISpace } from "../TableColumns/spaces";
 import { GroupPlacesRow } from "../OrganizationAdminOptions/groupPlacesModel";
@@ -394,10 +395,17 @@ const PlatformAssistantHomeOptions: FC<{}> = () => {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [digitalTwinsTable]);
 
+    // the page the Viewer was opened from: closed, it goes back to it
+    const [viewerFrom, setViewerFrom] = usePersistentState("home.viewerFrom", PLATFORM_ASSISTANT_HOME_OPTIONS.GEOLOCATION);
     const openDigitalTwin3DViewer = useCallback((digitalTwinGltfData: IDigitalTwinGltfData) => {
         setDigitalTwinGltfData(digitalTwinGltfData);
+        // (another twin opened from the Viewer keeps the page of the first one)
+        if (optionToShow !== PLATFORM_ASSISTANT_HOME_OPTIONS.DIGITAL_TWINS) {
+            const { ASSETS_GRAPH, GEOLOCATION } = PLATFORM_ASSISTANT_HOME_OPTIONS;
+            setViewerFrom(optionToShow === ASSETS_GRAPH ? ASSETS_GRAPH : GEOLOCATION);
+        }
         setOptionToShow(PLATFORM_ASSISTANT_HOME_OPTIONS.DIGITAL_TWINS);
-    }, [setDigitalTwinGltfData, setOptionToShow]);
+    }, [optionToShow, setDigitalTwinGltfData, setOptionToShow, setViewerFrom]);
 
     const switcherEntries = useMemo(
         () =>
@@ -509,7 +517,7 @@ const PlatformAssistantHomeOptions: FC<{}> = () => {
         return true;
     };
 
-    // a digital twin asked to open from another page (the Asset graph's Open, stage G4b): opened as from Contents
+    // a digital twin asked to open from another page (Assets management's Open, stage G4b): opened as from Contents
     const [openTwinRequest, setOpenTwinRequest] = usePersistentState<{ assetId: number; digitalTwinId: number } | null>(
         OPEN_TWIN_REQUEST_KEY,
         null,
@@ -596,7 +604,7 @@ const PlatformAssistantHomeOptions: FC<{}> = () => {
         }
         // se libera el modelo 3D (ya no hace falta conservarlo)
         setDigitalTwinGltfData(null);
-        setOptionToShow(PLATFORM_ASSISTANT_HOME_OPTIONS.GEOLOCATION);
+        setOptionToShow(viewerFrom);
     };
 
 
@@ -676,6 +684,20 @@ const PlatformAssistantHomeOptions: FC<{}> = () => {
                                     setNewOuterBounds={setNewOuterBounds}
                                     resetBuildingSelection={resetBuildingSelection}
                                     openAsset={openAssetOfMap}
+                                    digitalTwinsState={digitalTwinsState}
+                                    setDigitalTwinsState={setDigitalTwinsState}
+                                    sensorsState={sensorsState}
+                                    setSensorsState={setSensorsState}
+                                />
+                            )}
+                            {optionToShow === PLATFORM_ASSISTANT_HOME_OPTIONS.ASSETS_GRAPH && (
+                                <HomeAssetsGraph
+                                    groups={groupsManagedTable}
+                                    assets={allAssetsTable}
+                                    sites={buildingsFiltered}
+                                    floors={floorsFiltered}
+                                    spaces={spacesTable}
+                                    onOpen={openAssetOfMap}
                                     digitalTwinsState={digitalTwinsState}
                                     setDigitalTwinsState={setDigitalTwinsState}
                                     sensorsState={sensorsState}

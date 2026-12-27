@@ -1,49 +1,40 @@
-// Group admin → Asset graph (docs/grafo_assets.md): the folders, assets, subassets, devices, topics and sensors of a
+// Group admin → Assets management (docs/grafo_assets.md): the folders, assets, subassets, devices, topics and sensors of a
 // group as a tree (and as a graph), searched and filtered by kind, with the details of the node chosen. Its
 // administrators create, rename, move and delete folders and make assets subassets by dragging them (admin_api
 // asset_graph, graphRules.ts); its editors change the colour of a node; the viewers look. It is read again when
 // anyone changes the graph (NATS assetgraph.Group_<uid>). Stage G4a (§22): the whole width of the page, the forms in
 // the side panel, the + button of each row and the menu of the right button with what can be made in a node, and
 // several nodes chosen at once (Ctrl, Shift) to move or delete them.
-import { DragEvent, FC, MouseEvent as ReactMouseEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { DragEvent, FC, MouseEvent as ReactMouseEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import styled from "styled-components";
 import { AxiosError } from "axios";
 import {
     Ban,
-    BookOpen,
     ChevronDown,
     ChevronRight,
     ChevronsDownUp,
     ChevronsUpDown,
     Copy,
     ExternalLink,
-    Folder,
     MoreHorizontal,
     FolderPlus,
     KeyRound,
     ListTree,
     Network,
-    Package,
     Pencil,
     Plus,
-    Radio,
     RefreshCw,
     Settings,
     Table2,
-    Rss,
-    Thermometer,
     Trash2,
-    Waypoints,
 } from "lucide-react";
-import { Background, Controls, ReactFlow, type Edge, type Node, type ReactFlowInstance } from "@xyflow/react";
-import "@xyflow/react/dist/style.css";
 import { useAuthDispatch, useAuthState } from "../../../contexts/authContext";
 import { axiosAuth, getDomainName, getProtocol } from "../../../tools/tools";
 import { getAxiosInstance } from "../../../tools/axiosIntance";
 import { reloadTable, useTable } from "../../../state";
 import { toast } from "react-toastify";
 import { useNatsConnection } from "../DigitalTwin3DViewer/Utils/customHooks";
-import { focusRing, panelColors as c } from "../DigitalTwin3DViewer/AssistantPanel/controls";
+import { panelColors as c } from "../DigitalTwin3DViewer/AssistantPanel/controls";
 import {
     AssetGraph,
     GraphNode,
@@ -54,6 +45,8 @@ import {
     colorOf,
     isConceptualNode,
     isControlRoomNode,
+    isDrawnNode,
+    isPlaceNode,
     withNature,
     countsOf,
     dropProblem,
@@ -62,17 +55,12 @@ import {
     isTwinTopics,
     rootsOf,
     treeOf,
-    openGraph,
-    heldCounts,
     ancestors,
-    KIND_COLORS,
     nodeColor,
     measuresAnother,
-    graphLayout,
     measuresOf,
     isDeviceTopic,
     measuresCandidates,
-    treeRows,
     addOptions,
     AddKind,
     assetOfNode,
@@ -82,7 +70,26 @@ import GraphAssetForm, { AssetFormMode } from "./GraphAssetForm";
 import GraphTwinSettings from "./GraphTwinSettings";
 import { GraphSensorForm, GraphTopicForm, SensorFormMode, TopicFormMode } from "./GraphTopicSensorForms";
 import GraphSensorMeasurements from "./GraphSensorMeasurements";
-import SvgComponent from "../../Tools/SvgComponent";
+import {
+    Body,
+    GraphFlow,
+    GraphViewKind,
+    KindIcon,
+    LEGEND_KINDS,
+    Left,
+    Legend,
+    Main,
+    Message,
+    NodeIcon,
+    Page,
+    PlaceIcon,
+    Row,
+    SELECTED_COLOR,
+    TWIN_TOPICS_HELP,
+    Toolbar,
+    useGraphView,
+} from "./assetGraphView";
+import { placeText, placesOfAssets, siblingPosition, withPlaces } from "./assetGraphPlaces";
 import { requestOpenTwin } from "./openTwinRequest";
 import { useNavigate } from "react-router";
 
@@ -102,169 +109,6 @@ const MAKES: ReadonlySet<AddKind> = new Set<AddKind>(["folder", "device", "asset
 const domainName = getDomainName();
 const protocol = getProtocol();
 const api = (groupId: number) => `${protocol}://${domainName}/admin_api/asset_graph/${groupId}`;
-
-const KIND_ICONS: Record<NodeKind, FC<{ size?: number; color?: string }>> = {
-    folder: Folder,
-    asset: Package,
-    device: Radio,
-    topic: Rss,
-    sensor: Thermometer,
-};
-
-const LEGEND_KINDS = ["folder", "asset", "subasset", "device", "topic", "sensor"] as const;
-
-const KindIcon: FC<{ kind: (typeof LEGEND_KINDS)[number] }> = ({ kind }) => {
-    const Icon = KIND_ICONS[kind === "subasset" ? "asset" : kind];
-    return <Icon size={14} color={KIND_COLORS[kind]} />;
-};
-
-const TWIN_TOPICS_HELP = "The topics the pipeline and the viewer of the digital twin use (sim2dtm, dtm2sim, dtm2pdb…), apart from those of the devices";
-
-// the icon of a node: that of its asset or sensor when it has one, or that of its kind
-const NodeIcon: FC<{ node: GraphNode; icons: ReadonlyMap<string, string>; size: number }> = ({ node, icons, size }) => {
-    const color = nodeColor(node);
-    const own = node.kind === "asset" ? icons.get(`asset ${node.assetId}`) : node.kind === "sensor" ? icons.get(`sensor ${node.sensorUid}`) : undefined;
-    if (own) return <SvgComponent svgString={own} imgWidth={String(size)} imgHeight={String(size)} backgroundColor={c.raised} fillColor={color} />;
-    const Icon = isTwinTopics(node) ? Waypoints : isConceptualNode(node) ? BookOpen : KIND_ICONS[node.kind];
-    return <Icon size={size} color={color} />;
-};
-
-const kindText = (n: GraphNode): string => {
-    if (isConceptualNode(n)) return n.isSubasset ? "Conceptual subasset" : "Conceptual asset";
-    return n.kind === "asset" && n.isSubasset ? "Subasset" : KIND_LABELS[n.kind];
-};
-
-// the size of a node of the graph view (GRAPH_DX and GRAPH_DY leave room between them)
-const NODE_WIDTH = 200;
-const NODE_HEIGHT = 44;
-
-// the frame of the nodes chosen: no kind has it
-const SELECTED_COLOR = "#ffffff";
-
-const FlowLabel = styled.div`
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    height: 100%;
-    text-align: left;
-
-    svg {
-        flex: none;
-    }
-    button {
-        flex: none;
-        display: inline-flex;
-        align-items: center;
-        gap: 2px;
-        margin-left: auto;
-        padding: 2px 4px;
-        font-size: 11px;
-    }
-    .name {
-        overflow: hidden;
-        overflow-wrap: anywhere;
-        display: -webkit-box;
-        -webkit-box-orient: vertical;
-        -webkit-line-clamp: 2;
-    }
-`;
-
-const Legend = styled.div`
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px 16px;
-    padding: 8px 12px;
-    font-size: 12px;
-    color: ${c.textMuted};
-    border-top: 1px solid ${c.border};
-
-    span {
-        display: flex;
-        align-items: center;
-        gap: 6px;
-    }
-    i {
-        width: 14px;
-    }
-`;
-
-const Page = styled.div`
-    width: 100%;
-    box-sizing: border-box;
-    padding: 12px 16px 16px;
-    color: ${c.text};
-    font-size: 13px;
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    min-height: 0;
-    flex: 1;
-
-    h1 {
-        font-size: 18px;
-        font-weight: 600;
-        margin: 0;
-        margin-right: auto;
-    }
-    button,
-    select,
-    textarea,
-    input {
-        font-size: 13px;
-        color: ${c.text};
-        background: ${c.field};
-        border: 1px solid ${c.border};
-        border-radius: 6px;
-        padding: 5px 9px;
-        ${focusRing}
-    }
-    button {
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        cursor: pointer;
-        background: ${c.raised};
-    }
-    button:hover:not(:disabled) {
-        background: ${c.hover};
-    }
-    button:disabled {
-        color: ${c.textDisabled};
-        cursor: default;
-    }
-`;
-
-const Toolbar = styled.div`
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 8px;
-`;
-
-const Body = styled.div`
-    display: flex;
-    gap: 12px;
-    flex: 1;
-    min-height: 420px;
-`;
-
-// the tree or the graph and, over them, the map where an asset is placed (AssetLocator)
-const Left = styled.div`
-    flex: 1;
-    min-width: 0;
-    position: relative;
-    display: flex;
-`;
-
-const Main = styled.div`
-    flex: 1;
-    min-width: 0;
-    border: 1px solid ${c.border};
-    border-radius: 8px;
-    background: ${c.surfaceSolid};
-    overflow: auto;
-    position: relative;
-`;
 
 const Side = styled.aside<{ $wide?: boolean }>`
     flex: 0 0 ${(p) => (p.$wide ? "min(760px, 55%)" : "clamp(340px, 30%, 620px)")};
@@ -302,57 +146,12 @@ const Side = styled.aside<{ $wide?: boolean }>`
     }
 `;
 
-const Row = styled.div<{ $depth: number; $selected: boolean; $target: boolean }>`
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    padding: 3px 8px 3px ${(p) => 8 + p.$depth * 20}px;
-    cursor: pointer;
-    background: ${(p) => (p.$target ? c.accentSoft : p.$selected ? c.selected : "transparent")};
-    outline: ${(p) => (p.$target ? `1px dashed ${c.accent}` : "none")};
-    &:hover {
-        background: ${(p) => (p.$selected ? c.selected : c.hover)};
-    }
-    .toggle {
-        width: 16px;
-        display: inline-flex;
-        color: ${c.textMuted};
-    }
-    .name {
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-    }
-    .tag {
-        color: ${c.textMuted};
-        font-size: 11px;
-    }
-    .more {
-        margin-left: auto;
-        padding: 0 4px;
-        border: none;
-        background: transparent;
-        opacity: 0;
-    }
-    &:hover .more,
-    &:focus-within .more,
-    .more[aria-expanded="true"],
-    .more:focus-visible {
-        opacity: 1;
-    }
-`;
-
 const Top = styled.div<{ $target: boolean }>`
     padding: 6px 10px;
     color: ${c.textMuted};
     font-size: 12px;
     border-bottom: 1px solid ${c.divider};
     background: ${(p) => (p.$target ? c.accentSoft : "transparent")};
-`;
-
-const Message = styled.p<{ $error?: boolean }>`
-    margin: 0;
-    color: ${(p) => (p.$error ? c.danger : c.textMuted)};
 `;
 
 const Counts = styled.span`
@@ -366,6 +165,9 @@ const AssetGraphContainer: FC = () => {
     const groupsManaged = useTable("groupsManaged");
     const sensorsTable = useTable("sensors");
     const assetsTable = useTable("assets");
+    const buildingsTable = useTable("buildings");
+    const floorsTable = useTable("floors");
+    const spacesTable = useTable("spaces");
     const { natsClient } = useNatsConnection();
     const [groupId, setGroupId] = useState<number | null>(null);
     const group = groupsManaged.find((g) => g.id === groupId) ?? null;
@@ -376,11 +178,12 @@ const AssetGraphContainer: FC = () => {
     const [error, setError] = useState<string | null>(null);
     const [notice, setNotice] = useState<string | null>(null);
     const [reloads, setReloads] = useState(0);
-    const [view, setView] = useState<"tree" | "graph">("tree");
+    const [view, setView] = useState<GraphViewKind>("tree");
     const [query, setQuery] = useState("");
     const [kinds, setKinds] = useState<ReadonlySet<NodeKind>>(new Set(NODE_KINDS));
     // the root asset or folder shown alone (null: all of them)
     const [rootUid, setRootUid] = useState<string | null>(null);
+    const [showPlaces, setShowPlaces] = useState(true);
     const [nature, setNature] = useState<NatureFilter>("all");
     // the nodes opened: all start closed, only the roots are seen
     const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
@@ -470,21 +273,23 @@ const AssetGraphContainer: FC = () => {
         setPanel(null);
     };
 
-    // what the tree and the graph show: the topics of each digital twin in a node, and of that the natures, the root,
-    // the kinds and the text chosen
-    const whole = useMemo(() => (graph ? withTwinTopics(graph) : null), [graph]);
+    // what the tree and the graph show: the physical assets in their places and the topics of each digital twin in a
+    // node, and of that the natures, the root, the kinds and the text chosen
+    const places = useMemo(
+        () => placesOfAssets({ assets: assetsTable, sites: buildingsTable, floors: floorsTable, spaces: spacesTable }),
+        [assetsTable, buildingsTable, floorsTable, spacesTable],
+    );
+    const drawnOf = (g: AssetGraph) => withTwinTopics(showPlaces ? withPlaces(g, places) : g);
+    const whole = useMemo(() => (graph ? drawnOf(graph) : null), [graph, places, showPlaces]); // eslint-disable-line react-hooks/exhaustive-deps
     const byNature = useMemo(() => (whole ? withNature(whole, nature) : null), [whole, nature]);
-    const roots = useMemo(() => (byNature ? rootsOf(byNature) : []), [byNature]);
+    // the root assets and the folders of the group, and the sites at the top
+    const roots = useMemo(
+        () => (byNature && graph ? [...rootsOf(byNature).filter(isPlaceNode), ...rootsOf(withNature(graph, nature))] : []),
+        [byNature, graph, nature],
+    );
     const root = roots.find((n) => n.nodeUid === rootUid) ?? null;
     const shown = useMemo(() => (byNature ? filteredGraph(treeOf(byNature, root?.nodeUid ?? null), query, kinds) : null), [byNature, root, query, kinds]);
     const searching = query.trim() !== "";
-    // a search opens what it finds
-    const closed = useMemo(
-        () => new Set(searching ? [] : (whole?.nodes ?? []).filter((n) => !opened.has(n.nodeUid)).map((n) => n.nodeUid)),
-        [whole, opened, searching],
-    );
-    const rows = useMemo(() => (shown ? treeRows(shown, closed) : []), [shown, closed]);
-    const held = useMemo(() => (shown ? heldCounts(shown) : new Map<string, number>()), [shown]);
     const selected = graph?.nodes.find((n) => n.nodeUid === selectedUid) ?? null;
     const byUid = useMemo(() => new Map((graph?.nodes ?? []).map((n) => [n.nodeUid, n])), [graph]);
     const counts = graph ? countsOf(treeOf(graph, root?.nodeUid ?? null)) : null;
@@ -497,64 +302,23 @@ const AssetGraphContainer: FC = () => {
         return out;
     }, [assetsTable, sensorsTable]);
 
-    // opening or closing a node: in the graph view it stays where it is on the screen
-    const anchor = useRef<{ uid: string; y: number } | null>(null);
-    const toggle = (uid: string) => {
-        const y = flow.nodes.find((n) => n.id === uid)?.position.y;
-        anchor.current = y === undefined ? null : { uid, y };
-        setOpened((now) => {
-            const next = new Set(now);
-            if (!next.delete(uid)) next.add(uid);
-            return next;
-        });
-    };
-    const openNodes = (uids: string[]) => setOpened((now) => (uids.every((u) => now.has(u)) ? now : new Set([...now, ...uids])));
-    // all those shown, at once: the graph view fits again
-    const fitNext = useRef(false);
-    const allOpen = [...held.keys()].every((uid) => !closed.has(uid));
-    const toggleAll = () => {
-        fitNext.current = view === "graph";
-        if (allOpen) setOpened((now) => new Set([...now].filter((uid) => !held.has(uid))));
-        else openNodes([...held.keys()]);
-    };
-
-    // a node with everything below it, of what is shown: Shift + click on its arrow, and its menu
-    const foldable = (uids: string[]): string[] =>
-        shown ? [...new Set(uids.flatMap((uid) => treeOf(shown, uid).nodes.map((n) => n.nodeUid)))].filter((uid) => held.has(uid)) : [];
-    const foldBelow = (uids: string[], open: boolean) => {
-        const y = flow.nodes.find((n) => n.id === uids[0])?.position.y;
-        anchor.current = y === undefined ? null : { uid: uids[0], y };
-        const below = foldable(uids);
-        if (open) openNodes(below);
-        else setOpened((now) => new Set([...now].filter((uid) => !below.includes(uid))));
-    };
-    // the arrow of a node: it opens or closes it; with Shift, with everything below (a search already opens it all)
-    const clickArrow = (e: ReactMouseEvent, uid: string) => {
-        e.stopPropagation();
-        if (!e.shiftKey) toggle(uid);
-        else if (!searching) foldBelow([uid], closed.has(uid));
-    };
-    const foldActions = (uids: string[]): MenuAction[] => {
-        const below = foldable(uids);
-        if (below.length === 0) return [];
-        const searched = searching ? "A search opens all it finds" : undefined;
-        return [
-            { label: "Expand all below", run: () => foldBelow(uids, true), disabled: searched ?? (below.every((u) => !closed.has(u)) ? "It is all open" : undefined) },
-            { label: "Collapse all below", run: () => foldBelow(uids, false), disabled: searched ?? (below.every((u) => closed.has(u)) ? "It is all closed" : undefined) },
-        ];
-    };
+    const marked = useMemo(() => new Set(selectedUid ? [...chosen, selectedUid] : chosen), [chosen, selectedUid]);
+    const gv = useGraphView({ whole, shown, graph, view, searching, opened, setOpened, icons, marked });
+    const { closed, rows, held, toggle, openNodes, allOpen, toggleAll, clickArrow, foldActions, flow } = gv;
 
     // the node chosen is seen: one just made in a closed node opens it, one out of the root shown shows them all
     const revealed = useRef<string | null>(null);
     useEffect(() => {
-        if (selectedUid === revealed.current) return;
         if (selectedUid === null) {
             revealed.current = null;
             return;
         }
         if (!whole?.nodes.some((n) => n.nodeUid === selectedUid)) return;
-        revealed.current = selectedUid;
+        // (also when it goes to another place: an asset just made has its place when the table of the assets comes)
         const above = ancestors(whole, selectedUid);
+        const path = above.map((n) => n.nodeUid).join(" ");
+        if (path === revealed.current) return;
+        revealed.current = path;
         if (rootUid && !above.some((n) => n.nodeUid === rootUid)) setRootUid(null);
         openNodes(above.slice(1).map((n) => n.nodeUid));
     }, [selectedUid, whole, rootUid]);
@@ -827,10 +591,8 @@ const AssetGraphContainer: FC = () => {
     };
     const reorder = (step: -1 | 1) => {
         if (!groupId || !selected || !graph) return;
-        const siblings = graph.nodes.filter((n) => n.parentUid === selected.parentUid).sort((a, b) => a.position - b.position);
-        const at = siblings.findIndex((n) => n.nodeUid === selected.nodeUid);
-        const to = at + step;
-        if (to < 0 || to >= siblings.length) return;
+        const to = siblingPosition(graph, whole ?? graph, selected.nodeUid, step);
+        if (to === null) return;
         void write(() =>
             http().post(`${api(groupId)}/move`, { nodeUid: selected.nodeUid, parentNodeUid: selected.parentUid, position: to }, axiosAuth(accessToken) as any),
         );
@@ -847,7 +609,8 @@ const AssetGraphContainer: FC = () => {
             );
             if (data && Array.isArray((data as AssetGraph).nodes)) setGraph(data as AssetGraph);
             // where it went is seen
-            if (parentUid) openNodes([parentUid]);
+            const at = data && Array.isArray((data as AssetGraph).nodes) ? ancestors(drawnOf(data as AssetGraph), node.nodeUid) : [];
+            openNodes([...(parentUid ? [parentUid] : []), ...at.slice(1).map((n) => n.nodeUid)]);
             const warnings = (data as { warnings?: string[] }).warnings;
             if (warnings?.length) setNotice(warnings.join(" · "));
             reloadTable("digitalTwins");
@@ -874,10 +637,14 @@ const AssetGraphContainer: FC = () => {
     };
 
     // dragging a node onto another (or onto the top: a root asset)
-    const problem = dragUid && graph && targetUid !== undefined ? dropProblem(graph, dragUid, targetUid) : null;
+    const whyNot = (g: AssetGraph, nodeUid: string, uid: string | null): string | null =>
+        uid !== null && isPlaceNode(whole?.nodes.find((n) => n.nodeUid === uid))
+            ? "The place of an asset is changed in its form (Edit), not by dragging it"
+            : dropProblem(g, nodeUid, uid);
+    const problem = dragUid && graph && targetUid !== undefined ? whyNot(graph, dragUid, targetUid) : null;
     const onDragOver = (e: DragEvent, uid: string | null) => {
         if (!dragUid || !graph) return;
-        if (dropProblem(graph, dragUid, uid) === null) e.preventDefault();
+        if (whyNot(graph, dragUid, uid) === null) e.preventDefault();
         setTargetUid(uid);
     };
     const onDrop = (e: DragEvent, uid: string | null) => {
@@ -888,7 +655,7 @@ const AssetGraphContainer: FC = () => {
         if (!groupId || !graph || !nodeUid) return;
         const node = byUid.get(nodeUid);
         if (!node || node.parentUid === uid) return;
-        const why = dropProblem(graph, nodeUid, uid);
+        const why = whyNot(graph, nodeUid, uid);
         if (why) {
             setNotice(why);
             return;
@@ -909,7 +676,7 @@ const AssetGraphContainer: FC = () => {
         }
         void moveNode(node, uid).then((problem) => problem && setNotice(problem));
     };
-    const draggable = (n: GraphNode) => isAdmin && (n.kind === "folder" || n.kind === "asset" || isDeviceTopic(n));
+    const draggable = (n: GraphNode) => isAdmin && !isDrawnNode(n) && (n.kind === "folder" || n.kind === "asset" || isDeviceTopic(n));
 
     // the nodes chosen: the selected one and those added with Ctrl or Shift
     const chosenNodes = useMemo(() => {
@@ -919,7 +686,7 @@ const AssetGraphContainer: FC = () => {
     }, [chosen, selectedUid, byUid]);
     const clickRow = (e: ReactMouseEvent, uid: string) => {
         if (!byUid.has(uid)) {
-            // the node of the topics of a digital twin: it only opens and closes
+            // a place or the topics of a digital twin: it only opens and closes
             toggle(uid);
             return;
         }
@@ -953,7 +720,7 @@ const AssetGraphContainer: FC = () => {
     const menuNode = menu?.uid ? (whole?.nodes.find((n) => n.nodeUid === menu.uid) ?? null) : null;
 
     // the menu of a node (the … button, the right button) or of the top (uid null). Who is not an administrator, and the
-    // node of the topics of a digital twin, have only what opens and closes the nodes
+    // nodes only drawn (a place, the topics of a digital twin), have only what opens and closes the nodes
     const openMenu = (e: ReactMouseEvent, uid: string | null) => {
         if (!graph || (!isAdmin && !uid)) return;
         e.preventDefault();
@@ -1020,117 +787,6 @@ const AssetGraphContainer: FC = () => {
         return out;
     };
 
-    const arrowRef = useRef<(e: ReactMouseEvent, uid: string) => void>(() => undefined);
-    const flow = useMemo(() => {
-        if (!graph || !shown || view !== "graph") return { nodes: [] as Node[], edges: [] as Edge[] };
-        const drawn = openGraph(shown, closed);
-        const places = graphLayout(drawn);
-        const nodes: Node[] = drawn.nodes.map((n) => {
-            const color = nodeColor(n);
-            const isSelected = n.nodeUid === selectedUid || chosen.has(n.nodeUid);
-            const holds = held.get(n.nodeUid) ?? 0;
-            const open = !closed.has(n.nodeUid);
-            return {
-                id: n.nodeUid,
-                position: places.get(n.nodeUid) ?? { x: 0, y: 0 },
-                data: {
-                    label: (
-                        <FlowLabel title={isTwinTopics(n) ? TWIN_TOPICS_HELP : `${kindText(n)} · ${n.name}`}>
-                            <NodeIcon node={n} icons={icons} size={18} />
-                            <span className="name">{n.name}</span>
-                            {holds > 0 && (
-                                <button
-                                    type="button"
-                                    className="nodrag nopan"
-                                    aria-expanded={open}
-                                    aria-label={`${open ? "Close" : "Open"} ${n.name}`}
-                                    title={`${open ? "Close" : "Open"}: it holds ${holds} · Shift+click: with everything below`}
-                                    onClick={(e) => arrowRef.current(e, n.nodeUid)}
-                                >
-                                    {open ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
-                                    {!open && holds}
-                                </button>
-                            )}
-                        </FlowLabel>
-                    ),
-                },
-                selected: isSelected,
-                style: {
-                    width: NODE_WIDTH,
-                    height: NODE_HEIGHT,
-                    padding: "0 8px",
-                    fontSize: 12,
-                    background: isSelected ? c.field : c.raised,
-                    color: c.text,
-                    border: `1px ${isTwinTopics(n) ? "dashed" : "solid"} ${color}`,
-                    boxShadow: isSelected ? `0 0 0 3px ${SELECTED_COLOR}` : "none",
-                },
-                sourcePosition: "right" as never,
-                targetPosition: "left" as never,
-            };
-        });
-        const edges: Edge[] = drawn.edges
-            .filter((e) => e.relation === "contains" || measuresAnother(graph, e.childUid) !== null)
-            .map((e) => ({
-                id: `${e.relation}-${e.parentUid}-${e.childUid}`,
-                source: e.relation === "measures" ? e.childUid : e.parentUid,
-                target: e.relation === "measures" ? e.parentUid : e.childUid,
-                animated: e.relation === "measures",
-                style: e.relation === "measures" ? { stroke: c.accentText, strokeDasharray: "4 3" } : { stroke: c.textMuted },
-            }));
-        return { nodes, edges };
-    }, [graph, shown, closed, held, icons, view, selectedUid, chosen]);
-
-    // other nodes are shown (a search, a filter, another group): the graph fits in its place again
-    const shownKey = useMemo(
-        () =>
-            view === "graph" && shown
-                ? shown.nodes
-                      .map((n) => n.nodeUid)
-                      .sort()
-                      .join(" ")
-                : "",
-        [shown, view],
-    );
-    const flowRef = useRef<ReactFlowInstance | null>(null);
-    useEffect(() => {
-        arrowRef.current = clickArrow;
-    });
-    useLayoutEffect(() => {
-        const at = anchor.current;
-        const instance = flowRef.current;
-        anchor.current = null;
-        const y = at ? flow.nodes.find((n) => n.id === at.uid)?.position.y : undefined;
-        if (!at || !instance || y === undefined || y === at.y) return;
-        const v = instance.getViewport();
-        void instance.setViewport({ ...v, y: v.y + (at.y - y) * v.zoom });
-    }, [flow]);
-    const fittedKey = useRef("");
-    useEffect(() => {
-        // the first time, or back from the tree, the graph fits by itself
-        if (!shownKey || !fittedKey.current) {
-            fittedKey.current = shownKey;
-            return;
-        }
-        const before = new Set(fittedKey.current.split(" "));
-        const now = new Set(shownKey.split(" "));
-        fittedKey.current = shownKey;
-        // only one node came in or went (one made or deleted): the view stays
-        const changes = [...now].filter((id) => !before.has(id)).length + [...before].filter((id) => !now.has(id)).length;
-        const asked = fitNext.current;
-        fitNext.current = false;
-        if (changes <= 1 && !asked) return;
-        // by its places: the fitView of React Flow waits for a change of the nodes that does not come here
-        const xs = flow.nodes.map((n) => n.position.x);
-        const ys = flow.nodes.map((n) => n.position.y);
-        if (xs.length === 0) return;
-        const [left, top] = [Math.min(...xs), Math.min(...ys)];
-        const [w, h] = [Math.max(...xs) + NODE_WIDTH - left, Math.max(...ys) + NODE_HEIGHT - top];
-        // a few nodes are not drawn huge
-        const [width, height] = [Math.max(w, 900), Math.max(h, 500)];
-        void flowRef.current?.fitBounds({ x: left - (width - w) / 2, y: top - (height - h) / 2, width, height }, { padding: 0.1, duration: 200 });
-    }, [shownKey, flow]);
-
     const kindsShown = (kind: NodeKind, on: boolean) =>
         setKinds((k) => {
             const next = new Set(k);
@@ -1142,7 +798,7 @@ const AssetGraphContainer: FC = () => {
     return (
         <Page>
             <Toolbar>
-                <h1>Asset graph</h1>
+                <h1>Assets management</h1>
                 <select aria-label="Group" value={groupId ?? ""}
                     onChange={(e) => {
                         setGroupId(Number(e.target.value));
@@ -1189,7 +845,7 @@ const AssetGraphContainer: FC = () => {
                     {roots.map((n) => (
                         <option key={n.nodeUid} value={n.nodeUid}>
                             {n.name}
-                            {n.kind === "folder" ? " (folder)" : ""}
+                            {isPlaceNode(n) ? (n.place === "none" ? "" : " (site)") : n.kind === "folder" ? " (folder)" : ""}
                         </option>
                     ))}
                 </select>
@@ -1206,6 +862,11 @@ const AssetGraphContainer: FC = () => {
                         {KIND_LABELS[kind]}s
                     </label>
                 ))}
+                <label style={{ display: "inline-flex", alignItems: "center", gap: 4 }} title="Where the physical assets are: site, floor and space">
+                    <input type="checkbox" checked={showPlaces} onChange={(e) => setShowPlaces(e.target.checked)} />
+                    <PlaceIcon place="site" />
+                    Places
+                </label>
                 {counts && (
                     <Counts>
                         {counts.asset} assets ({counts.subassets} subassets{counts.conceptual > 0 ? `, ${counts.conceptual} conceptual` : ""}), {counts.folder} folders, {counts.device} devices, {counts.topic} topics,{" "}
@@ -1226,26 +887,7 @@ const AssetGraphContainer: FC = () => {
                             <Message style={{ padding: 12 }}>{groupsManaged.length === 0 ? "You are in no group." : "Loading…"}</Message>
                         ) : view === "graph" ? (
                             <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column" }}>
-                                <ReactFlow
-                                    style={{ flex: 1, minHeight: 0 }}
-                                    nodes={flow.nodes}
-                                    edges={flow.edges}
-                                    fitView
-                                    fitViewOptions={{ maxZoom: 1 }}
-                                    nodesDraggable={false}
-                                    nodesConnectable={false}
-                                    // Shift is for choosing nodes and for the arrows, not for a selection box
-                                    selectionKeyCode={null}
-                                    onNodeClick={(e, node) => clickRow(e as unknown as ReactMouseEvent, node.id)}
-                                    onNodeContextMenu={(e, node) => openMenu(e as unknown as ReactMouseEvent, node.id)}
-                                    onInit={(instance) => {
-                                        flowRef.current = instance;
-                                    }}
-                                    colorMode="dark"
-                                >
-                                    <Background />
-                                    <Controls showInteractive={false} />
-                                </ReactFlow>
+                                <GraphFlow view={gv} onNodeClick={clickRow} onNodeContextMenu={openMenu} />
                                 {flow.nodes.length === 0 && <Message style={{ position: "absolute", top: 0, left: 0, padding: 12 }}>Nothing matches.</Message>}
                                 <Legend role="note" aria-label="Legend of the graph">
                                     {LEGEND_KINDS.map((kind) => (
@@ -1253,6 +895,9 @@ const AssetGraphContainer: FC = () => {
                                             <KindIcon kind={kind} /> {kind === "subasset" ? "Subasset" : KIND_LABELS[kind]}
                                         </span>
                                     ))}
+                                    <span>
+                                        <PlaceIcon place="site" /> Place
+                                    </span>
                                     <span>
                                         <i style={{ borderTop: `1px solid ${c.textMuted}` }} /> contains
                                     </span>
@@ -1295,7 +940,7 @@ const AssetGraphContainer: FC = () => {
                                             onDragOver={(e) => onDragOver(e, node.nodeUid)}
                                             onDrop={(e) => onDrop(e, node.nodeUid)}
                                             onClick={(e) => clickRow(e, node.nodeUid)}
-                                            onDoubleClick={() => hasChildren && !isTwinTopics(node) && toggle(node.nodeUid)}
+                                            onDoubleClick={() => hasChildren && !isDrawnNode(node) && toggle(node.nodeUid)}
                                             onContextMenu={(e) => openMenu(e, node.nodeUid)}
                                             title={dragUid && targetUid === node.nodeUid && problem ? problem : isTwinTopics(node) ? TWIN_TOPICS_HELP : undefined}
                                         >
@@ -1315,9 +960,10 @@ const AssetGraphContainer: FC = () => {
                                             {isConceptualNode(node) && <span className="tag">conceptual</span>}
                                             {node.kind === "topic" && node.topicType && <span className="tag">{node.topicType}</span>}
                                             {node.kind === "sensor" && node.sensorType && <span className="tag">{node.sensorType}</span>}
-                                            {node.kind === "folder" && node.parentUid === null && <span className="tag">group</span>}
+                                            {isPlaceNode(node) && node.place !== "none" && <span className="tag">{node.place}</span>}
+                                            {node.kind === "folder" && !isDrawnNode(node) && node.parentUid === null && <span className="tag">group</span>}
                                             {node.kind === "asset" && (node.digitalTwinIds?.length ?? 0) > 0 && <span className="tag">digital twin</span>}
-                                            {(isAdmin ? !isTwinTopics(node) : hasChildren) && (
+                                            {(isAdmin ? !isDrawnNode(node) : hasChildren) && (
                                                 <button
                                                     type="button"
                                                     className="more"
@@ -1433,6 +1079,7 @@ const AssetGraphContainer: FC = () => {
                         <NodeDetails
                             node={selected}
                             graph={graph}
+                            place={selected.assetId === undefined ? "" : placeText(places.get(Number(selected.assetId)))}
                             parent={selected.parentUid ? (byUid.get(selected.parentUid) ?? null) : null}
                             isAdmin={isAdmin}
                             isEditor={isEditor}
@@ -1508,6 +1155,8 @@ const Credentials = styled.div`
 
 const NodeDetails: FC<{
     node: GraphNode;
+    // where an asset is: site, floor and space
+    place: string;
     graph: AssetGraph;
     parent: GraphNode | null;
     isAdmin: boolean;
@@ -1527,6 +1176,7 @@ const NodeDetails: FC<{
     onTwinSettings: () => void;
 }> = ({
     node,
+    place,
     graph,
     parent,
     isAdmin,
@@ -1579,6 +1229,12 @@ const NodeDetails: FC<{
                                 {parent.name}
                             </a>
                         </dd>
+                    </>
+                )}
+                {place && (
+                    <>
+                        <dt>Place</dt>
+                        <dd>{place}</dd>
                     </>
                 )}
                 {(node.assetUid || node.deviceUid || node.topicUid || node.sensorUid) && (

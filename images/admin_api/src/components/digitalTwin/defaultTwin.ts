@@ -66,13 +66,18 @@ export const removeTwin = async (twin: IDigitalTwin): Promise<void> => {
 export const twinOfAssetId = async (assetId: number): Promise<IDigitalTwin | null> =>
 	(await getDigitalTwinByProp("asset_id", assetId)) ?? null;
 
-// The root assets without a digital twin (not the control rooms, which have theirs): of a group, or of all
-export const rootAssetsWithoutTwin = async (groupId: number | null = null): Promise<{ assetId: number; groupId: number }[]> => {
+// The root assets without a digital twin (not the control rooms, which have theirs): of a group, or of all; with
+// minutes, only the assets made before them (the twin of one just made may be on its way)
+export const rootAssetsWithoutTwin = async (
+	groupId: number | null = null,
+	minutes = 0
+): Promise<{ assetId: number; groupId: number }[]> => {
 	const result = await pool.query<{ assetId: string; groupId: string }>(
 		`SELECT a.id AS "assetId", a.group_id AS "groupId" FROM grafanadb.asset a
 		JOIN grafanadb.asset_graph_node n ON n.asset_id = a.id
 		WHERE ($1::bigint IS NULL OR a.group_id = $1)
 		AND COALESCE(a.context, 'asset') = 'asset'
+		AND ($2::int = 0 OR a.created IS NULL OR a.created < NOW() - make_interval(mins => $2::int))
 		AND NOT EXISTS (SELECT 1 FROM grafanadb.digital_twin d WHERE d.asset_id = a.id)
 		AND NOT EXISTS (
 			WITH RECURSIVE up(id) AS (
@@ -83,15 +88,15 @@ export const rootAssetsWithoutTwin = async (groupId: number | null = null): Prom
 			SELECT 1 FROM up JOIN grafanadb.asset_graph_node p ON p.id = up.id WHERE p.kind = 'asset'
 		)
 		ORDER BY a.id`,
-		[groupId]
+		[groupId, minutes]
 	);
 	return result.rows.map((r) => ({ assetId: Number(r.assetId), groupId: Number(r.groupId) }));
 };
 
 // The default twin of each root asset without one (at start, one replica: the assets of before G4b)
-export const createMissingRootTwins = async (log: (message: string) => void): Promise<number> => {
+export const createMissingRootTwins = async (log: (message: string) => void, minutes = 0): Promise<number> => {
 	let made = 0;
-	for (const { assetId, groupId } of await rootAssetsWithoutTwin()) {
+	for (const { assetId, groupId } of await rootAssetsWithoutTwin(null, minutes)) {
 		try {
 			const group = await getGroupByProp("id", groupId);
 			const asset = await getAssetByPropName("id", assetId);
@@ -102,4 +107,26 @@ export const createMissingRootTwins = async (log: (message: string) => void): Pr
 		}
 	}
 	return made;
+};
+
+const TWINS_CHECK_MINUTES = 5;
+const NEW_ASSET_MINUTES = 10;
+
+// A root asset always has a digital twin: one whose twin could not be made with it, or was deleted by the API, gets the
+// default one in a few minutes (one replica)
+export const scheduleRootTwinsCheck = (log: (level: "info" | "warn" | "error", message: string) => void): void => {
+	let running = false;
+	const check = async () => {
+		if (running) return;
+		running = true;
+		try {
+			const made = await createMissingRootTwins((message) => log("warn", message), NEW_ASSET_MINUTES);
+			if (made > 0) log("info", `Default digital twins made for ${made} root assets`);
+		} catch (error) {
+			log("error", `The digital twins of the root assets could not be checked: ${error instanceof Error ? error.message : String(error)}`);
+		} finally {
+			running = false;
+		}
+	};
+	setInterval(() => void check(), TWINS_CHECK_MINUTES * 60 * 1000).unref();
 };
