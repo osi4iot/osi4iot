@@ -371,10 +371,28 @@ VDI 3783: acierto (|P − O| ≤ 0,25 |O| o ≤ 0,05), FAC2 (entre la mitad y el
     2 D, pero por una difusión artificial que puede compensar otro error: no se toma como solución.
   - **Entra poca turbulencia**: k en la entrada es 0,018 U_D²; la del túnel, 0,024 contando solo la componente medida
     y 0,048 con k = u_rms². Se prueba en el paso 2.
+- **Paso 2, el modelo de turbulencia y la turbulencia de entrada** (2026-12-27): 4000 iteraciones con celdas de 1 m,
+  la turbulencia en segundo orden y la velocidad escalar (acierto / FAC2 / r / media). *Entrada del túnel*: k 2,6 veces
+  mayor (0,048 U_D²). La primera fila es del paso 1, estimada con 9 muestras.
+
+  | Modelo y entrada | 0 D (medida 0,44) | 1 D (0,44) | 2 D (0,48) | Acierto medio |
+  |---|---|---|---|---|
+  | SST, la actual | 0,60 / 1,00 / 0,85 / 0,46 | 0,46 / 0,97 / 0,85 / 0,45 | 0,53 / 0,81 / 0,80 / 0,37 | 0,53 |
+  | SST, la del túnel | 0,47 / 0,97 / 0,77 / 0,45 | 0,50 / 0,94 / 0,82 / 0,41 | 0,61 / 0,90 / 0,88 / 0,39 | 0,53 |
+  | RNG, la del túnel | 0,62 / 0,95 / 0,76 / 0,38 | 0,53 / 0,86 / 0,73 / 0,35 | 0,67 / 0,94 / 0,88 / 0,39 | 0,61 |
+  | Realizable, la actual | — | — | 0,46 / 0,90 / 0,89 / 0,36 | — |
+  | Realizable, la del túnel | — | — | 0,62 / 0,94 / 0,88 / 0,39 | — |
+
+  - **Con el SST, la turbulencia de entrada del túnel no mejora el conjunto**: gana en 2 D lo que pierde en 0 D.
+  - **El RNG acierta más que el SST en los tres casos** y en 0 D y 1 D converge mejor (residuo de 2e-4), pero no llega
+    a 0,66 en el conjunto, su correlación en 0 D y 1 D es menor que la del SST con la entrada actual y deja las
+    velocidades un 13–20 % bajas: el sentido peligroso para el confort. **No se cambia el modelo de la plataforma.**
+  - **El perfil de entrada es lento cerca del suelo**: a 2 m da 0,59 U_D y el túnel 0,67; con z0 = 0,02 m daría 0,67
+    (a 5 m, 0,80, como el túnel). Puede explicar parte de esas velocidades bajas: es lo siguiente que hay que probar.
 - **Pendiente: mejorar el cálculo del caso C** (cálculos largos, de noche, uno a la vez), por este orden:
   1. Hecho (arriba). Falta llevar a la prueba la velocidad escalar y el promedio de las iteraciones.
-  2. Otro modelo de turbulencia (k-ε realizable y RNG) y la turbulencia de entrada del túnel, en el caso 2 D a 0° con
-     la turbulencia en segundo orden; la mejor combinación, después, en 0 D y 1 D.
+  2. Hecho (arriba). Falta el perfil de entrada del túnel (z0 = 0,02 m) con el RNG y el SST en los tres casos y, si
+     alguno mejora los tres, los vientos oblicuos y el caso H antes de cambiar la plataforma.
   3. Un cálculo no estacionario (URANS o LES) promediado en el tiempo para las calles y las estelas, mucho más caro.
   Objetivo: el acierto de la VDI 3783-9 (0,66), sin garantía de llegar.
 
