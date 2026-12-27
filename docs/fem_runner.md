@@ -903,3 +903,7 @@ pipelines en 2.0.38 y fem_runner y fem_runner_cfd en 2.0.34. La CLI 2.0.84 las d
 Imágenes (2026-12-26): frontend 2.0.52 (iconos de varios colores; los valores de los gráficos de System monitoring, en
 columnas); admin_api sigue en 2.0.35, auth_callout en 2.0.4, pipelines en 2.0.38 y fem_runner y fem_runner_cfd en 2.0.34.
 La CLI 2.0.85 las despliega.
+
+Imágenes (2026-12-27): admin_api 2.0.36 (un asset raíz siempre tiene gemelo) y frontend 2.0.53 (Home → Assets graph,
+Assets management y los lugares en el grafo); auth_callout sigue en 2.0.4, pipelines en 2.0.38 y fem_runner y
+fem_runner_cfd en 2.0.34. La CLI 2.0.86 las despliega.
