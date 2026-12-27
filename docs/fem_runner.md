@@ -907,3 +907,6 @@ La CLI 2.0.85 las despliega.
 Imágenes (2026-12-27): admin_api 2.0.36 (un asset raíz siempre tiene gemelo) y frontend 2.0.53 (Home → Assets graph,
 Assets management y los lugares en el grafo); auth_callout sigue en 2.0.4, pipelines en 2.0.38 y fem_runner y
 fem_runner_cfd en 2.0.34. La CLI 2.0.86 las despliega.
+
+Imágenes (2026-12-27): frontend 2.0.54 (Site, Floor y Space con su color en los grafos de assets); admin_api sigue en
+2.0.36, auth_callout en 2.0.4, pipelines en 2.0.38 y fem_runner y fem_runner_cfd en 2.0.34. La CLI 2.0.87 las despliega.
