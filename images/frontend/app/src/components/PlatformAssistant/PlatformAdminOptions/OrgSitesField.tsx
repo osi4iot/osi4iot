@@ -54,22 +54,26 @@ const Box = styled.div`
 const OrgSitesField: FC<{
     value: OrgSitesValue;
     onChange: (value: OrgSitesValue) => void;
-    // only the sites of its account
-    accountId?: number;
+    // only the sites of its account (null: it is not chosen yet)
+    accountId?: number | null;
     // what is in use in the sites taken away: it is confirmed
     problem?: string | null;
     confirmed?: boolean;
     onConfirm?: (confirmed: boolean) => void;
 }> = ({ value, onChange, accountId, problem, confirmed, onConfirm }) => {
     const sites = (useTable("buildings") as IBuilding[]).filter((s) => accountId === undefined || s.accountId === accountId).sort((a, b) => a.name.localeCompare(b.name));
-    const hasAccounts = customerAccounts(useTable("accounts")).length > 0;
+    const accounts = customerAccounts(useTable("accounts"));
+    const account = accounts.find((a) => a.id === accountId);
+    const nothing = !accounts.length
+        ? "There are no accounts of customers yet: the administrator of the platform makes them in Platform admin → Accounts."
+        : accountId === null
+          ? "Choose first the account of the organization."
+          : `${account ? `The account ${account.name}` : "The account"} has no sites yet: make the first one in Account admin → Sites.`;
     const toggle = (id: number) =>
         onChange({ ...value, buildingIds: value.buildingIds.includes(id) ? value.buildingIds.filter((x) => x !== id) : [...value.buildingIds, id] });
     return (
         <Box role="group" aria-label="Sites">
-            {sites.length === 0 && (
-                <p>{hasAccounts ? "The account has no sites yet: make the first one in Sites." : "There are no accounts of customers yet: make the first one in Accounts, and then its site."}</p>
-            )}
+            {sites.length === 0 && <p>{nothing}</p>}
             <ul>
                 {sites.map((s) => {
                     const has = value.buildingIds.includes(s.id);

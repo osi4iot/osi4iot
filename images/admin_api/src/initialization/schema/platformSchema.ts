@@ -10,7 +10,15 @@ const LOCK_KEY = 4_736_133; // pg_advisory_xact_lock of the schema
 
 // The changes of the schema after the first one, in order and never edited once published. Each is also in the tables of a
 // new platform, which starts at the last version
-export const SCHEMA_CHANGES: { version: number; name: string; sql: string }[] = [];
+export const SCHEMA_CHANGES: { version: number; name: string; sql: string }[] = [
+	{
+		version: 2,
+		name: "organizations without the role Provider",
+		sql: `UPDATE platform.org SET role = 'Generic' WHERE role = 'Provider';
+			ALTER TABLE platform.org DROP CONSTRAINT IF EXISTS org_role_check;
+			ALTER TABLE platform.org ADD CONSTRAINT org_role_check CHECK (role IN ('Main', 'Generic'));`,
+	},
+];
 
 export const FIRST_VERSION = 1;
 export const SCHEMA_VERSION = SCHEMA_CHANGES.reduce((last, change) => Math.max(last, change.version), FIRST_VERSION);

@@ -131,7 +131,7 @@ CREATE TABLE platform.org (
 	account_id                           bigint       NOT NULL REFERENCES platform.account(id),
 	name                                 varchar(190) NOT NULL,
 	acronym                              varchar(20)  NOT NULL,
-	role                                 varchar(20)  NOT NULL DEFAULT 'Generic' CHECK (role IN ('Main', 'Generic', 'Provider')),
+	role                                 varchar(20)  NOT NULL DEFAULT 'Generic' CHECK (role IN ('Main', 'Generic')),
 	building_id                          bigint       REFERENCES platform.building(id) ON DELETE SET NULL,
 	org_hash                             varchar(20)  NOT NULL UNIQUE,
 	nats_access_control                  varchar(10)  NOT NULL DEFAULT 'Pub & Sub',

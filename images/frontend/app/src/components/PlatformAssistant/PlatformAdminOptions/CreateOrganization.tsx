@@ -14,7 +14,7 @@ import { setOrgsOptionToShow, useOrgsDispatch } from "../../../contexts/orgsOpti
 import { ORGS_OPTIONS } from "../Utils/platformAssistantOptions";
 import { ISelectGlobalUser } from "../TableColumns/selectGlobalUserColumns";
 import SelectGlobalUsers from "./SelectGlobalUsers";
-import { ACCOUNT_CHOSEN, customerAccounts } from "../AccountAdminOptions/accountModel";
+import { ACCOUNT_CHOSEN, accountOffered, customerAccounts } from "../AccountAdminOptions/accountModel";
 import { IBuilding } from "../TableColumns/buildingsColumns";
 import { IOrgInputData } from "./OrgContainer";
 import {
@@ -28,11 +28,6 @@ import { getAxiosInstance } from "../../../tools/axiosIntance";
 import axiosErrorHandler from "../../../tools/axiosErrorHandler";
 import { AxiosResponse, AxiosError } from "axios";
 import { FormCard as FormContainer, ControlsContainer, FormSection } from "../../Tools/FormTools";
-
-const roleOptions = [
-    { label: "Generic", value: "Generic" },
-    { label: "Provider", value: "Provider" },
-];
 
 const natsAccessControlOptions = [
     {
@@ -93,7 +88,7 @@ const CreateOrganization: FC<CreateOrganizationProps> = ({
     const accounts = customerAccounts(useTable("accounts"));
     const [accountChosen] = usePersistentState<number | null>(ACCOUNT_CHOSEN, null);
     const sites = useTable("buildings") as IBuilding[];
-    const sitesOfAccount = (accountId?: number) => sites.filter((s) => accountId === undefined || s.accountId === accountId);
+    const sitesOfAccount = (accountId?: number) => sites.filter((s) => s.accountId === accountId);
     const [showCreateOrg, setShowCreateOrg] = useState(true);
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [selectedUsersArray, setSelectedUsersArray] = useState<ISelectGlobalUser[]>([]);
@@ -112,7 +107,7 @@ const CreateOrganization: FC<CreateOrganizationProps> = ({
         llmAllowedModelsText?: string;
     } = { ...orgInputData };
     if (!initialOrgData.buildingId) {
-        initialOrgData.accountId = (accounts.find((a) => a.id === accountChosen) ?? accounts[0])?.id;
+        initialOrgData.accountId ??= accountOffered(accounts, accountChosen);
         initialOrgData.buildingId = sitesOfAccount(initialOrgData.accountId)[0]?.id ?? 0;
     }
     if (selectedUsersArray.length !== 0) {
@@ -137,6 +132,7 @@ const CreateOrganization: FC<CreateOrganizationProps> = ({
     const validationSchema = Yup.object().shape({
         name: Yup.string().max(190, "The maximum number of characters allowed is 190").required("Required"),
         acronym: Yup.string().max(20, "The maximum number of characters allowed is 20").required("Required"),
+        accountId: Yup.number().required("Choose its account"),
         buildingId: Yup.number().min(1, "An organization needs a site").required("Required"),
         llmProviderUrl: Yup.string().when("llmEnabled", {
             is: true,
@@ -269,34 +265,25 @@ const CreateOrganization: FC<CreateOrganizationProps> = ({
                                 // @ts-ignore
                                 <Form>
                                     <ControlsContainer>
+                                        <FormikControl
+                                            control="select"
+                                            label="Account"
+                                            name="accountId"
+                                            options={accounts.map((a) => ({ label: a.name, value: a.id }))}
+                                            type="text"
+                                            onChange={(e: { value: number }) => {
+                                                // its sites are others
+                                                const first = sitesOfAccount(e.value)[0]?.id ?? 0;
+                                                void formik.setFieldValue("accountId", e.value);
+                                                void formik.setFieldValue("buildingIds", first ? [first] : []);
+                                                void formik.setFieldValue("buildingId", first);
+                                            }}
+                                        />
                                         <FormikControl control="input" label="Org name" name="name" type="text" />
                                         <FormikControl control="input" label="Org acronym" name="acronym" type="text" />
-                                        <FormikControl
-                                            control="input"
-                                            label="Role"
-                                            name="role"
-                                            type="select"
-                                            options={roleOptions}
-                                        />
-                                        {accounts.length > 1 && (
-                                            <FormikControl
-                                                control="select"
-                                                label="Account"
-                                                name="accountId"
-                                                options={accounts.map((a) => ({ label: a.name, value: a.id }))}
-                                                type="text"
-                                                onChange={(e: { value: number }) => {
-                                                    // its sites are others
-                                                    const first = sitesOfAccount(e.value)[0]?.id ?? 0;
-                                                    void formik.setFieldValue("accountId", e.value);
-                                                    void formik.setFieldValue("buildingIds", first ? [first] : []);
-                                                    void formik.setFieldValue("buildingId", first);
-                                                }}
-                                            />
-                                        )}
                                         <FormSection title="Sites">
                                             <OrgSitesField
-                                                accountId={formik.values.accountId}
+                                                accountId={formik.values.accountId ?? null}
                                                 value={{
                                                     buildingIds: formik.values.buildingIds ?? [formik.values.buildingId],
                                                     mainBuildingId: formik.values.buildingId,

@@ -74,13 +74,15 @@ const makeAccount = async (root: string, mark: string) => {
 	}));
 	const orgAdmin = user(`${mark}org`);
 	const organization = {
-		name: "Production", acronym: "PROD", role: "Generic", buildingId: Number(buildingId), natsAccessControl: "Pub & Sub",
+		name: "Production", acronym: "PROD", buildingId: Number(buildingId), natsAccessControl: "Pub & Sub",
 		llmEnabled: true, llmProviderUrl: `http://127.0.0.1:9/${mark}`, llmProviderApiKey: `${mark}key`, gpuUsageEnabled: true, telegramEnabled: false,
 		femPool: "taken", orgAdminArray: [orgAdmin],
 	};
+	await refused(`${mark}: an organization with a role`, call(token, "POST", "/organization", { ...organization, role: "Main" }));
 	await must(`${mark}: an organization`, call(token, "POST", "/organization", organization));
 	const org = await one("SELECT * FROM platform.org WHERE account_id = $1", [accountId]);
 	check(`${mark}: what is of the machines of the platform was not taken`, org.gpu_usage_enabled === false && org.fem_pool === "", org);
+	check(`${mark}: it is not the main one`, org.role === "Generic", org.role);
 	const viewer = user(`${mark}viewer`);
 	const editor = user(`${mark}editor`);
 	await must(`${mark}: a viewer`, call(token, "POST", `/organization/${org.id}/user/`, { ...viewer, roleInOrg: "Viewer" }));
@@ -239,6 +241,7 @@ const main = async (): Promise<void> => {
 	await refused("A tries the key of B in its own address", call(a.token, "POST", "/organization_llm_models_preview", { llmProviderType: "openai", llmProviderUrl: "http://a.invalid", orgId: Number(b.org.id) }));
 	await refused("an asset of A with the template of B", call(a.token, "POST", `/asset/${a.group.id}`, { assetTypeId: Number(b.assetType.id), description: "x", iconRadio: 1, iconSizeFactor: 1, longitude: 2.113, latitude: 41.383 }));
 	await must("A changes its organization", call(a.token, "PATCH", `/organization/id/${a.org.id}`, { name: "Production 2", femPool: "taken", gpuUsageEnabled: true }));
+	await refused("nor makes it the main one", call(a.token, "PATCH", `/organization/id/${a.org.id}`, { role: "Main" }));
 	const changed = await one("SELECT name, fem_pool, gpu_usage_enabled FROM platform.org WHERE id = $1", [a.org.id]);
 	check("but not what is of the machines", changed.name === "Production 2" && changed.fem_pool === "" && !changed.gpu_usage_enabled, changed);
 	await must("a user of B in A", call(a.token, "POST", `/account/${a.accountId}/users`, { users: [{ ...user("markbviewer"), firstName: "x" }] }));

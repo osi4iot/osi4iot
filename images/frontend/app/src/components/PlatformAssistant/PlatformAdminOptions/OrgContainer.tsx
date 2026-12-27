@@ -44,7 +44,6 @@ export interface IOrgInputData {
 const initialOrgData = {
     name: "",
     acronym: "",
-    role: "Generic",
     // (the form takes the first one of the account)
     buildingId: 0,
     natsAccessControl: "Pub & Sub",

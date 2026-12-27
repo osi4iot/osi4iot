@@ -325,9 +325,7 @@ class OrganizationController implements IController {
 			const organizationData: CreateOrganizationDto = req.body;
 			organizationData.acronym = organizationData.acronym.replace(/ /g, "_").toUpperCase();
 			organizationData.orgHash = nanoid(20).replace(/-/g, "x").replace(/_/g, "X");
-			if (organizationData.role === "Main") {
-				throw new HttpException(req, res, 400, "The platform has already its main organization.");
-			}
+			organizationData.role = "Generic";
 			const accountId = await accountOfBuilding(organizationData.buildingId);
 			if (accountId === null || !(await administersAccount(req.user, accountId))) {
 				throw new HttpException(req, res, 400, "There is no building with the indicated buildingId");
@@ -725,17 +723,11 @@ class OrganizationController implements IController {
 			const oldOrganizationData = await getOrganizationFullInfoByProp(propName, propValue);
 			if (!oldOrganizationData)
 				throw new ItemNotFoundException(req, res, "The organization", propName, propValue);
-			if (oldOrganizationData.role === "Main" && orgDataToUpdate.role && orgDataToUpdate.role !== "Main") {
-				throw new HttpException(req, res, 400, "The role of the main organization cannot be modified.");
-			}
-			if (oldOrganizationData.role !== "Main" && orgDataToUpdate.role === "Main") {
-				throw new HttpException(req, res, 400, "The platform has already its main organization.");
-			}
 			if (orgDataToUpdate.buildingId && (await accountOfBuilding(orgDataToUpdate.buildingId)) !== Number(oldOrganizationData.accountId)) {
 				throw new HttpException(req, res, 400, "There is no building with the indicated buildingId");
 			}
 			if (!req.user.isPlatformAdmin) this.withoutPlatformSettings(orgDataToUpdate, oldOrganizationData);
-			const newOrganizationData = { ...oldOrganizationData, ...orgDataToUpdate };
+			const newOrganizationData = { ...oldOrganizationData, ...orgDataToUpdate, role: oldOrganizationData.role };
 			if (orgDataToUpdate.llmEnabled) {
 				if (orgDataToUpdate.changeLlmProviderApiKey) {
 					const hashedLlmProviderApiKey = encrypt(orgDataToUpdate.llmProviderApiKey);

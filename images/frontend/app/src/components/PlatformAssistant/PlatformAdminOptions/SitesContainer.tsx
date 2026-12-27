@@ -343,7 +343,7 @@ const reloadAll = () => {
     reloadTable("assets");
 };
 
-const NO_ACCOUNTS = "The sites are of the accounts of the customers: make the first one in Accounts.";
+const NO_ACCOUNTS = "The sites are of the accounts of the customers: the administrator of the platform makes them in Platform admin → Accounts.";
 
 const SitesContainer: FC = () => {
     const { send } = useAdminApi();

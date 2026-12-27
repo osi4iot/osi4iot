@@ -81,11 +81,6 @@ interface EditOrganizationProps {
     backToTable: () => void;
 }
 
-const roleOptions = [
-    { label: "Generic", value: "Generic" },
-    { label: "Provider", value: "Provider" },
-];
-
 const EditOrganization: FC<EditOrganizationProps> = ({ organizations, refreshOrgs, backToTable }) => {
     // (the GPU is given by the administrator of the platform)
     const isPlatformAdmin = useIsPlatformAdmin();
@@ -133,7 +128,6 @@ const EditOrganization: FC<EditOrganizationProps> = ({ organizations, refreshOrg
         name: organizations[orgRowIndex].name,
         acronym: organizations[orgRowIndex].acronym,
         buildingId: organizations[orgRowIndex].buildingId,
-        role: organizations[orgRowIndex].role,
         natsAccessControl: organizations[orgRowIndex].natsAccessControl,
         llmEnabled: organizations[orgRowIndex].llmEnabled,
         llmProviderUrl: organizations[orgRowIndex].llmProviderUrl || "https://api.openai.com/v1",
@@ -295,13 +289,6 @@ const EditOrganization: FC<EditOrganizationProps> = ({ organizations, refreshOrg
                             <ControlsContainer>
                                 <FormikControl control="input" label="Org name" name="name" type="text" />
                                 <FormikControl control="input" label="Org acronym" name="acronym" type="text" />
-                                <FormikControl
-                                    control="input"
-                                    label="Role"
-                                    name="role"
-                                    type="select"
-                                    options={roleOptions}
-                                />
                                 {sites && (
                                     <FormSection title="Sites">
                                         <OrgSitesField

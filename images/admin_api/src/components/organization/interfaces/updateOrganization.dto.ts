@@ -1,6 +1,6 @@
-import { IsInt, Matches, Max, Min, IsArray, IsBoolean, IsEnum, IsIn, IsNumber, IsOptional, IsString, ValidateIf } from "class-validator";
+import { IsInt, Matches, Max, Min, IsArray, IsBoolean, IsIn, IsNumber, IsOptional, IsString, ValidateIf } from "class-validator";
 import { LLM_PROVIDER_TYPES } from "../llmModels";
-import { OrgRoleOption, OrgRoleOptions } from "./orgRoleOptions";
+import { OrgRoleOption } from "./orgRoleOptions";
 
 class UpdateOrganizationDto {
 	id?: number;
@@ -11,8 +11,8 @@ class UpdateOrganizationDto {
 	@IsString()
 	public acronym: string;
 
-	@IsEnum(OrgRoleOptions, { message: " 'Main', 'Generic' or 'Provider' are the only valid options for org role." })
-	public role: OrgRoleOption;
+	// (set by admin_api: a request with it is refused)
+	public role?: OrgRoleOption;
 
 	// (null: the main organization of the platform, which has no site)
 	@ValidateIf((obj) => obj.buildingId !== null)

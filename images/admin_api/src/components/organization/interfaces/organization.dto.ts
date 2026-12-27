@@ -1,8 +1,8 @@
 import { Type } from "class-transformer";
-import { IsInt, Matches, Max, Min, IsNumber, IsString, IsEnum, ValidateIf, ValidateNested, IsBoolean, IsOptional, IsIn, IsArray } from "class-validator";
+import { IsInt, Matches, Max, Min, IsNumber, IsString, ValidateIf, ValidateNested, IsBoolean, IsOptional, IsIn, IsArray } from "class-validator";
 import { LLM_PROVIDER_TYPES } from "../llmModels";
 import CreateUserDto from "../../user/interfaces/User.dto";
-import { OrgRoleOption, OrgRoleOptions } from "./orgRoleOptions";
+import { OrgRoleOption } from "./orgRoleOptions";
 
 class CreateOrganizationDto {
 	@IsString()
@@ -11,8 +11,8 @@ class CreateOrganizationDto {
 	@IsString()
 	public acronym: string;
 
-	@IsEnum(OrgRoleOptions, { message: " 'Main', 'Generic' or 'Provider' are the only valid options for org role." })
-	public role: OrgRoleOption;
+	// (set by admin_api: a request with it is refused)
+	public role?: OrgRoleOption;
 
 	@IsNumber()
 	public buildingId: number;

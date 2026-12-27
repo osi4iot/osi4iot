@@ -138,13 +138,26 @@ describe("the Sites page", () => {
         tables.accounts = ONE_CUSTOMER;
         useUiStore.getState().reset();
     });
+    it("asks the account of a new site when none is chosen", async () => {
+        tables.accounts = [...ONE_CUSTOMER, { id: 2, name: "Acme" }];
+        render(<SitesContainer />);
+        fireEvent.click(screen.getByRole("button", { name: "New site" }));
+        fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Hall 3" } });
+        await pick("Choose the GeoJSON file");
+        const create = screen.getByRole("button", { name: "Create" }) as HTMLButtonElement;
+        expect(create.disabled).toBe(true);
+        fireEvent.change(screen.getByRole("option", { name: "Choose the account" }).closest("select")!, { target: { value: "2" } });
+        expect(create.disabled).toBe(false);
+        tables.accounts = ONE_CUSTOMER;
+        useUiStore.getState().reset();
+    });
     it("makes none before the first account of a customer", () => {
         tables.accounts = ONE_CUSTOMER.slice(0, 1);
         const { buildings } = tables;
         tables.buildings = NONE;
         render(<SitesContainer />);
         expect((screen.getByRole("button", { name: "New site" }) as HTMLButtonElement).disabled).toBe(true);
-        expect(screen.getByText(/make the first one in Accounts/)).toBeTruthy();
+        expect(screen.getByText(/Platform admin → Accounts/)).toBeTruthy();
         Object.assign(tables, { accounts: ONE_CUSTOMER, buildings });
     });
     it("deletes what is in use only when it is asked again", async () => {

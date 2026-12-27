@@ -4,7 +4,7 @@ import { Upload } from "lucide-react";
 import FileDrop from "../../Tools/FileDrop";
 import formatDateString from "../../../tools/formatDate";
 import { pickLocalFiles } from "../../../tools/useFilePicker";
-import { IAccount } from "../AccountAdminOptions/accountModel";
+import { accountOffered, IAccount } from "../AccountAdminOptions/accountModel";
 import { IBuilding } from "../TableColumns/buildingsColumns";
 import { IFloor } from "../TableColumns/floorsColumns";
 import { GraphForm as Form } from "../GroupAdminOptions/GraphAssetForm";
@@ -59,7 +59,7 @@ export const SiteForm: FC<{
     onCancel: () => void;
 }> = ({ site, accounts = [], accountId, onDone, onCancel }) => {
     const { send } = useAdminApi();
-    const [account, setAccount] = useState((accounts.find((a) => a.id === accountId) ?? accounts[0])?.id);
+    const [account, setAccount] = useState(accountOffered(accounts, accountId));
     const [kind, setKind] = useState<SiteKind>(site?.kind ?? "building");
     const [values, setValues] = useState({
         name: site?.name ?? "",
@@ -99,10 +99,11 @@ export const SiteForm: FC<{
             <h2>{title}</h2>
             {!site && (
                 <>
-                    {accounts.length > 1 && (
+                    {accounts.length > 0 && (
                         <label>
                             Account
-                            <select value={account} onChange={(e) => setAccount(Number(e.target.value))}>
+                            <select value={account ?? ""} onChange={(e) => setAccount(Number(e.target.value))}>
+                                {account === undefined && <option value="">Choose the account</option>}
                                 {accounts.map((a) => (
                                     <option key={a.id} value={a.id}>
                                         {a.name}
@@ -145,7 +146,7 @@ export const SiteForm: FC<{
                 <button type="button" onClick={onCancel}>
                     Cancel
                 </button>
-                <button type="submit" disabled={busy || !values.name.trim() || (!site && !summary?.ok)}>
+                <button type="submit" disabled={busy || !values.name.trim() || (!site && (!summary?.ok || (accounts.length > 0 && account === undefined)))}>
                     {site ? "Save" : "Create"}
                 </button>
             </div>
