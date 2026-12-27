@@ -75,11 +75,6 @@ func (m *Model) validateAnswer(qIdx int) (bool, string) {
 		if slices.Contains(m.Questions[qIdx].Rules, "fileOrFieldExists") {
 			key := m.Questions[qIdx].Key
 			switch key {
-			case "MAIN_ORGANIZATION_BUILDING_PATH":
-				mainOrgBuilding := pi.MainOrganizationBuilding
-				dataMap[q.Prompt] = mainOrgBuilding
-			case "MAIN_ORGANIZATION_FLOOR_PATH":
-				dataMap[q.Prompt] = pi.MainOrganizationFirstFloor
 			case "DOMAIN_SSL_PRIVATE_KEY_PATH":
 				dataMap[q.Prompt] = picerts.DomainCerts.PrivateKey
 			case "DOMAIN_SSL_CA_PEM_PATH":

@@ -34,7 +34,7 @@ const GeneratedKeyBytes = 32
 //     encoded, so consumers can decode them to exactly 256 bits and
 //     reject anything else.
 //   - Passwords (utils.GeneratePassword): values another system stores
-//     and compares as text — database roles, Grafana's datasource.
+//     and compares as text — database roles.
 //
 // Values chosen by the administrator in the form (platform admin
 // password, e-mail…) are not generated, and are never touched here.
@@ -70,8 +70,6 @@ func GeneratePlatformSecrets(pd *pt.PlatformData, force bool) error {
 		// ── Databases ───────────────────────────────────────────────
 		{&pi.PostgresPassword, password},
 		{&pi.TimescalePassword, password},
-		{&pi.GrafanaDBPassword, password},
-		{&pi.GrafanaDatasourcePassword, password},
 	}
 
 	if pi.UsePatroniTool {

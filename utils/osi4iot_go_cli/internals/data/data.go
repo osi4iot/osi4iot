@@ -120,30 +120,6 @@ func SetData(key string, value string) {
 		Data.PlatformInfo.MainOrganizationName = value
 	case "MAIN_ORGANIZATION_ACRONYM":
 		Data.PlatformInfo.MainOrganizationAcronym = value
-	case "MAIN_ORGANIZATION_ADDRESS1":
-		Data.PlatformInfo.MainOrganizationAddress1 = value
-	case "MAIN_ORGANIZATION_CITY":
-		Data.PlatformInfo.MainOrganizationCity = value
-	case "MAIN_ORGANIZATION_ZIP_CODE":
-		Data.PlatformInfo.MainOrganizationZipCode = value
-	case "MAIN_ORGANIZATION_STATE":
-		Data.PlatformInfo.MainOrganizationState = value
-	case "MAIN_ORGANIZATION_COUNTRY":
-		Data.PlatformInfo.MainOrganizationCountry = value
-	case "MAIN_ORGANIZATION_BUILDING_PATH":
-		Data.PlatformInfo.MainOrganizationBuildingPath = value
-		if utils.FileExists(value) {
-			mainOrgBuilding := utils.GetFileData(value)
-			Data.PlatformInfo.MainOrganizationBuilding = mainOrgBuilding
-		}
-	case "MAIN_ORGANIZATION_FLOOR_PATH":
-		Data.PlatformInfo.MainOrganizationFirstFloorPath = value
-		if utils.FileExists(value) {
-			mainOrgFloor := utils.GetFileData(value)
-			Data.PlatformInfo.MainOrganizationFirstFloor = mainOrgFloor
-		}
-	case "TELEGRAM_BOTTOKEN":
-		Data.PlatformInfo.TelegramBotToken = value
 	case "MAIN_ORGANIZATION_TELEGRAM_CHAT_ID":
 		Data.PlatformInfo.MainOrganizationTelegramChatID = value
 	case "MAIN_ORGANIZATION_TELEGRAM_INVITATION_LINK":
@@ -283,8 +259,6 @@ func SetData(key string, value string) {
 		Data.PlatformInfo.NATSBackupS3Prefix = value
 	case "STATE_FILE_S3_PREFIX":
 		Data.PlatformInfo.StateFileS3Prefix = value
-	case "GRAFANA_ADMIN_PASSWORD":
-		Data.PlatformInfo.GrafanaAdminPassword = value
 
 	// ── Admin database ────────────────────────────────────────────────────────
 	case "POSTGRES_USER":
@@ -297,10 +271,6 @@ func SetData(key string, value string) {
 		Data.PlatformInfo.PostgresReplicatorPassword = value
 	case "POSTGRES_REWIND_PASSWORD":
 		Data.PlatformInfo.PostgresRewindPassword = value
-	case "GRAFANA_DB_PASSWORD":
-		if Data.PlatformInfo.GrafanaDBPassword == "" {
-			Data.PlatformInfo.GrafanaDBPassword = value
-		}
 
 	// ── Metrics database ──────────────────────────────────────────────────────
 	case "TIMESCALE_USER":
@@ -315,10 +285,6 @@ func SetData(key string, value string) {
 		Data.PlatformInfo.TimescaleRewindPassword = value
 	case "TIMESCALE_DATA_RET_INT_DAYS":
 		Data.PlatformInfo.TimescaleDataRetentionInterval = value + " days"
-	case "GRAFANA_DATASOURCE_PASSWORD":
-		if Data.PlatformInfo.GrafanaDatasourcePassword == "" {
-			Data.PlatformInfo.GrafanaDatasourcePassword = value
-		}
 
 	// ── WAL-G ─────────────────────────────────────────────────────────────────
 	case "WALG_S3_PREFIX_ADMIN":

@@ -29,11 +29,6 @@ func GenerateConfigs(pd *pt.PlatformData) map[string]pt.Config {
 		fmt.Sprintf("PLATFORM_PHRASE=\"%s\"", pi.PlatformPhrase),
 		fmt.Sprintf("MAIN_ORGANIZATION_NAME=\"%s\"", pi.MainOrganizationName),
 		fmt.Sprintf("MAIN_ORGANIZATION_ACRONYM=%s", pi.MainOrganizationAcronym),
-		fmt.Sprintf("MAIN_ORGANIZATION_ADDRESS1=\"%s\"", pi.MainOrganizationAddress1),
-		fmt.Sprintf("MAIN_ORGANIZATION_CITY=\"%s\"", pi.MainOrganizationCity),
-		fmt.Sprintf("MAIN_ORGANIZATION_ZIP_CODE=%s", pi.MainOrganizationZipCode),
-		fmt.Sprintf("MAIN_ORGANIZATION_STATE=\"%s\"", pi.MainOrganizationState),
-		fmt.Sprintf("MAIN_ORGANIZATION_COUNTRY=\"%s\"", pi.MainOrganizationCountry),
 		fmt.Sprintf("S3_BUCKET_TYPE=\"%s\"", pi.S3BucketType),
 		fmt.Sprintf("S3_BUCKET_NAME=%s", pi.S3BucketName),
 		// Region and endpoint of the platform's object store, from the
@@ -54,37 +49,7 @@ func GenerateConfigs(pd *pt.PlatformData) map[string]pt.Config {
 		Data: adminAPIConfig,
 	}
 
-	mainOrgBuilding := pi.MainOrganizationBuilding
-	mainOrgBuildingHash := utils.GetMD5Hash(mainOrgBuilding)
-	mainOrgBuildingName := fmt.Sprintf("main_org_building_%s", mainOrgBuildingHash)
-	Configs["main_org_building"] = pt.Config{
-		Name: mainOrgBuildingName,
-		Data: mainOrgBuilding,
-	}
-
-	mainOrgFloor := pi.MainOrganizationFirstFloor
-	mainOrgFloorHash := utils.GetMD5Hash(mainOrgFloor)
-	mainOrgFloorName := fmt.Sprintf("main_org_floor_%s", mainOrgFloorHash)
-	Configs["main_org_floor"] = pt.Config{
-		Name: mainOrgFloorName,
-		Data: mainOrgFloor,
-	}
-
 	Configs["frontend"] = FrontendConfig(pd, utils.GetServiceReplicas(pd, "nats"))
-
-	grafanaConfigArray := []string{
-		fmt.Sprintf("DOMAIN_NAME=%s", pi.DomainName),
-		fmt.Sprintf("DEFAULT_TIME_ZONE=%s", pi.DefaultTimeZone),
-		fmt.Sprintf("MAIN_ORGANIZATION_NAME=\"%s\"", pi.MainOrganizationName),
-		fmt.Sprintf("MAIN_ORGANIZATION_ACRONYM=%s", strings.Replace(pi.MainOrganizationAcronym, " ", "_", -1)),
-	}
-	grafanaConfig := strings.Join(grafanaConfigArray, "\n")
-	grafanaConfigHash := utils.GetMD5Hash(grafanaConfig)
-	grafanaConfigName := fmt.Sprintf("grafana_%s", grafanaConfigHash)
-	Configs["grafana"] = pt.Config{
-		Name: grafanaConfigName,
-		Data: grafanaConfig,
-	}
 
 	if domainCertsType != "No certs" {
 		traefikConfig := `
@@ -383,10 +348,7 @@ func RemoveOrphanConfigs(
 func GetKnownConfigKeys(pd *pt.PlatformData) []string {
 	keys := []string{
 		"admin_api",
-		"main_org_building",
-		"main_org_floor",
 		"frontend",
-		"grafana",
 	}
 
 	if pd.PlatformInfo.DomainCertsType != "No certs" {

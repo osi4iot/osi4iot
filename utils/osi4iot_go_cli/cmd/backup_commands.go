@@ -488,7 +488,7 @@ func printOtherArchiveClusters(pd *pt.PlatformData, dc *pt.DockerClient, target 
 // discards every transaction committed after the target. Typing the
 // name is a deliberate speed bump, and listing the dependent services
 // first is there because their failure is the part that surprises
-// people — Grafana keeps its own database in patroni_admin, and
+// people — the users and their sessions are in patroni_admin, and
 // pipelines writes continuously to patroni_metrics.
 func confirmPatroniRestore(target, targetTime string, dc *pt.DockerClient, yes bool) error {
 	if targetTime != "" {
@@ -548,14 +548,11 @@ var subCmdBackupExtract = &cobra.Command{
 		"    osi4iot backup extract patroni_admin \\\n" +
 		"      --target-time '2026-09-13 08:00:00+02' \\\n" +
 		"      --sql \"SELECT format(\n" +
-		"               'INSERT INTO platform.group (id, org_id, team_id, name, acronym) \n" +
+		"               'INSERT INTO platform.group (id, account_id, org_id, name, acronym) \n" +
 		"                VALUES (%s, %s, %s, %L, %L) ON CONFLICT (id) DO NOTHING;',\n" +
-		"               id, org_id, team_id, name, acronym)\n" +
+		"               id, account_id, org_id, name, acronym)\n" +
 		"             FROM platform.group WHERE org_id = 3\"\n\n" +
-		"  The tables of the platform are in the schema platform. In a backup from before they were " +
-		"moved there, they are in grafanadb: name them so in --table, or read them so in --sql and " +
-		"write platform in the statements it emits (--table alone cannot be applied to a platform " +
-		"already moved: in grafanadb it has views).\n\n" +
+		"  The tables of the platform are in the schema platform.\n\n" +
 		"  What --sql is for, and how to write it:\n\n" +
 		"  The query runs against the throwaway instance and its output IS the file, so it has " +
 		"to emit SQL statements, one per row. format() is the tool: %L quotes and escapes a " +
@@ -564,7 +561,7 @@ var subCmdBackupExtract = &cobra.Command{
 		"has some of its rows — without it the first surviving row aborts the whole transaction " +
 		"and nothing is applied.\n\n" +
 		"  When several related tables are involved, emit them parent-first: platform.group " +
-		"references org, team and dashboard, so those rows have to exist before its own can go " +
+		"references its account and its org, so those rows have to exist before its own can go " +
 		"in. --table cannot do that ordering, which is the main reason --sql exists.",
 	Args: cobra.ExactArgs(1),
 	Run: func(cmd *cobra.Command, args []string) {

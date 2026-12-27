@@ -655,8 +655,6 @@ func createPlatform(m *Model) (platformCreatingMsg, error) {
 	data.SetData("NOTIFICATIONS_EMAIL_USER", notificationsEmailAddress)
 
 	platformAdminPassword := m.FindAnswerByKey("PLATFORM_ADMIN_PASSWORD")
-	data.SetData("GRAFANA_ADMIN_PASSWORD", platformAdminPassword)
-
 	platformAdminUserName := m.FindAnswerByKey("PLATFORM_ADMIN_USER_NAME")
 
 	CreateDatabaseData(platformData)

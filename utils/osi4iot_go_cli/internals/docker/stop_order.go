@@ -29,7 +29,7 @@ import (
 //
 // So the services go in four stages:
 //
-//  1. the applications (admin_api, pipelines, grafana, haproxy...);
+//  1. the applications (admin_api, pipelines, haproxy...);
 //  2. the Patroni replicas, waiting until their containers are gone;
 //  3. the Patroni leaders (asked to system_manager before anything is
 //     removed), waiting until they are gone: alone, with nothing to wait

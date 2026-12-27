@@ -64,7 +64,6 @@ func NewSvcResourcesMap(pd *pt.PlatformData) map[string]SvcResources {
 		"nats",
 		"auth_callout",
 		"pipelines",
-		"grafana",
 		"admin_api",
 		"frontend",
 		"agent",

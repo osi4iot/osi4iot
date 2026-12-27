@@ -27,10 +27,7 @@ import (
 // not. They read the database once, at startup, and keep what they
 // found:
 //
-//   - grafana loads its organisations, users, datasources and
-//     dashboards when it starts, and runs its own schema migrations
-//     against whatever it finds.
-//   - admin_api runs dataBaseInitialization before it listens at all,
+//   - admin_api runs its initialization before it listens at all,
 //     so what it decided — including whether the platform still looked
 //     brand new — was decided against the empty database.
 //   - pipelines read their topics and sensors on start; an empty
@@ -43,9 +40,8 @@ import (
 
 // dbReadingServicePrefixes matches the services that have to be
 // restarted. Prefixes rather than exact names because pipelines are
-// replicated per instance and grafana's service may be suffixed in some
-// deployments.
-var dbReadingServicePrefixes = []string{"admin_api", "grafana", "pipeline"}
+// replicated per instance.
+var dbReadingServicePrefixes = []string{"admin_api", "pipeline"}
 
 // RestartDatabaseReadingServices restarts the services that read the
 // database at startup, so they pick up what a restore has just put

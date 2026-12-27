@@ -45,7 +45,6 @@ func GetScalableServices(pd *osi_types.PlatformData) []string {
 		"frontend",
 		"nats",
 		"auth_callout",
-		"grafana",
 		"pipelines",
 		"traefik",
 	}
@@ -767,13 +766,6 @@ func GetDefaultServicesDataMap(pd *osi_types.PlatformData) map[string]osi_types.
 			Replicas:    1,
 			Cpu:         messagingSvcCpus_025,
 			Memory:      messagingSvcMem_025,
-		},
-		"grafana": {
-			ServiceName: "grafana",
-			Image:       "ghcr.io/osi4iot/grafana:12.4.13-ubuntu",
-			Replicas:    1,
-			Cpu:         uiSvcCpus,
-			Memory:      uiSvcMem,
 		},
 		"pipelines": {
 			ServiceName: "pipelines",

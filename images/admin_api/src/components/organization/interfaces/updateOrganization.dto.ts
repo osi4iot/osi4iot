@@ -14,8 +14,10 @@ class UpdateOrganizationDto {
 	@IsEnum(OrgRoleOptions, { message: " 'Main', 'Generic' or 'Provider' are the only valid options for org role." })
 	public role: OrgRoleOption;
 
+	// (null: the main organization of the platform, which has no site)
+	@ValidateIf((obj) => obj.buildingId !== null)
 	@IsNumber()
-	public buildingId: number;
+	public buildingId: number | null;
 
 	@IsString()
 	public natsAccessControl: string;

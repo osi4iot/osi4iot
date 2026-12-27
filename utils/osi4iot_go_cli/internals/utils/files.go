@@ -97,10 +97,11 @@ func ReadPlatformDataFromFile(data *pt.PlatformData) error {
 }
 
 // retiredServices are services older versions deployed and this one does
-// not: grafana_renderer (Grafana's image renderer; the alarms are sent by
-// pipelines). 'osi4iot delete' still removes a leftover one, since it
+// not: grafana (the panels are those of the digital twins, and the users are
+// admin_api's) and its image renderer. 'osi4iot delete' still removes a leftover one, since it
 // removes every service labelled app=osi4iot.
 var retiredServices = map[string]struct{}{
+	"grafana":          {},
 	"grafana_renderer": {},
 }
 
@@ -124,7 +125,6 @@ func fixingPlatformData(pd *pt.PlatformData) error {
 		"frontend",
 		"nats",
 		"auth_callout",
-		"grafana",
 		"pipelines",
 		"traefik",
 		"pgadmin4",

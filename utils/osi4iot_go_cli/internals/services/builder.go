@@ -447,7 +447,6 @@ func GenerateServices(pd *pt.PlatformData, sd pt.SwarmData) map[string]pt.Servic
 		"traefik":      TraefikService(pd, sd, svcResourcesMap["traefik"]),
 		"admin_api":    AdminApiService(pd, sd, svcResourcesMap["admin_api"], nodeRoleNumMap),
 		"frontend":     FrontendService(pd, sd, svcResourcesMap["frontend"], nodeRoleNumMap),
-		"grafana":      GrafanaService(pd, sd, svcResourcesMap["grafana"]),
 		"pipelines":    PipelinesService(pd, sd, svcResourcesMap["pipelines"], nodeRoleNumMap),
 		"auth_callout": AuthCalloutService(pd, sd, svcResourcesMap["auth_callout"], nodeRoleNumMap),
 		"vector":       VectorService(pd, sd, svcResourcesMap["vector"]),
@@ -476,9 +475,6 @@ func GenerateServices(pd *pt.PlatformData, sd pt.SwarmData) map[string]pt.Servic
 			break
 		}
 	}
-	// No grafana_renderer: it rendered Grafana's legacy alert images and
-	// panel PNGs. The platform's alarms and notifications are sent by
-	// pipelines, so it is no longer deployed.
 
 	if utils.IsGarage(pi) {
 		primary, _ := utils.GaragePrimaryInstance(pi)

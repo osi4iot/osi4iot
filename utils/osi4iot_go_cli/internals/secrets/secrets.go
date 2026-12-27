@@ -78,39 +78,16 @@ func GenerateSecrets(pd *pt.PlatformData) (map[string]pt.Secret, error) {
 
 	Secrets["nats_config"] = CreateNatsConfigSecret(pd, numNatsReplicas)
 
-	grafanaPostgresHost := "postgres"
-	grafanaPostgresPort := "5432"
-	grafanaTimescaleHost := "timescaledb"
-	grafanaTimescalePort := "5432"
+	pgadminPostgresHost := "postgres"
+	pgadminPostgresPort := "5432"
+	pgadminTimescaleHost := "timescaledb"
+	pgadminTimescalePort := "5432"
 	if pi.UsePatroniTool {
-		grafanaPostgresHost = "haproxy_patroni"
-		grafanaPostgresPort = "5000"
-		grafanaTimescaleHost = "haproxy_patroni"
-		grafanaTimescalePort = "5101"
+		pgadminPostgresHost = "haproxy_patroni"
+		pgadminPostgresPort = "5000"
+		pgadminTimescaleHost = "haproxy_patroni"
+		pgadminTimescalePort = "5101"
 	}
-
-	grafanaSecretsDataArray := []string{
-		fmt.Sprintf("GRAFANA_ADMIN_PASSWORD=%s", pi.GrafanaAdminPassword),
-		fmt.Sprintf("NOTIFICATIONS_EMAIL_USER=%s", pi.NotificationsEmailUser),
-		fmt.Sprintf("NOTIFICATIONS_EMAIL_PASSWORD=%s", pi.NotificationsEmailPassword),
-		fmt.Sprintf("NOTIFICATIONS_EMAIL_ADDRESS=%s", pi.NotificationsEmailAddress),
-		fmt.Sprintf("POSTGRES_DB=%s", pi.PostgresDB),
-		fmt.Sprintf("GRAFANA_DB_PASSWORD=%s", pi.GrafanaDBPassword),
-		fmt.Sprintf("POSTGRES_HOST=%s", grafanaPostgresHost),
-		fmt.Sprintf("POSTGRES_PORT=%s", grafanaPostgresPort),
-		fmt.Sprintf("TIMESCALE_HOST=%s", grafanaTimescaleHost),
-		fmt.Sprintf("TIMESCALE_PORT=%s", grafanaTimescalePort),
-		fmt.Sprintf("TIMESCALE_DB=%s", pi.TimescaleDB),
-		fmt.Sprintf("GRAFANA_DATASOURCE_PASSWORD=%s", pi.GrafanaDatasourcePassword),
-	}
-	grafanaSecretsData := strings.Join(grafanaSecretsDataArray, "\n")
-	grafanaSecretsHash := utils.GetMD5Hash(grafanaSecretsData)
-	grafanaSecretName := fmt.Sprintf("grafana_%s", grafanaSecretsHash)
-	grafanaSecret := pt.Secret{
-		Name: grafanaSecretName,
-		Data: grafanaSecretsData,
-	}
-	Secrets["grafana"] = grafanaSecret
 
 	if !slices.Contains(pi.ExcludedServices, "pipelines") {
 		Secrets["pipelines_config"] = CreatePipelinesConfigSecret(pd, numNatsReplicas)
@@ -133,7 +110,6 @@ func GenerateSecrets(pd *pt.PlatformData) (map[string]pt.Secret, error) {
 		postgresSecretsDataArray := []string{
 			fmt.Sprintf("POSTGRES_USER=%s", pi.PostgresUser),
 			fmt.Sprintf("POSTGRES_PASSWORD=%s", pi.PostgresPassword),
-			fmt.Sprintf("GRAFANA_DB_PASSWORD=%s", pi.GrafanaDBPassword),
 			fmt.Sprintf("SUPERADMIN_USER=%s", pi.PlatformAdminUserName),
 			fmt.Sprintf("SUPERADMIN_PASSWORD=%s", pi.PlatformAdminPassword),
 		}
@@ -148,7 +124,6 @@ func GenerateSecrets(pd *pt.PlatformData) (map[string]pt.Secret, error) {
 		timescaledbSecretsDataArray := []string{
 			fmt.Sprintf("POSTGRES_USER=%s", timescaleUser),
 			fmt.Sprintf("POSTGRES_PASSWORD=%s", timescalePassword),
-			fmt.Sprintf("GRAFANA_DATASOURCE_PASSWORD=%s", pi.GrafanaDatasourcePassword),
 			fmt.Sprintf("DATA_RETENTION_INTERVAL=%s", utils.ShellQuote(pi.TimescaleDataRetentionInterval)),
 			fmt.Sprintf("SUPERADMIN_USER=%s", pi.PlatformAdminUserName),
 			fmt.Sprintf("SUPERADMIN_PASSWORD=%s", pi.PlatformAdminPassword),
@@ -179,10 +154,10 @@ func GenerateSecrets(pd *pt.PlatformData) (map[string]pt.Secret, error) {
 			fmt.Sprintf("PGADMIN_DEFAULT_PASSWORD=%s", pi.PGAdminDefaultPassword),
 			fmt.Sprintf("POSTGRES_USER=%s", pgUser),
 			fmt.Sprintf("TIMESCALE_USER=%s", tsUser),
-			fmt.Sprintf("POSTGRES_HOST=%s", grafanaPostgresHost),
-			fmt.Sprintf("POSTGRES_PORT=%s", grafanaPostgresPort),
-			fmt.Sprintf("TIMESCALE_HOST=%s", grafanaTimescaleHost),
-			fmt.Sprintf("TIMESCALE_PORT=%s", grafanaTimescalePort),
+			fmt.Sprintf("POSTGRES_HOST=%s", pgadminPostgresHost),
+			fmt.Sprintf("POSTGRES_PORT=%s", pgadminPostgresPort),
+			fmt.Sprintf("TIMESCALE_HOST=%s", pgadminTimescaleHost),
+			fmt.Sprintf("TIMESCALE_PORT=%s", pgadminTimescalePort),
 		}
 		pgadmin4SecretsData := strings.Join(pgadmin4Secrets, "\n")
 		pgadmin4SecretsHash := utils.GetMD5Hash(pgadmin4SecretsData)
@@ -494,13 +469,10 @@ func GetKnownSecretKeys(pd *pt.PlatformData) []string {
 		"admin_api",
 		"auth_callout",
 		"nats_config",
-		"grafana",
 		"postgres_password",
 		"postgres_user",
-		"postgres_grafana",
 		"timescale_password",
 		"timescale_user",
-		"timescale_grafana",
 		"timescale_data_ret_int",
 		"pipelines_config",
 		FemRunnerSecretKey,

@@ -44,7 +44,6 @@ func CreateAdminApiConfigSecret(
 		fmt.Sprintf("PLATFORM_ADMIN_EMAIL=%s", pi.PlatformAdminEmail),
 		fmt.Sprintf("PLATFORM_ADMIN_PASSWORD=%s", pi.PlatformAdminPassword),
 		fmt.Sprintf("PLATFORM_ADMIN_NATS_PUBLIC=%s", pi.PlatformAdminNatsPublicKey),
-		fmt.Sprintf("GRAFANA_ADMIN_PASSWORD=%s", pi.GrafanaAdminPassword),
 		fmt.Sprintf("POSTGRES_USER=%s", pi.PostgresUser),
 		fmt.Sprintf("POSTGRES_PASSWORD=%s", pi.PostgresPassword),
 		fmt.Sprintf("POSTGRES_DB=%s", pi.PostgresDB),

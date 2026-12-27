@@ -14,7 +14,7 @@ import { setOrgsOptionToShow, useOrgsDispatch } from "../../../contexts/orgsOpti
 import { ORGS_OPTIONS } from "../Utils/platformAssistantOptions";
 import { ISelectGlobalUser } from "../TableColumns/selectGlobalUserColumns";
 import SelectGlobalUsers from "./SelectGlobalUsers";
-import { ACCOUNT_CHOSEN } from "../AccountAdminOptions/accountModel";
+import { ACCOUNT_CHOSEN, customerAccounts } from "../AccountAdminOptions/accountModel";
 import { IBuilding } from "../TableColumns/buildingsColumns";
 import { IOrgInputData } from "./OrgContainer";
 import {
@@ -90,7 +90,7 @@ const CreateOrganization: FC<CreateOrganizationProps> = ({
 }) => {
     // (the GPU is given by the administrator of the platform)
     const isPlatformAdmin = useIsPlatformAdmin();
-    const accounts = useTable("accounts");
+    const accounts = customerAccounts(useTable("accounts"));
     const [accountChosen] = usePersistentState<number | null>(ACCOUNT_CHOSEN, null);
     const sites = useTable("buildings") as IBuilding[];
     const sitesOfAccount = (accountId?: number) => sites.filter((s) => accountId === undefined || s.accountId === accountId);

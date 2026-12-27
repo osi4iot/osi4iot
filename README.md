@@ -6,7 +6,6 @@
 [![Link:Patroni](https://img.shields.io/badge/Patroni-gray?style=flat-square&logo=PostgreSQL&logoColor=blue&link=https://github.com/patroni/patroni)](https://github.com/patroni/patroni)
 [![Link:Timescaledb](https://img.shields.io/badge/Timescaledb-gray?style=flat-square&logo=Timescale&logoColor=blue&link=https://www.timescale.com/)](https://www.timescale.com/)
 [![Link:Garage](https://img.shields.io/badge/Garage_S3-gray?style=flat-square&logo=amazons3&logoColor=blue&link=https://garagehq.deuxfleurs.fr/)](https://garagehq.deuxfleurs.fr/)
-[![Link:Grafana](https://img.shields.io/badge/Grafana-gray?style=flat-square&logo=Grafana&logoColor=blue&link=https://grafana.com/)](https://grafana.com/)
 [![Link:Traefik](https://img.shields.io/badge/Traefik-gray?style=flat-square&logo=TraefikProxy&logoColor=blue&link=https://doc.traefik.io/traefik/)](https://doc.traefik.io/traefik/)
 [![Link:Pgadmin](https://img.shields.io/badge/Pgadmin-gray?style=flat-square&logo=PostgreSQL&logoColor=blue&link=https://www.pgadmin.org/)](https://www.pgadmin.org/)
 [![Link:Telegram](https://img.shields.io/badge/Telegram-gray?style=flat&logo=telegram&link=https://web.telegram.org/k/)](https://web.telegram.org/k/)
@@ -33,6 +32,7 @@ The OSI4IOT platform is a web-based IOT platform for monitoring in real time ind
 - [GPU nodes](#gpu-nodes)
 - [LLM providers and models](#llm-providers-and-models)
 - [Knowledge bases (RAG)](#knowledge-bases-rag)
+- [Accounts](#accounts)
 - [Permissions](#permissions)
 - [Backups and recovery](#backups-and-recovery)
 - [CLI reference](#cli-reference)
@@ -105,8 +105,7 @@ Every platform lives in its own directory, which holds its state file (`osi4iot_
     Platform admin first name / last name / user name / email / password
     Min/max longitude and latitude of the geographical zone of the platform
     Default time zone: Europe/Madrid
-    Main organization name, acronym, address, city, zip code, state/province, country
-    Main organization building path / floor path       (GeoJSON files, see docs/geojson.md)
+    Main organization name and acronym
     Telegram bot token, chat id and invitation link for the main organization default group
     Email account for platform notifications / password
     Registration, access and refresh token lifetimes
@@ -122,6 +121,8 @@ Every platform lives in its own directory, which holds its state file (`osi4iot_
     Select deployment mode: development | production
     Resources (CPU and memory) for the messaging, data storage, user interface and pipelines services
     Default number of pipelines instances: 1 | 3 | 5
+
+A new platform has its **main account**, only with the main organization, its default group and the asset *System monitoring*: no sites. The customers, with their sites and organizations, are the other accounts: see [Accounts](#accounts).
 
 A guideline for the SSL certificates is found in [![Link:ssl_certs](https://img.shields.io/badge/SSL_Certs-Manual-blue?style=flat&logo=GitBook&logoColor=blue&link=LINK)](./docs/ssl_certs.md).
 
@@ -196,7 +197,6 @@ The platform runs as Docker Swarm services:
 | `haproxy_patroni` | Entry point to the primary of each database cluster |
 | `garage_<ID>` | Garage S3 object store (only with "Local Garage") |
 | `garage_webui` | Garage web interface, at `https://<domain>/garage_webui` |
-| `grafana` | Dashboards |
 | `pgadmin4` | Database administration |
 | `system_manager` | Scheduled and on-demand backups, certificate renewal, placement of `pipelines` on the Pipelines workers |
 | `keepalived` | Floating IP across the managers (on-premise clusters) |
@@ -341,30 +341,6 @@ Scaling NATS between 1 and 3 or more servers carries the streams over through a 
 -	`node remove` first moves Garage's instances off the node, then drains it, takes it out of the swarm and removes its volumes. Its NATS and Patroni instances go to a spare worker and rebuild their data there from the other instances. It is refused, before anything is touched, when fewer workers would be left than a service has replicas, when a service would lose its quorum, or when the node holds a service's only copy. In that last case, scale the service up first, or back it up, remove the node with `--rebuild-from-backup` and restore it.
 -	`node add` saves the node in the state file before it reaches the machine, so a failed add (an unreachable host, a refused key) can simply be run again once the machine is fixed. If the add failed because of a wrong `--ip` or `--label`, `node remove <ip>` takes out that entry: a node that never joined the swarm only has its state file entry removed.
 
-### Grafana
-
-The dashboards run on Grafana **12.4** (image `ghcr.io/osi4iot/grafana:12.4.13-ubuntu`, built from `grafana/v12.4-ubuntu`). 12.4 is the last Grafana whose dashboards and folders live in its SQL tables (`dashboard`, `folder`), which admin_api reads and writes: a group is a Grafana team plus a folder. Grafana 13 moves them to "unified storage" and leaves those tables stale, so it needs the dashboards to be managed through Grafana's API first. 12.4 has security fixes until May 2027.
-
--	On a new database Grafana 12.4 would already move folders and dashboards to unified storage on its own (when there are 10 or fewer, as on any new install); `grafana.ini` prevents it with `[unified_storage] disable_data_migrations = true` (and `dualWriterMode = 0`, `enableMigration = false` for folders and dashboards). It only takes effect on a new Grafana database. admin_api checks that each group's folder is a row of `grafanadb.dashboard` and stops with a clear error if it is not.
-
--	Reverse proxy: Grafana serves from `/grafana/` itself (`serve_from_sub_path = true`), so Traefik passes the path unchanged (no `stripprefix`). Since Grafana 9 a request missing the sub path is redirected to it, and stripping the prefix would loop forever.
-
--	TimescaleDB data sources (provisioned `timescaledb_org_1` and the ones admin_api creates for each organization) use the plugin id `grafana-postgresql-datasource` and set `jsonData.database`. With the old type `postgres` and the database only at the top level, Grafana 12's frontend refuses every query ("You do not currently have a default database configured"), so panels and variables show no data. Their `jsonData.maxOpenConns` is 20: Grafana 12 (pgx driver) takes it as the connection pool size and rejects 0 ("MaxSize must be >= 1"), which used to mean unlimited.
-
--	Grafana 12's header (breadcrumbs, a toolbar and the time picker row) is about two grid rows taller than Grafana 8's, so the default dashboards' panels are two rows shorter (a full-screen panel is 19 rows, 18 when the dashboard has variables) and fit the screen without scrolling. Only dashboards created from now on change; existing ones can be resized in Grafana.
-
--	The platform's own tables are in the schema `platform` of the same database (`docs/arquitectura_cuentas.md` §14.1): groups, assets, sensors, topics, digital twins, places… On the first start of a version with it, admin_api moves them there from `grafanadb`, in one transaction and without copying data, and leaves a view of each in `grafanadb` for the services that still read it. The organizations, users, teams, folders and notification channels are still Grafana's, in `grafanadb`.
--	Grafana is stateless, like pipelines: no `grafana_data_N` volume. Its state (organisations, users, teams, folders, dashboards, data sources, preferences, sessions) is in the `grafanadb` database and its plugins are in the image; what it writes under `/var/lib/grafana` is disposable. The plugin catalog cannot install plugins (`plugin_admin_enabled = false`: one installed there would be lost at the next restart; add it to the Dockerfile instead), and the apps Grafana 12 downloads on every start (Logs, Traces, Metrics and Profiles Drilldown) are not downloaded (`preinstall_disabled = true`). The `grafana_data_N` volumes of older versions are still known to `osi4iot delete`, which removes them.
-
--	There is no `grafana_renderer` service any more. It rendered Grafana's alert images and panel PNGs; the platform's alarms and notifications are sent by pipelines. Grafana's "Share → Image" export of a panel is therefore not available. A platform file of an older version that still lists `grafana_renderer` is accepted (the entry is dropped), and `osi4iot delete` removes a leftover service.
-
-
--	Panel plugins: Grafana 12 has no AngularJS. Clock, D3 Gauge and Status Panel are installed in their React versions; Discrete and Cal-HeatMap (Angular only) are not: use the core State timeline and Heatmap panels. Old Graph panels are migrated to Time series when opened.
--	Grafana Alerting is off (`[unified_alerting] enabled = false`) and the legacy alerting is gone (Grafana 11 refuses to start with `[alerting] enabled = true`). The platform's alarms and notifications are sent by pipelines; the email and Telegram channels of each group are still kept in `grafanadb.alert_notification`, written by admin_api, where pipelines reads them. Without Grafana alerts, the sensors and assets in Geolocation always show as Ok.
--	admin_api reaches each organization with a **service account** token (Grafana 12 has no API keys), kept, encrypted, in `platform.org_token` as before.
--	Dashboards are written into `grafanadb.dashboard` with their folder's `folder_uid` (since Grafana 10 a dashboard belongs to its folder by it; without it the dashboard shows at the root, without the folder's permissions). Folders are renamed through the API (they are also rows of `grafanadb.folder`), and the home dashboard of each organization is set by `home_dashboard_uid`.
--	Folder permissions: admin_api keeps them in `grafanadb.dashboard_acl` (the groups are read joined with it) and, after each change, sends the folder's whole list to Grafana's API (`/api/folders/:uid/permissions`): Grafana stopped reading `dashboard_acl` in v9-10.
-
 ### Assets
 
 An asset's name is `Asset_<uid>`, which says nothing about it, so the forms that ask for an asset (create a digital twin, a sensor or an asset S3 folder, and the mobile sensor selector) list the group's assets by **description**, in alphabetical order, and show the `Asset_<uid>` of the one chosen under the selector. For that, two assets of a group cannot have the same description (ignoring case and the spaces around it): admin_api refuses to create or rename an asset with a description another asset of the group already has, and the unique index `uq_asset_group_description` on `(group_id, lower(btrim(description)))` makes sure of it. On a platform that already had assets with the same description in a group the index is not created: admin_api's log names them, and it is created on the next start once they have been renamed.
@@ -411,7 +387,7 @@ A digital twin's form only asks for what it needs to exist: its asset, its descr
 - **Slides.** One row under the top bar, with one slide or several: the tabs, and on the right the icons **New slide**, **Duplicate slide**, **Edit slide**, **Delete slide** (a second click confirms) and **All slides**. Out of the editing, New, Duplicate and Delete take effect at once: saved for the group by its administrators, kept while the viewer is open by the others. **Edit slide** edits the layout: the icons become **Add panel**, **Cancel** and **Save for the group** (**Done** for the others, whose changes are only theirs), and a double click on the current tab opens its title and tag, with its id (read only, with a button that copies it: the folder of its files in the bucket, `…/slides/<slideId>/`). Slides are reordered in All slides. The top bar has the sound and the viewer data (a file icon) as icons.
 - The side panel of the Viewer is now the **chat with the assistant** alone (the chat button of the top bar, shown when the twin has the chat assistant), also in the pipeline of a twin without viewer.
 - Loading, removing the models and downloading everything but the configuration are for the group's editors and administrators. They always have the Viewer page, even for a twin without anything to show yet, where the empty slide of the automatic layout offers **Add panel** and **Load viewer data** (the `.zip` of a whole twin, or a configuration); a twin without models nor camera opens on its pipeline only while its layout has nothing in it (no panels, no Canvas): a twin made of panels (a presentation with its Canvas, Data charts…) opens on its Viewer page, for everybody (`Main/openingViewer.ts`; the layout is waited for before choosing).
-- The twin's **type** ("Glb 3D model", "Gltf 3D model", "Grafana dashboard") is no longer chosen: it follows its models (that of one of them; none: "Grafana dashboard"), and the viewer reads the kind of each model from its file's name. The fields the edit form no longer shows (type, simulator format, FEM results kept, the model's sensors) keep their stored values.
+- The twin's **type** ("Glb 3D model", "Gltf 3D model", "No 3D model") is no longer chosen: it follows its models (that of one of them; none: "No 3D model"), and the viewer reads the kind of each model from its file's name. The fields the edit form no longer shows (type, simulator format, FEM results kept, the model's sensors) keep their stored values.
 - The create form loads a loose 3D model in the first slide (that of the automatic layout); the edit form takes models only in the `.zip` of all the viewer data.
 
 ## GPU nodes
@@ -486,7 +462,7 @@ A model on CUDA loads cuDNN and cuBLAS into the container's memory when it warms
 
 ## LLM providers and models
 
-Each organization has one LLM provider, set by the platform administrator in **Platform admin → Organizations**:
+Each organization has one LLM provider, set by the administrator of its account (or of the platform) in **Account admin → Organizations**:
 
 -	**Provider type**: the API pipelines talks to. *OpenAI-compatible* covers OpenAI, [OpenRouter](https://openrouter.ai), Groq, vLLM, LM Studio and similar; the others are *Anthropic*, *Google Gemini*, *Ollama*, *Azure OpenAI*, *DeepSeek* and *AWS Bedrock*.
 -	**Provider URL** and **API key**. The default URL is OpenAI's, `https://api.openai.com/v1`. With OpenRouter (type *OpenAI-compatible*, URL `https://eu.openrouter.ai/api/v1`, its EU endpoint, which processes the requests in the European Union) one key gives access to the models of OpenAI, Anthropic, Google, Meta, Mistral, DeepSeek and others. With *AWS Bedrock* the URL is `https://bedrock-runtime.<region>.amazonaws.com` (it gives the region; `us-east-1` by default) and the key a Bedrock API key; the agents use its Converse API, so any model of its catalogue (Anthropic, Amazon Nova, Meta, Mistral…), and its list has the text models invoked on demand and the inference profiles (`eu.anthropic.claude-…`: Bedrock invokes the newer models only through these). Nodes that call an OpenAI-compatible API themselves (*Translator*, the translation of a bilingual chat) do not work with it; the images attached to the chat are read through its Converse API, by the node's image model or, without one, by the agent's own model. The agents write each request as its model takes it, from a profile per provider and model (`images/pipelines/llmagent/model_profiles.go`), without retries: OpenAI's classic chat models (gpt-4, gpt-4o, gpt-4.1, gpt-3.5) and the OpenAI-compatible APIs get the node's `temperature` and `top_p`; any other model of OpenAI's API goes through `/v1/responses` (where every current model takes function tools) without them; in Bedrock only the models listed (Claude 3, Nova, Llama, Mistral) get them. A model left out uses its own temperature: to send the node's, add it to that file.
@@ -502,7 +478,7 @@ A node stores the model id the provider knows (`anthropic/claude-sonnet-4.5` on 
 
 A group can have a knowledge base: documents its administrators upload (manuals, procedures, specifications, reports) that its digital twins' AI agents read and search.
 
--	**Off by default.** The platform administrator enables it for an organization (**Enable knowledge base (RAG)** when creating or editing it), and then the organization administrator for each group (**Knowledge base (RAG)**). Only a group with both enabled has one: its documents are indexed and searched, and new ones can be uploaded. Disabling it removes the group's index (the documents stay in the bucket and are indexed again when it is enabled again), and its agents lose the `documents` server.
+-	**Off by default.** The administrator of the account enables it for an organization (**Enable knowledge base (RAG)** when creating or editing it), and then the organization administrator for each group (**Knowledge base (RAG)**). Only a group with both enabled has one: its documents are indexed and searched, and new ones can be uploaded. Disabling it removes the group's index (the documents stay in the bucket and are indexed again when it is enabled again), and its agents lose the `documents` server.
 -	Formats: text (`.txt`, `.md`, `.csv`, `.json`…), PDF with a text layer, and Word `.docx` (not the old `.doc`; a scanned PDF needs OCR first). Up to 100 MB per file.
 -	Group administrators manage them in **Platform assistant → Group admin → Knowledge**. There they choose the group, upload documents (several at once) and download or delete them. Each document has a **title**: what it is about, which a file name often does not say. It is optional (without one the file name is shown), is given when uploading (the files chosen are listed with a title box each before they are sent) and can be changed by clicking it in its card. The status in the card follows the indexing: *Pending*, *Indexing…*, *Ready* (with the number of chunks: the passages indexed for search) or *Error*, with the reason below, for example a scanned PDF without a text layer. *Unknown* means admin_api could not read the status (see its log).
 -	**Each digital twin chooses its documents**: in **Create / Edit digital twin → Knowledge base documents**, a list of the group's documents by title, with a filter when there are many. Its agents can list, read and search those and no others; with none chosen (the default) they have no `documents` server at all. Deleting a document removes it from the digital twins that had it.
@@ -523,7 +499,7 @@ Stage G2a adds the **devices, topics and sensors**, made by admin_api from what 
 
 Stage G2b makes the **device an identity**. An administrator of the group gives a device a password (*Give a password* / *New password*; it is shown once, and a new one stops the earlier one), and the device then connects by NATS or MQTT as `dev_<deviceUid>`: `auth_callout` checks its password and that it is not disabled, and lets it publish only to the device topics under it (`dev2pdb`, `dev2pdb_wt`, `dev2pdb_ma`, `dev2dtm`, `dev2sim`) and subscribe only to its `dtm2dev` ones, as far as the NATS access control of the organization, the group and each topic allow; nothing else of the group. The made devices have no password until it is given. The administrators also add devices under an asset (*New device*), rename, disable and enable them, delete one without topics, and drag a device topic onto another device of its asset (a gateway and a tablet in the same taxi); a topic of the digital twin stays under its asset. The permissions are computed when the device connects: one disabled, or with a new password, keeps a connection it has until it reconnects. Users go on publishing with their own credentials as before.
 
-Stage G2c removes the **Grafana dashboards of the sensors**: a new sensor no longer creates one, and on platforms of older versions admin_api (replica 1, once) deletes the dashboard of each sensor from Grafana's tables and the columns `sensor.dashboard_id` and `sensor.dashboard_url`. The sensors, their topics and their data stay. The dashboards of the digital twins and the platform's monitoring dashboards (logs, hosts, containers, volumes, WAL archiver, in the main group's Grafana folder) are kept; only their link with the sensor goes. The sensors' data are seen in the digital twin (its panels, the History and Chart panels); clicking a sensor in the Geolocation page or in the 3D model no longer opens a dashboard, and the sensor tables have no dashboard columns. An older admin_api fails on the sensors of a database migrated this way (going back to it needs the columns again).
+The sensors have no dashboards (stage G2c): their data are seen in the digital twin (its panels, the History and Chart panels).
 
 Stage G2d puts the graph to work. The **Health** panel of a group's control room counts the devices of the asset graph under each asset (a device is alive when one of the topics it sends by stored a message within the hour; the disabled ones are not counted; its tooltip says when each one last sent). An administrator chooses the asset a sensor **measures** among those of its tree (its root asset and the root's subassets: a sensor of the fleet's root that measures a taxi), in the sensor's details of the Asset graph page (`PUT /asset_graph/:groupId/measures/:sensorNodeUid`). The agents: `asset_graph__impact` says what depends on a node (the topics and sensors left without data if a device or topic stops and the assets they measure; everything below an asset or folder); the nodes and the assets of the data tools are also found by their path (`North/Electric/Taxi 0123`, the last levels being enough); `list-sensors` and `list-asset-states` take `under` (a folder or an asset, its subassets too); and `sensor_history__folder-statistics` gives a field over all the sensors below a folder (each one and all together: the average of the values and of the sensors, the extremes and whose they were; at most 100 sensors).
 
@@ -541,36 +517,49 @@ Stage G1b adds the **nature** of an asset (`platform.asset.nature`, §18 of the 
 - **Colours of the icons.** The icon of an asset, a sensor or a template may have **several colours**. One of a single colour (none, black, white or a grey) is a shape that each page paints: with the state of the asset in *Geolocation*, with the colour of its folder on a Map panel. One with colours of its own keeps them, on a light background, and that colour goes around it: a ring with the state on the plan of a floor (and another one, blue, in the asset chosen), the pin with the state in the marker of a dynamic asset, a ring with the colour of the folder on a Map panel. A marker uploaded as a file is drawn as it is, with `#2a81cb` changed by the colour of the state.
 - **Custom assets and sensors.** In the forms of the Assets management page, *Asset settings* is **Custom asset** (the default) or **From template** (a copy of a template, to not define it again); *Sensor settings*, the same. A custom one has its own **icon** (an icon library, Material Design icons, Apache 2.0; those the organization already uses; or an SVG file of at most 200 KB, of one colour or of several) and no template: the asset is defined first, with its graph and its digital twin, and its template is made from it afterwards (*Save as template*, which keeps the icons of its custom sensors and subassets). A custom asset is **static** or **dynamic** (it moves; its marker on the map is made from its icon, and its position comes from a sensor made from the template *Geolocation*); a custom sensor has its own **measurements**, written or from a JSON file. The position of an asset is chosen with **Geolocate asset**, which opens a large map over the tree or the graph: the asset is dragged, or put with a click, among the assets already there (in grey), and nothing changes until *Accept*. admin_api accepts in an SVG only what draws: no scripts, events, links, animations or anything from outside (`admin_api/src/utils/svgIcon.ts`).
 - **Cards**. The pages of the platform assistant (organizations, groups, users, members, templates, ML models, S3 storage, knowledge, skills and the memberships of the user) show each item as a card with its basic data: what it has enabled, not what it has not. The rest is in its form (*Edit*) or folded in *Details*, with its identifiers and a button to copy them; so are the actions seldom used (*Remove all users*, *Remove all members*, *Change hash*). A search, an order and filters (organization, group, role…) are above. Refresh tokens, Measurements, Alarm history and Approval history are tables.
-- **Sites, floors and spaces** (`docs/lugares_y_espacios.md`; stages L1 to L6). A **site** is a building or a **land** (with a single floor, the ground). The **spaces** are the features of the GeoJSON of a floor after its outline, each one with a name (its property `name`, or "Space n") and an id of its own: a file uploaded again in another order keeps each space, its groups and its assets, and one without a space that is in use is refused. The GeoJSON of a building may have **the whole site**, each feature with the properties `kind` (`building`, `land`, `floor`, `space`), `floor` (the floor number) and `name`; the floors it does not have are left as they are (`GET /building_geojson/:buildingId` gives it back). An organization has one or several sites, one of them the main one; a group, all those of its organization or only some sites, floors or spaces; an asset is in a floor and, if there is one there, in a space of its group: the one its position is in, or the one asked. On an existing platform each group keeps the space it had. They are in **Platform admin → Sites** (it replaces *Buildings* and *Floors*): the plan of each floor with the names of its spaces, which are changed there; a new file says what it changes before it is uploaded, and what is in use is removed only when it is confirmed; a site is downloaded in one file. The sites of an organization are chosen in its form. The places of a group, in **Organization admin → Groups** (*Places*): all those of the organization, also the ones added later, or only the sites, floors and spaces marked in a tree, at the right of the plan, or on the plan; if some asset would be left out, it is said and confirmed, and the asset keeps its position. The map of *Geolocate asset*, in the form of an asset of the asset graph, asks its site, floor and space among those of its group (what has only one option is not asked) and shows it on the plan with the other assets of the floor: a space chosen takes the asset to its middle, and the asset dragged to another space changes the space. **Geolocation** shows the sites, floors and spaces of the groups of the user: a marker in each site, the site, floor and group chosen in the panel of the map, and the floor with the names of its spaces, each one with the color of the worst state of its assets; the group is a filter (its spaces stand out and only its assets are seen). An asset without a floor is seen in all those of its site, and one that moves, where it is. A click on the icon of an asset opens the Viewer page of its digital twin (its pipeline, when it has nothing to show there yet); closed, the map is where it was.
+- **Sites, floors and spaces** (`docs/lugares_y_espacios.md`; stages L1 to L6). A **site** is a building or a **land** (with a single floor, the ground). The **spaces** are the features of the GeoJSON of a floor after its outline, each one with a name (its property `name`, or "Space n") and an id of its own: a file uploaded again in another order keeps each space, its groups and its assets, and one without a space that is in use is refused. The GeoJSON of a building may have **the whole site**, each feature with the properties `kind` (`building`, `land`, `floor`, `space`), `floor` (the floor number) and `name`; the floors it does not have are left as they are (`GET /building_geojson/:buildingId` gives it back). An organization has one or several sites, one of them the main one; a group, all those of its organization or only some sites, floors or spaces; an asset is in a floor and, if there is one there, in a space of its group: the one its position is in, or the one asked. On an existing platform each group keeps the space it had. They are in **Account admin → Sites**, for the administrators of the account: the plan of each floor with the names of its spaces, which are changed there; a new file says what it changes before it is uploaded, and what is in use is removed only when it is confirmed; a site is downloaded in one file. The sites of an organization are chosen in its form. The places of a group, in **Organization admin → Groups** (*Places*): all those of the organization, also the ones added later, or only the sites, floors and spaces marked in a tree, at the right of the plan, or on the plan; if some asset would be left out, it is said and confirmed, and the asset keeps its position. The map of *Geolocate asset*, in the form of an asset of the asset graph, asks its site, floor and space among those of its group (what has only one option is not asked) and shows it on the plan with the other assets of the floor: a space chosen takes the asset to its middle, and the asset dragged to another space changes the space. **Geolocation** shows the sites, floors and spaces of the groups of the user: a marker in each site, the site, floor and group chosen in the panel of the map, and the floor with the names of its spaces, each one with the color of the worst state of its assets; the group is a filter (its spaces stand out and only its assets are seen). An asset without a floor is seen in all those of its site, and one that moves, where it is. A click on the icon of an asset opens the Viewer page of its digital twin (its pipeline, when it has nothing to show there yet); closed, the map is where it was.
 - **A fleet on the Map panel**: an Assets layer of scope *The subassets of the digital twin's asset (live)* draws each subasset where its last position says (the one kept in its state, then live from the topics of its geolocation sensors; at its base, its own fixed position, while it has none) with its icon in the colour of its folder, on a white circle (a legend with toggles), dimmed after 10 minutes without news, with a ring at its base when it is away, and the trail of its route of the last 1, 6, 24 hours or 7 days.
 - **The route** is switched on in the root asset for the whole fleet (Edit asset → State history → *Keep the route of this asset and of its subassets*, an Editor; `history_geolocation` of `iot_data.assetState`): pipelines then adds a row to `asset_state_history` (cause `geolocation`) for each position that moved at least 2 m, in the same transaction that writes it; the Map panel draws at most 1000 points of each subasset.
 - **Pipelines**: the Listen node's option *Geolocation of subassets* subscribes to the geolocation sensors of every subasset of the twin's asset (and follows the graph as it changes), adding to each message its `assetUid`, `assetDescription` and `path`; the Asset state node's action *Update geolocation of subassets* writes the position into the state of the subasset named by the message (each at most every throttle).
 - **AI agents**: the MCP server `asset_graph` (in the AI Agent node, with the built-in skill `asset-graph`; through pipelines' agent data endpoint, which asks admin_api) gives `graph-overview`, `list-nodes` (by kind, under a node, in a place, by name), `list-places` (what is in each site, floor and space: "what is in room 2.14?") and `get-node` (with the place of an asset), and a summary of the graph of some 1500 characters is added to the agent's system prompt; `list-sensors` and `list-asset-states` show the path of each asset. They say the nature of each asset and the folders of the group; `geo_data` refuses a conceptual asset as a point, and the Asset state node's geolocation actions refuse a conceptual asset with the reason.
 
+## Accounts
+
+A platform serves several customers, each one an **account** with its users, sites and organizations (`docs/arquitectura_cuentas.md`). Nothing of an account is seen from another: neither its data nor the names of its organizations, groups or sites, which two accounts may repeat.
+
+    Account ─┬─ Sites ── Floors ── Spaces
+             └─ Organizations ── Groups ── Assets, digital twins, sensors, topics…
+
+- **The main account** is the platform's own. It has only the main organization with its default group, where the asset *System monitoring* is, and it admits no sites, organizations or groups besides them.
+- **The administrator of the platform** creates the accounts and names their administrators (**Account admin → Accounts** and **Account users**), and administers all of them. The GPU and the limits of FEM calculation of an organization are only given by it.
+- **The administrators of an account** make its **sites, floors and spaces**, its organizations, with their administrators, and add users to it. They are Admin of every group of the account.
+- **A site is of a single account**, whose organizations share it. An organization needs one, so the order for a new customer is: the account, its administrators, its first site and then its organizations.
+- **A user may be of several accounts**, with a role in each. When the email of a new user is already in the platform, the account gets that user as it is: only the user, or the administrator of the platform, changes its data and password.
+
+The data of every account have its id (`account_id`), also the time series.
+
 ## Permissions
 
 Who may do what in a group follows one principle: **the Admin decides which resources the group has** (who is in it, which expensive services are enabled), **the Editor works with what there is** (it changes everything that is built and uses the services the Admin enabled, but enlarges nothing) and **the Viewer looks**.
 
-Besides the roles, the organizations, groups and topics have a **NATS access control** (*Subscribe & Publish*, *Subscribe*, *Publish* or *None*), which limits what NATS and MQTT clients may do in them. It was called *Mqtt access control*: `admin_api` renames its columns (`mqtt_access_control` → `nats_access_control`) when it starts, and the field of the API is now `natsAccessControl`. `auth_callout` reads either name: update it before `admin_api`, or the clients get no permissions until it is updated.
-
-The service accounts of Grafana (`sa-…`, the key with which `admin_api` manages the data sources of each organization) are not shown in the lists of users; they must not be deleted.
+Besides the roles, the organizations, groups and topics have a **NATS access control** (*Subscribe & Publish*, *Subscribe*, *Publish* or *None*), which limits what NATS and MQTT clients may do in them.
 
 ### Roles
 
-Each member of a group has a role in it (its Grafana team: `roleInGroup`):
+Each member of a group has a role in it (`roleInGroup`):
 
 | Role | Who |
 |---|---|
-| **Admin** | The administrators of the group (team permission 4). The administrators of its organization and the platform administrators are Admin of every group. |
-| **Editor** | Members with the Editor role (team permission 2). |
-| **Viewer** | Members with the Viewer role (team permission 1, or a member without a role). |
+| **Admin** | The administrators of the group. The administrators of its organization, those of its account and those of the platform are Admin of every group. |
+| **Editor** | Members with the Editor role. |
+| **Viewer** | Members with the Viewer role. |
 
 | | Viewer | Editor | Admin |
 |---|:-:|:-:|:-:|
 | **Look** | | | |
 | Open the digital twins in the viewer: 3D model, panels (Time series chart, Data chart, Text, Picture, Alarms, Approvals, Asset state…), histories, measurements | ✓ | ✓ | ✓ |
 | The chat of the assistant, with attachments when the group allows them | ✓ | ✓ | ✓ |
-| Read the group's lists: assets, sensors, topics, digital twins, dashboards, skills, ML models, knowledge base documents | ✓ | ✓ | ✓ |
+| Read the group's lists: assets, sensors, topics, digital twins, skills, ML models, knowledge base documents | ✓ | ✓ | ✓ |
 | The pipeline logs: live in the pipeline view, and those of the last 7 days in the control room's Pipeline logs panel (they tell how the pipelines work inside, the nodes' errors and what the AI agents answered) | – | ✓ | ✓ |
 | **Operate** | | | |
 | Acknowledge, shelve and reset alarms; approve or reject the requests of the Approval nodes (viewer and Telegram) | – | ✓ | ✓ |
@@ -579,7 +568,7 @@ Each member of a group has a role in it (its Grafana team: `roleInGroup`):
 | The colour of a node of the asset graph | – | ✓ | ✓ |
 | The nature of an asset (physical or conceptual), when it is created and afterwards | – | ✓ | ✓ |
 | Create or delete the control room of a group, or the overview of the organization (in its default group) | – | – | ✓ |
-| See the indicators of the organization overview (only the organization's and the platform's administrators, whatever their role in the default group) | – | – | – |
+| See the indicators of the organization overview (only the administrators of the organization, of its account and of the platform, whatever their role in the default group) | – | – | – |
 | **Edit what is built** | | | |
 | The layout of the viewer for the whole group (a Viewer changes it only for itself) and its images | – | ✓ | ✓ |
 | Pipelines: edit, deploy, stop, with the nodes of the services the Admin enabled | – | ✓ | ✓ |
@@ -647,7 +636,7 @@ How they are computed:
 
 #### System metrics
 
-The digital twin of the asset **System monitoring** (in the platform's group) shows the platform's metrics in its Viewer, in place of its Grafana dashboards (asset graph G4e): it opens with a slide for each view of the **System metrics** panel, which only that twin can add (Add panel → System metrics, with its view):
+The digital twin of the asset **System monitoring** (in the platform's group) shows the platform's metrics in its Viewer. It is a **conceptual** asset, without position. It opens with a slide for each view of the **System metrics** panel, which only that twin can add (Add panel → System metrics, with its view):
 - **Overview**: swarm nodes active and total, containers running and total, swarm volumes.
 - **Hosts**: the platform nodes, a table of each node's CPU and memory, and charts of CPU, memory and network received and transmitted per node.
 - **Containers**: the containers running, a table per service, node and replica (state, CPU, memory, network), and charts of each; filters by service, node and replica.
@@ -870,6 +859,7 @@ Once you understand the key points of the platform components, the hierarchy lev
 If logged into the platform, the first thing that you will see is the role menu bar in the left. From bottom to top of the role menu bar we have:
 
 - Super Admin: role associated generally to the people who are in charge of the `platform` and generally install it.
+- Account Admin: role associated to the management of an `account`: its users, sites and organizations.
 - Organizations Admin: role associated to the management of the `organizations`, creation of `groups`, etc.
 - Groups Admin: role associated to the management of `groups`, creation of `devices` and `assets`.
 - User: role associated with the management of the personal information of the corresponding user.
@@ -878,7 +868,7 @@ If logged into the platform, the first thing that you will see is the role menu 
 
 The hierarchy of roles is established as:
 
-`Super Admin` > `Organizations Admin` > `Groups Admin` > `User`
+`Super Admin` > `Account Admin` > `Organizations Admin` > `Groups Admin` > `User`
 
 The `home` button is just the viewer and it is available to all the roles. Inside a group, its members are Viewer, Editor or Admin: see [Permissions](#permissions). The descendent order implicates that the role below is of higher rank, for example a `Super Admin` can manage the same information as the `Organizations Admin`, but not otherwise.
 
@@ -895,15 +885,11 @@ This section aims to explain what can be done and how the different services pro
 <details>
 <summary> Home screen  </summary>
 <p>
-The home screen hosted in the the domain provided in the CLI offers 4 possibilities:
+The home screen hosted in the the domain provided in the CLI offers these possibilities:
 
 - Platform assistant:
 
     The core of the platform where the different users can access to all information stored in the platform. It gives access to the managing role menus.
-
-- Dashboards
-
-    Use this option to open Grafana application in another browser tab.
 
 - Mobile sensors (Only Android devices)
 
@@ -926,28 +912,6 @@ Then fill the form and submit.
 ![img:login_1](./docs/img/web_login_1.png)
 
 Then you will be redirected to the Platform assistant app, where you will be able to see the different organizations in the map.
-
-</p>
-</details>
-
-<details>
-<summary> Dashboards  </summary>
-<p>
-
-The platform no longer makes Grafana dashboards (asset graph G4d): the charts of a digital twin are panels of its Viewer (time series charts, Data charts, the System metrics panel of the twin of *System monitoring*). On start admin_api (replica 1) deletes the dashboards it made in older versions (those it wrote with `created_by = -1`: of the digital twins, the control rooms, the platform's monitoring and the organizations' home), with their rows in Grafana's tables, the home preference that named them and `digital_twin.dashboard_id`; the dashboards made by people in Grafana and the folders stay, and Grafana keeps running. The viewer shows the `dashboard` icon only for a twin that still has one. The text and pictures below are of the older versions.
-
-It can be accessed from the viewer by clicking the `dashboard` icon.
-
-![img:dashboards_0](./docs/img/web_dashboards_0.png)
-
-Then the dashboard is displayed. In this example the measurements of a temperature sensor.
-
-![img:dashboards_1](./docs/img/web_dashboards_1.png)
-
-The same result can be achieved from the `Dashboards` option in the home screen. A list of the different dashboards is shown, the access to the list depends on the account rank of the user, then select the appropiate dashboard.
-
-![img:dashboards_2](./docs/img/web_dashboards_2.png)
-
 
 </p>
 </details>
@@ -1066,7 +1030,7 @@ Note: videos may take a few seconds to be loaded.
 - [x] Time series database (TimescaleDB).
 - [x] High-availability databases (Patroni) with continuous backups (WAL-G).
 - [x] S3 object storage (Garage, or AWS S3).
-- [x] Dashboards Customization (Grafana).
+- [x] Several accounts (customers) in one platform.
 - [x] Digital Twin Model 3D Viewer (React).
 - [x] Machine Learning.
 - [x] Improve database data retention policies.

@@ -75,10 +75,10 @@ const AccountsContainer: FC<{ accounts: IAccount[] }> = ({ accounts }) => {
             color: CARD_COLORS.violet,
             lines: [
                 { icon: <Landmark size={14} />, text: count(a.numOrganizations, "organization") },
-                { icon: <Building size={14} />, text: count(a.numSites, "site") },
+                ...(a.isMain ? [] : [{ icon: <Building size={14} />, text: count(a.numSites, "site") }]),
                 { icon: <Users size={14} />, text: count(a.numUsers, "user") },
             ],
-            tags: a.isMain ? [{ label: "Main", color: CARD_COLORS.teal, title: "That of the main organization of the platform" }] : [],
+            tags: a.isMain ? [{ label: "Main", color: CARD_COLORS.teal, title: "That of the platform: only its main organization, without sites" }] : [],
             actions: (
                 <>
                     <CardButton

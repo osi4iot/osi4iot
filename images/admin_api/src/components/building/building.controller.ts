@@ -3,7 +3,7 @@ import IController from "../../interfaces/controller.interface";
 import validationMiddleware from "../../middleware/validation.middleware";
 import { userAuth } from "../../middleware/auth.middleware";
 import { floorAccountAdminAuth, siteAccountAdminAuth, someAccountAdminAuth } from "../../middleware/accountAuth.middleware";
-import { accountOfBuilding, accountsAdministeredBy, accountWithId, administersAccount } from "../account/accountDAL";
+import { accountOfBuilding, accountsAdministeredBy, accountWithId, administersAccount, isMainAccount } from "../account/accountDAL";
 import AlreadyExistingItemException from "../../exceptions/AlreadyExistingItemException";
 import ItemNotFoundException from "../../exceptions/ItemNotFoundException";
 import HttpException from "../../exceptions/HttpException";
@@ -186,14 +186,17 @@ class BuildingController implements IController {
 	// the account of a new site: the one it says, or the only one the user administers
 	private accountOfNew = async (req: IRequestWithUser, res: Response, asked?: number): Promise<number> => {
 		if (asked !== undefined && asked !== null) {
-			if ((await accountWithId(asked)) !== null && (await administersAccount(req.user, asked))) return asked;
-			throw new HttpException(req, res, 404, "The account does not exist, or you do not administer it");
+			if ((await accountWithId(asked)) === null || !(await administersAccount(req.user, asked))) {
+				throw new HttpException(req, res, 404, "The account does not exist, or you do not administer it");
+			}
+			if (await isMainAccount(asked)) {
+				throw new HttpException(req, res, 400, "The main account of the platform has no sites: make them in the account of a customer");
+			}
+			return asked;
 		}
 		const own = await accountsAdministeredBy(req.user);
 		if (own?.length === 1) return own[0];
-		const { accountId } = await getBuildingByProp("id", 1) ?? {};
-		if (own === null && accountId) return Number(accountId); // (that of the platform, by default the main one)
-		throw new HttpException(req, res, 400, "accountId is required: you administer several accounts");
+		throw new HttpException(req, res, 400, "accountId is required: say the account of the site");
 	};
 
 	private createBuilding = async (req: IRequestWithUser, res: Response, next: NextFunction): Promise<void> => {

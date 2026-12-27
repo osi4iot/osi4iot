@@ -21,7 +21,7 @@ describe("series played in time", () => {
 
     it("moves and stretches the elements at the time played", () => {
         const store = createLiveValueStore();
-        store.publish("dtm2sim", { resp: { t: [0, 1, 2], u: [0, 20, 0] } });
+        store.publish("dtm2sim", { resp: { t: [0, 1, 2], u: [0, 20, 0] } }, 1000);
         const bindings = sanitizeBindings([
             { element: "mass", topicRef: "dtm2sim", path: "resp.u", timePath: "resp.t", action: "translateX", inMin: 0, inMax: 20, outMin: 0, outMax: 20 },
             { element: "spring", topicRef: "dtm2sim", path: "resp.u", timePath: "resp.t", action: "scaleX", inMin: 0, inMax: 60, outMin: 1, outMax: 2, cx: 10 },
@@ -36,7 +36,7 @@ describe("series played in time", () => {
         expect(effects.get("spring")?.scaleX).toBeCloseTo(1 + 20 / 60);
         expect(effectTransform("", { scaleX: 1.5, cx: 10 }, { x: 40, y: 25 })).toBe("translate(10 25) scale(1.5 1) translate(-10 -25)");
         const before = playbackStamp(bindings, store.get);
-        store.publish("dtm2sim", { resp: { t: [0, 1], u: [0, 1] } });
+        store.publish("dtm2sim", { resp: { t: [0, 1], u: [0, 1] } }, 1001);
         expect(playbackStamp(bindings, store.get)).not.toBe(before);
     });
 

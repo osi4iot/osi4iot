@@ -714,15 +714,13 @@ func PatroniDependents(dc *pt.DockerClient, target string) ([]string, error) {
 	var candidates []string
 	switch target {
 	case "patroni_admin":
-		// Grafana keeps its own configuration database here, so it
-		// breaks as thoroughly as admin_api does.
-		candidates = []string{"admin_api", "frontend", "grafana"}
+		candidates = []string{"admin_api", "auth_callout", "frontend"}
 	case "patroni_metrics":
 		// pipelines writes telemetry continuously; a PITR that rewinds
 		// the cluster while it keeps ingesting is the worst case, since
 		// post-target data still queued in NATS lands on a rewound
 		// timeline.
-		candidates = []string{"pipelines", "grafana"}
+		candidates = []string{"admin_api", "pipelines"}
 	default:
 		return nil, nil
 	}

@@ -17,7 +17,6 @@ import (
 
 var allowedVolumeNamesPrefix = []string{
 	"admin_api_log",
-	"grafana_data",
 	"minio_data",
 	"minio_storage",
 	"pgadmin4_data",

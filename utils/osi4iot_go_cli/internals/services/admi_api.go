@@ -62,26 +62,6 @@ func AdminApiService(
 			ConfigID:   sd.Configs["admin_api"].ID,
 			ConfigName: sd.Configs["admin_api"].Name,
 		},
-		{
-			File: &swarm.ConfigReferenceFileTarget{
-				Name: "/run/configs/main_org_building.geojson",
-				UID:  "0",
-				GID:  "0",
-				Mode: 0444,
-			},
-			ConfigID:   sd.Configs["main_org_building"].ID,
-			ConfigName: sd.Configs["main_org_building"].Name,
-		},
-		{
-			File: &swarm.ConfigReferenceFileTarget{
-				Name: "/run/configs/main_org_floor.geojson",
-				UID:  "0",
-				GID:  "0",
-				Mode: 0444,
-			},
-			ConfigID:   sd.Configs["main_org_floor"].ID,
-			ConfigName: sd.Configs["main_org_floor"].Name,
-		},
 	}
 
 	constraints := []string{

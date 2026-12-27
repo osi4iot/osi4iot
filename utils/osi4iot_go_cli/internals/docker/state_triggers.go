@@ -35,10 +35,7 @@ const stateFileTimeout = 60 * time.Second
 // platform's server config doesn't raise it, so a bigger request is
 // rejected by the server with an error that says nothing about state
 // files. Checking here means the operator gets told what actually
-// happened. State files are normally a few KB; they get large when
-// GeoJSON floor plans are embedded in them (see
-// MainOrganizationBuilding / MainOrganizationFirstFloor), which is the
-// realistic way to hit this.
+// happened. State files are normally a few KB.
 const StateFileMaxPayload = 900 << 10 // 900 KiB, leaving room for the JSON envelope
 
 // BackupStateFile hands system_manager an encrypted copy of the state

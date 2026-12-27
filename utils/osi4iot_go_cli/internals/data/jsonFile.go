@@ -179,27 +179,6 @@ func SetInitialServicesData(pd *pt.PlatformData) {
 	}
 }
 
-func CreateGeoJsonFiles() error {
-	mainOrgBuildingPath := Data.PlatformInfo.MainOrganizationBuildingPath
-	mainOrgBuildingData := Data.PlatformInfo.MainOrganizationBuilding
-	if mainOrgBuildingPath != "" && mainOrgBuildingData != "" && !utils.ExistFile(mainOrgBuildingPath) {
-		err := utils.WriteToFile(mainOrgBuildingPath, []byte(mainOrgBuildingData), 0644)
-		if err != nil {
-			return err
-		}
-	}
-
-	mainOrgFirstFloorPath := Data.PlatformInfo.MainOrganizationFirstFloorPath
-	mainOrgFirstFloorData := Data.PlatformInfo.MainOrganizationFirstFloor
-	if mainOrgFirstFloorPath != "" && mainOrgFirstFloorData != "" && !utils.ExistFile(mainOrgFirstFloorPath) {
-		err := utils.WriteToFile(mainOrgFirstFloorPath, []byte(mainOrgFirstFloorData), 0644)
-		if err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
 func CreateDomainCertsFiles() error {
 	if Data.PlatformInfo.DomainCertsType == "Certs provided by an CA" {
 		privateKeyPath := Data.PlatformInfo.DOMAIN_SSL_PRIVATE_KEY_PATH

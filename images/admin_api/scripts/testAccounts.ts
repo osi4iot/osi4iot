@@ -193,6 +193,23 @@ const inParallel = async <T>(items: T[], action: (item: T) => Promise<void>, wid
 const main = async (): Promise<void> => {
 	const all = routes();
 	const root = await login(ADMIN_LOGIN, ADMIN_PASSWORD);
+	// the main account: only the main organization with its default group and System monitoring, without sites
+	const main = await one("SELECT id, account_id, building_id FROM platform.org WHERE role = 'Main'");
+	const contents = await one(
+		`SELECT (SELECT count(*)::int FROM platform.org WHERE account_id = $1) AS orgs, (SELECT count(*)::int FROM platform."group" WHERE account_id = $1) AS groups,
+			(SELECT count(*)::int FROM platform.building WHERE account_id = $1) AS sites, (SELECT count(*)::int FROM platform.asset WHERE account_id = $1) AS assets`,
+		[main.account_id]
+	);
+	check("the main account has an organization, a group, an asset and no sites", main.building_id === null && Object.values(contents).join() === "1,1,0,1", contents);
+	const monitoring = await one("SELECT nature, geolocation, description FROM platform.asset WHERE account_id = $1", [main.account_id]);
+	check("System monitoring is conceptual", monitoring.nature === "conceptual" && monitoring.geolocation === null, monitoring);
+	const listed = JSON.parse((await call(root, "GET", "/organizations")).text);
+	check("the main organization is in the lists without a site", listed.some((org: any) => org.role === "Main" && org.buildingId === null), listed);
+	await must("it is edited without a site", call(root, "PATCH", `/organization/id/${main.id}`, { natsAccessControl: "Pub & Sub", buildingId: null }));
+	const nowhere = { name: "Nowhere", longitude: 0, latitude: 0, address: "x", city: "x", zipCode: "1", state: "S", country: "C", geoJsonData: geoJson(square(2, 41, 0.01)), buildingFileName: "x", buildingFileLastModifDate: "x" };
+	await refused("a site in the main account", call(root, "POST", "/building", { ...nowhere, accountId: Number(main.account_id) }));
+	await refused("a site without its account", call(root, "POST", "/building", nowhere));
+	await refused("another group in the main organization", call(root, "POST", `/group/${main.id}`, { name: "Other", acronym: "OTHER", telegramInvitationLink: "", telegramChatId: "", natsAccessControl: "Pub & Sub", llmEnabled: false, gpuUsageEnabled: false, groupAdminDataArray: [] }));
 	const a = await makeAccount(root, "marka");
 	const b = await makeAccount(root, "markb");
 	check("two accounts with the same names", a.org.name === b.org.name && a.building.name === b.building.name);

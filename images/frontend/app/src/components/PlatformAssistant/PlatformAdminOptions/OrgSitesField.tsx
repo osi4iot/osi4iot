@@ -2,6 +2,7 @@
 import { FC } from "react";
 import styled from "styled-components";
 import { useTable } from "../../../state";
+import { customerAccounts } from "../AccountAdminOptions/accountModel";
 import { IBuilding } from "../TableColumns/buildingsColumns";
 
 export interface OrgSitesValue {
@@ -61,11 +62,14 @@ const OrgSitesField: FC<{
     onConfirm?: (confirmed: boolean) => void;
 }> = ({ value, onChange, accountId, problem, confirmed, onConfirm }) => {
     const sites = (useTable("buildings") as IBuilding[]).filter((s) => accountId === undefined || s.accountId === accountId).sort((a, b) => a.name.localeCompare(b.name));
+    const hasAccounts = customerAccounts(useTable("accounts")).length > 0;
     const toggle = (id: number) =>
         onChange({ ...value, buildingIds: value.buildingIds.includes(id) ? value.buildingIds.filter((x) => x !== id) : [...value.buildingIds, id] });
     return (
         <Box role="group" aria-label="Sites">
-            {sites.length === 0 && <p>The account has no sites yet: make the first one in Sites.</p>}
+            {sites.length === 0 && (
+                <p>{hasAccounts ? "The account has no sites yet: make the first one in Sites." : "There are no accounts of customers yet: make the first one in Accounts, and then its site."}</p>
+            )}
             <ul>
                 {sites.map((s) => {
                     const has = value.buildingIds.includes(s.id);

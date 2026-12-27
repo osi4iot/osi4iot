@@ -1,6 +1,5 @@
-// The first start of a platform: its main account, with its site, its organization, its administrator, and the default
-// group with its assets. Replica 1 does it, once: what a start that was interrupted left is completed by the next one.
-import fs from "fs";
+// The first start of a platform: its main account, only with the main organization, its default group and its administrator.
+// It has no site: those are of the accounts of the customers, and are made by their administrators. Replica 1 does it, once: what a start that was interrupted left is completed by the next one.
 import needle from "needle";
 import { CreateBucketCommand, ListBucketsCommand } from "@aws-sdk/client-s3";
 import { nanoid } from "nanoid";
@@ -9,20 +8,14 @@ import pool from "../config/dbconfig";
 import s3Client from "../config/s3Config";
 import timescaledb_pool from "../config/timescaledb_config";
 import { logger } from "../config/winston";
-import { createBuilding, createFloor, getFloorByBuildingIdAndFloorNumber } from "../components/building/buildingDAL";
 import { createGroup, createView, defaultOrgGroupName, getAllGroups, getDefaultOrgGroup } from "../components/group/groupDAL";
 import { insertOrganization } from "../components/organization/organizationDAL";
-import { followMainBuilding, saveSpacesOfFloor } from "../components/place/placeDAL";
 import { createUser } from "../components/user/userDAL";
-import { findBuildingBounds, findFloorBounds, findGeographicCoordinates } from "../utils/geolocation.ts/geolocation";
-import { createDefaultTemplates, createMobileAssetOfGroup, createSystemMonitoring } from "./defaultContents";
+import { createDefaultTemplates, createSystemMonitoring } from "./defaultContents";
 
 const newUid = (): string => nanoid(20).replace(/-/g, "x").replace(/_/g, "X");
 
 const mainAcronym = (): string => process_env.MAIN_ORGANIZATION_ACRONYM.replace(/ /g, "_").toUpperCase();
-
-const readGeoJson = (file: string): string | null =>
-	fs.existsSync(file) ? fs.readFileSync(file, { encoding: "utf8", flag: "r" }) : null;
 
 // The databases answer and the storage is healthy: without them admin_api does not start
 const checkServices = async (): Promise<void> => {
@@ -60,58 +53,15 @@ const ensureMainAccount = async (): Promise<number> => {
 	);
 };
 
-const ensureMainSite = async (accountId: number): Promise<number> => {
-	const now = new Date().toISOString();
-	let buildingId = await idOf("SELECT id FROM platform.building WHERE account_id = $1 ORDER BY id LIMIT 1", [accountId]);
-	if (buildingId === undefined) {
-		const geoJsonData = readGeoJson("/run/configs/main_org_building.geojson") ?? "{}";
-		const [longitude, latitude] = findGeographicCoordinates(geoJsonData);
-		const building = await createBuilding({
-			accountId,
-			name: process_env.MAIN_ORGANIZATION_NAME,
-			address: process_env.MAIN_ORGANIZATION_ADDRESS1,
-			city: process_env.MAIN_ORGANIZATION_CITY,
-			state: process_env.MAIN_ORGANIZATION_STATE,
-			zipCode: process_env.MAIN_ORGANIZATION_ZIP_CODE,
-			country: process_env.MAIN_ORGANIZATION_COUNTRY,
-			geoJsonData,
-			outerBounds: findBuildingBounds(geoJsonData),
-			longitude,
-			latitude,
-			buildingFileName: "main_building.geojson",
-			buildingFileLastModifDate: now,
-		});
-		buildingId = building.id;
-	}
-	const floorGeoJson = readGeoJson("/run/configs/main_org_floor.geojson");
-	if (floorGeoJson && !(await getFloorByBuildingIdAndFloorNumber(buildingId, 0))) {
-		const floor = await createFloor({
-			buildingId,
-			floorNumber: 0,
-			geoJsonData: floorGeoJson,
-			outerBounds: findFloorBounds(floorGeoJson),
-			floorFileName: "main_building_floor_0.geojson",
-			floorFileLastModifDate: now,
-		});
-		await saveSpacesOfFloor(floor.id, JSON.parse(floorGeoJson).features ?? [], false);
-	}
-	return buildingId;
-};
-
-const ensureMainOrganization = async (buildingId: number): Promise<number> => {
-	const found = await idOf("SELECT id FROM platform.org WHERE role = 'Main'");
-	const orgId =
-		found ??
-		(await insertOrganization({
-			name: process_env.MAIN_ORGANIZATION_NAME,
-			acronym: mainAcronym(),
-			role: "Main",
-			orgHash: newUid(),
-			buildingId,
-		}));
-	await followMainBuilding(orgId);
-	return orgId;
-};
+const ensureMainOrganization = async (accountId: number): Promise<number> =>
+	(await idOf("SELECT id FROM platform.org WHERE role = 'Main'")) ??
+	(await insertOrganization(accountId, {
+		name: process_env.MAIN_ORGANIZATION_NAME,
+		acronym: mainAcronym(),
+		role: "Main",
+		orgHash: newUid(),
+		buildingId: null,
+	}));
 
 const ensurePlatformAdmin = async (orgId: number): Promise<number> => {
 	const found = await idOf("SELECT id FROM platform.user WHERE is_platform_admin ORDER BY id LIMIT 1");
@@ -180,7 +130,6 @@ const ensureContents = async (accountId: number, orgId: number, adminId: number)
 	);
 	const assetOf = (type: string) => idOf("SELECT id FROM platform.asset WHERE group_id = $1 AND type_name = $2 LIMIT 1", [group.id, type]);
 	if (!(await assetOf("System monitoring"))) await createSystemMonitoring(group);
-	if (!(await assetOf("Mobile"))) await createMobileAssetOfGroup(group, true);
 };
 
 // The views of the measurements of the groups, which a new or restored database of measurements does not have
@@ -201,8 +150,7 @@ export const initializePlatform = async (): Promise<void> => {
 	const done = await pool.query("SELECT 1 FROM platform.platform_state WHERE key = 'initialized'");
 	if (done.rows.length === 0) {
 		const accountId = await ensureMainAccount();
-		const buildingId = await ensureMainSite(accountId);
-		const orgId = await ensureMainOrganization(buildingId);
+		const orgId = await ensureMainOrganization(accountId);
 		const adminId = await ensurePlatformAdmin(orgId);
 		await ensureContents(accountId, orgId, adminId);
 		await pool.query("INSERT INTO platform.platform_state (key, value) VALUES ('initialized', to_jsonb(now()))");

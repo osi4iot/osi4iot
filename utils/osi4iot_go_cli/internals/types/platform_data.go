@@ -54,15 +54,6 @@ type PlatformInfo struct {
 
 	MainOrganizationName               string `json:"MAIN_ORGANIZATION_NAME"`
 	MainOrganizationAcronym            string `json:"MAIN_ORGANIZATION_ACRONYM"`
-	MainOrganizationAddress1           string `json:"MAIN_ORGANIZATION_ADDRESS1"`
-	MainOrganizationCity               string `json:"MAIN_ORGANIZATION_CITY"`
-	MainOrganizationZipCode            string `json:"MAIN_ORGANIZATION_ZIP_CODE"`
-	MainOrganizationState              string `json:"MAIN_ORGANIZATION_STATE"`
-	MainOrganizationCountry            string `json:"MAIN_ORGANIZATION_COUNTRY"`
-	MainOrganizationBuildingPath       string `json:"MAIN_ORGANIZATION_BUILDING_PATH"`
-	MainOrganizationBuilding           string `json:"MAIN_ORGANIZATION_BUILDING"`
-	MainOrganizationFirstFloorPath     string `json:"MAIN_ORGANIZATION_FLOOR_PATH"`
-	MainOrganizationFirstFloor         string `json:"MAIN_ORGANIZATION_FLOOR"`
 	TelegramBotToken                   string `json:"TELEGRAM_BOTTOKEN"`
 	MainOrganizationTelegramChatID     string `json:"MAIN_ORGANIZATION_TELEGRAM_CHAT_ID"`
 	MainOrganizationTelegramInviteLink string `json:"MAIN_ORGANIZATION_TELEGRAM_INVITATION_LINK"`
@@ -117,7 +108,6 @@ type PlatformInfo struct {
 	FloatingIPAddress        string `json:"FLOATING_IP_ADDRES"`
 	NetworkInterface         string `json:"NETWORK_INTERFACE"`
 	EncryptionSecretKey      string `json:"ENCRYPTION_SECRET_KEY"`
-	GrafanaAdminPassword     string `json:"GRAFANA_ADMIN_PASSWORD"`
 
 	// PlatformEncryptionKey is the platform's master key: 32 random
 	// bytes, hex encoded. Nothing encrypts with it directly — every
@@ -148,8 +138,6 @@ type PlatformInfo struct {
 	// Additional Patroni-specific credentials for the admin cluster
 	PostgresReplicatorPassword string `json:"POSTGRES_REPLICATOR_PASSWORD"`
 	PostgresRewindPassword     string `json:"POSTGRES_REWIND_PASSWORD"`
-	// Grafana role created by post_init.sh on first bootstrap
-	GrafanaDBPassword string `json:"GRAFANA_DB_PASSWORD"`
 
 	// ── Metrics database (TimescaleDB 2.27 / PG18 via Patroni) ───────────────
 	// TimescaleUser and TimescalePassword are the superuser credentials,
@@ -168,9 +156,8 @@ type PlatformInfo struct {
 	// proxy.
 	PatroniAdminRestAPIPassword   string `json:"PATRONI_ADMIN_RESTAPI_PASSWORD"`
 	PatroniMetricsRestAPIPassword string `json:"PATRONI_METRICS_RESTAPI_PASSWORD"`
-	// Grafana datasource role and retention policy created by post_init.sh
+	// Retention policy created by post_init.sh
 	TimescaleDataRetentionInterval string `json:"TIMESCALE_DATA_RET_INT_DAYS"`
-	GrafanaDatasourcePassword      string `json:"GRAFANA_DATASOURCE_PASSWORD"`
 
 	NodeRedAdmin           string `json:"NODE_RED_ADMIN"`
 	NodeRedAdminHash       string `json:"NODE_RED_ADMIN_HASH"`

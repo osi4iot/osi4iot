@@ -23,13 +23,12 @@ import (
 //   - metrics_postgres_admin_password → POSTGRES_ADMIN_PASSWORD (admin role)
 //   - metrics_postgres_replicator_pw  → POSTGRES_REPLICATOR_PASSWORD
 //   - metrics_postgres_rewind_pw      → POSTGRES_REWIND_PASSWORD
-//   - timescaledb_grafana             → GRAFANA_DATASOURCE_PASSWORD (post_init only)
 //   - timescaledb_data_ret_int        → DATA_RETENTION_INTERVAL (post_init only)
 //   - walg_libsodium_key              → WALG_LIBSODIUM_KEY (WAL-G encryption)
 //
 // Secret key names in sd.Secrets mirror the existing timescaledb.go convention:
 //
-//	timescale_user → timescale_grafana → timescale_data_ret_int
+//	timescale_user → timescale_data_ret_int
 //
 // which map to the Swarm secret names registered in setup.sh.
 func patroniMetricsNode(

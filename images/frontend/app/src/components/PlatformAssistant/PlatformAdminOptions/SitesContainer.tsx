@@ -9,7 +9,7 @@ import { panelColors as c, focusRing } from "../DigitalTwin3DViewer/AssistantPan
 import { IBuilding } from "../TableColumns/buildingsColumns";
 import { IFloor } from "../TableColumns/floorsColumns";
 import { ISpace } from "../TableColumns/spaces";
-import { ACCOUNT_CHOSEN, accountNames } from "../AccountAdminOptions/accountModel";
+import { ACCOUNT_CHOSEN, accountNames, customerAccounts } from "../AccountAdminOptions/accountModel";
 import FloorPlan from "../Utils/FloorPlan";
 import { useAdminApi } from "../Utils/useAdminApi";
 import { DeleteForm, FloorForm, SiteForm, UploadForm } from "./SitePanels";
@@ -343,9 +343,12 @@ const reloadAll = () => {
     reloadTable("assets");
 };
 
+const NO_ACCOUNTS = "The sites are of the accounts of the customers: make the first one in Accounts.";
+
 const SitesContainer: FC = () => {
     const { send } = useAdminApi();
-    const accounts = useTable("accounts");
+    const allAccounts = useTable("accounts");
+    const accounts = useMemo(() => customerAccounts(allAccounts), [allAccounts]);
     const names = useMemo(() => accountNames(accounts), [accounts]);
     // (with several accounts: the sites of one, or all of them)
     const [accountId, setAccountId] = usePersistentState<number | null>(ACCOUNT_CHOSEN, null);
@@ -433,7 +436,7 @@ const SitesContainer: FC = () => {
                 {names.size > 0 && (
                     <select
                         aria-label="Account"
-                        value={accountId ?? ""}
+                        value={names.has(accountId ?? 0) ? accountId! : ""}
                         onChange={(e) => {
                             setAccountId(e.target.value ? Number(e.target.value) : null);
                             setChosen(null);
@@ -449,7 +452,7 @@ const SitesContainer: FC = () => {
                     </select>
                 )}
                 <input type="search" aria-label="Search" placeholder="Search sites, floors and spaces" value={search} onChange={(e) => setSearch(e.target.value)} style={{ width: 240 }} />
-                <button type="button" className="primary" onClick={() => setPanel("new site")}>
+                <button type="button" className="primary" disabled={accounts.length === 0} onClick={() => setPanel("new site")}>
                     <Plus size={14} /> New site
                 </button>
                 <button
@@ -466,7 +469,7 @@ const SitesContainer: FC = () => {
             </Bar>
             <Body>
                 <Tree>
-                    {tree.length === 0 && <p style={{ padding: "0 12px", color: c.textMuted }}>{search ? "Nothing has that name." : "There are no sites yet."}</p>}
+                    {tree.length === 0 && <p style={{ padding: "0 12px", color: c.textMuted }}>{search ? "Nothing has that name." : accounts.length ? "There are no sites yet." : NO_ACCOUNTS}</p>}
                     {tree.map(({ site: s, floors: own }) => {
                         const open = search.trim() !== "" || !closed.has(s.id);
                         const foldable = s.kind !== "land" && own.length > 0;
@@ -553,7 +556,7 @@ const SitesContainer: FC = () => {
                             }}
                         />
                     )}
-                    {panel === null && !site && <p>A site is a building with floors or a land. Create the first one with “New site”.</p>}
+                    {panel === null && !site && accounts.length > 0 && <p>A site is a building with floors or a land. Create the first one with “New site”.</p>}
                     {panel === null && site && (
                         <>
                             <Heading $color={target ? FLOOR : site.kind === "land" ? LAND : c.accentText}>

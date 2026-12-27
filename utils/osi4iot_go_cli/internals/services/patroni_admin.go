@@ -23,7 +23,6 @@ import (
 //   - admin_postgres_admin_password → POSTGRES_ADMIN_PASSWORD (admin role)
 //   - admin_postgres_replicator_pw  → POSTGRES_REPLICATOR_PASSWORD
 //   - admin_postgres_rewind_pw      → POSTGRES_REWIND_PASSWORD
-//   - postgres_grafana              → GRAFANA_DB_PASSWORD (post_init only)
 //   - walg_libsodium_key            → WALG_LIBSODIUM_KEY (WAL-G encryption)
 //
 // WAL-G env vars are passed as environment variables because they contain

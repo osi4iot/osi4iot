@@ -146,11 +146,6 @@ DEPLOYMENT_LOCATION="Local deployment"
 PLATFORM_PHRASE="Test"
 MAIN_ORGANIZATION_NAME="Main Organization"
 MAIN_ORGANIZATION_ACRONYM="MAIN"
-MAIN_ORGANIZATION_ADDRESS1="Street 1"
-MAIN_ORGANIZATION_CITY="City"
-MAIN_ORGANIZATION_ZIP_CODE="08000"
-MAIN_ORGANIZATION_STATE="State"
-MAIN_ORGANIZATION_COUNTRY="Spain"
 MESSAGING_SYSTEM=nats
 S3_BUCKET_TYPE="Local Garage"
 S3_BUCKET_NAME=testbucket
@@ -159,16 +154,6 @@ AWS_ENDPOINT=http://garage:3900
 AWS_PUBLIC_ENDPOINT=https://$D
 EOF
 
-cat >"$W/building.geojson" <<'EOF'
-{"type":"FeatureCollection","features":[
-{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[2.110,41.380],[2.112,41.380],[2.112,41.382],[2.110,41.382],[2.110,41.380]]]},"properties":{}}]}
-EOF
-# (the outline of the floor and one space)
-cat >"$W/floor.geojson" <<'EOF'
-{"type":"FeatureCollection","features":[
-{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[2.1101,41.3801],[2.1119,41.3801],[2.1119,41.3819],[2.1101,41.3819],[2.1101,41.3801]]]},"properties":{}},
-{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[2.1105,41.3805],[2.1115,41.3805],[2.1115,41.3815],[2.1105,41.3815],[2.1105,41.3805]]]},"properties":{}}]}
-EOF
 # (the containers read them with users of their own)
 find "$W" -maxdepth 1 -type f -exec chmod 644 {} +
 
@@ -216,8 +201,7 @@ done
 start auth --memory=256m -v "$W/auth.env:/auth_callout/config.env:ro" osi4iot-test/auth_callout:local
 start admin --network-alias admin_api --memory=1g -e REPLICA=1 -e NODE_EXTRA_CA_CERTS=/ca.pem \
     -v "$W/cert.pem:/ca.pem:ro" -v "$W/admin.txt:/run/secrets/admin_api.txt:ro" -v "$W/admin.conf:/run/configs/admin_api.conf:ro" \
-    -v "$W/building.geojson:/run/configs/main_org_building.geojson:ro" \
-    -v "$W/floor.geojson:/run/configs/main_org_floor.geojson:ro" osi4iot-test/admin_api:local
+    osi4iot-test/admin_api:local
 ready() { docker logs e2e_admin 2>&1 | grep "listening on port" >/dev/null; }
 for _ in $(seq 120); do
     ready && break

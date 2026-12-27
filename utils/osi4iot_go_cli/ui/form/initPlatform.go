@@ -232,97 +232,6 @@ func initialModelCreatePlatform() Model {
 				Margin:        0,
 			},
 			{
-				Key:           "MAIN_ORGANIZATION_ADDRESS1",
-				QuestionType:  "generic",
-				Prompt:        "Main organization address",
-				Answer:        data.Data.PlatformInfo.MainOrganizationAddress1,
-				DefaultAnswer: "",
-				ErrorMessage:  "",
-				Choices:       []string{},
-				ChoiceFocus:   0,
-				Rules:         []string{"required", "isString", "minlen:4", "maxlen:50"},
-				ActionKey:     "",
-				Margin:        0,
-			},
-			{
-				Key:           "MAIN_ORGANIZATION_CITY",
-				QuestionType:  "generic",
-				Prompt:        "Main organization city",
-				Answer:        data.Data.PlatformInfo.MainOrganizationCity,
-				DefaultAnswer: "",
-				ErrorMessage:  "",
-				Choices:       []string{},
-				ChoiceFocus:   0,
-				Rules:         []string{"required", "isString", "minlen:4", "maxlen:50"},
-				ActionKey:     "",
-				Margin:        0,
-			},
-			{
-				Key:           "MAIN_ORGANIZATION_ZIP_CODE",
-				QuestionType:  "generic",
-				Prompt:        "Main organization zip code",
-				Answer:        data.Data.PlatformInfo.MainOrganizationZipCode,
-				DefaultAnswer: "",
-				ErrorMessage:  "",
-				Choices:       []string{},
-				ChoiceFocus:   0,
-				Rules:         []string{"required", "isString", "minlen:5", "maxlen:50"},
-				ActionKey:     "",
-				Margin:        0,
-			},
-			{
-				Key:           "MAIN_ORGANIZATION_STATE",
-				QuestionType:  "generic",
-				Prompt:        "Main organization state/province",
-				Answer:        data.Data.PlatformInfo.MainOrganizationState,
-				DefaultAnswer: "",
-				ErrorMessage:  "",
-				Choices:       []string{},
-				ChoiceFocus:   0,
-				Rules:         []string{"required", "isString", "minlen:4", "maxlen:50"},
-				ActionKey:     "",
-				Margin:        0,
-			},
-			{
-				Key:           "MAIN_ORGANIZATION_COUNTRY",
-				QuestionType:  "generic",
-				Prompt:        "Main organization country",
-				Answer:        data.Data.PlatformInfo.MainOrganizationCountry,
-				DefaultAnswer: "",
-				ErrorMessage:  "",
-				Choices:       []string{},
-				ChoiceFocus:   0,
-				Rules:         []string{"required", "country"},
-				ActionKey:     "",
-				Margin:        0,
-			},
-			{
-				Key:           "MAIN_ORGANIZATION_BUILDING_PATH",
-				QuestionType:  "generic",
-				Prompt:        "Main organization building path",
-				Answer:        data.Data.PlatformInfo.MainOrganizationBuildingPath,
-				DefaultAnswer: "./geojson/main_org_building.geojson",
-				ErrorMessage:  "",
-				Choices:       []string{},
-				ChoiceFocus:   0,
-				Rules:         []string{"required", "string", "fileOrFieldExists"},
-				ActionKey:     "",
-				Margin:        0,
-			},
-			{
-				Key:           "MAIN_ORGANIZATION_FLOOR_PATH",
-				QuestionType:  "generic",
-				Prompt:        "Main organization floor path",
-				Answer:        data.Data.PlatformInfo.MainOrganizationFirstFloorPath,
-				DefaultAnswer: "./geojson/main_org_first_floor.geojson",
-				ErrorMessage:  "",
-				Choices:       []string{},
-				ChoiceFocus:   0,
-				Rules:         []string{"required", "string", "fileOrFieldExists"},
-				ActionKey:     "",
-				Margin:        0,
-			},
-			{
 				Key:           "TELEGRAM_BOTTOKEN",
 				QuestionType:  "generic",
 				Prompt:        "Telegram boottoken for main organization default group",
@@ -680,26 +589,6 @@ func initialModelCreatePlatform() Model {
 	}
 
 	model.Cursor = len(model.Questions[0].Answer)
-
-	if data.Data.PlatformInfo.MainOrganizationBuilding == "" {
-		if data.Data.PlatformInfo.MainOrganizationBuildingPath != "" {
-			path := data.Data.PlatformInfo.MainOrganizationBuildingPath
-			if utils.FileExists(path) {
-				mainOrgBuilding := utils.GetFileData(path)
-				data.Data.PlatformInfo.MainOrganizationBuilding = mainOrgBuilding
-			}
-		}
-	}
-
-	if data.Data.PlatformInfo.MainOrganizationFirstFloor == "" {
-		if data.Data.PlatformInfo.MainOrganizationFirstFloorPath != "" {
-			path := data.Data.PlatformInfo.MainOrganizationFirstFloorPath
-			if utils.FileExists(path) {
-				mainOrgFirstFloor := utils.GetFileData(path)
-				data.Data.PlatformInfo.MainOrganizationFirstFloor = mainOrgFirstFloor
-			}
-		}
-	}
 
 	if data.Data.PlatformInfo.DomainCertsType == "Certs provided by an CA" {
 		DomainCertsQuestions(&model)

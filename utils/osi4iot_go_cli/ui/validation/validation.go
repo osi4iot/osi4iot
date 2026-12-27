@@ -157,15 +157,6 @@ func checkTimeZone(value string) (bool, string) {
 	return true, ""
 }
 
-// existsCountry verifica si el país existe en el mapa.
-func isValidCountry(countryName string) (bool, string) {
-	_, exists := utils.CountryMap[countryName]
-	if !exists {
-		return false, fmt.Sprintf("Error: '%s' is not a valid country", countryName)
-	}
-	return true, ""
-}
-
 func isValidUrl(rawUrl string) (bool, string) {
 	_, err := url.ParseRequestURI(rawUrl)
 	if err != nil {
@@ -415,13 +406,6 @@ func Run(value string, prompt string, rules []string, data map[string]string) (b
 
 		if rule == "timeZone" {
 			isValid, errMsg = checkTimeZone(value)
-			if !isValid {
-				break
-			}
-		}
-
-		if rule == "country" {
-			isValid, errMsg = isValidCountry(value)
 			if !isValid {
 				break
 			}

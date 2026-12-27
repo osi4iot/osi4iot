@@ -123,7 +123,7 @@ export interface IOrgManaged {
     role: string;
     city: string;
     country: string;
-    buildingId: number;
+    buildingId: number | null;
     orgHash: string;
     natsAccessControl: string;
     llmEnabled: boolean;

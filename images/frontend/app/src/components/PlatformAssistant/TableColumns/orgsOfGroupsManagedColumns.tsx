@@ -12,7 +12,7 @@ export interface IOrgOfGroupsManaged {
     latitude: number;
     longitude: number;
     geoJsonData: FeatureCollection;
-    buildingId: number;
+    buildingId: number | null;
     orgHash: string;
     natsAccessControl: string;
     llmEnabled: boolean;

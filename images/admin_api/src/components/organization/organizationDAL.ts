@@ -86,12 +86,15 @@ export const updateOrganizationByProp = async (
 	}
 };
 
-// A new organization, of the account of its main site. The rest of its data: updateOrganizationByProp
-export const insertOrganization = async (orgData: Pick<CreateOrganizationDto, "name" | "acronym" | "role" | "orgHash" | "buildingId">): Promise<number> => {
+// A new organization of an account, with its main site (none, the main organization of the platform). The rest of its data:
+// updateOrganizationByProp
+type NewOrganization = Pick<CreateOrganizationDto, "name" | "acronym" | "role" | "orgHash"> & { buildingId: number | null };
+
+export const insertOrganization = async (accountId: number, orgData: NewOrganization): Promise<number> => {
 	const result = await pool.query<{ id: number }>(
 		`INSERT INTO platform.org (account_id, name, acronym, role, building_id, org_hash)
-		SELECT account_id, $1, $2, $3, id, $4 FROM platform.building WHERE id = $5 RETURNING id`,
-		[orgData.name, orgData.acronym, orgData.role, orgData.orgHash, orgData.buildingId]
+		VALUES ($6, $1, $2, $3, $5, $4) RETURNING id`,
+		[orgData.name, orgData.acronym, orgData.role, orgData.orgHash, orgData.buildingId, accountId]
 	);
 	return result.rows[0].id;
 };
@@ -121,7 +124,7 @@ export const getOrganizations = async (): Promise<IOrganization[]> => {
 					rag_enabled AS "ragEnabled",
 					telegram_enabled AS "telegramEnabled"
 					FROM platform.org
-					INNER JOIN platform.building ON platform.org.building_id = platform.building.id
+					LEFT JOIN platform.building ON platform.org.building_id = platform.building.id
 					ORDER BY platform.org.id ASC;`;
 	const result = await readQuery(query);
 	return result.rows as IOrganization[];
@@ -144,7 +147,7 @@ export const getOrganizationsFullInfo = async (): Promise<IOrganization[]> => {
 					hashed_telegram_bot_token AS "hashedTelegramBotToken",
 					hashed_telegram_webhook_secret_token AS "hashedTelegramWebhookSecretToken"
 					FROM platform.org
-					INNER JOIN platform.building ON platform.org.building_id = platform.building.id
+					LEFT JOIN platform.building ON platform.org.building_id = platform.building.id
 					ORDER BY platform.org.id ASC;`;
 	const result = await readQuery(query);
 	return result.rows as IOrganization[];
@@ -169,7 +172,7 @@ export const getOrganizationsWithIdsArray = async (orgIdsArray: number[]): Promi
 					gpu_usage_enabled AS "gpuUsageEnabled",
 					rag_enabled AS "ragEnabled"
 					FROM platform.org
-					INNER JOIN platform.building ON platform.org.building_id = platform.building.id
+					LEFT JOIN platform.building ON platform.org.building_id = platform.building.id
 					WHERE platform.org.id = ANY($1::bigint[])
 					ORDER BY platform.org.id ASC;`;
 	const result = await readQuery(query, [orgIdsArray]);
@@ -196,7 +199,7 @@ export const getOrganizationByProp = async (propName: string, propValue: string 
 					rag_enabled AS "ragEnabled",
 					telegram_enabled AS "telegramEnabled"
 					FROM platform.org
-					INNER JOIN platform.building ON platform.org.building_id = platform.building.id
+					LEFT JOIN platform.building ON platform.org.building_id = platform.building.id
 					WHERE platform.org.${propName} = $1;`;
 	const result = await readQuery(query, [propValue]);
 	return result.rows[0] as IOrganization;
@@ -222,7 +225,7 @@ export const getOrganizationFullInfoByProp = async (
 					hashed_telegram_bot_token AS "hashedTelegramBotToken",
 					hashed_telegram_webhook_secret_token AS "hashedTelegramWebhookSecretToken"
 					FROM platform.org
-					INNER JOIN platform.building ON platform.org.building_id = platform.building.id
+					LEFT JOIN platform.building ON platform.org.building_id = platform.building.id
 					WHERE platform.org.${propName} = $1;`;
 	const result = await readQuery(query, [propValue]);
 	return result.rows[0] as IOrganization;
@@ -293,7 +296,7 @@ export const getOrganizationsManagedByUserId = async (userId: number): Promise<I
 					llm_provider_type AS "llmProviderType",
 					llm_allowed_models AS "llmAllowedModels"
 					FROM platform.org
-					INNER JOIN platform.building ON platform.org.building_id = platform.building.id
+					LEFT JOIN platform.building ON platform.org.building_id = platform.building.id
 					INNER JOIN platform.org_admin ON platform.org.id = platform.org_admin.org_id
 					WHERE platform.org_admin.user_id = $1
 					ORDER BY platform.org.id ASC`;
@@ -317,7 +320,7 @@ export const organizationsWhichTheLoggedUserIsUser = async (
 					rag_enabled AS "ragEnabled",
 					telegram_enabled AS "telegramEnabled"
 					FROM platform.org
-					INNER JOIN platform.building ON platform.org.building_id = platform.building.id
+					LEFT JOIN platform.building ON platform.org.building_id = platform.building.id
 					INNER JOIN platform.org_member ON platform.org.id = platform.org_member.org_id
 					WHERE platform.org_member.user_id = $1
 					ORDER BY platform.org.id ASC`;

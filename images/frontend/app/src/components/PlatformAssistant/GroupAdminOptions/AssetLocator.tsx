@@ -23,7 +23,7 @@ export const useGroupFloors = (groupId: number): { floors: GroupFloor[]; first: 
     const spaces = useTable("spaces") as ISpace[];
     const row = (useTable("groupPlaces") as GroupPlacesRow[]).find((g) => g.groupId === groupId);
     const group = useTable("groupsManaged").find((g) => g.id === groupId);
-    const siteId = useTable("orgsOfGroupsManaged").find((o) => o.id === group?.orgId)?.buildingId;
+    const siteId = useTable("orgsOfGroupsManaged").find((o) => o.id === group?.orgId)?.buildingId ?? undefined;
     return useMemo(() => {
         const own = floorsOfGroup(row, sites, floors, spaces);
         return { floors: own, first: firstPlace(own, { siteId, floorNumber: group?.floorNumber, featureIndex: group?.featureIndex }) };

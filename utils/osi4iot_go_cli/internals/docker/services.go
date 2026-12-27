@@ -30,16 +30,13 @@ import (
 //
 // # Why they wait
 //
-// These three read the database ONCE, at startup, and act on what they
+// These two read the database ONCE, at startup, and act on what they
 // find. Brought up against the empty databases a fresh init creates,
 // they do a lot of work that the restore then throws away, and they
 // keep serving what they read:
 //
-//   - grafana finds an empty database and creates most of its schema,
-//     an organisation and a default set of rows.
-//   - admin_api finds "Main Org.", and on that basis creates the rest
-//     of the tables, fills them, and — until the guard on the row count
-//     was fixed — emptied the platform's S3 bucket.
+//   - admin_api finds an empty database and creates the tables, the main
+//     account with its organization, and its administrator.
 //   - pipelines read their topics and sensors on start; from an empty
 //     database they get nothing, and go on processing nothing.
 //
@@ -63,7 +60,7 @@ import (
 // There is nothing to restore there, so the empty databases these
 // services populate are the real ones. They deploy with everything
 // else, as before.
-var DeferredUntilRestored = []string{"admin_api", "grafana", "pipelines"}
+var DeferredUntilRestored = []string{"admin_api", "pipelines"}
 
 // SecretUpdateConfig contains the configuration to update a secret
 type SecretUpdateConfig struct {
@@ -720,16 +717,6 @@ func ScaleSwarmService(pd *pt.PlatformData, dc *pt.DockerClient, serviceName str
 		warnings, err := scaleReplicatedServiceWithVolumes(
 			pd, dc, service, serviceName, currentReplicas, replicas,
 			volumes.CreatePipelinesVolume, volumes.RemovePipelinesVolume,
-		)
-		if err != nil {
-			return "", err
-		}
-		warningMessages += warnings
-
-	case "grafana":
-		warnings, err := scaleReplicatedServiceWithVolumes(
-			pd, dc, service, serviceName, currentReplicas, replicas,
-			volumes.CreateGrafanaVolume, volumes.RemoveGrafanaVolume,
 		)
 		if err != nil {
 			return "", err

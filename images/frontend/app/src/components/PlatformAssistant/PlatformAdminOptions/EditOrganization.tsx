@@ -105,7 +105,10 @@ const EditOrganization: FC<EditOrganizationProps> = ({ organizations, refreshOrg
     const [sites, setSites] = useState<OrgSitesValue | null>(null);
     const [sitesProblem, setSitesProblem] = useState<string | null>(null);
     const [sitesConfirmed, setSitesConfirmed] = useState(false);
+    // (the main organization of the platform has none)
+    const isMain = organizations[orgRowIndex].role === "Main";
     useEffect(() => {
+        if (isMain) return;
         let mounted = true;
         void send<OrgSitesValue>("get", `organization_buildings/${orgId}`).then((answer) => {
             if (!mounted) return;
@@ -116,7 +119,7 @@ const EditOrganization: FC<EditOrganizationProps> = ({ organizations, refreshOrg
         return () => {
             mounted = false;
         };
-    }, [send, orgId]);
+    }, [send, orgId, isMain]);
     const changeTelegramSettingsOptions = [
         { label: "Yes", value: true },
         { label: "No", value: false },

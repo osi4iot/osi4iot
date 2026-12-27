@@ -70,7 +70,7 @@ func pinnedVolumeLabel(name string) (key, value string, ok bool) {
 //     where the services run on the managers unconstrained) gets no
 //     volume here: Swarm creates it where the task is placed.
 //   - vector_buffer: on every node — vector is a global service.
-//   - Everything else (pipelines, pgadmin4, grafana, ...): on no node.
+//   - Everything else (pipelines, pgadmin4, ...): on no node.
 //     Their services may run on any eligible node, so a copy created
 //     everywhere protects nothing: a task that moves would find an empty
 //     one anyway. Swarm creates the volume where the task lands, with the

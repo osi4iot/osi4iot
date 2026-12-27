@@ -25,6 +25,8 @@ const GroupsContainer: FC<GroupsContainerProps> = ({ groups, refreshGroups }) =>
     const groupsOptionToShow = useGroupsOptionToShow();
     const orgsManaged = useTable("orgsManaged");
     const orgsManagedTable = useMemo(() => distinctAcronyms(orgsManaged), [orgsManaged]);
+    // (the main organization of the platform only has its default group)
+    const orgsWithGroups = useMemo(() => orgsManagedTable.filter((o) => o.role !== "Main"), [orgsManagedTable]);
     const groupPlaces = useTable("groupPlaces");
     // por defecto, la primera organización gestionada; se respeta la elegida en el formulario al volver de
     // "Select user" (antes se sobrescribía siempre con la primera)
@@ -33,8 +35,8 @@ const GroupsContainer: FC<GroupsContainerProps> = ({ groups, refreshGroups }) =>
         () =>
             storedGroupData.orgAcronym
                 ? storedGroupData
-                : { ...storedGroupData, orgId: orgsManagedTable[0]?.id ?? 0, orgAcronym: orgsManagedTable[0]?.acronym ?? "" },
-        [storedGroupData, orgsManagedTable],
+                : { ...storedGroupData, orgId: orgsWithGroups[0]?.id ?? 0, orgAcronym: orgsWithGroups[0]?.acronym ?? "" },
+        [storedGroupData, orgsWithGroups],
     );
     const rows = useMemo(() => {
         const byGroup = new Map(groupPlaces.map((g) => [g.groupId, placesText(g)]));
@@ -90,7 +92,7 @@ const GroupsContainer: FC<GroupsContainerProps> = ({ groups, refreshGroups }) =>
             {groupsOptionToShow === GROUPS_OPTIONS.CREATE_GROUP && (
                 <CreateGroup
                     initialGroupData={initialGroupData}
-                    orgsManagedTable={orgsManagedTable}
+                    orgsManagedTable={orgsWithGroups}
                     backToTable={showGroupsTableOption}
                     refreshGroups={refreshGroups}
                 />
@@ -114,11 +116,15 @@ const GroupsContainer: FC<GroupsContainerProps> = ({ groups, refreshGroups }) =>
                     filters={filters}
                     itemName="group"
                     reload={refreshGroups}
-                    onCreate={() => {
-                        // an empty form: the edit icon of a group keeps its data in the same place, without administrators
-                        setGroupInputData(groupsDispatch, { groupInputFormData: { ...initialCreateGroupInputData } });
-                        setGroupsOptionToShow(groupsDispatch, { groupsOptionToShow: GROUPS_OPTIONS.CREATE_GROUP });
-                    }}
+                    onCreate={
+                        orgsWithGroups.length === 0
+                            ? undefined
+                            : () => {
+                                  // an empty form: the edit icon of a group keeps its data in the same place, without administrators
+                                  setGroupInputData(groupsDispatch, { groupInputFormData: { ...initialCreateGroupInputData } });
+                                  setGroupsOptionToShow(groupsDispatch, { groupsOptionToShow: GROUPS_OPTIONS.CREATE_GROUP });
+                              }
+                    }
                 />
             )}
         </>

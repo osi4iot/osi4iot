@@ -9,7 +9,9 @@ vi.mock("../../../contexts/authContext", () => ({ useAuthState: () => auth, useA
 const reloadTable = vi.fn();
 const outline = { type: "FeatureCollection", features: [{ type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: [] } }] };
 const NONE: unknown[] = [];
+const ONE_CUSTOMER = [{ id: 9, name: "Main", isMain: true }, { id: 1, name: "Umbrella" }];
 const tables: Record<string, unknown[]> = {
+    accounts: ONE_CUSTOMER,
     buildings: [
         { id: 1, accountId: 1, name: "Main hall", kind: "building", address: "", city: "Barcelona", geoJsonData: outline },
         { id: 2, accountId: 2, name: "Yard", kind: "land", geoJsonData: outline },
@@ -121,8 +123,9 @@ describe("the Sites page", () => {
         expect(http.post.mock.calls[0][1]).toMatchObject({ name: "Field", kind: "land", buildingFileName: "new.geojson" });
     });
     it("with several accounts, shows the sites of one and makes a new one in it", async () => {
-        tables.accounts = [{ id: 1, name: "Main" }, { id: 2, name: "Acme" }];
+        tables.accounts = [...ONE_CUSTOMER, { id: 2, name: "Acme" }];
         render(<SitesContainer />);
+        expect(screen.queryByRole("option", { name: "Main" })).toBeNull(); // (that of the platform has no sites)
         fireEvent.change(screen.getByLabelText("Account"), { target: { value: "2" } });
         expect(screen.queryByText("Main hall")).toBeNull();
         expect(screen.getByText("Land · Acme")).toBeTruthy();
@@ -132,8 +135,17 @@ describe("the Sites page", () => {
         http.post.mockResolvedValue({ data: {} });
         await act(async () => fireEvent.click(screen.getByRole("button", { name: "Create" })));
         expect(http.post.mock.calls[0][1]).toMatchObject({ name: "Hall 2", accountId: 2 });
-        delete tables.accounts;
+        tables.accounts = ONE_CUSTOMER;
         useUiStore.getState().reset();
+    });
+    it("makes none before the first account of a customer", () => {
+        tables.accounts = ONE_CUSTOMER.slice(0, 1);
+        const { buildings } = tables;
+        tables.buildings = NONE;
+        render(<SitesContainer />);
+        expect((screen.getByRole("button", { name: "New site" }) as HTMLButtonElement).disabled).toBe(true);
+        expect(screen.getByText(/make the first one in Accounts/)).toBeTruthy();
+        Object.assign(tables, { accounts: ONE_CUSTOMER, buildings });
     });
     it("deletes what is in use only when it is asked again", async () => {
         render(<SitesContainer />);

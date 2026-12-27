@@ -18,9 +18,10 @@ import { buildContents, contentsRows } from "./contentsModel";
 const domainName = getDomainName();
 const protocol = getProtocol();
 
+// (at the bottom, over the attribution of the map: the selectors of the map are at the top)
 const Toggle = styled.button`
     position: absolute;
-    top: 60px;
+    bottom: 30px;
     right: 12px;
     z-index: 1001;
     display: inline-flex;

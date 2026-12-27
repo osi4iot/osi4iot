@@ -45,6 +45,9 @@ export const accountOfOrg = (id: number) => idOf("SELECT account_id AS id FROM p
 export const accountOfBuilding = (id: number) => idOf("SELECT account_id AS id FROM platform.building WHERE id = $1", id);
 export const accountOfFloor = (id: number) => idOf("SELECT account_id AS id FROM platform.floor WHERE id = $1", id);
 export const accountOfSpace = (id: number) => idOf("SELECT account_id AS id FROM platform.space WHERE id = $1", id);
+// That of the platform: it only has the main organization with its default group, and no sites
+export const isMainAccount = async (id: number): Promise<boolean> =>
+	(await idOf("SELECT account_id AS id FROM platform.org WHERE role = 'Main' AND account_id = $1", id)) !== null;
 export const accountWithId = (id: number) => idOf("SELECT id FROM platform.account WHERE id = $1", id);
 
 // ── who administers it ───────────────────────────────────────

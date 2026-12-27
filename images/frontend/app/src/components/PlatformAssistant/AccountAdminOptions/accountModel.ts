@@ -76,6 +76,10 @@ export const withChosen = (written: PersonInput[], chosen: { firstName: string; 
     return [...kept, ...added];
 };
 
+// The main account is that of the platform: it only has the main organization with its default group. The sites and the
+// organizations are made in the others
+export const customerAccounts = (accounts: IAccount[]): IAccount[] => accounts.filter((a) => !a.isMain);
+
 // The account an item is of, for its card and for the filter: nothing with a single account
 export const accountNames = (accounts: IAccount[]): Map<number, string> =>
     new Map(accounts.length > 1 ? accounts.map((a) => [Number(a.id), a.name]) : []);

@@ -45,6 +45,7 @@ export const createDefaultTemplates = async (orgId: number, isMainOrg = false): 
 			iconSvgFileName: assetType.iconSvgFileName,
 			iconSvgString: assetType.iconSvgString,
 			geolocationMode: assetType.geolocationMode,
+			nature: assetType.nature,
 			markerSvgFileName: assetType.markerSvgFileName,
 			markerSvgString: assetType.markerSvgString,
 			assetStateFormat: "{}",
@@ -80,8 +81,7 @@ const MOBILE_SENSORS: { name: string; topicRef: string; topicType: string }[] = 
 	{ name: "audio", topicRef: "dev2dtm_3", topicType: "dev2dtm" },
 ];
 
-// isDefault: made at the first start, before the connection to NATS (nothing is announced)
-export const createMobileAssetOfGroup = async (group: IGroup, isDefault = false): Promise<void> => {
+export const createMobileAssetOfGroup = async (group: IGroup): Promise<void> => {
 	const assetType = await getAssetTypeByTypeAndOrgId(group.orgId, "Mobile");
 	const [longitude, latitude] = await positionInGroup(group);
 	const asset = await createNewAsset(
@@ -103,8 +103,7 @@ export const createMobileAssetOfGroup = async (group: IGroup, isDefault = false)
 					predefinedSensorTypes.find((type) => type.type === `Mobile ${s.name}`)?.defaultMeasurements ?? {}
 				),
 			})),
-		},
-		isDefault
+		}
 	);
 	const twin = await createDigitalTwin(
 		group,
@@ -118,8 +117,7 @@ export const createMobileAssetOfGroup = async (group: IGroup, isDefault = false)
 			chatAssistantEnabled: false,
 			chatAssistantLanguage: "none",
 			sensorsRef: ["sensor_3"],
-		},
-		isDefault
+		}
 	);
 	await uploadMobilePhoneModel({ orgId: group.orgId, groupId: group.id, id: twin.id }, ["sensor_3"]);
 };
@@ -133,13 +131,15 @@ const SYSTEM_SENSORS: [sensorType: string, description: string][] = [
 	["WAL archiver metrics", "WAL archiver metrics sensor"],
 ];
 
-// The services and machines of the platform, in the group of its administrators
+// The services and machines of the platform, in the group of its administrators: conceptual, it is in no place
+// (made at the first start, before the connection to NATS: nothing is announced)
 export const createSystemMonitoring = async (group: IGroup): Promise<void> => {
 	const assetType = await getAssetTypeByTypeAndOrgId(group.orgId, SYSTEM_MONITORING);
 	const asset: IAsset = await createSystemMonitoringAsset(
 		group,
 		{
 			assetTypeId: assetType.id,
+			nature: "conceptual",
 			description: SYSTEM_MONITORING,
 			iconRadio: 1.0,
 			iconSizeFactor: 1.0,

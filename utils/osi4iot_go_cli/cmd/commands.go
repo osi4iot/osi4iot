@@ -182,7 +182,7 @@ var cmdInit = &cobra.Command{
 
 		// Three modes, differing in exactly two places: which services
 		// the first deployment leaves out, and what happens once it is
-		// up. Both restoring modes hold admin_api, grafana and
+		// up. Both restoring modes hold admin_api and
 		// pipelines back, because they read the database once at
 		// startup and the database is about to be replaced.
 		var deferred []string

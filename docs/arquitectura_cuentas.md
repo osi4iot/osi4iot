@@ -1,12 +1,11 @@
 # Arquitectura multi-cuenta: cuentas, recursos, orquestación y datos
 
-Documento de diseño, redactado el 2026-12-10. No hay nada de esto implementado salvo lo que se indica en «Lo que ya
-existe». Recoge los planes, los datos en que se apoyan, las decisiones tomadas, las que faltan y un orden de trabajo,
-para retomarlo cuando se decida implementarlo. **Revisado el 2026-12-27**, al empezar la etapa 1: lo que ha cambiado
-desde entonces está corregido en su sitio y el detalle de la etapa está en la sección 14.
+Documento de diseño, redactado el 2026-12-10. Está hecha la **etapa 1** (sección 14); del resto, solo lo que se indica
+en «Lo que ya existe». Recoge los planes, los datos en que se apoyan, las decisiones tomadas, las que faltan y un orden de trabajo,
+para retomarlo cuando se decida implementarlo. **Revisado el 2026-12-27**, al hacer la etapa 1.
 
 El trabajo va en la rama `multi_account_2`, creada desde ff501d78 (CLI 2.0.87). `multi_account` queda como copia del
-código anterior; los datos de una plataforma migrada solo vuelven atrás como dice la sección 14.
+código anterior. Las plataformas de antes **no se migran**: se empieza de cero.
 
 ## 1. Objetivos
 
@@ -51,51 +50,12 @@ código anterior; los datos de una plataforma migrada solo vuelven atrás como d
 - **Presupuesto de memoria de FEM** (`fem/budget.go`): una cuarta parte de la memoria libre del contenedor, compartida
   por todos los cálculos de la réplica. Hoy falla si no cabe (ver anexo A).
 
-## 3. Dependencia actual de Grafana
+## 3. Grafana, fuera
 
-| Qué | Cómo depende hoy |
-|---|---|
-| **Esquema** | Todas las tablas de admin_api están en `grafanadb`, el esquema de Grafana. Las propias de la plataforma (`group`, `digital_twin`, `asset`, `sensor`, `topic`, `building`, `floor`, `ml_model`, `viewer_layout`, `refresh_token`, `org_token`, `s3_folder`, `nats_service`, `knowledge_document`…) las crea `admin_api/src/initialization/migration.ts`, y las más nuevas (grafo de assets, lugares, trabajos FEM, claves de mapas, `viewer_layout`…), funciones `ensure…` de cada componente. |
-| **Usuarios** | `grafanadb.user` es la tabla de Grafana. Las contraseñas usan su formato (`password`, `salt`); admin_api las verifica (`verifiyPassword`) pero las cambia a través de la API de Grafana (`changeUserPassword`). |
-| **Organizaciones** | `grafanadb.org` y `org_user` son de Grafana. Se crean, renombran y borran por su API (`GrafanaApi/grafanaApi.ts`). |
-| **Grupos** | Un grupo es un team de Grafana (`team`, `team_member`); los roles son permisos del team. Cada grupo tiene una carpeta, un datasource TimescaleDB y dashboards en Grafana (`folderPermission`, `createDataSourceTimescaledb`, `dashboard`, `dashboard_acl`). |
-| **Sensores** | ~~Cada sensor tenía un dashboard.~~ La plataforma ya no crea ninguno (grafo de assets, G2c y G4d) y borró los suyos; quedan los que haya hecho alguien a mano. |
-| **Otros** | Clave de API por organización (`api_key`, `org_token`), canales de aviso de cada grupo (`alert_notification`), `preferences`. |
-| **Arranque** | admin_api no arranca si `grafana:5000/api/health` no responde, y una plataforma nueva espera a que Grafana cree `org` y `user`. |
-| **auth_callout** | Lee directamente `grafanadb.org`, `org_user`, `team_member`, `user`, `group`, `building`, `topic`, `device` y `nats_service`. |
-| **pipelines** | `rag/store.go` lee `knowledge_document` y `digital_twin_knowledge_document`. Las vistas `iot_datasource.*` de TimescaleDB, hechas para Grafana, **las lee también pipelines** (`nodes/iotDbNode.go`, `degradationHistory.go`, `agentdata/queries.go`). |
-| **frontend** | El botón de dashboards abre `/grafana/` (`HomePage.tsx`); el resto ya usa paneles propios. |
-| **Operación** | Los dashboards de métricas de contenedores (CPU, memoria por servicio) están en Grafana. |
-
-### 3.1 Plan para eliminarla
-
-1. **Esquema propio.** Un esquema `platform` (decidido) con todas las tablas de la plataforma, `account` incluida.
-   Las tablas propias que hoy están en `grafanadb` se mueven con una migración `migrate…` idempotente
-   (`ALTER TABLE … SET SCHEMA`).
-2. **Identidad propia.**
-   - Tablas `user`, `org`, `org_member`, `group_member` (con rol) en `platform`, pobladas desde las de Grafana una sola
-     vez.
-   - Las contraseñas se copian con su hash. El formato de Grafana es PBKDF2-SHA256 con sal, que admin_api
-     (`verifiyPassword`) y auth_callout (`password.go`) ya saben verificar, así que nadie tiene que cambiarla.
-   - **Contraseñas nuevas: argon2id** (decidido el 2026-12-10), el primero que recomienda OWASP:
-     - Parámetros iniciales: 19 MiB de memoria, 2 iteraciones y paralelismo 1 (el mínimo de OWASP).
-     - Se guarda en formato PHC (`$argon2id$v=19$m=19456,t=2,p=1$<sal>$<hash>`), que lleva sus parámetros: se pueden
-       subir más adelante sin romper los hashes antiguos.
-     - Las de Grafana se marcan como `grafana_pbkdf2`. Al entrar con éxito, se vuelven a calcular con argon2id, así que
-       migran solas, sin que nadie tenga que hacer nada.
-     - Lo verifican dos servicios: admin_api (Node: `@node-rs/argon2`, sin compilar en la imagen) y auth_callout (Go:
-       `golang.org/x/crypto/argon2`; ya usa `x/crypto` para PBKDF2).
-     - Cuidado en auth_callout: cada verificación usa 19 MiB y decenas de ms. Si muchos clientes NATS se reconectan a la
-       vez con usuario y contraseña, hay que limitar cuántas verificaciones van en paralelo.
-   - admin_api deja de llamar a la API de Grafana para usuarios, organizaciones y teams.
-3. **auth_callout y pipelines** leen el esquema nuevo. Se hace en el mismo despliegue que la migración, o con vistas de
-   compatibilidad en `grafanadb` durante la transición.
-4. **Dashboards: hecho.** Los de sensores los sustituyen los paneles del visor, y los de operación, el gemelo *System
-   monitoring* sobre `observability.*`.
-5. **Grafana, fuera del todo** (decidido el 2026-12-27): la CLI deja de desplegarlo.
-6. **Orden.** Esquema, identidad, fuera Grafana y, al final, la cuenta, en pasos separados (sección 14). El plan del
-   2026-12-10 ponía la cuenta en la misma migración que el esquema; se separan porque así cada paso es pequeño, se puede
-   deshacer solo y, si falla, se sabe cuál.
+Hasta la CLI 2.0.87 las tablas, los usuarios, las organizaciones y los equipos eran los de Grafana. Desde la etapa 1 la
+plataforma no la usa: las tablas están en el esquema `platform`, la identidad es propia y los paneles son los del visor
+(los de operación, en el gemelo *System monitoring*). Quedan las vistas `iot_datasource.table_<grupo>` de TimescaleDB, que
+se hicieron para Grafana y las lee pipelines.
 
 ## 4. Modelo de tenencia
 
@@ -334,16 +294,16 @@ Go no sabe cuánta memoria usa cada goroutine, así que no hay garantía estrict
 1. ~~¿Un usuario puede pertenecer a varias cuentas?~~ **Decidido: sí**, aunque no será lo habitual. La identidad va al
    plano global (sección 10).
 2. ~~Nombre del esquema nuevo~~ **Decidido: `platform`.** ~~Algoritmo de las contraseñas nuevas~~ **Decidido: argon2id**
-   (sección 3.1).
+   (sección 14.2).
 3. Facturación: ¿por recursos reservados (el plan), por consumo medido o ambos (plan más excedente)?
 4. En compartido, ¿solo reparto proporcional cuando hay competencia o también un techo fijo por cuenta?
 5. NATS: ¿un usuario de sistema que importa los subjects de las cuentas, o una conexión de pipelines por cuenta?
 6. Kubernetes: ¿Patroni en el clúster, operador o bases gestionadas? ¿TimescaleDB autogestionado o Timescale Cloud?
-7. ~~Grafana heredado~~ **Decidido: fuera del todo** (14.7).
+7. ~~Grafana heredado~~ **Decidido: fuera del todo** (sección 3).
 8. Enrutado de celdas: ¿subdominio por cuenta o pasarela global?
 9. Afinidad de líderes por carga en pipelines (sección 8): ¿hace falta?
 
-Ninguna de las que quedan bloquea la etapa 1. Las propias de esa etapa están en la sección 14.7.
+Las decisiones de la etapa 1 están en la sección 14.
 
 ## 12. Hoja de ruta
 
@@ -352,8 +312,8 @@ Cada etapa se puede desplegar sola y deja la plataforma funcionando.
 | # | Etapa | Depende de | Notas |
 |---|---|---|---|
 | 0 | Medida de CPU por gemelo | — | **Hecha** (fase 1, 26f81b26). |
-| 1 | Esquema propio, identidad sin Grafana y cuenta con `accountId` en todas las tablas | — | La más grande y la base de todo. Toca admin_api, auth_callout, pipelines, frontend y la CLI. Pasos 1a–1e en la sección 14. |
-| 2 | Dashboards sin Grafana; Grafana opcional o fuera | — | Paneles **hechos** (G2c, G4d, *System monitoring*); quitar Grafana pasa a ser el paso 1c. |
+| 1 | Esquema propio, identidad sin Grafana y cuenta con `accountId` en todas las tablas | — | **Hecha** el 2026-12-27, por probar en una plataforma. Sección 14. |
+| 2 | Dashboards sin Grafana; Grafana opcional o fuera | — | **Hecho**: fuera, con la etapa 1. |
 | 3 | Medida por cuenta: CPU, memoria aproximada, Blender, almacenamiento, JetStream | 1 | Base para facturar y para los pesos. |
 | 4 | Modelo neutral de despliegue y backend Kubernetes en la CLI | — | Puede ir en paralelo a 1–3. |
 | 5 | Planes de recursos; shards dedicados de pipelines y Blender | 1, 3 | Se apoya en el sharding de pipelines. |
@@ -363,174 +323,60 @@ Cada etapa se puede desplegar sola y deja la plataforma funcionando.
 
 ## 13. Riesgos
 
-- **El tamaño de la etapa 1:** toca todos los servicios y todas las tablas. Mitigación: migraciones idempotentes, vistas
-  de compatibilidad en `grafanadb` durante la transición y pruebas sobre una copia real de la base (sección 14).
+- **El tamaño de la etapa 1:** toca todos los servicios y todas las tablas. Mitigación: `utils/test_platform/run.sh`, que
+  arranca una plataforma desde cero y comprueba que una cuenta no lee ni cambia nada de otra.
 - **Memoria en compartido:** nunca estará garantizada. Hay que decirlo en la oferta.
 - **Dos orquestadores:** coste de mantenimiento (sección 9.4).
 - **Soltar la plaza al esperar (6.2):** si se olvida una espera, se desperdicia capacidad; si se hace mal, puede haber
   bloqueos. Requiere auditoría y tests específicos.
 
-## 14. Etapa 1 en detalle (2026-12-27)
+## 14. Etapa 1: cuentas (2026-12-27)
 
-Cinco pasos. Cada uno se programa, se prueba sobre una copia de la base, se despliega y se usa unos días antes del
-siguiente.
+Se hizo **desde cero**: sin migraciones, sin vistas de compatibilidad y sin poder restaurar backups de versiones
+anteriores.
 
-| Paso | Qué hace | Servicios | Parada | Vuelta atrás |
-|---|---|---|---|---|
-| **1a** | Las tablas de la plataforma, al esquema `platform` | admin_api (auth_callout y pipelines después, sin prisa) | No | Las imágenes anteriores siguen funcionando con las vistas |
-| **1b** | Usuarios, organizaciones, grupos y miembros propios | admin_api, auth_callout, frontend | Unos minutos sin admin_api | Imágenes anteriores; se pierden los cambios de usuarios, organizaciones y grupos hechos desde el paso |
-| **1c** | Grafana, fuera | CLI, admin_api, frontend | No | Desplegar otra vez el servicio (sus datos no se borran) |
-| **1d** | Tabla `account` y `account_id` en las demás | admin_api | No | Las columnas nuevas no estorban a la versión anterior |
-| **1e** | Administrador de cuenta y uso de varias cuentas | admin_api, auth_callout, pipelines, frontend | No | Imágenes anteriores mientras haya una sola cuenta |
+### 14.1 Decisiones
 
-Hoy `grafanadb` aparece en 72 ficheros de admin_api, 6 de auth_callout y 2 de pipelines.
-
-### 14.1 Paso 1a: el esquema `platform`
-
-**Programado el 2026-12-27** (`admin_api/src/initialization/platformSchema.ts`), por probar en una plataforma.
-
-- **Se mueven** con `ALTER TABLE … SET SCHEMA platform`, que se lleva sus índices, restricciones, triggers y secuencias
-  sin copiar datos:
-  - estructura: `group`, `building`, `floor`, `space`, `org_building`, `group_place`;
-  - assets: `asset`, `asset_type`, `asset_topic`, `asset_graph_node`, `asset_graph_edge`, `device`, `s3_folder`;
-  - medidas: `sensor`, `sensor_type`, `topic`, `topic_message_schema`;
-  - gemelos: `digital_twin`, `digital_twin_topic`, `digital_twin_sensor`, `digital_twin_slide_model`,
-    `digital_twin_template_copy`, `digital_twin_knowledge_document`, `viewer_layout`, `ml_model`, `knowledge_document`;
-  - otras: `fem_job`, `fem_job_log`, `geo_provider_key`, `nats_service`, `refresh_token`, `telegram_link_code`,
-    `org_token` (se borra en 1c).
-- **Se quedan** en `grafanadb`, hasta 1b, las de Grafana: `org`, `org_user`, `user`, `team`, `team_member`,
-  `alert_notification`, `dashboard`, `dashboard_acl`, `api_key`, `data_source`, `preferences`. Las claves foráneas entre
-  los dos esquemas funcionan.
-- **Vistas de compatibilidad:** por cada tabla movida, `CREATE VIEW grafanadb.<tabla> AS SELECT * FROM
-  platform.<tabla>`. Hacen falta aunque todo se despliegue a la vez: los servicios se actualizan en *start-first*, y la
-  versión vieja y la nueva conviven un rato. Se borran en 1c.
-- **Se rehacen en `platform`** la vista `asset_graph_parent` y las funciones de los triggers (`copy_asset_template`,
-  `copy_sensor_template`, `scd2_s3_folder`, `update_s3_folder`, `topic_message_schema_version` y `…_history`), que llevan
-  `grafanadb` escrito dentro.
-- **Cuándo:** `migrateToPlatformSchema()`, lo primero del arranque, en todas las réplicas y antes de
-  `dataBaseInitialization`. Una sola transacción con `pg_advisory_xact_lock`, como `renameNatsAccessControlColumns`, y con
-  `lock_timeout` y reintentos, para no dejar bloqueada la plataforma detrás de una consulta larga. Si falla, admin_api no
-  arranca y la base queda como estaba.
-- **Código:** `grafanadb.<tabla>` pasa a `platform.<tabla>` solo en las tablas movidas. Es una sustitución mecánica con la
-  lista de arriba, más un test que falla si queda en el código una tabla movida con el esquema viejo. El permiso de
-  lectura de `pipelines_rag` se repite sobre `platform`.
-- **auth_callout y pipelines** siguen leyendo las vistas; se pasan a `platform` en 1b.
-
-- **Las vistas estorban a dos migraciones antiguas:** PostgreSQL no deja quitar ni cambiar de tipo una columna que enseña
-  una vista. `withoutCompatibilityView` la quita y la rehace alrededor del cambio (`sensor`, `digital_twin_slide_model`).
-- **Al final del arranque,** `completeCompatibilityViews` crea las vistas de una plataforma nueva y añade a las demás las
-  columnas nuevas de su tabla.
-- **Función con nombre:** `update_s3_folder` es la única que se llama por su nombre; en `grafanadb` queda una que llama a
-  la de `platform`.
-- **Backups de antes del cambio:** `osi4iot backup extract --table` da las tablas en `grafanadb`, donde ya hay vistas, y
-  no se puede aplicar tal cual; hay que usar `--sql` (lo dice su ayuda). Restaurar el backup entero sí funciona: admin_api
-  migra otra vez al arrancar.
-
-Probado con el código, en un PostgreSQL 18 desechable con el esquema que crea la versión anterior y datos de ejemplo: las
-33 tablas pasan con las mismas filas, restricciones, índices y triggers; dos réplicas a la vez migran una sola vez; con
-una tabla ocupada espera y reintenta; una plataforma nueva nace bien; y la versión anterior arranca y trabaja sobre la
-base migrada. Falta la prueba con una copia real (14.6).
-
-Comprobado antes, el mismo día, con tablas de ejemplo. A través de una vista funcionan `INSERT`
-(con el id por defecto y `RETURNING`), `ON CONFLICT`, `UPDATE`, los `JOIN`, `FOR UPDATE`, los triggers y el borrado en
-cascada desde una tabla de Grafana. **No** funcionan `ALTER TABLE`, `CREATE INDEX` ni una clave foránea hacia la vista. Eso
-solo lo hacen las funciones `ensure…` al arrancar: si una réplica vieja se reinicia ya migrada, las registra como error y
-sigue (sus columnas ya existen).
-
-### 14.2 Paso 1b: identidad propia
-
-| Tabla nueva | Sale de | Notas |
-|---|---|---|
-| `platform.org` | `grafanadb.org` | Mismos ids. |
-| `platform.user` | `grafanadb.user` | Mismos ids. Sin las cuentas de servicio ni los usuarios `…api_admin`. `is_admin` pasa a `is_platform_admin`. |
-| `platform.org_member` | `org_user` | `(org_id, user_id, role)`. |
-| `platform.group_member` | `team_member` y `group.team_id` | `(group_id, user_id, role)`, con el rol escrito (`Viewer`, `Editor`, `Admin`) en vez de 1, 2, 4. |
-| `platform.notification_channel` | `alert_notification` | Los canales de correo y Telegram de los grupos. |
-
-- **Mismos ids:** los llevan las claves foráneas, los tokens, las rutas de S3 (`org_data/org_<id>`) y las tablas de
-  TimescaleDB. Tras copiar se adelantan las secuencias y se repuntan las claves foráneas.
-- **Contraseñas:** una columna `password_hash` con el algoritmo dentro. Las de Grafana se copian como
-  `$grafana-pbkdf2$i=10000$<sal>$<hash>` y pasan a argon2id cuando su dueño entra. Lo verifican admin_api y auth_callout;
-  solo admin_api lo reescribe.
-- **Desaparece `folderPermission`** (*Folder permission* en los formularios de grupo): era el permiso sobre la carpeta de
-  Grafana, y su único efecto en la plataforma era no admitir miembros Viewer en los grupos con *Edit*. También `team_id`,
-  `folder_id` y `folder_uid` del grupo.
-- **auth_callout** lee `platform`. Si arranca antes que la migración, espera a que existan las tablas.
-- **Plataforma nueva:** admin_api crea el esquema, la organización principal y el administrador sin pasar por Grafana.
-- **Parada corta:** la CLI para admin_api antes de lanzar la versión nueva, para que una réplica vieja no cree usuarios en
-  las tablas de Grafana después de la copia. Los dispositivos siguen conectados y pipelines sigue funcionando.
-- **Comprobación antes de copiar:** correos que solo se distinguen por mayúsculas y miembros sin usuario o sin grupo. Si
-  hay alguno, no se migra y se dice cuáles son.
-- **Comprobación después,** en la misma transacción: mismas filas por tabla y, por usuario, los mismos grupos y roles con
-  la consulta vieja y con la nueva. Si algo no cuadra, se deshace.
-
-### 14.3 Paso 1c: Grafana, fuera
-
-- admin_api pierde `GrafanaApi/`, `dashboardDAL.ts`, `datasourceDAL.ts`, `org_token` y la espera a Grafana al arrancar; el
-  frontend, el botón de dashboards de la página de inicio; la CLI, el servicio, su configuración y sus secretos.
-- **Las vistas `iot_datasource.table_<grupo>` se quedan:** las lee pipelines. Lo que se va son los usuarios de base de
-  datos por organización que se crearon para Grafana.
-- Antes de quitarlo se guardan en el bucket, en JSON, los dashboards que alguien haya hecho a mano.
-- Se borran las vistas de compatibilidad. Las tablas de Grafana se dejan una versión más y después se borran con una
-  orden de la CLI, nunca solas.
-
-### 14.4 Paso 1d: la cuenta
-
-- **Tablas:** `platform.account` (`id`, `account_uid`, `name`, `acronym`, `status`, `created`, `updated`; los planes de la
-  sección 5 llegan en la etapa 5) y `platform.account_member` (`account_id`, `user_id`, `role`).
-- **Una cuenta por defecto** con el nombre de la organización principal, dueña de todo lo que ya existe.
-- **`account_id NOT NULL`** en las tablas de `platform`, con índice y clave foránea. Lo rellena un trigger al insertar, a
-  partir del padre (organización, grupo, asset, gemelo…): no hay que tocar cada `INSERT` ni puede quedar distinto del de
-  su padre.
-- **Sin `account_id`:** `user`, `refresh_token` y `telegram_link_code`, porque un usuario puede estar en varias cuentas.
-- **TimescaleDB, también** (decidido el 2026-12-27): todas las tablas de `iot_data` (`thingData`, `assetState`,
-  `asset_state_history`, `alarm`, `approval`, `llm_usage`, `fem_runner_usage`) y `rag.documents` y `rag.chunks`. El grupo
-  ya dice la cuenta, pero para repartir una tabla por cuenta la clave tiene que estar en la fila; también sirve para la
-  retención, la medida de almacenamiento y *row-level security* por cuenta, y para mover una cuenta sin listas de grupos.
-  - **Es barato ahora:** mientras solo hay una cuenta, la columna se añade con su id como valor por defecto constante, que
-    PostgreSQL guarda sin reescribir las filas. Con varias cuentas habría que rellenarla fila a fila. Antes de crear la
-    segunda cuenta se quita ese valor por defecto, para que una escritura sin cuenta falle en vez de ir a la primera.
-  - **La escriben** pipelines y admin_api, que conocen la cuenta por el grupo: el trigger de `platform` no llega a la otra
-    base. Cuesta 8 bytes por medida sin comprimir.
-  - **Índices:** el único de `thingData` (`timestamp, group_uid, topic`) no cambia; los que hagan falta por cuenta se
-    deciden midiendo. Hay que comprobar la columna en hypertables con datos y en las vistas `iot_datasource`.
-  - **`observability.*`** mide máquinas y servicios, que comparten todas las cuentas: no la lleva como columna. Las líneas
-    por gemelo (`pipeline_cpu`) la llevarán en su contenido en la etapa 3.
-- **Nombres únicos por cuenta, no en toda la plataforma:** hoy `group.name`, `group.acronym`, `org.name`, `org.acronym`,
-  `building.name` y `ml_model.description` son únicos en toda la base. Con varios clientes, uno no podría llamar «Taller»
-  a un grupo porque ya lo usa otro, y el error le diría que existe.
-
-### 14.5 Paso 1e: el administrador de cuenta
-
-- **Quién es quién:** el administrador de la **plataforma** crea cuentas y nombra a sus administradores; el de **cuenta**
-  crea organizaciones y usuarios en la suya y no ve las demás; el de **organización** sigue como hoy.
-- **admin_api:** `accountAdminAuth`, y un repaso de cada ruta de administrador de plataforma para decidir si pasa a ser de
-  cuenta. Las listas (organizaciones, usuarios, sitios) se filtran por cuenta.
-- **Usuarios:** un administrador de cuenta solo ve a los de la suya. Al añadir un correo que ya existe en otra, se le
-  invita sin mostrar sus datos.
-- **frontend:** páginas de la cuenta y, solo si el usuario está en más de una, un selector de cuenta.
-- **auth_callout y pipelines:** el rol nuevo cuenta como administrador en los grupos de su cuenta (permisos de NATS,
-  botones de alarmas y aprobaciones). Las cuentas de NATS (sección 4) quedan para más adelante.
-- **Prueba principal:** con dos cuentas de ejemplo, recorrer todas las rutas de admin_api con un usuario de cada una y
-  comprobar que ninguna devuelve ni cambia nada de la otra.
-
-### 14.6 Cómo se prueba y se despliega cada paso
-
-1. **Copia real:** se restaura un backup de la base de administración en un PostgreSQL desechable, sin tocar la
-   plataforma, y se lanza la migración dos veces: la segunda no debe cambiar nada.
-2. **Comparación:** las mismas consultas (grupos, assets, gemelos, permisos por usuario) antes y después deben dar lo
-   mismo.
-3. **Vuelta atrás:** con la base ya migrada, se arranca la versión anterior y se comprueba que funciona, según la tabla.
-4. **Plataforma nueva** desde cero, además de la migrada.
-5. **Backup** de la base justo antes de desplegar.
-
-### 14.7 Decisiones de la etapa 1 (tomadas el 2026-12-27)
-
-1. **Grafana, fuera del todo**, guardando antes en el bucket los dashboards hechos a mano.
+1. **Grafana, fuera del todo.**
 2. **Un sitio es de una sola cuenta** y lo comparten sus organizaciones; dos cuentas en el mismo edificio tienen cada una
    el suyo.
 3. **Las cuentas las crea solo el administrador de la plataforma**, por ahora.
-4. **`account_id` también en las tablas de medidas** de patroni_metrics (14.4), pensando en el sharding.
+4. **`account_id` también en las tablas de medidas** de patroni_metrics, pensando en el sharding.
+5. **La cuenta principal** es la de la propia plataforma. Solo tiene la organización principal con su grupo por defecto, y
+   ningún sitio: admin_api rechaza crear en ella sitios, organizaciones u otros grupos. *System monitoring* es un asset
+   **conceptual** de ese grupo. La CLI ya no pide la dirección, el edificio ni la planta de la organización principal.
+6. **Los sitios, plantas y espacios los hace el administrador de cada cuenta** (y el de la plataforma, en cualquiera menos
+   la principal).
+
+### 14.2 Datos
+
+- **Esquema:** `admin_api/src/initialization/schema/`. admin_api lo crea al arrancar, en una transacción; los cambios
+  posteriores van numerados en `platform.schema_version`.
+- **`account_id NOT NULL`** en las tablas de `platform`. Lo pone un trigger a partir del padre (organización, grupo,
+  asset…), que también rechaza relacionar cosas de dos cuentas: ninguna consulta puede equivocarse de cuenta.
+- **Sin `account_id`:** `user`, `refresh_token` y `telegram_link_code`, porque un usuario puede estar en varias cuentas;
+  la pertenencia, con su rol, está en `account_member`.
+- **TimescaleDB:** todas las tablas de `iot_data`, y `rag.documents` y `rag.chunks`. La escriben pipelines y admin_api. Las
+  de `observability` son de máquinas y servicios, que comparten todas las cuentas, y no la llevan.
+- **Nombres únicos por cuenta,** no en toda la plataforma: grupos, organizaciones, sitios y modelos.
+- **Contraseñas: argon2id** en formato PHC, que lleva sus parámetros y permite subirlos sin romper los hashes anteriores.
+  Las verifican admin_api y auth_callout.
+
+### 14.3 Quién hace qué
+
+- **Plataforma:** crea cuentas y nombra a sus administradores; administra todas. Solo ella da GPU y límites de FEM.
+- **Cuenta:** usuarios, sitios y organizaciones de la suya, y Admin de todos sus grupos. No ve las demás. Si añade un correo
+  que ya existe en la plataforma, la respuesta es la misma que si fuera nuevo, y no puede cambiar los datos ni la
+  contraseña de ese usuario.
+- **Organización y grupo:** como antes.
+- Las cuentas de NATS (sección 4) quedan para más adelante: hoy el aislamiento lo dan los permisos de cada grupo.
+
+### 14.4 Cómo se prueba
+
+- `utils/test_platform/run.sh`: una plataforma en contenedores, desde cero, y todas las rutas de admin_api con usuarios de
+  una cuenta sobre los datos de otra.
+- `pnpm test:schema` (admin_api): las reglas del esquema, en un PostgreSQL desechable.
+- **Falta** una plataforma real: pipelines con cuentas, los ficheros del bucket y el despliegue con la CLI.
 
 ## Anexo A. Pruebas de carga del 2026-12-10
 

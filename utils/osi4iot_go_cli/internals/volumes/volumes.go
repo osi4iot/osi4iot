@@ -78,10 +78,6 @@ func GenerateVolumes(platformData *pt.PlatformData) map[string]pt.Volume {
 		Volumes[volumeName] = SetVolumeConfig(pi, volumeName, serviceName, deploymentLocation, volOptions)
 	}
 
-	// grafana has no volume any more either: it is stateless (see
-	// services.GrafanaService). Its grafana_data_N volumes of older
-	// versions are known to platformVolumeNames, like pipelines' ones.
-
 	// pipelines has no volume any more: it is stateless (see
 	// services.PipelinesService). The pipelines_data_N volumes of older
 	// versions are still known to platformVolumeNames, so that
@@ -510,27 +506,6 @@ func platformVolumeNames(pd *pt.PlatformData) map[string]bool {
 	for name := range LegacyPipelinesVolumeNames(pd) {
 		names[name] = true
 	}
-	for name := range LegacyGrafanaVolumeNames(pd) {
-		names[name] = true
-	}
-	return names
-}
-
-// LegacyGrafanaVolumeNames are the grafana_data_N volumes that versions
-// before the stateless grafana created, one per replica. Its state is in
-// the database and its plugins in the image: nothing uses them now. At
-// least maxLegacyGrafanaReplicas are listed, in case the platform was
-// scaled down since.
-func LegacyGrafanaVolumeNames(pd *pt.PlatformData) map[string]bool {
-	const maxLegacyGrafanaReplicas = 5
-	n := utils.GetServiceReplicas(pd, "grafana")
-	if n < maxLegacyGrafanaReplicas {
-		n = maxLegacyGrafanaReplicas
-	}
-	names := make(map[string]bool, n)
-	for i := 1; i <= n; i++ {
-		names[fmt.Sprintf("grafana_data_%d", i)] = true
-	}
 	return names
 }
 
@@ -574,10 +549,6 @@ func getVolumeFilterByNames(pd *pt.PlatformData) filters.Args {
 func roleVolumeNames(nodeRole string, pd *pt.PlatformData) map[string]bool {
 	names := map[string]bool{"vector_buffer": true}
 	switch nodeRole {
-	case "Manager":
-		for replica := 1; replica <= utils.GetServiceReplicas(pd, "grafana"); replica++ {
-			names[fmt.Sprintf("grafana_data_%d", replica)] = true
-		}
 	case "Platform worker":
 		for _, name := range []string{"pgdata", "timescaledb_data", "timescaledb_wal", "pgadmin4_data"} {
 			names[name] = true
@@ -663,7 +634,7 @@ func RemoveNatsVolume(pd *pt.PlatformData, replica int) error {
 
 // CreatePatroniAdminVolume provisions the single "patroni_adminN-data"
 // volume for one new admin-cluster node. Like nats (and unlike
-// pipelines/grafana), patroni_adminN nodes are pinned to a specific node
+// pipelines), patroni_adminN nodes are pinned to a specific node
 // via a node.labels.admin-id placement constraint, so — mirroring
 // CreateNatsVolume — this only needs to create the volume on the single dc
 // the caller passes in, not sweep every node in pt.DCMap.
@@ -730,18 +701,6 @@ func CreatePipelinesVolume(pi pt.PlatformInfo, dc *pt.DockerClient, replica int)
 // removed replica, if an older version left one. Idempotent.
 func RemovePipelinesVolume(pd *pt.PlatformData, replica int) error {
 	return removeReplicaVolume(pd, fmt.Sprintf("pipelines_data_%d", replica))
-}
-
-// CreateGrafanaVolume creates nothing: grafana is stateless. Kept with the
-// signature scaleReplicatedServiceWithVolumes expects.
-func CreateGrafanaVolume(pi pt.PlatformInfo, dc *pt.DockerClient, replica int) error {
-	return nil
-}
-
-// RemoveGrafanaVolume removes the legacy grafana_data_N volume of a
-// removed replica, if an older version left one. Idempotent.
-func RemoveGrafanaVolume(pd *pt.PlatformData, replica int) error {
-	return removeReplicaVolume(pd, fmt.Sprintf("grafana_data_%d", replica))
 }
 
 func ListEBSVolumes(ctx context.Context, filters ...ec2types.Filter) ([]EBSVolumeInfo, error) {

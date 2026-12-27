@@ -328,7 +328,8 @@ class OrganizationController implements IController {
 			if (organizationData.role === "Main") {
 				throw new HttpException(req, res, 400, "The platform has already its main organization.");
 			}
-			if (!(await administersAccount(req.user, await accountOfBuilding(organizationData.buildingId)))) {
+			const accountId = await accountOfBuilding(organizationData.buildingId);
+			if (accountId === null || !(await administersAccount(req.user, accountId))) {
 				throw new HttpException(req, res, 400, "There is no building with the indicated buildingId");
 			}
 			if (!req.user.isPlatformAdmin) this.withoutPlatformSettings(organizationData);
@@ -341,7 +342,7 @@ class OrganizationController implements IController {
 			if (!(await isUsersDataCorrect(organizationData.orgAdminArray))) {
 				throw new HttpException(req, res, 400, "The login or the email of some user is already taken.");
 			}
-			const orgId = await insertOrganization(organizationData);
+			const orgId = await insertOrganization(accountId, organizationData);
 			try {
 				await this.completeNewOrganization(orgId, organizationData, req.user);
 			} catch (error) {

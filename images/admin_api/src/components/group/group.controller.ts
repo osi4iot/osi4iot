@@ -280,6 +280,9 @@ class GroupController implements IController {
 			groupInput.acronym = groupInput.acronym.replace(/ /g, "_").toUpperCase();
 			groupInput.email = `${groupInput.acronym.toLocaleLowerCase()}@test.com`;
 			const orgId = parseInt(req.params.orgId, 10);
+			if (req.organization.role === "Main") {
+				throw new HttpException(req, res, 400, "The main organization of the platform only has its default group");
+			}
 			if (await existsGroupWithName(groupInput.name, req.organization.accountId))
 				throw new AlreadyExistingItemException(req, res, "A", "Group", ["name"], [groupInput.name]);
 			const usersArray = await getOrganizationUsersByEmailArray(

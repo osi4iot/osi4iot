@@ -268,7 +268,7 @@ const EditGroup: FC<EditGroupProps> = ({
                                     options={timeZoneSelectOptions}
                                     type="text"
                                 />
-                                {places && (
+                                {places && organization.role !== "Main" && (
                                     <FormSection title="Places">
                                         <GroupPlacesField
                                             orgId={groups[groupRowIndex].orgId}
