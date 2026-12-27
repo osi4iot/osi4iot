@@ -41,7 +41,7 @@ func PostgresService(
 		}
 	}
 
-	image := utils.GetServiceImage(pd, "postgres", "ghcr.io/osi4iot/postgres:14.6-alpine")
+	image := utils.GetServiceImage(pd, "postgres", "ghcr.io/osi4iot/postgres:14.6-alpine-2")
 	return NewService("postgres", pd, sd).
 		WithImage(image).
 		WithEnv([]string{

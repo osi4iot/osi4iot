@@ -910,3 +910,9 @@ fem_runner_cfd en 2.0.34. La CLI 2.0.86 las despliega.
 
 Imágenes (2026-12-27): frontend 2.0.54 (Site, Floor y Space con su color en los grafos de assets); admin_api sigue en
 2.0.36, auth_callout en 2.0.4, pipelines en 2.0.38 y fem_runner y fem_runner_cfd en 2.0.34. La CLI 2.0.87 las despliega.
+
+Imágenes (2026-12-27): admin_api 2.0.37, auth_callout 2.0.5, pipelines 2.0.39 y frontend 2.0.55 (cuentas, desde cero y sin
+Grafana; docs/arquitectura_cuentas.md §14); las bases de datos, con las tablas de las cuentas: patroni_admin
+18.4-alpine3.24-2, patroni_metrics 2.29.1-pg18-2, postgres 14.6-alpine-2 y timescaledb 2.27.0-pg18-2; vector
+0.46.1-alpine-2 (sin el volumen de Grafana); fem_runner y fem_runner_cfd siguen en 2.0.34. La CLI 2.0.88 las despliega. No
+sirven para una plataforma de una versión anterior: se crea de nuevo.

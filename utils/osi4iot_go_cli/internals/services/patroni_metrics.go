@@ -70,7 +70,7 @@ func patroniMetricsNode(
 		)
 	}
 
-	image := utils.GetServiceImage(pd, "patroni_metrics", "ghcr.io/osi4iot/patroni_metrics:2.29.1-pg18")
+	image := utils.GetServiceImage(pd, "patroni_metrics", "ghcr.io/osi4iot/patroni_metrics:2.29.1-pg18-2")
 
 	return NewService(name, pd, sd).
 		WithImage(image).

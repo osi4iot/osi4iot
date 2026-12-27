@@ -68,7 +68,7 @@ func patroniAdminNode(
 		)
 	}
 
-	image := utils.GetServiceImage(pd, "patroni_admin", "ghcr.io/osi4iot/patroni_admin:18.4-alpine3.24")
+	image := utils.GetServiceImage(pd, "patroni_admin", "ghcr.io/osi4iot/patroni_admin:18.4-alpine3.24-2")
 
 	return NewService(name, pd, sd).
 		WithImage(image).

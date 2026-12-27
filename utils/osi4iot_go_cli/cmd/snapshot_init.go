@@ -290,9 +290,9 @@ func snapshotGuards(manifest *snapshot.Manifest, restored *pt.PlatformData) (blo
 // of the Patroni families.
 func patroniImageFor(pd *pt.PlatformData, target snapshot.Target) string {
 	if target == snapshot.TargetPatroniMetrics {
-		return utils.GetServiceImage(pd, "patroni_metrics", "ghcr.io/osi4iot/patroni_metrics:2.29.1-pg18")
+		return utils.GetServiceImage(pd, "patroni_metrics", "ghcr.io/osi4iot/patroni_metrics:2.29.1-pg18-2")
 	}
-	return utils.GetServiceImage(pd, "patroni_admin", "ghcr.io/osi4iot/patroni_admin:18.4-alpine3.24")
+	return utils.GetServiceImage(pd, "patroni_admin", "ghcr.io/osi4iot/patroni_admin:18.4-alpine3.24-2")
 }
 
 // imagePgMajor reads the PostgreSQL major out of an image reference, or

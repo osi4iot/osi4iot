@@ -55,7 +55,7 @@ func VectorService(
 	numNatsReplicas := utils.GetServiceReplicas(pd, "nats")
 	natsSeedServersURL := secrets_pkg.NatsSeedServersURL(pd, numNatsReplicas, pi.DomainName)
 
-	image := utils.GetServiceImage(pd, "vector", "ghcr.io/osi4iot/vector:0.46.1-alpine")
+	image := utils.GetServiceImage(pd, "vector", "ghcr.io/osi4iot/vector:0.46.1-alpine-2")
 	return NewService("vector", pd, sd).
 		WithImage(image).
 		WithHostname("{{.Node.Hostname}}").
