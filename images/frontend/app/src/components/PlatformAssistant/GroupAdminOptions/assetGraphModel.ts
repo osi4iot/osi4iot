@@ -368,10 +368,18 @@ export const KIND_COLORS: Record<NodeKind | "subasset", string> = {
     sensor: "#e5779b",
 };
 
-export const PLACE_COLOR = "#a3acb8";
+// the colour of each kind of place: none is that of a kind or of a state (green, orange, red)
+export const PLACE_COLORS: Record<NonNullable<GraphNode["place"]>, string> = {
+    site: "#d3b795",
+    land: "#d3b795",
+    floor: "#8583f0",
+    space: "#d97fe6",
+    none: "#a3acb8",
+};
+const GROUP_COLOR = "#a3acb8";
 
 export const nodeColor = (node: GraphNode): string =>
-    (isPlaceNode(node) || node.group === "group" ? PLACE_COLOR : colorOf(node)) ?? KIND_COLORS[node.kind === "asset" && node.isSubasset ? "subasset" : node.kind];
+    (isPlaceNode(node) ? PLACE_COLORS[node.place ?? "none"] : node.group === "group" ? GROUP_COLOR : colorOf(node)) ?? KIND_COLORS[node.kind === "asset" && node.isSubasset ? "subasset" : node.kind];
 
 // The sensors that measure an asset (measures edges) and the assets a sensor measures
 export const measuresOf = (graph: AssetGraph, uid: string): { sensors: GraphNode[]; assets: GraphNode[] } => {

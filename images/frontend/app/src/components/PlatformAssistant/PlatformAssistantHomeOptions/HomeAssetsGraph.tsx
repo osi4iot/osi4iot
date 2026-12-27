@@ -20,7 +20,7 @@ import {
     Message,
     NodeIcon,
     Page,
-    PlaceIcon,
+    PlacesLegend,
     Row,
     Toolbar,
     kindText,
@@ -173,9 +173,7 @@ const HomeAssetsGraph: FC<HomeAssetsGraphProps> = ({ groups, assets, sites, floo
                             <span>
                                 <Folder size={14} color={FOLDER_COLOR} /> Folder
                             </span>
-                            <span>
-                                <PlaceIcon place="site" /> Place
-                            </span>
+                            <PlacesLegend />
                             {(
                                 [
                                     ["OK", STATUS_OK],

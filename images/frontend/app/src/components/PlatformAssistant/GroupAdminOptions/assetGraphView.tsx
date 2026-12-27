@@ -31,7 +31,7 @@ import {
     KIND_COLORS,
     KIND_LABELS,
     NodeKind,
-    PLACE_COLOR,
+    PLACE_COLORS,
     graphLayout,
     heldCounts,
     isConceptualNode,
@@ -65,10 +65,21 @@ export const TWIN_TOPICS_HELP = "The topics the pipeline and the viewer of the d
 // the icon of a node: that of its asset or sensor when it has one, or that of its kind
 export const PLACE_ICONS = { site: Building2, land: LandPlot, floor: Layers, space: DoorOpen, none: MapPinOff };
 
-export const PlaceIcon: FC<{ place?: GraphNode["place"]; size?: number; color?: string }> = ({ place, size = 14, color = PLACE_COLOR }) => {
-    const Icon = PLACE_ICONS[place ?? "none"];
+export const PlaceIcon: FC<{ place?: GraphNode["place"]; size?: number; color?: string }> = ({ place = "none", size = 14, color = PLACE_COLORS[place] }) => {
+    const Icon = PLACE_ICONS[place];
     return <Icon size={size} color={color} />;
 };
+
+// the places in the legend of the graph
+export const PlacesLegend: FC = () => (
+    <>
+        {(["site", "floor", "space"] as const).map((place) => (
+            <span key={place}>
+                <PlaceIcon place={place} /> {PLACE_TEXTS[place]}
+            </span>
+        ))}
+    </>
+);
 
 const PLACE_TEXTS = { site: "Site", land: "Site (a land)", floor: "Floor", space: "Space", none: "Physical assets that are in no site" };
 

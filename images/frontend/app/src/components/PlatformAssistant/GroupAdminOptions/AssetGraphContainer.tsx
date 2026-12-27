@@ -83,6 +83,7 @@ import {
     NodeIcon,
     Page,
     PlaceIcon,
+    PlacesLegend,
     Row,
     SELECTED_COLOR,
     TWIN_TOPICS_HELP,
@@ -895,9 +896,7 @@ const AssetGraphContainer: FC = () => {
                                             <KindIcon kind={kind} /> {kind === "subasset" ? "Subasset" : KIND_LABELS[kind]}
                                         </span>
                                     ))}
-                                    <span>
-                                        <PlaceIcon place="site" /> Place
-                                    </span>
+                                    <PlacesLegend />
                                     <span>
                                         <i style={{ borderTop: `1px solid ${c.textMuted}` }} /> contains
                                     </span>
