@@ -922,3 +922,6 @@ a guardar el token del bot de Telegram, que la 2.0.88 perdía: una plataforma cr
 
 CLI 2.0.90 (2026-12-27): admin_api 2.0.38 y frontend 2.0.56: las cuentas se crean en Platform admin → Accounts, y la principal
 se llama "Main Account". Las demás imágenes son las de la 2.0.88.
+
+CLI 2.0.91 (2026-12-27): admin_api 2.0.39 y frontend 2.0.57, que van juntas: la cuenta se pregunta siempre al crear una
+organización, y las organizaciones ya no tienen el rol "Provider" (versión 2 del esquema `platform`).
