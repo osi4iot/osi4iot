@@ -960,3 +960,6 @@ auth_callout 2.0.6, pipelines 2.0.41, frontend 2.0.63, patroni_metrics 2.29.1-pg
 CLI 2.0.102 (2026-12-28): admin_api 2.0.47 y frontend 2.0.64 (un asset dinámico puede empezar fuera de los lugares del grupo;
 borrar un sensor desde el grafo) y pipelines 2.0.42 (los tramos del histograma de Rainflow en los nodos Function). Las demás
 imágenes son las de la 2.0.101.
+
+CLI 2.0.103 (2026-12-28): pipelines 2.0.43, que vuelve a hacer los mapas base de las cuentas (sus ids son uuid). Las demás
+imágenes son las de la 2.0.102.
