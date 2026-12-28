@@ -90,7 +90,7 @@ type Service struct {
 	Beat, Stale time.Duration
 }
 
-var jobKey = regexp.MustCompile(`^org_data/maps/account_[1-9][0-9]*/([a-z0-9][a-z0-9_-]{0,39})\.job$`)
+var jobKey = regexp.MustCompile(`^org_data/maps/account_[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/([a-z0-9][a-z0-9_-]{0,39})\.job$`)
 
 var errRemoved = errors.New("the map was deleted while it was made")
 

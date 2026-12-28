@@ -86,7 +86,7 @@ func service(t *testing.T) (*Service, *memory) {
 	}, store
 }
 
-const asked = Prefix + "account_7/plant"
+const asked = Prefix + "account_01a2bdd7-619c-746b-930c-d118a36f06f7/plant"
 
 func ask(store *memory, job Job) {
 	if job.Name == "" {
