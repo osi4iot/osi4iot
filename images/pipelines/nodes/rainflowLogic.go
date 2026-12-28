@@ -259,6 +259,11 @@ func (c *rainflowConfig) summary(s *rainflowState, key string, until time.Time, 
 		bins = append(bins, dsp.HistogramBin{From: float64(i) * c.BinWidth, To: float64(i+1) * c.BinWidth, Count: s.Histogram[i]})
 	}
 	sortBins(bins)
+	// plain maps: a Function node sees the fields of a Go struct with their Go names (From), not those of its JSON
+	histogram := make([]any, len(bins))
+	for i, b := range bins {
+		histogram[i] = map[string]any{"from": b.From, "to": b.To, "count": b.Count}
+	}
 	residue := c.Curve.Damage(s.Counter.ResidueCycles())
 	e := map[string]any{
 		"event":               "summary",
@@ -269,7 +274,7 @@ func (c *rainflowConfig) summary(s *rainflowState, key string, until time.Time, 
 		"cycles":              s.PeriodCycles,
 		"damage":              s.PeriodDamage,
 		"maxRange":            s.MaxRange,
-		"histogram":           bins,
+		"histogram":           histogram,
 		"units":               c.Units,
 		"curve":               c.Curve.Name,
 		"since":               isoTime(time.UnixMilli(s.Since)),
