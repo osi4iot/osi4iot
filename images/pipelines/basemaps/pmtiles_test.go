@@ -1,4 +1,4 @@
-package maps
+package basemaps
 
 import (
 	"bytes"
@@ -187,7 +187,7 @@ func TestExtract(t *testing.T) {
 				t.Fatal(err)
 			}
 			box := Bounds{MinLon: -1.0, MinLat: 39.0, MaxLon: 12.0, MaxLat: 46.0}
-			info, err := Extract(context.Background(), src, box, 5, out, nil)
+			info, err := Extract(context.Background(), src, box, 5, 1<<30, out, nil)
 			if err != nil {
 				t.Fatal(err)
 			}

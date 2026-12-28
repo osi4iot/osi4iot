@@ -21,9 +21,9 @@ taxis, with their icon: go to step 4. By hand:
    the company (*subasset* in the tree).
 4. For the trail: **Edit asset** of the company → **State history** → *Keep the route of this asset and of its
    subassets*.
-5. The streets under the taxis are a base map of the platform, which the example does not bring. Add one, once per
-   platform, with the CLI: `osi4iot maps add valencia --bbox -0.50,39.43,-0.30,39.51`; then choose it in the settings of
-   the panel *The taxis* (**Base map**) and save. Without it the taxis move over a plain background.
+5. The streets under the taxis are a base map of the account, which the example does not bring. Its administrator adds
+   one, once per account, in **Account admin → Maps**: a new map *valencia*, the area *A box, by its coordinates*,
+   `-0.50, 39.43, -0.30, 39.51`; then choose it in the settings of the panel *The taxis* (**Base map**) and save. Without it the taxis move over a plain background.
 6. Open the viewer and press **Start the taxis**. Every 5 s the taxis move; **Stop the taxis** parks them. Nothing
    moves by itself.
 

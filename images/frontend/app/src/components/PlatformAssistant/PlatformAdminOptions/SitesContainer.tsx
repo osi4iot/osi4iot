@@ -350,10 +350,11 @@ const SitesContainer: FC = () => {
     const allAccounts = useTable("accounts");
     const accounts = useMemo(() => customerAccounts(allAccounts), [allAccounts]);
     const names = useMemo(() => accountNames(accounts), [accounts]);
-    // (with several accounts: the sites of one, or all of them)
-    const [accountId, setAccountId] = usePersistentState<number | null>(ACCOUNT_CHOSEN, null);
+    // the sites are always those of one account
+    const [accountChosen, setAccountId] = usePersistentState<number | null>(ACCOUNT_CHOSEN, null);
     const allSites = useTable("buildings") as IBuilding[];
-    const sites = useMemo(() => (names.has(accountId ?? 0) ? allSites.filter((s) => s.accountId === accountId) : allSites), [allSites, names, accountId]);
+    const accountId = (accounts.find((a) => a.id === accountChosen) ?? accounts[0])?.id;
+    const sites = useMemo(() => allSites.filter((s) => s.accountId === accountId), [allSites, accountId]);
     const floors = useTable("floors") as IFloor[];
     const spaces = useTable("spaces") as ISpace[];
     const [search, setSearch] = useState("");
@@ -436,14 +437,13 @@ const SitesContainer: FC = () => {
                 {names.size > 0 && (
                     <select
                         aria-label="Account"
-                        value={names.has(accountId ?? 0) ? accountId! : ""}
+                        value={accountId}
                         onChange={(e) => {
-                            setAccountId(e.target.value ? Number(e.target.value) : null);
+                            setAccountId(Number(e.target.value));
                             setChosen(null);
                             setPanel(null);
                         }}
                     >
-                        <option value="">All the accounts</option>
                         {accounts.map((a) => (
                             <option key={a.id} value={a.id}>
                                 {a.name}
@@ -526,7 +526,8 @@ const SitesContainer: FC = () => {
                             accounts={accounts}
                             accountId={accountId}
                             onCancel={cancel}
-                            onDone={(name) => {
+                            onDone={(name, ofAccount) => {
+                                if (ofAccount !== undefined) setAccountId(ofAccount);
                                 setMade(name);
                                 done(`${name} has been created`);
                             }}

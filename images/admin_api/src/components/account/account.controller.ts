@@ -22,6 +22,8 @@ import { superAdminAuth, userAuth } from "../../middleware/auth.middleware";
 import validationMiddleware from "../../middleware/validation.middleware";
 import generateLastSeenAtAgeString from "../../utils/helpers/generateLastSeenAtAgeString";
 import infoLogger from "../../utils/logger/infoLogger";
+import { baseMapsFolder, forgetBaseMaps } from "../baseMap/baseMapAccess";
+import { removeFilesFromBucketFolder } from "../digitalTwin/digitalTwinDAL";
 import CreateUserDto from "../user/interfaces/User.dto";
 import { isUsersDataCorrect } from "../user/userDAL";
 import { AccountDto, AccountRoleDto, AccountUsersDto, CreateAccountDto } from "./account.dto";
@@ -126,6 +128,8 @@ class AccountController implements IController {
 			throw new HttpException(req, res, 409, "The account still has organizations or sites: delete them first");
 		}
 		await deleteAccount(account.id);
+		await removeFilesFromBucketFolder(baseMapsFolder(account.id));
+		forgetBaseMaps(account.id);
 		this.done(req, res, "The account has been deleted");
 	};
 

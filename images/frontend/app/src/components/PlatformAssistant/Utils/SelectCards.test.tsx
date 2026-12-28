@@ -22,11 +22,11 @@ const show = (props: { multiple?: boolean; initial?: Item }) => {
     );
     return onAccept;
 };
-const submit = () => fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+const submit = () => fireEvent.click(screen.getByRole("button", { name: "Accept" }));
 
 it("chooses several, and those chosen go on so whatever is searched", () => {
     const onAccept = show({ multiple: true });
-    expect(screen.getByRole("button", { name: "Submit" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Accept" })).toBeDisabled();
     fireEvent.click(screen.getByRole("checkbox", { name: "Grace" }));
     fireEvent.change(screen.getByLabelText("Search"), { target: { value: "al" } });
     expect(screen.queryByText("Grace")).toBeNull();

@@ -1,4 +1,4 @@
-package maps
+package basemaps
 
 import (
 	"bytes"
@@ -67,7 +67,7 @@ func (s *httpSource) ReadRange(ctx context.Context, offset, length uint64) ([]by
 			return nil, err
 		}
 		req.Header.Set("Range", fmt.Sprintf("bytes=%d-%d", offset, offset+length-1))
-		req.Header.Set("User-Agent", "osi4iot-cli")
+		req.Header.Set("User-Agent", userAgent)
 		resp, err := s.client.Do(req)
 		if err != nil {
 			last = err
@@ -143,11 +143,14 @@ type Progress func(stage string, done, total uint64)
 
 // MaxExtractTiles bounds the tiles of an extract: the ids are kept in memory (8 bytes each), and a box this big at
 // this zoom is not that of a site.
-const MaxExtractTiles = 30_000_000
+const MaxExtractTiles = 5_000_000
+
+// userAgent is what the servers of the maps see.
+const userAgent = "osi4iot"
 
 // Extract writes to out the tiles of src within the box b, from the archive's minimum zoom to maxZoom (or the
-// archive's maximum, if lower). out must be empty; the data of the tiles is written at its place (WriteAt).
-func Extract(ctx context.Context, src Source, b Bounds, maxZoom uint8, out *os.File, progress Progress) (Info, error) {
+// archive's maximum, if lower), if they take maxBytes at most. out must be empty; the data of the tiles is written at its place (WriteAt).
+func Extract(ctx context.Context, src Source, b Bounds, maxZoom uint8, maxBytes uint64, out *os.File, progress Progress) (Info, error) {
 	if progress == nil {
 		progress = func(string, uint64, uint64) {}
 	}
@@ -179,7 +182,7 @@ func Extract(ctx context.Context, src Source, b Bounds, maxZoom uint8, out *os.F
 		return Info{}, fmt.Errorf("the archive has zooms %d to %d", h.MinZoom, h.MaxZoom)
 	}
 	if n := b.TileCount(minZoom, maxZoom); n > MaxExtractTiles {
-		return Info{}, fmt.Errorf("the box has %d tiles up to zoom %d (at most %d): make it smaller or lower --maxzoom", n, maxZoom, MaxExtractTiles)
+		return Info{}, fmt.Errorf("the box has %d tiles up to zoom %d (at most %d): make it smaller or lower its last zoom", n, maxZoom, MaxExtractTiles)
 	}
 	wanted := b.wantedIDs(minZoom, maxZoom)
 
@@ -284,6 +287,10 @@ func Extract(ctx context.Context, src Source, b Bounds, maxZoom uint8, out *os.F
 			continue
 		}
 		entries = append(entries, ne)
+	}
+
+	if dataLength > maxBytes {
+		return Info{}, fmt.Errorf("the map takes %d MB (at most %d): make its box smaller or lower its last zoom", dataLength>>20, maxBytes>>20)
 	}
 
 	// 3. the directories, the metadata and the header

@@ -1,6 +1,6 @@
 // The place of an asset, on a large map over the tree or the graph of the page (docs/lugares_y_espacios.md §5): its
 // site, floor and space, among those of its group, and its position on the plan, where the assets already there are
-// drawn too. What has only one option is not asked. A space chosen takes the asset to its middle, and the asset dragged
+// drawn too. The site and the floor are always said, also when the group has only one. A space chosen takes the asset to its middle, and the asset dragged
 // to another space changes the space. Nothing changes in the form until it is accepted.
 import { FC, useEffect, useMemo, useRef, useState } from "react";
 import styled from "styled-components";
@@ -69,6 +69,14 @@ const Panel = styled.div`
         min-height: 0;
         border: 1px solid ${c.border};
         border-radius: 6px;
+    }
+    button.primary {
+        color: white;
+        background: ${c.accentStrong};
+        border-color: ${c.accentStrong};
+    }
+    button.primary:hover:not(:disabled) {
+        background: ${c.accentHover};
     }
     .said {
         margin-right: auto;
@@ -154,7 +162,23 @@ const AssetLocator: FC<{
         <Panel ref={panel} tabIndex={-1} role="dialog" aria-label="Geolocate asset">
             <div className="bar">
                 <h2>Geolocate: {name}</h2>
-            {current && sites.length > 1 && (
+            {!current && building && (
+                <>
+                    <label>
+                        Site
+                        <select value="building" disabled>
+                            <option value="building">{building.name}</option>
+                        </select>
+                    </label>
+                    <label>
+                        Floor
+                        <select value="none" disabled>
+                            <option value="none">The group has no floors</option>
+                        </select>
+                    </label>
+                </>
+            )}
+            {current && (
                 <label>
                     Site
                     <select value={out ? "out" : current.site.id} onChange={(e) => go(floors.find((f) => f.site.id === Number(e.target.value))!)}>
@@ -167,7 +191,7 @@ const AssetLocator: FC<{
                     </select>
                 </label>
             )}
-            {current && siblings.length > 1 && (
+            {current && (
                 <label>
                     Floor
                     <select value={out ? "out" : current.floor.id} onChange={(e) => go(floors.find((f) => f.floor.id === Number(e.target.value))!)}>
@@ -222,7 +246,7 @@ const AssetLocator: FC<{
                 <button type="button" onClick={onCancel}>
                     Cancel
                 </button>
-                <button type="button" onClick={accept}>
+                <button type="button" className="primary" onClick={accept}>
                     Accept
                 </button>
             </div>

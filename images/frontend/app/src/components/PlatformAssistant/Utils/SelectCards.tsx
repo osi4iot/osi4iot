@@ -49,6 +49,7 @@ const SelectCards = <T,>({ title, multiple = false, initial, onAccept, onCancel,
                         }}
                         isValid={selected.length !== 0}
                         isSubmitting={false}
+                        submitLabel="Accept"
                     />
                 </form>
             </FormCard>

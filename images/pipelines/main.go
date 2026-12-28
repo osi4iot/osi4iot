@@ -132,6 +132,8 @@ func main() {
 	manager.StartLlmUsageMeter(ctx)
 	// the ends of the FEM jobs, in the chats of who launched them
 	manager.StartFemJobNotices(ctx)
+	// the base maps that the administrators of the accounts ask for
+	manager.StartBaseMaps(ctx)
 
 	utils.HealthCheck(cfg)
 

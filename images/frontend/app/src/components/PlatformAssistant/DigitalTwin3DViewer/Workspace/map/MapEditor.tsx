@@ -968,7 +968,7 @@ export const MapEditor: FC<MapEditorProps> = ({
                                     <span>Map</span>
                                     <select aria-label="Base map" value={options.basemap ?? ""} onChange={(e) => set({ basemap: e.target.value || undefined })}>
                                         <option value="">None</option>
-                                        {options.basemap && !base && <option value={options.basemap}>{options.basemap} (not on the platform)</option>}
+                                        {options.basemap && !base && <option value={options.basemap}>{options.basemap} (not in the account)</option>}
                                         {baseMaps.map((m) => (
                                             <option key={m.name} value={m.name}>
                                                 {m.name}
@@ -991,7 +991,7 @@ export const MapEditor: FC<MapEditorProps> = ({
                                 <p className="error">The base maps could not be read: {baseMapsError}</p>
                             ) : baseMapsLoaded && baseMaps.length === 0 ? (
                                 <p className="hint">
-                                    The platform has no base maps yet: its administrator adds them with <code>osi4iot maps add NAME --bbox W,S,E,N</code>.
+                                    The account has no base maps yet: its administrator adds them in Account admin → Maps.
                                 </p>
                             ) : base ? (
                                 <p className="hint">

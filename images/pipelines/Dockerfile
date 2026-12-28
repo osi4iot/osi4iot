@@ -147,6 +147,7 @@ RUN --mount=type=bind,source=assets,target=/tmp/assets \
 COPY main.go ./
 COPY admin/ ./admin/
 COPY agentdata/ ./agentdata/
+COPY basemaps/ ./basemaps/
 COPY common/ ./common/
 COPY config/ ./config/
 COPY dsp/ ./dsp/

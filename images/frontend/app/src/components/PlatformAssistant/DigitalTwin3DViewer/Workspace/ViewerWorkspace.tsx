@@ -1081,7 +1081,7 @@ export const AddPanelDialog: FC<AddPanelDialogProps> = ({
                 )}
                 {type === "map" && (
                     <Hint>
-                        The map opens in its editor: a base map of the platform (osi4iot maps add), and over it the assets, the points of a message (stations, sensors, vehicles…)
+                        The map opens in its editor: a base map of the account (Account admin → Maps), and over it the assets, the points of a message (stations, sensors, vehicles…)
                         coloured by their value, areas in GeoJSON, and the tiles of a service (orthophotos, flood zones, radar).
                     </Hint>
                 )}

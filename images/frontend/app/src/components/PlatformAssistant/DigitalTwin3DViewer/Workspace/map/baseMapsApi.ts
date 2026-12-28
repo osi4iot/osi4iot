@@ -1,4 +1,4 @@
-// The base maps of the platform (admin_api baseMapAccess.ts): PMTiles archives in the bucket, each with a presigned URL
+// The base maps of the account of a group (admin_api baseMapAccess.ts): PMTiles archives in the bucket, each with a presigned URL
 // of its archive that lasts a window of time. They are read again before the URLs end.
 import { useEffect, useState } from "react";
 import { axiosAuth } from "../../../../../tools/tools";

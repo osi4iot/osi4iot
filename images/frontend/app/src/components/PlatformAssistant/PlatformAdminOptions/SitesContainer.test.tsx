@@ -14,7 +14,7 @@ const tables: Record<string, unknown[]> = {
     accounts: ONE_CUSTOMER,
     buildings: [
         { id: 1, accountId: 1, name: "Main hall", kind: "building", address: "", city: "Barcelona", geoJsonData: outline },
-        { id: 2, accountId: 2, name: "Yard", kind: "land", geoJsonData: outline },
+        { id: 2, accountId: 1, name: "Yard", kind: "land", geoJsonData: outline },
     ],
     floors: [
         { id: 10, buildingId: 1, floorNumber: 0, name: "Ground", geoJsonData: outline },
@@ -122,11 +122,16 @@ describe("the Sites page", () => {
         expect(urlOf(http.post)).toBe("building");
         expect(http.post.mock.calls[0][1]).toMatchObject({ name: "Field", kind: "land", buildingFileName: "new.geojson" });
     });
-    it("with several accounts, shows the sites of one and makes a new one in it", async () => {
+    it("with several accounts, always shows the sites of one and makes a new one in it", async () => {
+        const { buildings } = tables;
         tables.accounts = [...ONE_CUSTOMER, { id: 2, name: "Acme" }];
+        tables.buildings = (buildings as { id: number }[]).map((b) => (b.id === 2 ? { ...b, accountId: 2 } : b));
         render(<SitesContainer />);
-        expect(screen.queryByRole("option", { name: "Main" })).toBeNull(); // (that of the platform has no sites)
-        fireEvent.change(screen.getByLabelText("Account"), { target: { value: "2" } });
+        const account = screen.getByLabelText("Account") as HTMLSelectElement;
+        expect([...account.options].map((o) => o.text)).toEqual(["Umbrella", "Acme"]); // (that of the platform has no sites)
+        expect(screen.getAllByText("Main hall").length).toBeGreaterThan(0);
+        expect(screen.queryByText("Yard")).toBeNull();
+        fireEvent.change(account, { target: { value: "2" } });
         expect(screen.queryByText("Main hall")).toBeNull();
         expect(screen.getByText("Land · Acme")).toBeTruthy();
         fireEvent.click(screen.getByRole("button", { name: "New site" }));
@@ -135,20 +140,7 @@ describe("the Sites page", () => {
         http.post.mockResolvedValue({ data: {} });
         await act(async () => fireEvent.click(screen.getByRole("button", { name: "Create" })));
         expect(http.post.mock.calls[0][1]).toMatchObject({ name: "Hall 2", accountId: 2 });
-        tables.accounts = ONE_CUSTOMER;
-        useUiStore.getState().reset();
-    });
-    it("asks the account of a new site when none is chosen", async () => {
-        tables.accounts = [...ONE_CUSTOMER, { id: 2, name: "Acme" }];
-        render(<SitesContainer />);
-        fireEvent.click(screen.getByRole("button", { name: "New site" }));
-        fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Hall 3" } });
-        await pick("Choose the GeoJSON file");
-        const create = screen.getByRole("button", { name: "Create" }) as HTMLButtonElement;
-        expect(create.disabled).toBe(true);
-        fireEvent.change(screen.getByRole("option", { name: "Choose the account" }).closest("select")!, { target: { value: "2" } });
-        expect(create.disabled).toBe(false);
-        tables.accounts = ONE_CUSTOMER;
+        Object.assign(tables, { accounts: ONE_CUSTOMER, buildings });
         useUiStore.getState().reset();
     });
     it("makes none before the first account of a customer", () => {
@@ -185,8 +177,11 @@ describe("the sites of an organization", () => {
         expect(onChange).toHaveBeenCalledWith({ buildingIds: [1, 2], mainBuildingId: 1 });
     });
     it("are those of its account", () => {
+        const { buildings } = tables;
+        tables.buildings = (buildings as { id: number }[]).map((b) => (b.id === 2 ? { ...b, accountId: 2 } : b));
         render(<OrgSitesField accountId={2} value={{ buildingIds: [2], mainBuildingId: 2 }} onChange={vi.fn()} />);
         expect(screen.queryByLabelText("Main hall")).toBeNull();
         expect(screen.getByLabelText("Yard (land)")).toBeTruthy();
+        tables.buildings = buildings;
     });
 });

@@ -1,16 +1,15 @@
-// Package maps makes the base maps of the Map panel (docs/mapas.md, §4): a PMTiles v3 archive of vector tiles cut out of
-// a bigger one (a daily build of Protomaps, of the whole planet, read by HTTP ranges) for the box of a site, which the
-// CLI stores in the bucket for the browsers to read.
+// Package basemaps makes the base maps of the accounts for the Map panel (docs/mapas.md, §4): a PMTiles v3 archive of vector tiles cut out of
+// a bigger one (a daily build of Protomaps, of the whole planet, read by HTTP ranges) for the box of a site, stored in
+// the bucket for the browsers to read. The administrator of an account asks for them in the platform (service.go).
 //
-// The extract is written here with the standard library alone: go-pmtiles brings the clients of every cloud with it,
-// tens of MB more in the CLI. The format (https://github.com/protomaps/PMTiles/blob/main/spec/v3/spec.md):
+// The extract is written here with the standard library alone: go-pmtiles brings the clients of every cloud with it. The format (https://github.com/protomaps/PMTiles/blob/main/spec/v3/spec.md):
 //
 //	header (127 bytes) | root directory | metadata (JSON) | leaf directories | tile data
 //
 // A directory is a list of entries (tileId, offset, length, runLength), sorted by tileId and compressed (gzip): an entry
 // with runLength > 0 gives the data of runLength consecutive tiles, and one with runLength 0 points to a leaf directory
 // (offset from the start of the leaf directories). Tiles are numbered along a Hilbert curve, zoom after zoom.
-package maps
+package basemaps
 
 import (
 	"bytes"

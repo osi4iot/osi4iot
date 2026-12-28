@@ -302,6 +302,22 @@ const main = async (): Promise<void> => {
 	await must("and out", call(a.token, "DELETE", `/account/${a.accountId}/user/${b.userId}`));
 	check("it is still in B", (await one("SELECT count(*)::int AS n FROM platform.account_member WHERE user_id = $1 AND account_id = $2", [b.userId, b.accountId])).n === 1);
 
+	// the maps (nobody makes them here: they are only asked for)
+	const map = { name: "site", bounds: [2.1, 41.37, 2.13, 41.4], maxZoom: 15 };
+	await must("A asks for a map", call(a.token, "POST", `/account/${a.accountId}/base_maps`, map));
+	await must("B asks for one with the same name", call(b.token, "POST", `/account/${b.accountId}/base_maps`, { ...map, maxZoom: 9 }));
+	await refused("A asks for it again while it is made", call(a.token, "POST", `/account/${a.accountId}/base_maps`, { ...map, replace: true }));
+	await refused("the world up to zoom 15", call(a.token, "POST", `/account/${a.accountId}/base_maps`, { ...map, name: "world", bounds: [-180, -85, 180, 85] }));
+	await refused("a box from east to west", call(a.token, "POST", `/account/${a.accountId}/base_maps`, { ...map, name: "back", bounds: [2.2, 41, 2.1, 42] }));
+	await refused("a map with a path in its name", call(a.token, "POST", `/account/${a.accountId}/base_maps`, { ...map, name: "../site" }));
+	await refused("a map of the main account", call(root, "POST", `/account/${main.account_id}/base_maps`, map));
+	await refused("A asks for a map of B", call(a.token, "POST", `/account/${b.accountId}/base_maps`, { ...map, name: "other" }));
+	await refused("A deletes the map of B", call(a.token, "DELETE", `/account/${b.accountId}/base_map/site`));
+	const mapsOf = async (one: Account) => (await json(one.token, `/account/${one.accountId}/base_maps`)).map((m: any) => `${m.name} ${m.maxZoom} ${m.job?.status}`).join();
+	check("each one has its map", (await mapsOf(a)) === "site 15 queued" && (await mapsOf(b)) === "site 9 queued", [await mapsOf(a), await mapsOf(b)]);
+	await must("A deletes its map", call(a.token, "DELETE", `/account/${a.accountId}/base_map/site`));
+	check("and B keeps its own", (await mapsOf(a)) === "" && (await mapsOf(b)) === "site 9 queued", [await mapsOf(a), await mapsOf(b)]);
+
 	// every route, as each user of A
 	const tokens: Record<string, string> = {};
 	for (const [role, name] of ["viewer", "editor", "org", "admin"].map((role) => [role, a.logins[role as "viewer"]])) tokens[role] = await login(name);
@@ -331,6 +347,7 @@ const main = async (): Promise<void> => {
 	const still = await one(`SELECT count(*)::int AS n FROM platform.group_member WHERE group_id = $1`, [a.group.id]);
 	check("the users of A were still in its group", still.n >= 3, still);
 	const after = await snapshot(b.accountId);
+	check("B still has its map", (await mapsOf(b)) === "site 9 queued", await mapsOf(b));
 	const touched = Object.keys(before).filter((table) => before[table] !== after[table]);
 	check(`nothing of B changed after ${calls} calls to ${all.length} routes`, touched.length === 0, touched);
 	if (broken.size) console.log(`\nRoutes that answered with an error of their own (${broken.size}):\n  ${[...broken].join("\n  ")}`);

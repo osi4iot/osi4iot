@@ -1,5 +1,5 @@
 // The layer of the administrators of an account, and of the platform (which administers them all): the accounts, their users,
-// their sites and their organizations
+// their sites, their maps and their organizations
 import { FC, useCallback } from "react";
 import { OrgsProvider } from "../../../contexts/orgsOptions";
 import { reloadTable, usePersistentState, useTable, useTablesPending } from "../../../state";
@@ -10,6 +10,7 @@ import OptionsContainer from "../Utils/OptionsContainer";
 import { ACCOUNT_ADMIN_OPTIONS } from "../Utils/platformAssistantOptions";
 import AccountsContainer from "./AccountsContainer";
 import AccountUsersContainer from "./AccountUsersContainer";
+import MapsContainer from "./MapsContainer";
 
 const AccountAdminOptions: FC = () => {
     const accounts = useTable("accounts");
@@ -30,6 +31,7 @@ const AccountAdminOptions: FC = () => {
                     {optionToShow === ACCOUNT_ADMIN_OPTIONS.ACCOUNTS_MANAGED && <AccountsContainer accounts={accounts} />}
                     {optionToShow === ACCOUNT_ADMIN_OPTIONS.USERS && <AccountUsersContainer accounts={accounts} />}
                     {optionToShow === ACCOUNT_ADMIN_OPTIONS.SITES && <SitesContainer />}
+                    {optionToShow === ACCOUNT_ADMIN_OPTIONS.MAPS && <MapsContainer accounts={accounts} />}
                     {optionToShow === ACCOUNT_ADMIN_OPTIONS.ORGS && (
                         <OrgsProvider>
                             <OrgsContainer organizations={organizations} refreshOrgs={refreshOrgs} />

@@ -49,13 +49,14 @@ beforeEach(() => {
 });
 
 describe("the place of an asset in its form", () => {
-    it("asks only what has more than one option, and says nothing if it is not changed", async () => {
+    it("says the site and the floor also when there is only one, and nothing if it is not changed", async () => {
         show(edit);
         expect(screen.queryByTestId("map")).toBeNull();
         expect(screen.getByText("Hall · Floor 0 · Lab")).toBeInTheDocument();
         locate();
-        expect(screen.queryByLabelText("Site")).toBeNull();
-        expect(screen.queryByLabelText("Floor")).toBeNull();
+        const shown = (label: string) => (screen.getByLabelText(label) as HTMLSelectElement).selectedOptions[0].text;
+        expect(shown("Site")).toBe("Hall");
+        expect(shown("Floor")).toBe("Floor 0");
         expect(space().value).toBe("100");
         expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
         inMap("Accept");

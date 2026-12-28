@@ -51,16 +51,20 @@ frente o la borrasca) y los campos locales finos al acercarse.
 - **Fichero**: un extracto de los builds diarios de Protomaps (OpenStreetMap, esquema de Protomaps) con
   `pmtiles extract <planeta> <salida> --bbox=…`: España entera ocupa del orden de 1–2 GB hasta zoom 15; la región de un
   emplazamiento, decenas de MB. Más uno de alta resolución del emplazamiento si se quiere (zoom 16–17).
-- **Dónde** (decidido el 2026-12-22): `org_data/maps/<nombre>.pmtiles` del bucket, con `<nombre>.json` que lo describe.
+- **Dónde** (desde el 2026-12-28, por cuentas): `org_data/maps/account_<id>/<nombre>.pmtiles` del bucket, con
+  `<nombre>.json` que lo describe y `<nombre>.job` mientras está pedido y sin hacer.
   `org_data/` es la parte del bucket que los navegadores leen con URLs prefirmadas (la ruta pública de Garage), así que
-  no hace falta otra; los mapas entran también en las copias (`backup snapshot`). Son de toda la plataforma, no de una
-  organización. El estilo sale de `@protomaps/basemaps` en el frontend, y las fuentes y los iconos los sirve el frontend
+  no hace falta otra; los mapas entran también en las copias (`backup snapshot`). Son de cada
+  cuenta: si dos cuentas quieren la misma zona, cada una tiene su copia. El estilo sale de `@protomaps/basemaps` en el frontend, y las fuentes y los iconos los sirve el frontend
   (`public/map`, `fetch_map_assets.sh`).
 - **Lectura**: MapLibre con el protocolo `pmtiles://` (librería `pmtiles`), que pide rangos HTTP del fichero. admin_api
   da una URL prefirmada por ventanas, como `femResultsAccess.ts` (la misma URL dentro de una ventana: el navegador
   reutiliza su caché). El bucket ya acepta `Range` y CORS para los Parquet FEM; hay que comprobarlo con Garage y AWS.
-- **Instalación**: `osi4iot maps add <nombre> --bbox lon1,lat1,lon2,lat2 [--maxzoom 15]` en la CLI descarga el extracto
-  y lo sube; `osi4iot maps` los lista y `osi4iot maps remove <nombre>` lo quita.
+- **Alta**: el administrador de la cuenta, en **Account admin → Maps**: nombre, zona (alrededor de un sitio con un margen,
+  o una caja) y último zoom. admin_api deja el pedido en el bucket (`baseMapJobs.ts`) y avisa por NATS (`base_map_job`);
+  una réplica de pipelines (`basemaps/service.go`) lo recorta del build diario de Protomaps, de uno en uno, va diciendo
+  en el pedido cómo va (o por qué falló) y al acabar lo borra. Si la réplica se para, otra lo retoma. Ya no hay
+  `osi4iot maps` en la CLI.
 - **Ortofoto** (opcional, capa ráster en vez de mapa base vectorial): PNOA del IGN por WMTS (libre con atribución) o
   Sentinel-2 cloudless de EOX; se trata como una capa WMS/WMTS (§6) y depende de internet.
 - **Atribución**: el panel muestra la de cada capa (© OpenStreetMap contributors, Protomaps, © AEMET, Copernicus,
@@ -334,7 +338,7 @@ Se eligen dos: masa consistente (§9.2) y CFD RANS con OpenFOAM (§9.3).
 - Los tipos de trabajo `flood`, `wind` y `cfd_wind`; la imagen `fem_runner_cfd` con OpenFOAM.
 
 ### 10.5 CLI
-- `osi4iot maps add | list | remove`: el mapa base en el bucket.
+- Nada para el mapa base: lo pide el administrador de cada cuenta en la plataforma (§4).
 
 ### 10.6 Agentes
 Un servidor MCP `geo_data` (como `fem_results`) con herramientas para:
@@ -356,7 +360,7 @@ Y una skill de uso.
 
 | Entrega | Contenido |
 |---|---|
-| **M1. El panel y el mapa base** | `osi4iot maps`; las URLs del mapa base en admin_api; el panel `map` con MapLibre y PMTiles (temas claro y oscuro), las capas `assets`, `points`, `geojson` y `wms`/`xyz`, y la validación en admin_api |
+| **M1. El panel y el mapa base** | El mapa base en el bucket (al principio con `osi4iot maps`; desde el 2026-12-28, por cuentas, §4); las URLs del mapa base en admin_api; el panel `map` con MapLibre y PMTiles (temas claro y oscuro), las capas `assets`, `points`, `geojson` y `wms`/`xyz`, y la validación en admin_api |
 | **M2. Campos meteorológicos** | El formato geo y su firma en admin_api; `geo.*` y `geo.SaveToSlide`; el nodo Weather con Open-Meteo; las capas `field` (escala de color, isolíneas) y `vectors` (partículas); la barra de tiempo y la consulta por punto |
 | **M3. Más fuentes** | Las claves por organización; AEMET (observación, avisos, radar); radar en teselas; los GRIB2 de ECMWF, DWD y Météo-France (§14); Copernicus CDS (ERA5); la interpolación de los sensores propios |
 | **M4. Inundaciones importadas y terreno** | GloFAS con alarmas por periodo de retorno; SNCZI, JRC, EMS y GFM; el lector de GeoTIFF/COG; el MDT (IGN, Copernicus DEM) como conjunto y el relieve 3D del panel |
@@ -386,6 +390,9 @@ Y una skill de uso.
 ## 15. Estado
 
 ### 15.1 Entrega M1: el panel y el mapa base (2026-12-22, sin probar en una plataforma)
+
+Desde el 2026-12-28 los mapas son de cada cuenta y los hace pipelines (§4): lo que sigue de la CLI es lo que hubo, y el
+extractor está ahora en `images/pipelines/basemaps`.
 
 - **CLI** (`osi4iot maps`, `cmd/maps_commands.go`):
   - `add NAME --bbox W,S,E,N [--maxzoom 15] [--source S]` recorta la caja del build diario más reciente de Protomaps

@@ -43,7 +43,7 @@ func SetVersion(v string) {
 // CheckDockerClientsMap, which exits when it finds none — and fail
 // exactly the case recovery exists for. The state file's S3 backups run
 // under "backup", which is here.
-var SwarmActions = []string{"create", "init", "run", "stop", "delete", "service", "certs", "streams", "node", "backup", "status", "custom_service", "maps"}
+var SwarmActions = []string{"create", "init", "run", "stop", "delete", "service", "certs", "streams", "node", "backup", "status", "custom_service"}
 
 // rootCmd represents the base command when called without any subcommands
 var rootCmd = &cobra.Command{
@@ -1338,7 +1338,6 @@ func init() {
 	cmdStreams.AddCommand(subCmdStreamsList)
 	rootCmd.AddCommand(cmdStreams)
 
-	rootCmd.AddCommand(cmdMaps)
 
 	// Last: cobra only generates `completion` once there are commands.
 	addCompletionInstall()

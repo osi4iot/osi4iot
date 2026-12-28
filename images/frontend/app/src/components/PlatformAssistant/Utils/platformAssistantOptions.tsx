@@ -27,6 +27,7 @@ export const ACCOUNT_ADMIN_OPTIONS = {
     ACCOUNTS_MANAGED: "Accounts managed",
     USERS: "Account users",
     SITES: "Sites",
+    MAPS: "Maps",
     ORGS: "Organizations",
 }
 

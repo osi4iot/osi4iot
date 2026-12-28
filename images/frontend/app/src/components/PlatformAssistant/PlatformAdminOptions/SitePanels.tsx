@@ -55,7 +55,8 @@ export const SiteForm: FC<{
     // of a new one: those it may be of, and the one it is offered
     accounts?: IAccount[];
     accountId?: number | null;
-    onDone: (name: string) => void;
+    // accountId: that of a new site, when it was asked
+    onDone: (name: string, accountId?: number) => void;
     onCancel: () => void;
 }> = ({ site, accounts = [], accountId, onDone, onCancel }) => {
     const { send } = useAdminApi();
@@ -91,7 +92,7 @@ export const SiteForm: FC<{
               });
         setBusy(false);
         if (answer.problem) setProblem(answer.problem);
-        else onDone(data.name);
+        else onDone(data.name, account);
     };
     const title = site ? `Edit ${site.name}` : "New site";
     return (

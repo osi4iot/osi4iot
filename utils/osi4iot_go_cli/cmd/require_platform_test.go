@@ -75,7 +75,7 @@ func TestPlatformNeedsNameRealCommands(t *testing.T) {
 }
 
 // A command that needs the swarm or the services has its platform state worked out by main.go only when its first word
-// is in SwarmActions: otherwise the state stays Empty and it says that there is no state file (osi4iot maps did).
+// is in SwarmActions: otherwise the state stays Empty and it says that there is no state file.
 func TestPlatformNeedsAreSwarmActions(t *testing.T) {
 	for path, n := range platformNeeds {
 		if n.need != needSwarm && n.need != needServices {

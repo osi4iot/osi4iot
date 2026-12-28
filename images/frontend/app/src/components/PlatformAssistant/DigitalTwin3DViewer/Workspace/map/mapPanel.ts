@@ -1,4 +1,4 @@
-// A Map panel (docs/mapas.md, §6): a base map of the platform (a PMTiles archive in the bucket, osi4iot maps add) and
+// A Map panel (docs/mapas.md, §6): a base map of the account (a PMTiles archive in the bucket, Account admin → Maps) and
 // over it layers, from bottom to top:
 //   - assets: the assets of the digital twin, or of its group (its root assets), where they are; or the subassets of the
 //     digital twin's asset (a fleet, docs/grafo_assets.md), live, with a legend of their folders and their trail

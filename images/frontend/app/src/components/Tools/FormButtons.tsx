@@ -72,17 +72,19 @@ interface FormButtonsProps {
     onCancel: (e: SyntheticEvent) => void;
     isValid: boolean;
     isSubmitting: boolean;
+    // what the button that ends says
+    submitLabel?: string;
     // ya no se usa (todos los formularios ocupan el ancho disponible); se mantiene por compatibilidad
     isWideForm?: boolean;
 }
 
-const FormButtons: FC<FormButtonsProps> = ({ onCancel, isValid, isSubmitting }) => (
+const FormButtons: FC<FormButtonsProps> = ({ onCancel, isValid, isSubmitting, submitLabel = "Submit" }) => (
     <ButtonsContainer>
         <Button type="button" $secondary onClick={onCancel}>
             Cancel
         </Button>
         <Button type="submit" disabled={!isValid || isSubmitting}>
-            Submit
+            {submitLabel}
         </Button>
     </ButtonsContainer>
 );

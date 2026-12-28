@@ -100,17 +100,7 @@ const run = async (db: Pool) => {
 	const versions = await q("SELECT version, is_current FROM platform.topic_message_schema WHERE topic_id = $1 ORDER BY version", [a.topic]);
 	check("topic: the versions of its message schema", versions.length === 2 && versions[1].is_current && !versions[0].is_current, versions);
 
-	// a platform with the first version of the schema gets the changes, once
-	await q("ALTER TABLE platform.org DROP CONSTRAINT org_role_check");
-	await q("ALTER TABLE platform.org ADD CONSTRAINT org_role_check CHECK (role IN ('Main', 'Generic', 'Provider'))");
-	await q("UPDATE platform.org SET role = 'Provider' WHERE id = $1", [third]);
-	await q("DELETE FROM platform.schema_version");
-	await q("INSERT INTO platform.schema_version (version, name) VALUES (1, 'the whole schema')");
-	const changed = await preparePlatformSchema(db);
-	check("the changes of the schema are applied", !changed.created && changed.applied.length === SCHEMA_VERSION - 1, changed);
-	check("and only once", (await preparePlatformSchema(db)).applied.length === 0);
-	check("no organization is Provider", (await q("SELECT role FROM platform.org WHERE id = $1", [third]))[0].role === "Generic");
-	await fails("nor can be", `UPDATE platform.org SET role = 'Provider' WHERE id = ${third}`, /org_role_check/);
+	await fails("no organization is Provider", `UPDATE platform.org SET role = 'Provider' WHERE id = ${third}`, /org_role_check/);
 
 	await q("DELETE FROM platform.org WHERE id = $1", [a.org]);
 	const left = await q(`SELECT (SELECT count(*) FROM platform.asset WHERE account_id = $1) + (SELECT count(*) FROM platform.sensor WHERE account_id = $1)

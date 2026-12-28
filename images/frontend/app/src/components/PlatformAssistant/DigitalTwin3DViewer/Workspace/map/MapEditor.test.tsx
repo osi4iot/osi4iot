@@ -79,9 +79,9 @@ describe("MapEditor", () => {
         expect((onApply.mock.calls[0][0] as WorkspacePanel).map?.layers.map((l) => l.type)).toEqual(["raster", "assets"]);
     });
 
-    it("says when the platform has no base maps", () => {
+    it("says when the account has no base maps", () => {
         editor({ baseMaps: [] });
-        expect(screen.getByText(/osi4iot maps add NAME/)).toBeTruthy();
+        expect(screen.getByText(/Account admin → Maps/)).toBeTruthy();
         expect(screen.getByTestId("map-preview").textContent).toContain("none light");
     });
 });

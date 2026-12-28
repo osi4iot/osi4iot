@@ -533,7 +533,7 @@ export const MapView: FC<MapViewProps> = ({
             ) : !lib ? (
                 <Notice>Loading the map…</Notice>
             ) : missingBase ? (
-                <Notice>The base map {options.basemap} is not on the platform: add it with 'osi4iot maps add'</Notice>
+                <Notice>The base map {options.basemap} is not among those of the account: its administrator adds it in Account admin → Maps</Notice>
             ) : withoutBaseMap(options) ? (
                 <FootNotice role="status">No base map chosen: choose one in the settings of the panel</FootNotice>
             ) : null}
