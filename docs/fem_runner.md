@@ -932,3 +932,6 @@ se le asignan luego; sin ellos sus grupos no traen el asset Mobile.
 CLI 2.0.93 (2026-12-28): admin_api 2.0.41, frontend 2.0.59 y pipelines 2.0.40, que van juntas: los mapas base son de cada
 cuenta (Account admin → Maps) y los hace pipelines; la CLI ya no tiene `osi4iot maps`. El esquema `platform` vuelve a su
 versión 1: hay que instalar la plataforma de cero.
+
+CLI 2.0.94 (2026-12-28): admin_api 2.0.42 y frontend 2.0.60: al geolocalizar un asset vuelven a salir las plantas y los
+espacios de su grupo. Las demás imágenes son las de la 2.0.93.
