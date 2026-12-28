@@ -11,6 +11,11 @@ types.setTypeParser(types.builtins.INT8, (value: string) => {
 	return parseInt(value, 10);
 });
 
+// (the lists of ids too: without it they come as texts, and no id is found among them)
+const INT8_ARRAY = 1016 as number as Parameters<typeof types.getTypeParser>[0]; // (not among types.builtins)
+const parseTextArray = types.getTypeParser(INT8_ARRAY) as (value: string) => (string | null)[];
+types.setTypeParser(INT8_ARRAY, (value: string) => parseTextArray(value).map((one) => (one === null ? null : parseInt(one, 10))));
+
 types.setTypeParser(types.builtins.FLOAT8, (value: string) => {
 	return parseFloat(value);
 });

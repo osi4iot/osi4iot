@@ -65,6 +65,13 @@ describe("the maps of an account", () => {
         await act(async () => void (await vi.advanceTimersByTimeAsync(20000)));
         expect(http.get.mock.calls.length).toBe(reads);
     });
+    it("are not read again and again when they cannot be", async () => {
+        vi.useFakeTimers();
+        http.get.mockRejectedValue({ response: { status: 400, data: {} }, message: "Request failed" });
+        await show();
+        await act(async () => void (await vi.advanceTimersByTimeAsync(20000)));
+        expect(http.get).toHaveBeenCalledTimes(1);
+    });
     it("say why one failed, which is asked for again or deleted", async () => {
         answer(failed);
         await show();

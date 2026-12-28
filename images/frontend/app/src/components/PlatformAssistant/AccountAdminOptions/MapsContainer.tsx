@@ -122,6 +122,7 @@ const MapsContainer: FC<{ accounts: IAccount[] }> = ({ accounts: all }) => {
         if (accountId === undefined) return;
         let mounted = true;
         let timer: ReturnType<typeof setTimeout> | undefined;
+        let making = false;
         const read = async () => {
             const answer = await send<AccountBaseMap[]>("get", `account/${accountId}/base_maps`);
             if (!mounted) return;
@@ -131,10 +132,11 @@ const MapsContainer: FC<{ accounts: IAccount[] }> = ({ accounts: all }) => {
                 // what was read stays
                 setLoaded((now) => (now?.accountId === accountId ? now : { accountId, maps: [] }));
             } else {
+                making = answer.data?.some(beingMade) ?? false;
                 said.current = false;
                 setLoaded({ accountId, maps: answer.data ?? [] });
             }
-            if (answer.problem || answer.data?.some(beingMade)) timer = setTimeout(() => void read(), POLL_MS);
+            if (making) timer = setTimeout(() => void read(), POLL_MS);
         };
         void read();
         return () => {

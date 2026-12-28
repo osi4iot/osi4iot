@@ -285,6 +285,11 @@ const main = async (): Promise<void> => {
 	await must("the platform sees all the users", call(root, "GET", "/application/global_users/"));
 	const spaces = await json(a.token, "/building_spaces/user_groups_managed/");
 	check("A sees the spaces of its sites", spaces.length === 1 && Number(spaces[0].buildingId) === Number(a.building.id), spaces);
+	// (as the pages compare them: numbers, not texts)
+	const places = (await json(a.token, "/places_of_groups/user_viewable/")).find((g: any) => g.groupId === Number(a.group.id));
+	check("its group has the site of its organization", places?.siteIds?.length === 1 && places.siteIds[0] === Number(a.building.id), places);
+	const given = (await json(a.token, "/organization_buildings")).find((o: any) => o.orgId === Number(a.org.id));
+	check("and its organization", given?.buildingIds?.length === 1 && given.buildingIds[0] === Number(a.building.id), given);
 	await refused("A names an administrator of its account", call(a.token, "POST", `/account/${a.accountId}/users`, { users: [user("markaother")], role: "Admin" }));
 	await refused("A makes a site in B", call(a.token, "POST", "/building", { ...a.site, name: "Another", accountId: Number(b.accountId) }));
 	await refused("A makes an organization in the site of B", call(a.token, "POST", "/organization", { ...a.organization, name: "Other", acronym: "OTH", buildingId: Number(b.building.id) }));
