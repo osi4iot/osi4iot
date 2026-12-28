@@ -949,3 +949,6 @@ sin límites (`osi4iot service resources --apply` lo pone en una plataforma en m
 CLI 2.0.98 (2026-12-28): admin_api 2.0.44 y frontend 2.0.62, con el archivo .zip de un asset entero en lugar de las
 plantillas de assets y sensores (`docs/grafo_assets.md` §26). Las demás imágenes son las de la 2.0.95. Las tablas de las
 plantillas no se borran en una plataforma ya instalada; no están en una nueva.
+
+CLI 2.0.99 (2026-12-28): admin_api 2.0.45, con tiempo máximo en las lecturas (60 s) y en las transacciones abiertas sin
+uso (5 min), y `osi4iot service inspect` con las reservas además de los límites. Las demás imágenes son las de la 2.0.98.
