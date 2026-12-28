@@ -239,6 +239,12 @@ const SensorBase: FC<SensorProps> = ({
         if (markerActive && markerHtmlRef.current?.parentElement) {
             markerHtmlRef.current.parentElement.style.zIndex = ACTIVE_MARKER_Z;
         }
+        // the marker follows a sensor that customAnimation moves (its position is changed in place: React does not see it)
+        if (markerGroupRef.current) {
+            markerGroupRef.current.position.copy(obj.position);
+            markerGroupRef.current.quaternion.copy(obj.quaternion);
+            markerGroupRef.current.scale.copy(obj.scale);
+        }
         // ¿Hay otro objeto entre el marcador y la cámara? (solo si el usuario no quiere ver los ocultos)
         if (marker && hideOccludedMarker && markerGroupRef.current) {
             if (clock.elapsedTime >= nextOcclusionCheck.current) {
