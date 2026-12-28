@@ -966,3 +966,6 @@ imágenes son las de la 2.0.102.
 
 CLI 2.0.104 (2026-12-28): frontend 2.0.65 (el marcador de un sensor lo sigue cuando `customAnimation` lo mueve). Las demás
 imágenes son las de la 2.0.103.
+
+CLI 2.0.105 (2026-12-28): frontend 2.0.66 (un objeto girado con `customAnimation` conserva su giro al volver a su
+diapositiva). Las demás imágenes son las de la 2.0.104.
