@@ -752,14 +752,14 @@ func GetDefaultServicesDataMap(pd *osi_types.PlatformData) map[string]osi_types.
 	defaultServicesDataMap := map[string]osi_types.ServiceData{
 		"admin_api": {
 			ServiceName: "admin_api",
-			Image:       "ghcr.io/osi4iot/admin_api_nats:2.0.45",
+			Image:       "ghcr.io/osi4iot/admin_api_nats:2.0.46",
 			Replicas:    1,
 			Cpu:         uiSvcCpus,
 			Memory:      uiSvcMem,
 		},
 		"frontend": {
 			ServiceName: "frontend",
-			Image:       "ghcr.io/osi4iot/frontend_nats:2.0.62",
+			Image:       "ghcr.io/osi4iot/frontend_nats:2.0.63",
 			Replicas:    1,
 			Cpu:         uiSvcCpus,
 			Memory:      uiSvcMem,
@@ -773,14 +773,14 @@ func GetDefaultServicesDataMap(pd *osi_types.PlatformData) map[string]osi_types.
 		},
 		"auth_callout": {
 			ServiceName: "auth_callout",
-			Image:       "ghcr.io/osi4iot/auth_callout:2.0.5",
+			Image:       "ghcr.io/osi4iot/auth_callout:2.0.6",
 			Replicas:    1,
 			Cpu:         messagingSvcCpus_025,
 			Memory:      messagingSvcMem_025,
 		},
 		"pipelines": {
 			ServiceName: "pipelines",
-			Image:       "ghcr.io/osi4iot/pipelines:2.0.40",
+			Image:       "ghcr.io/osi4iot/pipelines:2.0.41",
 			Replicas:    pi.DefaultNumPipelinesInstances,
 			Cpu:         pipelinesSvcCpus,
 			Memory:      pipelinesSvcMem,
@@ -866,7 +866,7 @@ func GetDefaultServicesDataMap(pd *osi_types.PlatformData) map[string]osi_types.
 			replicas, _ := findServiceReplicasByName(pd, name)
 			defaultServicesDataMap[name] = osi_types.ServiceData{
 				ServiceName: name,
-				Image:       "ghcr.io/osi4iot/patroni_metrics:2.29.1-pg18-2",
+				Image:       "ghcr.io/osi4iot/patroni_metrics:2.29.1-pg18-3",
 				Replicas:    replicas,
 				Cpu:         iotStorageDataSvcCpus,
 				Memory:      iotDataStorageSvcMem,
@@ -883,7 +883,7 @@ func GetDefaultServicesDataMap(pd *osi_types.PlatformData) map[string]osi_types.
 		}
 		defaultServicesDataMap["timescaledb"] = osi_types.ServiceData{
 			ServiceName: "timescaledb",
-			Image:       "ghcr.io/osi4iot/timescaledb:2.27.0-pg18-2",
+			Image:       "ghcr.io/osi4iot/timescaledb:2.27.0-pg18-3",
 			Replicas:    1,
 			Cpu:         iotStorageDataSvcCpus,
 			Memory:      iotDataStorageSvcMem,

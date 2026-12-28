@@ -75,7 +75,7 @@ func AdminApiService(
 		}
 	}
 
-	image := utils.GetServiceImage(pd, "admin_api", "ghcr.io/osi4iot/admin_api_nats:2.0.45")
+	image := utils.GetServiceImage(pd, "admin_api", "ghcr.io/osi4iot/admin_api_nats:2.0.46")
 
 	return NewService("admin_api", pd, sd).
 		WithImage(image).

@@ -952,3 +952,7 @@ plantillas no se borran en una plataforma ya instalada; no están en una nueva.
 
 CLI 2.0.99 (2026-12-28): admin_api 2.0.45, con tiempo máximo en las lecturas (60 s) y en las transacciones abiertas sin
 uso (5 min), y `osi4iot service inspect` con las reservas además de los límites. Las demás imágenes son las de la 2.0.98.
+
+CLI 2.0.100 (2026-12-28): ids uuid v7 en todas las tablas (`docs/arquitectura_cuentas.md` §14.2). admin_api 2.0.46,
+auth_callout 2.0.6, pipelines 2.0.41, frontend 2.0.63, patroni_metrics 2.29.1-pg18-3, timescaledb 2.27.0-pg18-3 y postgres
+18.4-alpine-1, que se publican juntas; las demás imágenes son las de la 2.0.99. La plataforma se instala de cero.
