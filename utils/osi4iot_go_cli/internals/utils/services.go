@@ -741,14 +741,14 @@ func GetDefaultServicesDataMap(pd *osi_types.PlatformData) map[string]osi_types.
 	defaultServicesDataMap := map[string]osi_types.ServiceData{
 		"admin_api": {
 			ServiceName: "admin_api",
-			Image:       "ghcr.io/osi4iot/admin_api_nats:2.0.40",
+			Image:       "ghcr.io/osi4iot/admin_api_nats:2.0.41",
 			Replicas:    1,
 			Cpu:         uiSvcCpus,
 			Memory:      uiSvcMem,
 		},
 		"frontend": {
 			ServiceName: "frontend",
-			Image:       "ghcr.io/osi4iot/frontend_nats:2.0.58",
+			Image:       "ghcr.io/osi4iot/frontend_nats:2.0.59",
 			Replicas:    1,
 			Cpu:         uiSvcCpus,
 			Memory:      uiSvcMem,
@@ -769,7 +769,7 @@ func GetDefaultServicesDataMap(pd *osi_types.PlatformData) map[string]osi_types.
 		},
 		"pipelines": {
 			ServiceName: "pipelines",
-			Image:       "ghcr.io/osi4iot/pipelines:2.0.39",
+			Image:       "ghcr.io/osi4iot/pipelines:2.0.40",
 			Replicas:    pi.DefaultNumPipelinesInstances,
 			Cpu:         pipelinesSvcCpus,
 			Memory:      pipelinesSvcMem,
