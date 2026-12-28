@@ -925,3 +925,6 @@ se llama "Main Account". Las demás imágenes son las de la 2.0.88.
 
 CLI 2.0.91 (2026-12-27): admin_api 2.0.39 y frontend 2.0.57, que van juntas: la cuenta se pregunta siempre al crear una
 organización, y las organizaciones ya no tienen el rol "Provider" (versión 2 del esquema `platform`).
+
+CLI 2.0.92 (2026-12-28): admin_api 2.0.40 y frontend 2.0.58, que van juntas: una organización se puede crear sin sites, que
+se le asignan luego; sin ellos sus grupos no traen el asset Mobile.
