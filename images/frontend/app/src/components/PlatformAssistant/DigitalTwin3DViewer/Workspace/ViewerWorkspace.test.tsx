@@ -114,8 +114,7 @@ describe("Viewer workspace", () => {
     it("adds a chart of the asset's sensor fields", () => {
         width = 1200;
         const chartOptions = chartSeriesOptions(
-            [{ id: 1, assetId: 7, sensorRef: "sensor_1", sensorTypeId: 1, description: "Thermometer", measurements: { temperature: { type: "number", label: "Temperature", units: "°C" } } }],
-            [],
+            [{ id: 1, assetId: 7, sensorRef: "sensor_1", description: "Thermometer", measurements: { temperature: { type: "number", label: "Temperature", units: "°C" } } }],
             7,
         );
         const onEditPanel = vi.fn();

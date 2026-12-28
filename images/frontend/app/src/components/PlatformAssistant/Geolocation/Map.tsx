@@ -18,7 +18,6 @@ import GeoFloor from "./GeoFloor";
 import { boundsOfChoice, floorsOfSite, MapPlaces, OrgPlaces, Spots, statusOfAssets } from "./mapPlaces";
 import PlaceBox from "./PlaceBox";
 import { IAsset } from "../TableColumns/assetsColumns";
-import { IAssetType } from "../TableColumns/assetTypesColumns";
 import { getUiValue, setUiValue } from "../../../state/uiStore";
 
 const MapContainerStyled = styled(MapContainer)`
@@ -271,7 +270,6 @@ interface MapProps {
     allAssets: IAsset[];
     // those shown: all those of the organization, or the one chosen in the menu
     groups: IGroupManaged[];
-    assetTypes: IAssetType[];
     assets: IAsset[];
     assetsWithMarker: IAsset[];
     buildingSelected: IBuilding | null;
@@ -288,7 +286,6 @@ interface MapProps {
     refreshFloors: () => void;
     refreshOrgsOfGroupsManaged: () => void;
     refreshGroupsManaged: () => void;
-    refreshAssetTypes: () => void;
     refreshAssets: () => void;
     refreshAssetS3Folders: () => void;
     refreshAssetsWithMarker: () => void;
@@ -310,7 +307,6 @@ const Map: FC<MapProps> = ({
     spots,
     allAssets,
     groups,
-    assetTypes,
     assets,
     assetsWithMarker,
     buildingSelected,
@@ -327,7 +323,6 @@ const Map: FC<MapProps> = ({
     refreshFloors,
     refreshOrgsOfGroupsManaged,
     refreshGroupsManaged,
-    refreshAssetTypes,
     refreshAssets,
     refreshAssetS3Folders,
     refreshAssetsWithMarker,
@@ -349,7 +344,6 @@ const Map: FC<MapProps> = ({
         refreshFloors();
         refreshOrgsOfGroupsManaged();
         refreshGroupsManaged();
-        refreshAssetTypes();
         refreshAssets();
         refreshAssetS3Folders();
         refreshAssetsWithMarker();
@@ -360,7 +354,6 @@ const Map: FC<MapProps> = ({
         refreshFloors,
         refreshOrgsOfGroupsManaged,
         refreshGroupsManaged,
-        refreshAssetTypes,
         refreshAssets,
         refreshAssetS3Folders,
         refreshAssetsWithMarker,
@@ -386,7 +379,6 @@ const Map: FC<MapProps> = ({
                 groups={groups}
                 digitalTwinsState={digitalTwinsState}
                 sensorsState={sensorsState}
-                assetTypes={assetTypes}
                 assetsWithMarker={assetsWithMarker}
                 selectAsset={selectAsset}
                 assetMarkerSelected={assetMarkerSelected}
@@ -406,7 +398,6 @@ const Map: FC<MapProps> = ({
                     selectSpace={selectSpace}
                     assets={assets}
                     allAssets={allAssets}
-                    assetTypes={assetTypes}
                     assetSelected={assetSelected}
                     selectAsset={selectAsset}
                     selectAssetMarker={selectAssetMarker}

@@ -326,25 +326,22 @@ export const deleteSensorMeasurementsBeforeSomeDate = async (
 	const responses = await Promise.all(deleteQueries);
 	return responses.length;
 }
-// The measurements of the sensors of a topic of a group (a sensor without them: those of its type), to find where a
+// The measurements of the sensors of a topic of a group, to find where a
 // field is in its messages
 export const topicSensorsMeasurements = async (groupId: number, topic: string): Promise<Measurements> => {
 	const topicUid = topic.replace(/^Topic_/, "");
 	const result = await readQuery(
-		`SELECT platform.sensor.measurements, platform.sensor_type.default_measurements AS "defaultMeasurements"
+		`SELECT platform.sensor.measurements
 		FROM platform.sensor
 		INNER JOIN platform.asset ON platform.sensor.asset_id = platform.asset.id
 		INNER JOIN platform.topic ON platform.topic.id = platform.sensor.topic_id
-		LEFT JOIN platform.sensor_type ON platform.sensor_type.id = platform.sensor.sensor_type_id
 		WHERE platform.asset.group_id = $1 AND platform.topic.topic_uid = $2
 		ORDER BY platform.sensor.id ASC`,
 		[groupId, topicUid]
 	);
 	const measurements: Measurements = {};
-	for (const row of result.rows as { measurements: unknown; defaultMeasurements: unknown }[]) {
-		let own = toMeasurements(row.measurements);
-		if (Object.keys(own).length === 0) own = toMeasurements(row.defaultMeasurements);
-		for (const [field, m] of Object.entries(own)) if (!(field in measurements)) measurements[field] = m;
+	for (const row of result.rows as { measurements: unknown }[]) {
+		for (const [field, m] of Object.entries(toMeasurements(row.measurements))) if (!(field in measurements)) measurements[field] = m;
 	}
 	return measurements;
 };

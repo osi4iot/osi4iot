@@ -7,12 +7,7 @@ class UpdateSensorDto {
 	@IsString()
 	public description: string;
 
-	// its template; null: a custom sensor
-	@IsOptional()
-	@IsNumber()
-	public sensorTypeId?: number | null;
-
-	// its own icon, without a template (docs/grafo_assets.md §23)
+	// its icon
 	@IsOptional()
 	@IsString()
 	public iconSvgString?: string;

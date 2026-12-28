@@ -99,7 +99,6 @@ type Asset struct {
 	AssetUid    string  `json:"assetUid"`
 	Description string  `json:"description"`
 	AssetType   string  `json:"assetType"`
-	AssetTypeID int     `json:"assetTypeId"`
 	Longitude   float64 `json:"longitude"`
 	Latitude    float64 `json:"latitude"`
 	// physical (a thing in a place) or conceptual (the frame of a content, without position): docs/grafo_assets.md §18
@@ -140,7 +139,6 @@ type Sensor struct {
 	SensorUid    string `json:"sensorUid"`
 	SensorRef    string `json:"sensorRef"`
 	SensorType   string `json:"sensorType"`
-	SensorTypeId int    `json:"sensorTypeId"`
 	TopicId      int    `json:"topicId"`
 	TopicUid     string `json:"topicUid"`
 	TopicRef     string `json:"topicRef"` // e.g. "dev2pdb_2"

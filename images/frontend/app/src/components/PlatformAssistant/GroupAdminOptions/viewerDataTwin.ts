@@ -1,17 +1,16 @@
-// The digital twin of an asset template from a viewer_data.zip (stage G3d): the templates of the examples
-// (digital_twin_examples/build_templates.py) bring the .zip of the Viewer instead of the twin's files. The browser
+// The digital twin of the file of an asset from a viewer_data.zip: the assets of the examples
+// (digital_twin_examples/build_assets.py) bring the .zip of the Viewer instead of the twin's files. The browser
 // reads it as the Viewer does (readViewerDataFiles) and gives each part the place it has in a twin's folder, as the
-// Viewer would have saved it; what the database keeps goes to the template's twin.
+// Viewer would have saved it; what the database keeps goes to the twin of the file.
 import { DataFile, pipelineNodesOf, readViewerDataFiles, simulatorFormatOf } from "../DigitalTwin3DViewer/Workspace/viewerData";
 import { parseViewerConfig } from "../DigitalTwin3DViewer/Workspace/viewerConfig";
 import { isZipName, readViewerPackage } from "../DigitalTwin3DViewer/Workspace/viewerPackage";
 import { sanitizeCanvasScene } from "../DigitalTwin3DViewer/Workspace/canvas/canvasScene";
-import type { TemplateFile } from "./assetTemplatePackage";
 
 export const DEFAULT_FEM_MODEL = "fem";
 
 export interface ViewerDataTwin {
-    // the parts of the template's twin that the database keeps
+    // the parts of the twin that the database keeps
     twin: {
         layout: unknown;
         viewerSettings: Record<string, unknown>;
@@ -21,7 +20,7 @@ export interface ViewerDataTwin {
         pipelineFileData: string;
         slideModels: { slideId: string; fileName: string; sensorsRef: string[] }[];
     };
-    files: TemplateFile[];
+    files: { path: string; data: Blob }[];
     // what was left out
     warnings: string[];
 }

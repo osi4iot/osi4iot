@@ -6,14 +6,12 @@ import pool, { readQuery } from "../../config/dbconfig";
 import IGroup from "../group/interfaces/Group.interface";
 import CreateAssetDto from "./asset.dto";
 import IAsset, { AssetContext } from "./asset.interface";
-import IAssetType from "./assetType.interface";
-import CreateAssetTypeDto from "./assetType.dto";
 import { findGroupGeojsonData } from "../../utils/geolocation.ts/geolocation";
 import { setAssetPlace } from "../place/placeDAL";
 import { getFloorByOrgIdAndFloorNumber } from "../building/buildingDAL";
 import { createTopic } from "../topic/topicDAL";
 import ITopic from "../topic/topic.interface";
-import { createNewSensor, getSensorTypeByPropName } from "../sensor/sensorDAL";
+import { createNewSensor } from "../sensor/sensorDAL";
 import IAssetTopic from "./assetTopic.interface";
 import IMqttDigitalTwinTopicInfo from "../digitalTwin/mqttDigitalTwinTopicInfo.interface";
 import IDigitalTwinTopic from "../digitalTwin/digitalTwinTopic.interface";
@@ -23,246 +21,7 @@ import { logger } from "../../config/winston";
 import { createAssetStateRowOfAsset, deleteAssetStateRowOfAsset } from "./assetStateDAL";
 import { announceAssetGraph, createAssetNode, createMissingGraphNodes, foldersOfAsset, removeEmptyFolders, syncAssetGraph } from "../assetGraph/assetGraphDAL";
 import { CUSTOM_TYPE } from "../../utils/svgIcon";
-
-export const insertAssetType = async (assetTypeData: IAssetType): Promise<IAssetType> => {
-	const queryString = `INSERT INTO platform.asset_type (org_id, asset_type_uid,
-		type, icon_svg_file_name, icon_svg_string, geolocation_mode, marker_svg_file_name,
-		marker_svg_string, is_predefined, asset_state_format, nature, structure, created, updated)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, NOW(), NOW())
-		RETURNING id, org_id AS "orgId",
-		asset_type_uid AS "assetTypeUid", type,
-		icon_svg_file_name AS "iconSvgFileName",
-		icon_svg_string AS "iconSvgString", 
-		geolocation_mode AS "geolocationMode",
-		marker_svg_file_name AS "markerSvgFileName",
-		marker_svg_string  AS "markerSvgString",
-        is_predefined AS "isPredefined",
-		asset_state_format AS "assetStateFormat",
-		nature, structure, created, updated`;
-
-	const result = await pool.query(queryString, [
-		assetTypeData.orgId,
-		assetTypeData.assetTypeUid,
-		assetTypeData.type,
-		assetTypeData.iconSvgFileName,
-		assetTypeData.iconSvgString,
-		assetTypeData.geolocationMode,
-		assetTypeData.markerSvgFileName,
-		assetTypeData.markerSvgString,
-		assetTypeData.isPredefined || false,
-		assetTypeData.assetStateFormat,
-		assetTypeData.nature === "conceptual" ? "conceptual" : "physical",
-		structureJson(assetTypeData.structure) ?? "{}",
-	]);
-	return result.rows[0] as IAssetType;
-};
-
-// the structure of a template as stored (null: not given)
-const structureJson = (value: unknown): string | null =>
-	value === undefined || value === null || value === "" ? null : typeof value === "string" ? value : JSON.stringify(value);
-
-export const updateAssetTypeByPropName = async (
-	propName: string,
-	propValue: string | number,
-	assetType: IAssetType
-): Promise<void> => {
-	const query = `UPDATE platform.asset_type SET type = $1,
-	            icon_svg_file_name = $2, icon_svg_string = $3,
-				marker_svg_file_name = $4, marker_svg_string = $5,
-				geolocation_mode = $6, asset_state_format = $7,
-				nature = COALESCE($9, nature), structure = COALESCE($10::jsonb, structure), updated = NOW()
-				WHERE platform.asset_type.${propName} = $8;`;
-	await pool.query(query, [
-		assetType.type,
-		assetType.iconSvgFileName,
-		assetType.iconSvgString,
-		assetType.markerSvgFileName,
-		assetType.markerSvgString,
-		assetType.geolocationMode,
-		assetType.assetStateFormat,
-		propValue,
-		assetType.nature === "conceptual" || assetType.nature === "physical" ? assetType.nature : null,
-		structureJson(assetType.structure),
-	]);
-};
-
-export const deleteAssetTypeByPropName = async (propName: string, propValue: string | number): Promise<void> => {
-	await pool.query(`DELETE FROM platform.asset_type WHERE ${propName} = $1`, [propValue]);
-};
-
-export const createNewAssetType = async (assetTypeData: CreateAssetTypeDto): Promise<IAssetType> => {
-	const assetTypeUid = nanoid(20).replace(/-/g, "x").replace(/_/g, "X");
-	const assetTypeInput: IAssetType = { ...assetTypeData, assetTypeUid };
-	const newAssetType = await insertAssetType(assetTypeInput);
-	return newAssetType;
-};
-
-export const getAllAssetTypes = async (): Promise<IAssetType[]> => {
-	const response = await readQuery(
-		`SELECT platform.asset_type.id, 
-		platform.asset_type.org_id AS "orgId",
-		platform.asset_type.asset_type_uid AS "assetTypeUid",
-		platform.asset_type.type,
-		platform.asset_type.icon_svg_file_name AS "iconSvgFileName",
-		platform.asset_type.icon_svg_string AS "iconSvgString",
-		platform.asset_type.geolocation_mode AS "geolocationMode",
-		platform.asset_type.marker_svg_file_name AS "markerSvgFileName",
-		platform.asset_type.marker_svg_string AS "markerSvgString",
-		platform.asset_type.asset_state_format AS "assetStateFormat",
-		platform.asset_type.is_predefined AS "isPredefined",
-		platform.asset_type.org_id IS NULL AS "isPlatform",
-		platform.asset_type.nature,
-		platform.asset_type.structure,
-		CASE WHEN platform.asset_type.twin IS NULL THEN NULL ELSE jsonb_build_object(
-			'files', platform.asset_type.twin->'files', 'savedFrom', platform.asset_type.twin->'savedFrom',
-			'savedAt', platform.asset_type.twin->'savedAt', 'description', platform.asset_type.twin->'description',
-			'slides', jsonb_array_length(COALESCE(platform.asset_type.twin->'slideModels', '[]'::jsonb)),
-			'complete', COALESCE(platform.asset_type.twin->'complete', 'true'::jsonb)) END AS "twinSummary",
-		platform.asset_type.created, platform.asset_type.updated
-		FROM platform.asset_type
-		ORDER BY platform.asset_type.id  ASC;`
-	);
-	return response.rows as IAssetType[];
-};
-
-export const getAssetTypesByOrgsIdArray = async (orgsIdArray: number[]): Promise<IAssetType[]> => {
-	const response = await readQuery(
-		`SELECT platform.asset_type.id, 
-		platform.asset_type.org_id AS "orgId",
-		platform.asset_type.asset_type_uid AS "assetTypeUid",
-		platform.asset_type.type,
-		platform.asset_type.icon_svg_file_name AS "iconSvgFileName",
-		platform.asset_type.icon_svg_string AS "iconSvgString",
-		platform.asset_type.geolocation_mode AS "geolocationMode",
-		platform.asset_type.marker_svg_file_name AS "markerSvgFileName",
-		platform.asset_type.marker_svg_string AS "markerSvgString",
-		platform.asset_type.asset_state_format AS "assetStateFormat",
-		platform.asset_type.is_predefined AS "isPredefined",
-		platform.asset_type.org_id IS NULL AS "isPlatform",
-		platform.asset_type.nature,
-		platform.asset_type.structure,
-		CASE WHEN platform.asset_type.twin IS NULL THEN NULL ELSE jsonb_build_object(
-			'files', platform.asset_type.twin->'files', 'savedFrom', platform.asset_type.twin->'savedFrom',
-			'savedAt', platform.asset_type.twin->'savedAt', 'description', platform.asset_type.twin->'description',
-			'slides', jsonb_array_length(COALESCE(platform.asset_type.twin->'slideModels', '[]'::jsonb)),
-			'complete', COALESCE(platform.asset_type.twin->'complete', 'true'::jsonb)) END AS "twinSummary",
-		platform.asset_type.created, platform.asset_type.updated
-		FROM platform.asset_type
-		-- (and the platform's templates, of every organization: org_id NULL, stage G3d)
-		WHERE (platform.asset_type.org_id = ANY($1::bigint[]) OR platform.asset_type.org_id IS NULL)
-		ORDER BY platform.asset_type.id  ASC;`,
-		[orgsIdArray]
-	);
-	return response.rows as IAssetType[];
-};
-
-export const getAssetTypesByOrgId = async (orgId: number): Promise<IAssetType[]> => {
-	const response = await readQuery(
-		`SELECT platform.asset_type.id, 
-			platform.asset_type.org_id AS "orgId",
-			platform.asset_type.asset_type_uid AS "assetTypeUid",
-			platform.asset_type.type,
-			platform.asset_type.icon_svg_file_name AS "iconSvgFileName",
-			platform.asset_type.icon_svg_string AS "iconSvgString",
-			platform.asset_type.geolocation_mode AS "geolocationMode",
-			platform.asset_type.marker_svg_file_name AS "markerSvgFileName",
-			platform.asset_type.marker_svg_string AS "markerSvgString",
-			platform.asset_type.asset_state_format AS "assetStateFormat",
-			platform.asset_type.is_predefined AS "isPredefined",
-		platform.asset_type.org_id IS NULL AS "isPlatform",
-		platform.asset_type.nature,
-		platform.asset_type.structure,
-		CASE WHEN platform.asset_type.twin IS NULL THEN NULL ELSE jsonb_build_object(
-			'files', platform.asset_type.twin->'files', 'savedFrom', platform.asset_type.twin->'savedFrom',
-			'savedAt', platform.asset_type.twin->'savedAt', 'description', platform.asset_type.twin->'description',
-			'slides', jsonb_array_length(COALESCE(platform.asset_type.twin->'slideModels', '[]'::jsonb)),
-			'complete', COALESCE(platform.asset_type.twin->'complete', 'true'::jsonb)) END AS "twinSummary",
-			platform.asset_type.created, platform.asset_type.updated
-			FROM platform.asset_type
-			WHERE (platform.asset_type.org_id = $1 OR platform.asset_type.org_id IS NULL)
-			ORDER BY platform.asset_type.id  ASC;`,
-		[orgId]
-	);
-	return response.rows as IAssetType[];
-};
-
-export const getAssetTypeByPropName = async (
-	orgId: number,
-	propName: string,
-	propValue: string | number
-): Promise<IAssetType> => {
-	const response = await readQuery(
-		`SELECT platform.asset_type.id, 
-		platform.asset_type.org_id AS "orgId",
-		platform.asset_type.asset_type_uid AS "assetTypeUid",
-		platform.asset_type.type,
-		platform.asset_type.icon_svg_file_name AS "iconSvgFileName",
-		platform.asset_type.icon_svg_string AS "iconSvgString",
-		platform.asset_type.geolocation_mode AS "geolocationMode",
-		platform.asset_type.marker_svg_file_name AS "markerSvgFileName",
-		platform.asset_type.marker_svg_string AS "markerSvgString",
-		platform.asset_type.asset_state_format AS "assetStateFormat",
-		platform.asset_type.is_predefined AS "isPredefined",
-		platform.asset_type.org_id IS NULL AS "isPlatform",
-		platform.asset_type.nature,
-		platform.asset_type.structure,
-		CASE WHEN platform.asset_type.twin IS NULL THEN NULL ELSE jsonb_build_object(
-			'files', platform.asset_type.twin->'files', 'savedFrom', platform.asset_type.twin->'savedFrom',
-			'savedAt', platform.asset_type.twin->'savedAt', 'description', platform.asset_type.twin->'description',
-			'slides', jsonb_array_length(COALESCE(platform.asset_type.twin->'slideModels', '[]'::jsonb)),
-			'complete', COALESCE(platform.asset_type.twin->'complete', 'true'::jsonb)) END AS "twinSummary",
-		platform.asset_type.created, platform.asset_type.updated
-		FROM platform.asset_type
-		WHERE platform.asset_type.${propName} = $1 AND
-		(platform.asset_type.org_id = $2 OR platform.asset_type.org_id IS NULL)`,
-		[propValue, orgId]
-	);
-	return response.rows[0] as IAssetType;
-};
-
-export const getAssetTypeByTypeAndOrgId = async (orgId: number, type: string): Promise<IAssetType> => {
-	const response = await readQuery(
-		`SELECT platform.asset_type.id, 
-		platform.asset_type.org_id AS "orgId",
-		platform.asset_type.asset_type_uid AS "assetTypeUid",
-		platform.asset_type.type,
-		platform.asset_type.icon_svg_file_name AS "iconSvgFileName",
-		platform.asset_type.icon_svg_string AS "iconSvgString",
-		platform.asset_type.geolocation_mode AS "geolocationMode",
-		platform.asset_type.marker_svg_file_name AS "markerSvgFileName",
-		platform.asset_type.marker_svg_string AS "markerSvgString",
-		platform.asset_type.asset_state_format AS "assetStateFormat",
-		platform.asset_type.is_predefined AS "isPredefined",
-		platform.asset_type.org_id IS NULL AS "isPlatform",
-		platform.asset_type.nature,
-		platform.asset_type.structure,
-		CASE WHEN platform.asset_type.twin IS NULL THEN NULL ELSE jsonb_build_object(
-			'files', platform.asset_type.twin->'files', 'savedFrom', platform.asset_type.twin->'savedFrom',
-			'savedAt', platform.asset_type.twin->'savedAt', 'description', platform.asset_type.twin->'description',
-			'slides', jsonb_array_length(COALESCE(platform.asset_type.twin->'slideModels', '[]'::jsonb)),
-			'complete', COALESCE(platform.asset_type.twin->'complete', 'true'::jsonb)) END AS "twinSummary",
-		platform.asset_type.created, platform.asset_type.updated
-		FROM platform.asset_type
-		WHERE platform.asset_type.type = $1 AND
-		(platform.asset_type.org_id = $2 OR platform.asset_type.org_id IS NULL)`,
-		[type, orgId]
-	);
-	return response.rows[0] as IAssetType;
-};
-
-export const getNumAssetTypes = async (): Promise<number> => {
-	const result = await readQuery(`SELECT COUNT(*) FROM platform.asset_type;`);
-	return parseInt(result.rows[0].count, 10);
-};
-
-export const getNumAssetTypesByOrgsIdArray = async (orgsIdArray: number[]): Promise<number> => {
-	const result = await readQuery(
-		`SELECT COUNT(*) FROM platform.asset_type
-		WHERE platform.asset_type.org_id = ANY($1::bigint[])`,
-		[orgsIdArray]
-	);
-	return parseInt(result.rows[0].count, 10);
-};
+import { lookOfSensor, measuresPosition, measuresPositionSql } from "../../utils/sensorLook";
 
 // Whether another asset of the group has this description (ignoring case
 // and the spaces around it): assets are chosen by their description.
@@ -288,13 +47,13 @@ const positionOf = (asset: IAsset): string | null =>
 
 export const insertAsset = async (assetData: IAsset): Promise<IAsset> => {
 	const queryString = `INSERT INTO platform.asset (group_id, asset_uid,
-		asset_type_id, description, geolocation, icon_radio, icon_size_factor,
+		description, geolocation, icon_radio, icon_size_factor,
 		context, nature, type_name, icon_svg_file_name, icon_svg_string, marker_svg_string, geolocation_mode,
 		created, updated)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, NOW(), NOW())
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, NOW(), NOW())
 		RETURNING id, group_id AS "groupId",
 		asset_uid AS "assetUid",
-		asset_type_id AS "assetTypeId",
+		type_name AS "assetType", icon_svg_string AS "iconSvgString",
 		description, icon_radio AS "iconRadio",
 		icon_size_factor AS "iconSizeFactor", context, nature,
 		COALESCE(geolocation[0], 0) AS longitude,
@@ -304,15 +63,13 @@ export const insertAsset = async (assetData: IAsset): Promise<IAsset> => {
 	const result = await pool.query(queryString, [
 		assetData.groupId,
 		assetData.assetUid,
-		assetData.assetTypeId,
 		assetData.description,
 		positionOf(assetData),
 		assetData.iconRadio,
 		assetData.iconSizeFactor,
 		assetData.context ?? "asset",
 		assetData.nature ?? "physical",
-		// with a template, the trigger copy_asset_template puts those of the template
-		CUSTOM_TYPE,
+		assetData.assetType || CUSTOM_TYPE,
 		assetData.iconSvgFileName ?? null,
 		assetData.iconSvgString ?? null,
 		assetData.markerSvgString ?? null,
@@ -342,21 +99,6 @@ const announceAssetToPipelines = async (action: "create" | "update", asset: IAss
 	}
 };
 
-// a sensor of a structure without a template: with its own icon (docs/grafo_assets.md §23)
-export const isCustomSensorRef = (sensorRef: { sensorType?: string; iconSvgString?: string }): boolean =>
-	sensorRef.sensorType === CUSTOM_TYPE && !!sensorRef.iconSvgString;
-
-// the sensors whose type the organization of the group does not have: "sensor_1 (Mobile motion)"
-export const checkSensorReferences = async (group: IGroup, assetData: CreateAssetDto): Promise<string[]> => {
-	const wrong: string[] = [];
-	for (const sensorRef of assetData.sensorsRef ?? []) {
-		if (isCustomSensorRef(sensorRef)) continue;
-		const sensorType = await getSensorTypeByPropName(group.orgId, "type", sensorRef.sensorType);
-		if (!sensorType) wrong.push(`${sensorRef.sensorRef} ("${sensorRef.sensorType}")`);
-	}
-	return wrong;
-};
-
 // context: only controlRoom.ts creates the virtual assets (a "context" in the body of a request is ignored)
 export const createNewAsset = async (
 	group: IGroup,
@@ -367,7 +109,7 @@ export const createNewAsset = async (
 	const assetUid = nanoid(20).replace(/-/g, "x").replace(/_/g, "X");
 	const groupId = group.id;
 
-	const assetInput: IAsset = { ...assetData, assetTypeId: assetData.assetTypeId ?? null, groupId, assetUid, context };
+	const assetInput: IAsset = { ...assetData, groupId, assetUid, context };
 	const newAsset = await insertAsset(assetInput);
 
 	const topicsRef = assetData.topicsRef;
@@ -391,10 +133,7 @@ export const createNewAsset = async (
 	for (const sensorRef of sensorsRef) {
 		const sensorUid = nanoid(20).replace(/-/g, "x").replace(/_/g, "X");
 		sensorRef.topicId = assetTopics.filter((assetTopic) => assetTopic.topicRef === sensorRef.topicRef)[0].topicId;
-		const sensorType = await getSensorTypeByPropName(group.orgId, "type", sensorRef.sensorType);
-		// (a custom sensor of a template has none: it has its own icon)
-		sensorRef.sensorTypeId = isCustomSensorRef(sensorRef) ? null : sensorType.id;
-		await createNewSensor(newAsset.id, sensorRef, sensorUid);
+		await createNewSensor(newAsset.id, { ...sensorRef, ...lookOfSensor(sensorRef) }, sensorUid);
 	}
 
 	// its devices, topics and sensors in the asset graph (docs/grafo_assets.md, G2)
@@ -410,7 +149,7 @@ export const createSystemMonitoringAsset = async (
 	const assetUid = nanoid(20).replace(/-/g, "x").replace(/_/g, "X");
 	const groupId = group.id;
 
-	const assetInput: IAsset = { ...assetData, assetTypeId: assetData.assetTypeId ?? null, groupId, assetUid, context: "asset" };
+	const assetInput: IAsset = { ...assetData, groupId, assetUid, context: "asset" };
 	const newAsset = await insertAsset(assetInput);
 
 	const topicsRef = assetData.topicsRef;
@@ -435,16 +174,13 @@ export const createSystemMonitoringAsset = async (
 	for (const sensorRef of sensorsRef) {
 		const sensorUid = nanoid(20).replace(/-/g, "x").replace(/_/g, "X");
 		sensorRef.topicId = assetTopics.filter((assetTopic) => assetTopic.topicRef === sensorRef.topicRef)[0].topicId;
-		const sensorType = await getSensorTypeByPropName(group.orgId, "type", sensorRef.sensorType);
-		sensorRef.sensorTypeId = sensorType.id;
-		await createNewSensor(newAsset.id, sensorRef, sensorUid);
+		await createNewSensor(newAsset.id, { ...sensorRef, ...lookOfSensor(sensorRef) }, sensorUid);
 	}
 
 	return newAsset;
 };
 
 export interface ICustomLook {
-	typeName?: string;
 	iconSvgString?: string;
 	iconSvgFileName?: string;
 	markerSvgString?: string;
@@ -455,27 +191,24 @@ export const updateAssetByPropName = async (
 	propName: string,
 	propValue: string | number,
 	asset: IAsset,
-	// what changes in the look of a custom asset; null: it is not changed here (that of a template, by its trigger)
+	// what changes in its look; null: nothing
 	look: ICustomLook | null = null
 ): Promise<void> => {
 	const query = `UPDATE platform.asset SET description = $1,
 				geolocation = $2, icon_radio = $3,
 				icon_size_factor = $4,
-				asset_type_id = $5, nature = $7,
-				type_name = COALESCE($8, type_name), icon_svg_string = COALESCE($9, icon_svg_string),
-				icon_svg_file_name = COALESCE($10, icon_svg_file_name),
-				marker_svg_string = COALESCE($11, marker_svg_string),
-				geolocation_mode = COALESCE($12, geolocation_mode), updated = NOW()
-				WHERE platform.asset.${propName} = $6;`;
+				nature = $6, icon_svg_string = COALESCE($7, icon_svg_string),
+				icon_svg_file_name = COALESCE($8, icon_svg_file_name),
+				marker_svg_string = COALESCE($9, marker_svg_string),
+				geolocation_mode = COALESCE($10, geolocation_mode), updated = NOW()
+				WHERE platform.asset.${propName} = $5;`;
 	await pool.query(query, [
 		asset.description,
 		positionOf(asset),
 		asset.iconRadio,
 		asset.iconSizeFactor,
-		asset.assetTypeId,
 		propValue,
 		asset.nature ?? "physical",
-		look?.typeName ?? null,
 		look?.iconSvgString ?? null,
 		look?.iconSvgFileName ?? null,
 		look?.markerSvgString ?? null,
@@ -522,7 +255,6 @@ export const getAssetByPropName = async (propName: string, propValue: string | n
 		platform.asset.group_id AS "groupId", platform.asset.asset_uid AS "assetUid",
 		platform.asset.description,
 		platform.asset.type_name AS "assetType",
-		platform.asset.asset_type_id AS "assetTypeId",
 		platform.asset.icon_svg_string AS "iconSvgString",
 		platform.asset.marker_svg_string AS "markerSvgString",
 		platform.asset.floor_id AS "floorId", platform.asset.space_id AS "spaceId",
@@ -550,7 +282,6 @@ export const getAllAssets = async (): Promise<IAsset[]> => {
 		platform.asset.group_id AS "groupId", platform.asset.asset_uid AS "assetUid",
 		platform.asset.description,
 		platform.asset.type_name AS "assetType",
-		platform.asset.asset_type_id AS "assetTypeId",
 		platform.asset.icon_svg_string AS "iconSvgString",
 		platform.asset.marker_svg_string AS "markerSvgString",
 		platform.asset.floor_id AS "floorId", platform.asset.space_id AS "spaceId",
@@ -582,7 +313,6 @@ export const getAssetsByGroupId = async (groupId: number): Promise<IAsset[]> => 
 		platform.asset.group_id AS "groupId", platform.asset.asset_uid AS "assetUid",
 		platform.asset.description,
 		platform.asset.type_name AS "assetType",
-		platform.asset.asset_type_id AS "assetTypeId",
 		platform.asset.icon_svg_string AS "iconSvgString",
 		platform.asset.marker_svg_string AS "markerSvgString",
 		platform.asset.floor_id AS "floorId", platform.asset.space_id AS "spaceId",
@@ -611,7 +341,6 @@ export const getAssetsByGroupsIdArray = async (groupsIdArray: number[]): Promise
 		platform.asset.group_id AS "groupId", platform.asset.asset_uid AS "assetUid",
 		platform.asset.description,
 		platform.asset.type_name AS "assetType",
-		platform.asset.asset_type_id AS "assetTypeId",
 		platform.asset.icon_svg_string AS "iconSvgString",
 		platform.asset.marker_svg_string AS "markerSvgString",
 		platform.asset.floor_id AS "floorId", platform.asset.space_id AS "spaceId",
@@ -649,7 +378,6 @@ export const getAssetsByOrgId = async (orgId: number): Promise<IAsset[]> => {
 		platform.asset.group_id AS "groupId", platform.asset.asset_uid AS "assetUid",
 		platform.asset.description,
 		platform.asset.type_name AS "assetType",
-		platform.asset.asset_type_id AS "assetTypeId",
 		platform.asset.icon_svg_string AS "iconSvgString",
 		platform.asset.marker_svg_string AS "markerSvgString",
 		platform.asset.floor_id AS "floorId", platform.asset.space_id AS "spaceId",
@@ -793,35 +521,27 @@ export const getAssetTopicsByDigitalTwinId = async (digitalTwinId: number): Prom
 	return response.rows as IDigitalTwinTopic[];
 };
 
-// the sensor types that give a position: a conceptual asset has none (docs/grafo_assets.md §18)
-export const GEOLOCATION_SENSOR_TYPES = ["Mobile geolocation", "Geolocation"];
-
-// The geolocation sensors of some assets: "sensor_1 of Taxi 01"
+// The sensors of some assets that give a position (a conceptual asset has none; docs/grafo_assets.md §18): "sensor_1 of Taxi 01"
 export const geolocationSensorsOfAssets = async (assetIds: number[]): Promise<string[]> => {
 	if (assetIds.length === 0) return [];
 	const result = await pool.query<{ sensorRef: string; description: string }>(
 		`SELECT s.sensor_ref AS "sensorRef", a.description
 		FROM platform.sensor s
 		JOIN platform.asset a ON a.id = s.asset_id
-		WHERE s.asset_id = ANY($1::bigint[]) AND s.type_name = ANY($2::text[])
+		WHERE s.asset_id = ANY($1::bigint[]) AND ${measuresPositionSql("s")}
 		ORDER BY a.description, s.sensor_ref`,
-		[assetIds, GEOLOCATION_SENSOR_TYPES]
+		[assetIds]
 	);
 	return result.rows.map((row) => `${row.sensorRef} of ${row.description}`);
 };
 
-// Why a sensor of a type cannot be on an asset: a conceptual asset (and its subassets, of its nature) has no position,
-// so no geolocation sensors (docs/grafo_assets.md §18). "" when it can.
-export const conceptualAssetSensorProblem = async (assetId: number, sensorTypeId: unknown): Promise<string> => {
-	const result = await pool.query<{ nature: string; type: string | null }>(
-		`SELECT a.nature, st.type FROM platform.asset a
-		LEFT JOIN platform.sensor_type st ON st.id = $2
-		WHERE a.id = $1`,
-		[assetId, Number(sensorTypeId) || 0]
-	);
-	const row = result.rows[0];
-	if (!row || row.nature !== "conceptual" || !GEOLOCATION_SENSOR_TYPES.includes(row.type ?? "")) return "";
-	return `A conceptual asset has no position: it cannot have a sensor of type "${row.type}"`;
+// Why a sensor cannot be on an asset: a conceptual asset (and its subassets, of its nature) has no position, so no sensor
+// that gives it (docs/grafo_assets.md §18). "" when it can.
+export const conceptualAssetSensorProblem = async (assetId: number, measurements: unknown): Promise<string> => {
+	if (!measuresPosition(measurements)) return "";
+	const result = await pool.query<{ nature: string }>(`SELECT nature FROM platform.asset WHERE id = $1`, [assetId]);
+	if (result.rows[0]?.nature !== "conceptual") return "";
+	return "A conceptual asset has no position: it cannot have a sensor that measures its longitude and latitude";
 };
 
 // The subassets of a root follow its nature: a conceptual one loses its position, a physical one starts at its root's

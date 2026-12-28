@@ -1,4 +1,4 @@
-// The digital twin of each root asset (docs/grafo_assets.md §22.3, stage G4b): made with the asset (its template's,
+// The digital twin of each root asset (docs/grafo_assets.md §22.3, stage G4b): made with the asset (that of its file,
 // or this one: the default pipeline, which stores the asset's measurements, and an empty viewer), removed with it,
 // removed when the asset becomes a subasset (by itself when it was never touched, else after a confirmation) and made
 // again when a subasset becomes a root asset.

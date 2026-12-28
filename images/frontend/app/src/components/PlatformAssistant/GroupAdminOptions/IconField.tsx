@@ -1,5 +1,5 @@
-// The icon of a custom asset or sensor (docs/grafo_assets.md §23): one of the library, one the organization already uses,
-// or an SVG file.
+// The icon of a custom asset or sensor (docs/grafo_assets.md §23): one of the library, which has also
+// those the organization brought, or an SVG file.
 import { ChangeEvent, FC, useMemo, useRef, useState } from "react";
 import styled from "styled-components";
 import { Upload } from "lucide-react";
@@ -47,11 +47,10 @@ const Grid = styled.div`
     max-height: 168px;
     overflow-y: auto;
 
-    h3 {
+    p {
         grid-column: 1 / -1;
         margin: 4px 0 0;
         font-size: 12px;
-        font-weight: 400;
         color: ${c.textMuted};
     }
     button {
@@ -90,10 +89,8 @@ const IconField: FC<{
     const [query, setQuery] = useState("");
     const file = useRef<HTMLInputElement>(null);
     const text = query.trim().toLowerCase();
-    const [ofOrg, ofLibrary] = useMemo(
-        () => [own, libraryIcons(use)].map((icons) => icons.filter((i) => !text || i.name.toLowerCase().includes(text))),
-        [own, use, text],
-    );
+    // one library: the icons that the organization brought (SVG files) are in it, first
+    const icons = useMemo(() => [...own, ...libraryIcons(use)].filter((i) => !text || i.name.toLowerCase().includes(text)), [own, use, text]);
     const upload = async (e: ChangeEvent<HTMLInputElement>) => {
         const chosen = e.target.files?.[0];
         e.target.value = "";
@@ -103,7 +100,7 @@ const IconField: FC<{
         onProblem(problem);
         if (!problem) onChange({ name: chosen.name, svg });
     };
-    const button = (icon: LibraryIcon, key: string) => (
+    const button = (icon: LibraryIcon, key: number) => (
         <button key={key} type="button" title={icon.name} aria-label={icon.name} aria-pressed={icon.svg === value.svg} onClick={() => onChange(icon)}>
             <img src={imageOf(icon.svg)} alt="" />
         </button>
@@ -123,11 +120,8 @@ const IconField: FC<{
                 <input ref={file} type="file" accept=".svg,image/svg+xml" aria-label="SVG file of the icon" hidden onChange={(e) => void upload(e)} />
             </div>
             <Grid>
-                {ofOrg.length > 0 && <h3>Used in the organization</h3>}
-                {ofOrg.map((i, n) => button(i, `own ${n}`))}
-                {ofOrg.length > 0 && ofLibrary.length > 0 && <h3>Library</h3>}
-                {ofLibrary.map((i) => button(i, i.name))}
-                {ofOrg.length + ofLibrary.length === 0 && <h3>No icon has that name: it may be an SVG file</h3>}
+                {icons.map(button)}
+                {icons.length === 0 && <p>No icon has that name: it may be an SVG file</p>}
             </Grid>
         </Box>
     );

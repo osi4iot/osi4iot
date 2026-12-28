@@ -307,13 +307,3 @@ export const sensorMeasurementsString = (data: { measurements?: unknown; payload
 	delete data.payloadJsonSchema;
 	return measurementsString(value);
 };
-
-// Same for a sensor type (defaultMeasurements / defaultPayloadJsonSchema).
-export const sensorTypeMeasurementsString = (data: {
-	defaultMeasurements?: unknown;
-	defaultPayloadJsonSchema?: unknown;
-}): string => {
-	const value = data.defaultMeasurements ?? data.defaultPayloadJsonSchema;
-	delete data.defaultPayloadJsonSchema;
-	return measurementsString(value);
-};

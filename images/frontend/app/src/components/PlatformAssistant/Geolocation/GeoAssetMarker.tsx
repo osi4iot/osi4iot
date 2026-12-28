@@ -1,8 +1,6 @@
-import { findAssetType } from "./typeLookup";
 import { FC, useEffect, useState } from "react";
 import { Marker } from "react-leaflet";
 import { StyledTooltip as Tooltip } from "./Tooltip";
-import { IAssetType } from "../TableColumns/assetTypesColumns";
 import { IAsset } from "../TableColumns/assetsColumns";
 import { AssetIconMarker } from "./AssetIconMarker";
 import { IBuilding } from "../TableColumns/buildingsColumns";
@@ -18,7 +16,6 @@ interface GeoAssetMarkerProps {
     selectAssetMarker: (select: boolean) => void;
     // opens the Viewer of its digital twin; false: it has none
     openAsset: (asset: IAsset) => boolean;
-    assetTypes: IAssetType[];
     own: OrgPlaces | undefined;
     // its site: that of the floor it starts in, or the main one of its organization
     siteId: number | null;
@@ -33,7 +30,6 @@ const GeoAssetMarker: FC<GeoAssetMarkerProps> = ({
     selectAsset,
     selectAssetMarker,
     openAsset,
-    assetTypes,
     own,
     siteId,
     selectPlace,
@@ -41,7 +37,6 @@ const GeoAssetMarker: FC<GeoAssetMarkerProps> = ({
     digitalTwinsState,
     sensorsState,
 }) => {
-    const look = findAssetType(assetTypes, asset);
     const assetGroup = groups.find((group) => group.id === asset.groupId);
     const [status, setStatus] = useState("unknown");
     const sensorStateFiltered = sensorsState.filter((sensor) => sensor.assetId === asset.id);
@@ -65,7 +60,7 @@ const GeoAssetMarker: FC<GeoAssetMarkerProps> = ({
         <Marker
             position={[asset.latitude, asset.longitude]}
             eventHandlers={{ click: clickHandler }}
-            icon={AssetIconMarker(status, look.markerSvgString, look.iconSvgString)}
+            icon={AssetIconMarker(status, asset.markerSvgString ?? "", asset.iconSvgString ?? "")}
         >
             <Tooltip sticky opacity={1}>
                 <span style={{ fontWeight: "bold" }}>{`Asset_${asset.assetUid}`}</span>

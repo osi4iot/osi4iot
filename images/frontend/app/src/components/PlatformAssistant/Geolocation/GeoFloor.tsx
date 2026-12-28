@@ -7,7 +7,6 @@ import { LatLngTuple } from "leaflet";
 import { areaOf } from "../../../tools/placeGeometry";
 import { GroupFloor } from "../GroupAdminOptions/assetPlace";
 import { IAsset } from "../TableColumns/assetsColumns";
-import { IAssetType, isTemplateOfOrg } from "../TableColumns/assetTypesColumns";
 import { IGroupManaged } from "../TableColumns/groupsManagedColumns";
 import { SpaceNames } from "../Utils/FloorPlan";
 import GeoAssets from "./GeoAssets";
@@ -37,7 +36,6 @@ interface GeoFloorProps {
     assets: IAsset[];
     // also the subassets: for the state of the spaces
     allAssets: IAsset[];
-    assetTypes: IAssetType[];
     assetSelected: IAsset | null;
     selectAsset: (assetSelected: IAsset | null) => void;
     selectAssetMarker: (select: boolean) => void;
@@ -58,7 +56,6 @@ const GeoFloor: FC<GeoFloorProps> = ({
     selectSpace,
     assets,
     allAssets,
-    assetTypes,
     assetSelected,
     selectAsset,
     selectAssetMarker,
@@ -70,7 +67,6 @@ const GeoFloor: FC<GeoFloorProps> = ({
     // the largest first: a hall may surround rooms, which are clicked over it
     const spaces = useMemo(() => [...floor.spaces].sort((a, b) => areaOf(b.geometry) - areaOf(a.geometry)), [floor]);
     const seen = (a: IAsset): boolean => a.orgId === orgId && (!groupSelected || a.groupId === groupSelected.id) && seenInFloor(spots[a.id], floor.floor);
-    const assetTypesOfOrg = useMemo(() => assetTypes.filter((t) => isTemplateOfOrg(t, orgId)), [assetTypes, orgId]);
 
     // (the one chosen by its marker, wherever it is)
     const drawn = assets.filter((a) => seen(a) || a.id === assetSelected?.id);
@@ -125,7 +121,6 @@ const GeoFloor: FC<GeoFloorProps> = ({
             <SpaceNames spaces={spaces} avoid={drawn.map((a) => ({ latitude: a.latitude, longitude: a.longitude, radius: a.iconRadio }))} />
             <GeoAssets
                 {...ofAssets}
-                assetTypeDataArray={assetTypesOfOrg}
                 assetDataArray={drawn}
                 assetSelected={assetSelected}
                 selectAsset={selectAsset}

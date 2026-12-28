@@ -7,7 +7,6 @@ import { IDigitalTwinState, ISensorState } from "./GeolocationContainer";
 import { IBuilding } from "../TableColumns/buildingsColumns";
 import { IFloor } from "../TableColumns/floorsColumns";
 import GeoBuildingWithState from "./GeoBuildingWithState";
-import { IAssetType } from "../TableColumns/assetTypesColumns";
 import { IAsset } from "../TableColumns/assetsColumns";
 import GeoAssetMarker from "./GeoAssetMarker";
 
@@ -22,7 +21,6 @@ interface GeoBuildingsProps {
     groups: IGroupManaged[];
     digitalTwinsState: IDigitalTwinState[];
     sensorsState: ISensorState[];
-    assetTypes: IAssetType[];
     assetsWithMarker: IAsset[];
     selectAsset: (assetSelected: IAsset | null) => void;
     assetMarkerSelected: boolean;
@@ -41,7 +39,6 @@ const GeoBuildings: FC<GeoBuildingsProps> = ({
     groups,
     digitalTwinsState,
     sensorsState,
-    assetTypes,
     assetsWithMarker,
     selectAsset,
     assetMarkerSelected,
@@ -82,7 +79,6 @@ const GeoBuildings: FC<GeoBuildingsProps> = ({
                         selectAsset={selectAsset}
                         selectAssetMarker={selectAssetMarker}
                         openAsset={openAsset}
-                        assetTypes={assetTypes}
                         selectPlace={selectPlace}
                         groups={groups}
                         digitalTwinsState={digitalTwinsState}

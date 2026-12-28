@@ -8,8 +8,6 @@ export default interface ISensor {
 	sensorUid: string;
 	sensorRef: string;
 	sensorType?: string;
-	// its template; null: a custom sensor, or its template was deleted
-	sensorTypeId: number | null;
 	iconSvgString?: string;
 	iconSvgFileName?: string;
 	topicId: number;

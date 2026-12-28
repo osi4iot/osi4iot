@@ -31,7 +31,7 @@ import LastMeasurementsForTopicsIdArrayDto from "./lastMeasurmentsForTopicsIdArr
 import { getMqttTopicsInfoFromIdArray } from "../topic/topicDAL";
 import { generateSqlTopic } from "../digitalTwin/digitalTwinDAL";
 import SensorMeasurementsWithPaginationDto from "./sensorMeasurementsWithPagination.dto";
-import { getAllGeolocationSensors, getGeolocationSensorsByGroupsIdArray, getSensorByPropName, getSensorTypeByPropName } from "../sensor/sensorDAL";
+import { getAllGeolocationSensors, getGeolocationSensorsByGroupsIdArray, getSensorByPropName } from "../sensor/sensorDAL";
 import { tablePath, toMeasurements, valueAtPath, withValueAtPath, withoutValueAtPath } from "../../utils/measurements/measurements";
 import SensorMeasurementRequestBodyDto from "./sensorMeasurementRequestBody.dto";
 import DeleteSensorMeasurementsBeforeDateDto from "./deleteSensorMeasurementsBeforeDate.dto";
@@ -227,12 +227,8 @@ class MeasurementController implements IController {
 			const sensor = await getSensorByPropName("id", sensorId);
 			if (!sensor) throw new ItemNotFoundException(req, res, "The sensor", "id", sensorId);
 			const topic = `Topic_${sensor.topicUid}`;
-			// campo de los mensajes: uno de los que mide el sensor (o su tipo), por defecto el primero
-			let sensorMeasurements = toMeasurements(sensor.measurements);
-			if (Object.keys(sensorMeasurements).length === 0) {
-				const sensorType = await getSensorTypeByPropName(sensor.orgId, "id", sensor.sensorTypeId);
-				sensorMeasurements = toMeasurements(sensorType?.defaultMeasurements);
-			}
+			// campo de los mensajes: uno de los que mide el sensor, por defecto el primero
+			const sensorMeasurements = toMeasurements(sensor.measurements);
 			const measurementKeys = Object.keys(sensorMeasurements);
 			const requestedKey = req.body.payloadKey as string | undefined;
 			const payloadKey = requestedKey && measurementKeys.includes(requestedKey) ? requestedKey : measurementKeys[0];

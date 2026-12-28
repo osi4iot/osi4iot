@@ -67,8 +67,6 @@ export const ORG_ADMIN_OPTIONS = {
     ORGS_MANAGED: "Orgs Managed",
     ORG_USERS: "Orgs users",
     GROUPS: "Groups",
-    SENSOR_TYPES: "Sensor types",
-    ASSET_TYPES: "Asset types",
     AI_USAGE: "AI usage",
     FEM_USAGE: "FEM usage",
     DATA_PROVIDERS: "Data providers"
@@ -109,18 +107,6 @@ export const GROUPS_MANAGED_OPTIONS = {
     EDIT_GROUP_MANAGED: "Edit group managed",
     CREATE_GROUP_MEMBERS: "Create group members",
     REMOVE_ALL_GROUP_MEMBERS: "Remove all group members",
-}
-
-export const ASSET_TYPES_OPTIONS = {
-    TABLE: "Table",
-    CREATE_ASSET_TYPE: "Create asset type",
-    EDIT_ASSET_TYPE: "Edit asset type",
-}
-
-export const SENSOR_TYPES_OPTIONS = {
-    TABLE: "Table",
-    CREATE_SENSOR_TYPE: "Create sensor type",
-    EDIT_SENSOR_TYPE: "Edit sensor type",
 }
 
 export const ASSET_S3_FOLDER_OPTIONS = {

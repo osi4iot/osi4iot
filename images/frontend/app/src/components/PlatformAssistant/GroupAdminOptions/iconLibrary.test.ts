@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { iconOfSource, sensorSourcesOf } from "./sensorSources";
 import { DEFAULT_ICON, iconFileProblem, iconImage, libraryIcons, ownIcons } from "./iconLibrary";
 
 describe("the icon library", () => {
@@ -10,11 +11,15 @@ describe("the icon library", () => {
             for (const { name, svg } of icons) {
                 expect(iconFileProblem(svg), name).toBeNull();
                 expect(svg, name).toMatch(/<(path|circle|rect|ellipse|polygon|g)[ >]/);
-                expect(svg, name).not.toMatch(/undefined|\[object|stroke=|currentColor/);
+                expect(svg, name).not.toMatch(/undefined|\[object|currentColor/);
             }
+            // each icon once, also those of the platform, which are in the same library
+            expect(new Set(icons.map((i) => i.svg)).size).toBe(icons.length);
         }
         expect(libraryIcons("sensor")[0].svg).toBe(DEFAULT_ICON.sensor.svg);
-        expect(libraryIcons("asset").map((i) => i.name)).toContain("Local shipping");
+        expect(libraryIcons("asset").map((i) => i.name)).toEqual(expect.arrayContaining(["Local shipping", "Truck", "Temperature"]));
+        for (const source of [...sensorSourcesOf("dev2dtm"), ...sensorSourcesOf("dev2pdb_wt")]) expect(iconOfSource(source), source.type).toBeDefined();
+        expect(sensorSourcesOf("dev2pdb").map((s) => s.type)).toEqual(["Geolocation", "Photo camera", "Video camera"]);
     });
 
     it("adds those of the organization, one of each", () => {

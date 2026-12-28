@@ -1,202 +1,20 @@
-import { nanoid } from "nanoid";
 import pool, { readQuery } from "../../config/dbconfig";
 import CreateSensorDto from "./sensor.dto";
 import ISensor from "./sensor.interface";
 import ISensorState from "./sensorState.interface";
-import ISensorType from "./sensorType.interface";
-import CreateSensorTypeDto from "./sensorType.dto";
 import natsClient from "../../config/natsConfig";
-import { sensorMeasurementsString, sensorTypeMeasurementsString } from "../../utils/measurements/measurements";
+import { sensorMeasurementsString } from "../../utils/measurements/measurements";
 import { refreshTopicsMessageSchema, topicIdsOfSensors } from "../topic/messageSchema";
 import { CUSTOM_TYPE } from "../../utils/svgIcon";
-
-export const insertSensorType = async (sensorTypeData: ISensorType): Promise<ISensorType> => {
-	const queryString = `INSERT INTO platform.sensor_type (org_id, sensor_type_uid,
-		type, icon_svg_file_name, icon_svg_string, default_measurements, is_predefined, created, updated)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, NOW(), NOW())
-		RETURNING id, org_id AS "orgId",
-		sensor_type_uid AS "assetTypeUid", type,
-		icon_svg_file_name AS "iconSvgFileName",
-		icon_svg_string AS "iconSvgString", 
-		default_measurements AS "defaultMeasurements",
-        is_predefined AS "isPredefined",
-		created, updated`;
-
-	const result = await pool.query(queryString, [
-		sensorTypeData.orgId,
-		sensorTypeData.sensorTypeUid,
-		sensorTypeData.type,
-		sensorTypeData.iconSvgFileName,
-		sensorTypeData.iconSvgString,
-		sensorTypeMeasurementsString(sensorTypeData),
-		sensorTypeData.isPredefined || false,
-	]);
-	return result.rows[0] as ISensorType;
-};
-
-export const updateSensorTypeByPropName = async (
-	propName: string,
-	propValue: string | number,
-	sensorType: ISensorType
-): Promise<void> => {
-	const query = `UPDATE platform.sensor_type SET type = $1,
-	            icon_svg_file_name = $2, icon_svg_string = $3,
-				default_measurements = $4,
-				updated = NOW()
-				WHERE platform.sensor_type.${propName} = $5;`;
-	await pool.query(query, [
-		sensorType.type,
-		sensorType.iconSvgFileName,
-		sensorType.iconSvgString,
-		sensorTypeMeasurementsString(sensorType),
-		propValue,
-	]);
-	// el esquema de los tópicos de sus sensores usa las medidas del tipo cuando el sensor no tiene
-	await refreshTopicsMessageSchema(
-		await topicIdsOfSensors(
-			`sensor_type_id IN (SELECT id FROM platform.sensor_type WHERE platform.sensor_type.${propName} = $1)`,
-			[propValue]
-		)
-	);
-};
-
-export const createNewSensorType = async (sensorTypeData: CreateSensorTypeDto): Promise<ISensorType> => {
-	const sensorTypeUid = nanoid(20).replace(/-/g, "x").replace(/_/g, "X");
-	const sensorTypeInput: ISensorType = {
-		...sensorTypeData,
-		sensorTypeUid,
-		defaultMeasurements: sensorTypeMeasurementsString(sensorTypeData),
-	};
-	const newSensorType = await insertSensorType(sensorTypeInput);
-	return newSensorType;
-};
-
-export const deleteSensorTypeByPropName = async (propName: string, propValue: string | number): Promise<void> => {
-	await pool.query(`DELETE FROM platform.sensor_type WHERE ${propName} = $1`, [propValue]);
-};
-
-export const getAllSensorTypes = async (): Promise<ISensorType[]> => {
-	const response = await readQuery(
-		`SELECT platform.sensor_type.id, 
-		platform.sensor_type.org_id AS "orgId",
-		platform.sensor_type.sensor_type_uid AS "sensorTypeUid",
-		platform.sensor_type.type,
-		platform.sensor_type.icon_svg_file_name AS "iconSvgFileName",
-		platform.sensor_type.icon_svg_string AS "iconSvgString",
-		platform.sensor_type.default_measurements AS "defaultMeasurements",
-		platform.sensor_type.is_predefined AS "isPredefined",
-		platform.sensor_type.created, platform.sensor_type.updated
-		FROM platform.sensor_type
-		ORDER BY platform.sensor_type.id  ASC;`
-	);
-	return response.rows as ISensorType[];
-};
-
-export const getSensorTypesByOrgsIdArray = async (orgsIdArray: number[]): Promise<ISensorType[]> => {
-	const response = await readQuery(
-		`SELECT platform.sensor_type.id, 
-		platform.sensor_type.org_id AS "orgId",
-		platform.sensor_type.sensor_type_uid AS "sensorTypeUid",
-		platform.sensor_type.type,
-		platform.sensor_type.icon_svg_file_name AS "iconSvgFileName",
-		platform.sensor_type.icon_svg_string AS "iconSvgString",
-		platform.sensor_type.default_measurements AS "defaultMeasurements",
-		platform.sensor_type.is_predefined AS "isPredefined",
-		platform.sensor_type.created, platform.sensor_type.updated
-		FROM platform.sensor_type
-		WHERE platform.sensor_type.org_id = ANY($1::bigint[])
-		ORDER BY platform.sensor_type.id  ASC;`,
-		[orgsIdArray]
-	);
-	return response.rows as ISensorType[];
-};
-
-export const getSensorTypesByOrgId = async (orgId: number): Promise<ISensorType[]> => {
-	const response = await readQuery(
-		`SELECT platform.sensor_type.id, 
-		platform.sensor_type.org_id AS "orgId",
-		platform.sensor_type.sensor_type_uid AS "sensorTypeUid",
-		platform.sensor_type.type,
-		platform.sensor_type.icon_svg_file_name AS "iconSvgFileName",
-		platform.sensor_type.icon_svg_string AS "iconSvgString",
-		platform.sensor_type.default_measurements AS "defaultMeasurements",
-		platform.sensor_type.is_predefined AS "isPredefined",
-		platform.sensor_type.created, platform.sensor_type.updated
-		FROM platform.sensor_type
-		WHERE platform.sensor_type.org_id = $1
-		ORDER BY platform.sensor_type.id  ASC;`,
-		[orgId]
-	);
-	return response.rows as ISensorType[];
-};
-
-export const getSensorTypeByPropName = async (
-	orgId: number,
-	propName: string,
-	propValue: string | number
-): Promise<ISensorType> => {
-	const response = await readQuery(
-		`SELECT platform.sensor_type.id, 
-		platform.sensor_type.org_id AS "orgId",
-		platform.sensor_type.sensor_type_uid AS "sensorTypeUid",
-		platform.sensor_type.type,
-		platform.sensor_type.icon_svg_file_name AS "iconSvgFileName",
-		platform.sensor_type.icon_svg_string AS "iconSvgString",
-		platform.sensor_type.default_measurements AS "defaultMeasurements",
-		platform.sensor_type.is_predefined AS "isPredefined",
-		platform.sensor_type.created, platform.sensor_type.updated
-		FROM platform.sensor_type
-		WHERE platform.sensor_type.${propName} = $1 AND
-		platform.sensor_type.org_id = $2`,
-		[propValue, orgId]
-	);
-	return response.rows[0] as ISensorType;
-};
-
-export const getSensorTypeByTypeAndOrgId = async (orgId: number, type: string): Promise<ISensorType> => {
-	const response = await readQuery(
-		`SELECT platform.sensor_type.id, 
-		platform.sensor_type.org_id AS "orgId",
-		platform.sensor_type.sensor_type_uid AS "sensorTypeUid",
-		platform.sensor_type.type,
-		platform.sensor_type.icon_svg_file_name AS "iconSvgFileName",
-		platform.sensor_type.icon_svg_string AS "iconSvgString",
-		platform.sensor_type.default_measurements AS "defaultMeasurements",
-		platform.sensor_type.is_predefined AS "isPredefined",
-		platform.sensor_type.created, platform.sensor_type.updated
-		FROM platform.sensor_type
-		WHERE platform.sensor_type.type = $1 AND
-		platform.sensor_type.org_id = $2`,
-		[type, orgId]
-	);
-	return response.rows[0] as ISensorType;
-};
-
-export const getNumASensorTypes = async (): Promise<number> => {
-	const result = await readQuery(`SELECT COUNT(*) FROM platform.sensor_type;`);
-	return parseInt(result.rows[0].count, 10);
-};
-
-export const getNumSensorTypesByOrgsIdArray = async (orgsIdArray: number[]): Promise<number> => {
-	const result = await readQuery(
-		`SELECT COUNT(*) FROM platform.sensor_type
-		WHERE platform.sensor_type.org_id = ANY($1::bigint[])`,
-		[orgsIdArray]
-	);
-	return parseInt(result.rows[0].count, 10);
-};
-
-export const sensorName = (assetName: string, sensorType: string): string => {
-	return `${assetName.replace(/ /g, "_")}_${sensorType.replace(/ /g, "_")}`;
-};
+import { measuresPositionSql } from "../../utils/sensorLook";
 
 export const insertSensor = async (sensorData: Partial<ISensor>): Promise<ISensor> => {
 	const queryString = `INSERT INTO platform.sensor (asset_id,
-		sensor_uid, sensor_type_id, sensor_ref, topic_id, description,
+		sensor_uid, sensor_ref, topic_id, description,
 		measurements, type_name, icon_svg_file_name, icon_svg_string, created, updated)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, NOW(), NOW())
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NOW(), NOW())
 		RETURNING  id, asset_id AS "assetId", sensor_uid AS "sensorUid",
-		sensor_type_id AS "sensorTypeId", sensor_ref AS "sensorRef", 
+		sensor_ref AS "sensorRef", 
 		topic_id AS "topicId", description,
 		measurements,
 		created, updated`;
@@ -204,13 +22,11 @@ export const insertSensor = async (sensorData: Partial<ISensor>): Promise<ISenso
 	const result = await pool.query(queryString, [
 		sensorData.assetId,
 		sensorData.sensorUid,
-		sensorData.sensorTypeId,
 		sensorData.sensorRef,
 		sensorData.topicId,
 		sensorData.description,
 		sensorMeasurementsString(sensorData),
-		// with a template, the trigger copy_sensor_template puts those of the template
-		CUSTOM_TYPE,
+		sensorData.sensorType || CUSTOM_TYPE,
 		sensorData.iconSvgFileName ?? null,
 		sensorData.iconSvgString ?? null,
 	]);
@@ -222,23 +38,20 @@ export const updateSensorByPropName = async (
 	propName: string,
 	propValue: string | number,
 	sensor: ISensor,
-	// what changes in the look of a custom sensor; null: that of its template
-	look: { typeName?: string; iconSvgString?: string; iconSvgFileName?: string } | null = null
+	// what changes in its look; null: nothing
+	look: { iconSvgString?: string; iconSvgFileName?: string } | null = null
 ): Promise<void> => {
 	const previousTopicIds = await topicIdsOfSensors(`platform.sensor.${propName} = $1`, [propValue]);
 	const query = `UPDATE platform.sensor SET description = $1,
-				sensor_type_id = $2, topic_id = $3,
-				measurements = $4, type_name = COALESCE($6, type_name),
-				icon_svg_string = COALESCE($7, icon_svg_string),
-				icon_svg_file_name = COALESCE($8, icon_svg_file_name), updated = NOW()
-				WHERE platform.sensor.${propName} = $5;`;
+				topic_id = $2, measurements = $3,
+				icon_svg_string = COALESCE($5, icon_svg_string),
+				icon_svg_file_name = COALESCE($6, icon_svg_file_name), updated = NOW()
+				WHERE platform.sensor.${propName} = $4;`;
 	await pool.query(query, [
 		sensor.description,
-		sensor.sensorTypeId,
 		sensor.topicId,
 		sensorMeasurementsString(sensor),
 		propValue,
-		look?.typeName ?? null,
 		look?.iconSvgString ?? null,
 		look?.iconSvgFileName ?? null,
 	]);
@@ -283,7 +96,6 @@ export const getSensorByPropName = async (propName: string, propValue: string | 
 		platform.sensor.sensor_ref AS "sensorRef",
 		platform.sensor.type_name AS "sensorType",
 		platform.sensor.icon_svg_string AS "iconSvgString",
-		platform.sensor.sensor_type_id AS "sensorTypeId",
 		platform.sensor.topic_id AS "topicId",
 		platform.topic.topic_uid AS "topicUid",
 		platform.asset_topic.topic_ref AS "topicRef",
@@ -313,7 +125,6 @@ export const getAllSensors = async (): Promise<ISensor[]> => {
 		platform.sensor.sensor_ref AS "sensorRef",
 		platform.sensor.type_name AS "sensorType",
 		platform.sensor.icon_svg_string AS "iconSvgString",
-		platform.sensor.sensor_type_id AS "sensorTypeId",
 		platform.sensor.topic_id AS "topicId",
 		platform.topic.topic_uid AS "topicUid",
 		platform.asset_topic.topic_ref AS "topicRef",
@@ -348,7 +159,6 @@ export const getSensorsByGroupId = async (groupId: number): Promise<ISensor[]> =
 		platform.sensor.sensor_ref AS "sensorRef",
 		platform.sensor.type_name AS "sensorType",
 		platform.sensor.icon_svg_string AS "iconSvgString",
-		platform.sensor.sensor_type_id AS "sensorTypeId",
 		platform.sensor.topic_id AS "topicId",
 		platform.topic.topic_uid AS "topicUid",
 		platform.asset_topic.topic_ref AS "topicRef",
@@ -380,7 +190,6 @@ export const getSensorsByAssetId = async (assetId: number): Promise<ISensor[]> =
 		platform.sensor.sensor_ref AS "sensorRef",
 		platform.sensor.type_name AS "sensorType",
 		platform.sensor.icon_svg_string AS "iconSvgString",
-		platform.sensor.sensor_type_id AS "sensorTypeId",
 		platform.sensor.topic_id AS "topicId",
 		platform.topic.topic_uid AS "topicUid",
 		platform.asset_topic.topic_ref AS "topicRef",
@@ -412,7 +221,6 @@ export const getSensorsByGroupsIdArray = async (groupsIdArray: number[]): Promis
 		platform.sensor.sensor_ref AS "sensorRef",
 		platform.sensor.type_name AS "sensorType",
 		platform.sensor.icon_svg_string AS "iconSvgString",
-		platform.sensor.sensor_type_id AS "sensorTypeId",
 		platform.sensor.topic_id AS "topicId",
 		platform.topic.topic_uid AS "topicUid",
 		platform.asset_topic.topic_ref AS "topicRef",
@@ -444,7 +252,6 @@ export const getSensorsByOrgId = async (orgId: number): Promise<ISensor[]> => {
 		platform.sensor.sensor_ref AS "sensorRef",
 		platform.sensor.type_name AS "sensorType",
 		platform.sensor.icon_svg_string AS "iconSvgString",
-		platform.sensor.sensor_type_id AS "sensorTypeId",
 		platform.sensor.topic_id AS "topicId",
 		platform.topic.topic_uid AS "topicUid",
 		platform.asset_topic.topic_ref AS "topicRef",
@@ -476,7 +283,6 @@ export const getAllGeolocationSensors = async (): Promise<ISensor[]> => {
 		platform.sensor.sensor_ref AS "sensorRef",
 		platform.sensor.type_name AS "sensorType",
 		platform.sensor.icon_svg_string AS "iconSvgString",
-		platform.sensor.sensor_type_id AS "sensorTypeId",
 		platform.sensor.topic_id AS "topicId",
 		platform.topic.topic_uid AS "topicUid",
 		platform.topic.topic_type AS "topicType",
@@ -490,10 +296,10 @@ export const getAllGeolocationSensors = async (): Promise<ISensor[]> => {
 		INNER JOIN platform.topic ON platform.topic.id = platform.sensor.topic_id
 		INNER JOIN platform.asset_topic ON platform.topic.id = platform.asset_topic.topic_id
 		WHERE platform.asset.geolocation_mode = $1 AND 
-		(platform.sensor.type_name = $2 OR platform.sensor.type_name = $3)
+		${measuresPositionSql("platform.sensor")}
 		ORDER BY platform.sensor.asset_id ASC,
 		platform.sensor.sensor_ref ASC;`,
-		["dynamic", "Mobile geolocation", "Geolocation"]
+		["dynamic"]
 	);
 	return response.rows as ISensor[];
 };
@@ -510,7 +316,6 @@ export const getGeolocationSensorsByGroupsIdArray = async (groupsIdArray: number
 		platform.sensor.sensor_ref AS "sensorRef",
 		platform.sensor.type_name AS "sensorType",
 		platform.sensor.icon_svg_string AS "iconSvgString",
-		platform.sensor.sensor_type_id AS "sensorTypeId",
 		platform.sensor.topic_id AS "topicId",
 		platform.topic.topic_uid AS "topicUid",
 		platform.topic.topic_type AS "topicType",
@@ -525,10 +330,10 @@ export const getGeolocationSensorsByGroupsIdArray = async (groupsIdArray: number
 		INNER JOIN platform.asset_topic ON platform.topic.id = platform.asset_topic.topic_id
 		WHERE platform.asset.group_id = ANY($1::bigint[]) AND
 		platform.asset.geolocation_mode = $2 AND 
-		(platform.sensor.type_name = $3 OR platform.sensor.type_name = $4)
+		${measuresPositionSql("platform.sensor")}
 		ORDER BY platform.sensor.asset_id ASC,
 		platform.sensor.sensor_ref ASC;`,
-		[groupsIdArray, "dynamic", "Mobile geolocation", "Geolocation"]
+		[groupsIdArray, "dynamic"]
 	);
 	return response.rows as ISensor[];
 };
@@ -546,7 +351,6 @@ export const getGeolocationSensorsOfAssets = async (assetIds: number[]): Promise
 		platform.sensor.sensor_ref AS "sensorRef",
 		platform.sensor.type_name AS "sensorType",
 		platform.sensor.icon_svg_string AS "iconSvgString",
-		platform.sensor.sensor_type_id AS "sensorTypeId",
 		platform.sensor.topic_id AS "topicId",
 		platform.topic.topic_uid AS "topicUid",
 		platform.topic.topic_type AS "topicType",
@@ -561,10 +365,10 @@ export const getGeolocationSensorsOfAssets = async (assetIds: number[]): Promise
 		INNER JOIN platform.asset_topic ON platform.topic.id = platform.asset_topic.topic_id
 		WHERE platform.asset.id = ANY($1::bigint[]) AND
 		platform.asset.geolocation_mode = $2 AND 
-		(platform.sensor.type_name = $3 OR platform.sensor.type_name = $4)
+		${measuresPositionSql("platform.sensor")}
 		ORDER BY platform.sensor.asset_id ASC,
 		platform.sensor.sensor_ref ASC;`,
-		[assetIds, "dynamic", "Mobile geolocation", "Geolocation"]
+		[assetIds, "dynamic"]
 	);
 	return response.rows as ISensor[];
 };

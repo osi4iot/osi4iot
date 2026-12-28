@@ -29,7 +29,6 @@ export interface ISeriesSensor {
 	description: string;
 	topicUid: string;
 	measurements: unknown;
-	defaultMeasurements: unknown;
 }
 
 // the sensors of the group among ids (the others are left out)
@@ -37,12 +36,10 @@ export const getSeriesSensors = async (groupId: number, ids: number[]): Promise<
 	const result = await readQuery<ISeriesSensor>(
 		`SELECT platform.sensor.id, platform.sensor.description,
 		platform.topic.topic_uid AS "topicUid",
-		platform.sensor.measurements,
-		platform.sensor_type.default_measurements AS "defaultMeasurements"
+		platform.sensor.measurements
 		FROM platform.sensor
 		INNER JOIN platform.asset ON platform.sensor.asset_id = platform.asset.id
 		INNER JOIN platform.topic ON platform.topic.id = platform.sensor.topic_id
-		LEFT JOIN platform.sensor_type ON platform.sensor_type.id = platform.sensor.sensor_type_id
 		WHERE platform.asset.group_id = $1 AND platform.sensor.id = ANY($2::bigint[])`,
 		[groupId, ids]
 	);

@@ -15,6 +15,7 @@ import {
     ChevronsDownUp,
     ChevronsUpDown,
     Copy,
+    Download,
     ExternalLink,
     MoreHorizontal,
     FolderPlus,
@@ -66,6 +67,7 @@ import {
     assetOfNode,
 } from "./assetGraphModel";
 import { Confirmation, ConfirmPanel, MenuAction, NameForm, NameFormProps, NodeMenu } from "./AssetGraphPanels";
+import { downloadAsset } from "./assetFileTransfer";
 import GraphAssetForm, { AssetFormMode } from "./GraphAssetForm";
 import GraphTwinSettings from "./GraphTwinSettings";
 import { GraphSensorForm, GraphTopicForm, SensorFormMode, TopicFormMode } from "./GraphTopicSensorForms";
@@ -159,6 +161,9 @@ const Counts = styled.span`
     color: ${c.textMuted};
     font-size: 12px;
 `;
+
+// what is made by hand has no type of its own
+const hasType = (type: string | undefined): boolean => !!type && type !== "Custom";
 
 const AssetGraphContainer: FC = () => {
     const { accessToken, refreshToken } = useAuthState();
@@ -462,35 +467,10 @@ const AssetGraphContainer: FC = () => {
         void write(() => http().put(`${api(groupId)}/measures/${selected.nodeUid}`, { assetNodeUid }, axiosAuth(accessToken) as any));
     };
 
-    // Save as template (stage G3b): a template of the organization with this asset's look, topics, sensors and devices
-    const saveAsTemplate = () => {
+    // the asset with all it has, as a .zip that makes it again in another group or platform (docs/grafo_assets.md §26)
+    const download = () => {
         if (!groupId || !selected || selected.kind !== "asset" || !selected.assetId) return;
-        const asset = selected;
-        setPanel({
-            type: "name",
-            title: `Save ${asset.name} as a template`,
-            help: "A template of the organization with its look, topics, sensors, devices, folders, subassets and digital twin.",
-            label: "Name of the template",
-            initial: asset.name.slice(0, 40),
-            maxLength: 40,
-            submit: "Save",
-            allowInitial: true,
-            onSubmit: async (type) => {
-                try {
-                    const { data } = await http().post(
-                        `${protocol}://${domainName}/admin_api/asset_type_from_asset/${groupId}/${asset.assetId}`,
-                        { type },
-                        axiosAuth(accessToken) as any,
-                    );
-                    toast.success((data as { message?: string }).message ?? "Template saved");
-                    reloadTable("assetTypes");
-                    setPanel(null);
-                    return null;
-                } catch (e) {
-                    return reason(e);
-                }
-            },
-        });
+        void downloadAsset(groupId, { id: Number(selected.assetId), name: selected.name }, { http, config: (type) => axiosAuth(accessToken, type) });
     };
 
     // the devices (stage G2b): a new one under an asset, rename, disable, a new password, delete one without topics
@@ -958,7 +938,7 @@ const AssetGraphContainer: FC = () => {
                                             {node.kind === "asset" && node.isSubasset && <span className="tag">subasset</span>}
                                             {isConceptualNode(node) && <span className="tag">conceptual</span>}
                                             {node.kind === "topic" && node.topicType && <span className="tag">{node.topicType}</span>}
-                                            {node.kind === "sensor" && node.sensorType && <span className="tag">{node.sensorType}</span>}
+                                            {node.kind === "sensor" && hasType(node.sensorType) && <span className="tag">{node.sensorType}</span>}
                                             {isPlaceNode(node) && node.place !== "none" && <span className="tag">{node.place}</span>}
                                             {node.kind === "folder" && !isDrawnNode(node) && node.parentUid === null && <span className="tag">group</span>}
                                             {node.kind === "asset" && (node.digitalTwinIds?.length ?? 0) > 0 && <span className="tag">digital twin</span>}
@@ -1090,7 +1070,7 @@ const AssetGraphContainer: FC = () => {
                             onSelect={setSelectedUid}
                             device={deviceActions}
                             onMeasures={setMeasures}
-                            onSaveTemplate={saveAsTemplate}
+                            onDownload={download}
                             onEditAsset={() => editNode(selected)}
                             onMeasurements={() => setPanel({ type: "measurements", sensorUid: selected.sensorUid ?? "" })}
                             onOpenTwin={() => openTwin(selected)}
@@ -1168,7 +1148,7 @@ const NodeDetails: FC<{
     onSelect: (uid: string) => void;
     device: DeviceActions;
     onMeasures: (assetNodeUid: string) => void;
-    onSaveTemplate: () => void;
+    onDownload: () => void;
     onEditAsset: () => void;
     onMeasurements: () => void;
     onOpenTwin: () => void;
@@ -1188,7 +1168,7 @@ const NodeDetails: FC<{
     onSelect,
     device,
     onMeasures,
-    onSaveTemplate,
+    onDownload,
     onEditAsset,
     onMeasurements,
     onOpenTwin,
@@ -1272,11 +1252,11 @@ const NodeDetails: FC<{
                         <dt>Sensor</dt>
                         <dd>
                             {node.sensorRef}
-                            {node.sensorType ? ` · ${node.sensorType}` : ""}
+                            {hasType(node.sensorType) ? ` · ${node.sensorType}` : ""}
                         </dd>
                     </>
                 )}
-                {node.assetType && (
+                {hasType(node.assetType) && (
                     <>
                         <dt>Type</dt>
                         <dd>{node.assetType}</dd>
@@ -1391,9 +1371,11 @@ const NodeDetails: FC<{
                             <button type="button" onClick={() => device.create()}>
                                 <Plus size={14} /> New device
                             </button>
-                            <button type="button" onClick={onSaveTemplate} title="A template of the organization with its look, topics, sensors and devices">
-                                <Copy size={14} /> Save as template
-                            </button>
+                            {!node.isSubasset && (
+                                <button type="button" onClick={onDownload} title="The asset with its devices, topics, sensors, subassets and digital twin, to load it in another group or platform">
+                                    <Download size={14} /> Download (.zip)
+                                </button>
+                            )}
                             <button type="button" onClick={onDelete}>
                                 <Trash2 size={14} /> Delete…
                             </button>

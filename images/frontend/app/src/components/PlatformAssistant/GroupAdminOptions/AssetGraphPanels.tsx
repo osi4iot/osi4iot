@@ -1,5 +1,5 @@
 // The forms of the side panel of the asset graph page (stage G4a, docs/grafo_assets.md §22): a name to give (a new
-// folder or device, a rename, a template), a change to confirm that says what it takes with it, and the menu of what
+// folder or device, a rename), a change to confirm that says what it takes with it, and the menu of what
 // can be made in a node (the + button of a row and the menu of the right button).
 import { FC, FormEvent, useEffect, useRef, useState } from "react";
 import styled from "styled-components";
@@ -53,11 +53,9 @@ export const NameForm: FC<{
     help?: string;
     submit: string;
     maxLength?: number;
-    // the name it starts with may be sent as it is (a template named as its asset)
-    allowInitial?: boolean;
     onSubmit: (name: string) => Promise<string | null>;
     onCancel: () => void;
-}> = ({ title, label, initial = "", help, submit, maxLength = 190, allowInitial = false, onSubmit, onCancel }) => {
+}> = ({ title, label, initial = "", help, submit, maxLength = 190, onSubmit, onCancel }) => {
     const [name, setName] = useState(initial);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -91,7 +89,7 @@ export const NameForm: FC<{
                 <button type="button" onClick={onCancel}>
                     Cancel
                 </button>
-                <button type="submit" disabled={busy || !name.trim() || (!allowInitial && name.trim() === initial.trim())}>
+                <button type="submit" disabled={busy || !name.trim() || name.trim() === initial.trim()}>
                     {submit}
                 </button>
             </div>
@@ -106,7 +104,6 @@ export interface NameFormProps {
     help?: string;
     submit: string;
     maxLength?: number;
-    allowInitial?: boolean;
     onSubmit: (name: string) => Promise<string | null>;
 }
 

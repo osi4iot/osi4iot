@@ -90,7 +90,7 @@ const makeAccount = async (root: string, mark: string) => {
 	const group = await one(`SELECT * FROM platform."group" WHERE org_id = $1`, [org.id]);
 	await must(`${mark}: a topic`, call(token, "POST", `/topic/${group.id}`, { topicType: "dev2pdb", description: `${mark} topic`, natsAccessControl: "Pub & Sub" }));
 	await must(`${mark}: an asset`, call(token, "POST", `/asset/${group.id}`, {
-		assetTypeId: null, description: `${mark} asset`, iconRadio: 1, iconSizeFactor: 1, longitude: 2.113, latitude: 41.383, nature: "physical", iconSvgFileName: "x.svg",
+		description: `${mark} asset`, iconRadio: 1, iconSizeFactor: 1, longitude: 2.113, latitude: 41.383, nature: "physical", iconSvgFileName: "x.svg",
 		iconSvgString: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="#555"/></svg>',
 	}));
 	await must(`${mark}: a ML model`, call(token, "POST", `/ml_model/${group.id}`, { mlModelUid: `${mark}${run}`, description: `${mark} model` }));
@@ -100,7 +100,7 @@ const makeAccount = async (root: string, mark: string) => {
 		mark, token, accountId, org, group, asset,
 		logins: { admin: admin.login, org: orgAdmin.login, editor: editor.login, viewer: viewer.login },
 		building: await first("building"), floor: await first("floor"), space: await first("space"), topic: await first("topic"),
-		assetType: await first("asset_type"), sensorType: await first("sensor_type"), sensor: await first("sensor"), node: await first("asset_graph_node"),
+		sensor: await first("sensor"), node: await first("asset_graph_node"),
 		twin: await first("digital_twin"), channel: await first("notification_channel"), folder: await first("s3_folder"), model: await first("ml_model"),
 		userId: (await one(`SELECT id FROM platform."user" WHERE login = $1`, [viewer.login])).id,
 		site, organization,
@@ -128,7 +128,7 @@ const withoutSites = async (root: string): Promise<void> => {
 	check("bare: it has no site and no mobile asset", org.building_id === null && (await assets()) === 0, [org, await assets()]);
 	const group = await one(`SELECT id FROM platform."group" WHERE org_id = $1 ORDER BY id LIMIT 1`, [org.id]);
 	const asset = (description: string, nature: string, longitude: number, latitude: number) => call(token, "POST", `/asset/${group.id}`, {
-		assetTypeId: null, description, iconRadio: 1, iconSizeFactor: 1, longitude, latitude, nature, iconSvgFileName: "x.svg",
+		description, iconRadio: 1, iconSizeFactor: 1, longitude, latitude, nature, iconSvgFileName: "x.svg",
 		iconSvgString: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="#555"/></svg>',
 	});
 	await must("bare: a conceptual asset", asset("Idea", "conceptual", 0, 0));
@@ -180,12 +180,65 @@ const routes = (): { method: string; path: string }[] => {
 	return found;
 };
 
+// An asset taken to a file and made again with it: with its devices, sensors, subassets and the files and pipeline of its twin
+const assetFiles = async (a: Account, b: Account): Promise<void> => {
+	const json = async (token: string, url: string): Promise<any> => JSON.parse((await call(token, "GET", url)).text);
+	const icon = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4" fill="#0a5"/></svg>';
+	const topic = (topicRef: string) => ({ topicRef, topicType: "dev2pdb", description: "Data", natsAccessControl: "Pub & Sub" });
+	const first = await json(a.token, `/asset_file/${a.group.id}/${a.asset.id}`);
+	check("the file of an asset", first.format === "osi4iot-asset" && first.asset.description === a.asset.description && first.twin !== null, first);
+	const scene = JSON.stringify({ elements: [], appState: {} });
+	// (its first node with another name: the default pipeline has not it)
+	const nodes = JSON.parse(first.twin.pipelineFileData);
+	const pipelineFileData = JSON.stringify([{ ...nodes[0], name: "Of the file" }, ...nodes.slice(1)]);
+	const file = {
+		...first,
+		twin: { ...first.twin, pipelineFileData },
+		asset: { ...first.asset, type: "Pump", iconSvgString: icon, markerSvgString: icon.replace("circle", "ellipse") },
+		structure: {
+			topicsRef: [topic("dev2pdb_1"), topic("dev2pdb_2")],
+			sensorsRef: [
+				{ sensorRef: "sensor_1", topicRef: "dev2pdb_1", sensorType: "Temperature", description: "Known, without icon nor measurements" },
+				{ sensorRef: "sensor_2", topicRef: "dev2pdb_2", sensorType: "Rare", description: "Own", iconSvgString: icon, measurements: '{"rare":{"type":"number","label":"Rare","units":"-"}}' },
+			],
+			devices: [{ name: "PLC", topicsRef: ["dev2pdb_1"] }],
+			folders: [{ path: ["North"] }],
+			subassets: [{ name: "Valve", folder: ["North"], iconSvgString: icon, geolocationMode: "dynamic", topicsRef: [topic("dev2pdb_1")], sensorsRef: [], devices: [] as object[] }],
+		},
+		files: [{ path: "slides/s1/canvas/scene.json", size: scene.length }],
+	};
+	const body = { description: "From a file", iconSvgString: icon, iconRadio: 1, iconSizeFactor: 1, longitude: 2.113, latitude: 41.383, nature: "physical", geolocationMode: "static", file };
+	const made = await must("an asset is made with a file", call(a.token, "POST", `/asset/${a.group.id}`, body));
+	const { assetId, withFiles } = JSON.parse(made.text);
+	check("its twin waits for its files", withFiles === true, made);
+	const form = new FormData();
+	form.append("file", new Blob([scene]), "scene.json");
+	const part = `${api}/asset_file_part/${a.group.id}/${assetId}?path=${encodeURIComponent("slides/s1/canvas/scene.json")}`;
+	const sent = await fetch(part, { method: "POST", headers: { Authorization: `Bearer ${a.token}` }, body: form });
+	check("a file of its twin is uploaded", sent.status === 200, sent.status);
+	await must("and its pipeline starts", call(a.token, "POST", `/asset_file_done/${a.group.id}/${assetId}`, { twin: file.twin }));
+	const back = await json(a.token, `/asset_file/${a.group.id}/${assetId}`);
+	const own = back.structure;
+	check("its type and icon", back.asset.type === "Pump" && /circle/.test(back.asset.iconSvgString) && /ellipse/.test(back.asset.markerSvgString), back.asset);
+	check("its topics and devices", own.topicsRef.length === 2 && own.devices.some((d: any) => d.name === "PLC" && d.topicsRef.join() === "dev2pdb_1"), own.devices);
+	check("a known sensor has its icon and measurements", /<svg/.test(own.sensorsRef[0]?.iconSvgString) && "temperature" in JSON.parse(own.sensorsRef[0].measurements), own.sensorsRef[0]);
+	check("another keeps its own", own.sensorsRef[1]?.sensorType === "Rare" && /circle/.test(own.sensorsRef[1].iconSvgString) && "rare" in JSON.parse(own.sensorsRef[1].measurements), own.sensorsRef[1]);
+	check("its folder and subasset", own.folders?.[0]?.path.join() === "North" && own.subassets?.[0]?.name === "Valve" && own.subassets[0].geolocationMode === "dynamic" && own.subassets[0].folder.join() === "North", own.subassets);
+	check("the files of its twin", back.files.length === 1 && back.files[0].path === "slides/s1/canvas/scene.json", back.files);
+	check("its pipeline", JSON.parse(back.twin.pipelineFileData)[0].name === "Of the file", back.twin.pipelineFileData.slice(0, 300));
+	await refused("a file that is not of an asset", call(a.token, "POST", `/asset/${a.group.id}`, { ...body, description: "Bad", file: { format: "x" } }));
+	await refused("a file with a script in an icon", call(a.token, "POST", `/asset/${a.group.id}`, { ...body, description: "Bad", file: { ...file, structure: { ...file.structure, sensorsRef: [{ ...file.structure.sensorsRef[1], iconSvgString: "<svg><script/></svg>" }] } } }));
+	await refused("a file with a path out of the twin", call(a.token, "POST", `/asset/${a.group.id}`, { ...body, description: "Bad", file: { ...file, files: [{ path: "slides/../../x", size: 1 }] } }));
+	await refused("the file of an asset of B", call(a.token, "GET", `/asset_file/${a.group.id}/${b.asset.id}`));
+	const intoB = await fetch(part.replace(`/${assetId}?`, `/${b.asset.id}?`), { method: "POST", headers: { Authorization: `Bearer ${a.token}` }, body: form });
+	check("nor a file to the twin of B", intoB.status >= 400 && intoB.status < 500, intoB.status);
+	await must("the asset of the file is deleted", call(a.token, "DELETE", `/asset/${a.group.id}/id/${assetId}`, { confirm: true }));
+};
+
 // The path of a route with what is of `other`; `own`: with the organization and the group of the caller, and the rest of
 // `other`; suffix: after the ids of `other` (parseInt reads 12 in "12x")
 const fill = (route: string, other: Account, own?: Account, suffix = ""): string => {
 	const itemOf = (): any => {
-		if (route.startsWith("/asset_type")) return other.assetType;
-		if (route.startsWith("/sensor_type")) return other.sensorType;
 		if (route.startsWith("/asset_s3")) return other.folder;
 		if (route.startsWith("/sensor")) return other.sensor;
 		if (route.startsWith("/topic")) return other.topic;
@@ -199,19 +252,19 @@ const fill = (route: string, other: Account, own?: Account, suffix = ""): string
 	const values: Record<string, unknown> = {
 		orgId: (own ?? other).org.id, groupId: (own ?? other).group.id, accountId: (own ?? other).accountId, userId: other.userId, propName: "id",
 		propValue: itemOf()?.id, assetId: other.asset.id, digitalTwinId: other.twin?.id, nodeUid: other.node?.node_uid, floorId: other.floor.id,
-		buildingId: other.building.id, spaceId: other.space?.id, topicId: other.topic.id, assetTypeId: other.assetType.id, mlModelId: other.model?.id, id: other.channel?.id,
+		buildingId: other.building.id, spaceId: other.space?.id, topicId: other.topic.id, mlModelId: other.model?.id, id: other.channel?.id,
 		login: other.logins.viewer, whoToRemove: "allNotOrgAdminUsers", provider: "aemet", folderName: other.folder?.foldername, fileName: "a.txt",
 		folder: "3dModel", date: "2026-01-01", initDate: "2026-01-01", finalDate: "2026-12-31", skillName: "test", refreshTokenId: 1, telegramUserId: 1, eventId: 1, jobId: 1, token: "x",
 	};
 	return route.replace(/:(\w+)/g, (_, name: string) =>
-		encodeURIComponent(String(values[name] ?? 1) + (/^(assetId|digitalTwinId|topicId|assetTypeId|mlModelId|propValue|floorId|buildingId|spaceId|userId|id)$/.test(name) ? suffix : ""))
+		encodeURIComponent(String(values[name] ?? 1) + (/^(assetId|digitalTwinId|topicId|mlModelId|propValue|floorId|buildingId|spaceId|userId|id)$/.test(name) ? suffix : ""))
 	);
 };
 
 // A body that most routes accept, with what is of `other` in its references
 const anyBody = (other: Account): object => ({
 	name: "taken", acronym: "TAKEN", description: "taken", text: "taken", role: "Admin", buildingId: Number(other.building.id), buildingIds: [Number(other.building.id)],
-	mainBuildingId: Number(other.building.id), confirm: true, mode: "all", places: [], topicType: "dev2pdb", natsAccessControl: "None", assetTypeId: null,
+	mainBuildingId: Number(other.building.id), confirm: true, mode: "all", places: [], topicType: "dev2pdb", natsAccessControl: "None",
 	iconRadio: 1, iconSizeFactor: 1, longitude: 1, latitude: 1, sensorRef: "x", topicId: Number(other.topic.id), type: "taken", isPredefined: false,
 	users: [], membersArray: [], groupMembersArray: [], limit: 1, monthlyTokenLimit: 1, timezone: "UTC", llmEnabled: false, gpuUsageEnabled: false,
 	telegramEnabled: false, telegramInvitationLink: "x", telegramChatId: "x", geoJsonData: other.site.geoJsonData, groupAdminDataArray: [], key: "x",
@@ -287,7 +340,6 @@ const main = async (): Promise<void> => {
 		["group_members/user_managed", (r) => r.groupId, Number(a.group.id)], ["organizations/user_groups_managed", (r) => r.id, orgA], ["organizations/user_groups_viewable", (r) => r.id, orgA],
 		["organization_users/user_groups_managed", (r) => r.orgId, orgA], ["buildings/user_groups_managed", (r) => r.id, Number(a.building.id)],
 		["building_floors/user_groups_managed", (r) => r.buildingId, Number(a.building.id)], ["building_spaces/user_groups_managed", (r) => r.buildingId, Number(a.building.id)],
-		["asset_types/user_managed", (r) => r.orgId ?? orgA, orgA], ["sensor_types/user_managed", (r) => r.orgId ?? orgA, orgA],
 		["assets/user_managed", (r) => r.orgId, orgA], ["asset_topics/user_managed", () => 0, 0], ["sensors/user_managed", (r) => r.orgId, orgA], ["topics/user_managed", (r) => r.orgId, orgA],
 		["digital_twins/user_managed", (r) => r.orgId, orgA], ["digital_twins_state/user_managed", (r) => r.orgId, orgA], ["sensors_state/user_managed", (r) => r.orgId, orgA],
 		["ml_models/user_managed", (r) => r.orgId, orgA], ["asset_s3_folders_with_history/user_managed", (r) => r.orgId, orgA],
@@ -299,8 +351,7 @@ const main = async (): Promise<void> => {
 		const [mine, all] = [await json(a.token, `/${list}?orgId=${orgA}`), await json(a.token, `/${list}`)];
 		check(`${list}: A sees the same with its organization`, mine.length === all.length, [mine.length, all.length]);
 		const others = await json(a.token, `/${list}?orgId=${orgB}`);
-		// (the templates of the platform are of everyone)
-		check(`${list}: and nothing of that of B`, others.every((r: any) => r.orgId === null || r.orgId === undefined) && (others.length === 0 || /_types/.test(list)), others.length);
+		check(`${list}: and nothing of that of B`, others.length === 0, others.length);
 	}
 	check("a malformed organization is refused", (await call(root, "GET", "/assets/user_managed?orgId=1x")).status === 400);
 
@@ -330,7 +381,7 @@ const main = async (): Promise<void> => {
 	await refused("A moves its floor to the site of B", call(a.token, "PATCH", `/building_floor/${a.floor.id}`, { buildingId: Number(b.building.id) }));
 	await refused("A makes an organization with a name it has", call(a.token, "POST", "/organization", a.organization));
 	await refused("A tries the key of B in its own address", call(a.token, "POST", "/organization_llm_models_preview", { llmProviderType: "openai", llmProviderUrl: "http://a.invalid", orgId: Number(b.org.id) }));
-	await refused("an asset of A with the template of B", call(a.token, "POST", `/asset/${a.group.id}`, { assetTypeId: Number(b.assetType.id), description: "x", iconRadio: 1, iconSizeFactor: 1, longitude: 2.113, latitude: 41.383 }));
+	await assetFiles(a, b);
 	await must("A changes its organization", call(a.token, "PATCH", `/organization/id/${a.org.id}`, { name: "Production 2", femPool: "taken", gpuUsageEnabled: true }));
 	await refused("nor makes it the main one", call(a.token, "PATCH", `/organization/id/${a.org.id}`, { role: "Main" }));
 	const changed = await one("SELECT name, fem_pool, gpu_usage_enabled FROM platform.org WHERE id = $1", [a.org.id]);

@@ -14,7 +14,6 @@ export interface AuthContextProps {
 	expirationDate: string;
 	numOrganizationManaged: number;
 	numGroupsManaged: number; 
-	numAssetTypesManaged: number;
 	numAssetsManaged: number;
 	numSensorsManaged: number;
 	numDigitalTwinsManaged: number;
@@ -29,7 +28,6 @@ export interface AuthActionPayload {
 	refreshToken: string;
 	numOrganizationManaged: number;
 	numGroupsManaged: number;
-	numAssetTypesManaged: number;
 	numAssetsManaged: number;
 	numSensorsManaged: number;
 	numDigitalTwinsManaged: number;

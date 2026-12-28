@@ -23,8 +23,6 @@ import { IUserProfile } from "../components/PlatformAssistant/UserOptions/UserPr
 import { IMlModel } from "../components/PlatformAssistant/TableColumns/mlModelsColumns";
 import { IAsset } from "../components/PlatformAssistant/TableColumns/assetsColumns";
 import { ISensor } from "../components/PlatformAssistant/TableColumns/sensorsColumns";
-import { IAssetType } from "../components/PlatformAssistant/TableColumns/assetTypesColumns";
-import { ISensorType } from "../components/PlatformAssistant/TableColumns/sensorTypesColumns";
 import IAssetTopic from "../components/PlatformAssistant/TableColumns/assetTopics.interface";
 import { IOrganization } from "../components/PlatformAssistant/TableColumns/organizationsColumns";
 import IAssetS3Folder from "../components/PlatformAssistant/TableColumns/assetS3FolderColumns";
@@ -62,12 +60,10 @@ export interface TableTypes {
     groupsManaged: IGroupManaged[];
     groupsViewable: IGroupManaged[];
     groupMembers: IGroupMember[];
-    assetTypes: IAssetType[];
     assets: IAsset[];
     lastGeolocations: IGeolocationMeasurement[];
     assetTopics: IAssetTopic[];
     assetS3Folders: IAssetS3Folder[];
-    sensorTypes: ISensorType[];
     sensors: ISensor[];
     topics: ITopic[];
     digitalTwins: IDigitalTwin[];
@@ -191,12 +187,10 @@ export const TABLE_RESOURCES: { [K in TableName]: TableResource<TableTypes[K]> }
     groupsManaged: { path: "groups/user_managed", ofOrg: true, transform: defaultGroupString },
     groupsViewable: { path: "groups/user_viewable", ofOrg: true, transform: defaultGroupString },
     groupMembers: { path: "group_members/user_managed", ofOrg: true },
-    assetTypes: { path: "asset_types/user_managed", ofOrg: true, transform: predefinedString },
     assets: { path: "assets/user_managed", ofOrg: true },
     lastGeolocations: { path: "measurement_last_of_assets_geolocation/user_managed/", ofOrg: true },
     assetTopics: { path: "asset_topics/user_managed", ofOrg: true },
     assetS3Folders: { path: "asset_s3_folders_with_history/user_managed", ofOrg: true, transform: assetS3FoldersTransform },
-    sensorTypes: { path: "sensor_types/user_managed", ofOrg: true, transform: predefinedString },
     sensors: { path: "sensors/user_managed", ofOrg: true },
     topics: { path: "topics/user_managed", ofOrg: true, transform: topicsTransform },
     digitalTwins: { path: "digital_twins/user_managed", ofOrg: true, transform: digitalTwinsTransform },

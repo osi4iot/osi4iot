@@ -12,7 +12,7 @@ vi.mock("../../../contexts/authContext", () => ({
 vi.mock("../../../state", () => ({ useTable: (name: string) => tables[name] ?? [], reloadTable: (name: string) => reloadTable(name) }));
 vi.mock("react-toastify", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
-import ControlRoomButton, { controlRoomStatus, isControlRoomAssetType, isVirtualAsset } from "./ControlRoomButton";
+import ControlRoomButton, { controlRoomStatus, isVirtualAsset } from "./ControlRoomButton";
 
 describe("Create control room", () => {
     it("knows what exists of a control room", () => {
@@ -27,9 +27,7 @@ describe("Create control room", () => {
         expect(controlRoomStatus(assets, [{ assetId: 3 }], 4, "organization")).toBe("ready");
     });
 
-    it("tells the types and assets of the control rooms", () => {
-        expect(isControlRoomAssetType("Group control room")).toBe(true);
-        expect(isControlRoomAssetType("Machine")).toBe(false);
+    it("tells the assets of the control rooms", () => {
         expect(isVirtualAsset({ context: "organization" })).toBe(true);
         expect(isVirtualAsset({ context: "asset" })).toBe(false);
         expect(isVirtualAsset({})).toBe(false);

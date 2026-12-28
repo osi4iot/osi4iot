@@ -4,8 +4,7 @@
 // an asset says which (platform.asset.context; "asset", a real asset, by default); it is set when the asset is
 // created and never changes. At most one virtual asset of each kind per group (a unique partial index).
 //
-// A virtual asset has its own asset type (one per organization and kind, predefined: not editable nor deletable),
-// with its icon; it is a conceptual asset, without position (it is not on the map); no device topics nor physical sensors, only topics for computed values
+// A virtual asset has the icon and the name of its kind (CONTROL_ROOM_ASSET_TYPES); it is a conceptual asset, without position (it is not on the map); no device topics nor physical sensors, only topics for computed values
 // (dtm2pdb_n: the first one is created with it); and its digital twin has no 3D
 // model), created with it. Only the group's administrators create and delete it (README, "Permissions").
 import { nanoid } from "nanoid";
@@ -13,14 +12,11 @@ import pool from "../../config/dbconfig";
 import { logger } from "../../config/winston";
 import IGroup from "../group/interfaces/Group.interface";
 import IAsset, { AssetContext } from "./asset.interface";
-import IAssetType from "./assetType.interface";
 import CreateAssetDto from "./asset.dto";
 import {
 	createNewAsset,
 	getAssetByPropName,
 	getAssetTopicByAssetIdAndTopicRef,
-	getAssetTypeByTypeAndOrgId,
-	insertAssetType,
 } from "./assetDAL";
 import { getTopicByProp } from "../topic/topicDAL";
 import { createDigitalTwin, getDigitalTwinByProp } from "../digitalTwin/digitalTwinDAL";
@@ -33,7 +29,7 @@ export const ASSET_CONTEXTS: AssetContext[] = ["asset", "group", "organization"]
 export const isVirtualContext = (context: unknown): context is VirtualContext =>
 	context === "group" || context === "organization";
 
-// The asset type of each kind of virtual asset (its icon)
+// The name and the icon of each kind of virtual asset
 export const CONTROL_ROOM_ASSET_TYPES: Record<VirtualContext, { type: string; iconSvgFileName: string; iconSvgString: string }> = {
 	group: {
 		type: "Group control room",
@@ -47,43 +43,9 @@ export const CONTROL_ROOM_ASSET_TYPES: Record<VirtualContext, { type: string; ic
 	},
 };
 
-export const CONTROL_ROOM_TYPE_NAMES = Object.values(CONTROL_ROOM_ASSET_TYPES).map((t) => t.type);
-
-// a type of the virtual assets: not for a real asset, and not editable nor deletable
-export const isControlRoomAssetType = (type: string | undefined): boolean =>
-	!!type && CONTROL_ROOM_TYPE_NAMES.includes(type);
-
-// The asset type of a kind of virtual asset in an organization, created the first time
-export const controlRoomAssetType = async (orgId: number, context: VirtualContext): Promise<IAssetType> => {
-	const kind = CONTROL_ROOM_ASSET_TYPES[context];
-	const existing = await getAssetTypeByTypeAndOrgId(orgId, kind.type);
-	if (existing) return existing;
-	const assetTypeUid = nanoid(20).replace(/-/g, "x").replace(/_/g, "X");
-	const insert = insertAssetType({
-		orgId,
-		assetTypeUid,
-		type: kind.type,
-		iconSvgFileName: kind.iconSvgFileName,
-		iconSvgString: kind.iconSvgString,
-		geolocationMode: "static",
-		markerSvgFileName: "-",
-		markerSvgString: "",
-		assetStateFormat: "{}",
-		nature: "conceptual",
-		isPredefined: true,
-	} as IAssetType);
-	try {
-		return await insert;
-	} catch (error) {
-		// created at the same time by another request (UNIQUE (org_id, type)): that one
-		const again = await pool.query<{ id: number }>(`SELECT id FROM platform.asset_type WHERE org_id = $1 AND type = $2`, [
-			orgId,
-			kind.type,
-		]);
-		if (again.rows[0]) return { ...(await getAssetTypeByTypeAndOrgId(orgId, kind.type)), id: again.rows[0].id };
-		throw error;
-	}
-};
+// the names of what only the platform makes: an asset of a file does not take them
+const RESERVED = [...Object.values(CONTROL_ROOM_ASSET_TYPES).map((t) => t.type), "System monitoring"];
+export const isReservedAssetType = (type: string | undefined): boolean => !!type && RESERVED.includes(type);
 
 interface AssetIdRow {
 	id: number;
@@ -126,10 +88,12 @@ export const createControlRoom = async (
 		const existing = await getDigitalTwinByProp("asset_id", asset.id);
 		if (existing) return null;
 	} else {
-		const assetType = await controlRoomAssetType(group.orgId, context);
+		const kind = CONTROL_ROOM_ASSET_TYPES[context];
 		const description = context === "group" ? `Control room of ${group.acronym}` : `Overview of ${organizationName}`;
 		const assetData: CreateAssetDto = {
-			assetTypeId: assetType.id,
+			assetType: kind.type,
+			iconSvgFileName: kind.iconSvgFileName,
+			iconSvgString: kind.iconSvgString,
 			description: description.slice(0, 190),
 			iconRadio: 1.0,
 			iconSizeFactor: 1.0,

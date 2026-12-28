@@ -9,7 +9,6 @@ export interface ISensor {
     sensorRef: string;
     // copied from its template (stage G3a); the template may have been deleted (null)
     sensorType: string;
-    sensorTypeId: number | null;
     iconSvgString?: string;
     topicId: number;
     topicUid: string;

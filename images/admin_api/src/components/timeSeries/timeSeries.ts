@@ -2,7 +2,7 @@
 // of each bucket. The bucket grows with the range, so a chart never gets more than about `points` points.
 //
 // Pure functions (parsing, bucket, SQL), so they are easy to test.
-import { Measurements, itemPath, toMeasurements } from "../../utils/measurements/measurements";
+import { Measurements, itemPath } from "../../utils/measurements/measurements";
 
 export const MAX_SERIES = 8;
 // a path in an asset's state: keys without dots, slashes, quotes or backslashes, joined by dots
@@ -231,11 +231,6 @@ export const seriesLabel = (
 		return { label: items[series.index] || `${series.field}[${series.index}]`, units: m.units };
 	}
 	return { label: m.label, units: m.units };
-};
-
-export const sensorMeasurements = (own: unknown, ofType: unknown): Measurements => {
-	const measurements = toMeasurements(own);
-	return Object.keys(measurements).length ? measurements : toMeasurements(ofType);
 };
 
 // [t (ms), mean, min, max, count, sum, last, first] rounded to keep the answer small

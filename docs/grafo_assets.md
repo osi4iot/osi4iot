@@ -752,7 +752,7 @@ G2 se entrega en cuatro partes, cada una desplegable por sí sola:
   - Queda para más adelante: las herramientas de gráficos con carpetas (una serie por sensor de la carpeta) y los
     nodos de los pipelines con `path`.
 
-## 21. G3: plantillas (2026-12-24)
+## 21. G3: plantillas (2026-12-24; retiradas, §26)
 
 Decisiones del usuario:
 
@@ -1157,3 +1157,28 @@ hace la plantilla. Los SVG subidos se limpian (pueden llevar código).
 - **Un asset raíz siempre tiene gemelo**: además de al crearlo y al arrancar (§22.3), admin_api revisa cada 5 minutos
   (réplica 1, `scheduleRootTwinsCheck`) los assets de más de 10 minutos sin gemelo (su creación falló o se borró por la
   API) y les da el de por defecto.
+
+## 26. El archivo de un asset, en lugar de las plantillas (2026-12-28)
+
+- **Sin plantillas de assets ni de sensores** (§21 y la parte *From template* de §23 quedan retiradas): ni tablas
+  (`asset_type`, `sensor_type`, `digital_twin_template_copy`), ni páginas, ni rutas. Un asset que sirve de modelo se
+  descarga y se vuelve a cargar.
+- **Un único .zip** con el asset raíz entero: `asset.json` (formato `osi4iot-asset`: el asset; su estructura de topics,
+  sensores, dispositivos, carpetas y subassets, cada uno con su icono; lo que la base guarda de su gemelo; la lista de sus
+  archivos) y `twin/<ruta>`. En lugar de los archivos del gemelo puede llevar un `viewer_data.zip`, que convierte el
+  navegador: así son los de los ejemplos (`digital_twin_examples/build_assets.py`).
+- *Download (.zip)* en el detalle de un asset raíz; *New asset → From file* (arriba del todo o en una carpeta), que
+  rellena el formulario. admin_api (`components/assetFile`): `GET /asset_file`, `GET|POST /asset_file_part?path=`,
+  `POST /asset_file_done`, y el campo `file` de `POST /asset/:groupId`. Se comprueba todo antes de crear nada.
+- El gemelo del archivo recibe sus archivos uno a uno; la conversión de los resultados FEM y el arranque de la pipeline
+  esperan a `asset_file_done`. Si la carga se corta, el asset se borra y se vuelve a cargar.
+- **No va en el archivo**: medidas y datos guardados por la pipeline, documentos de conocimiento, chat de Telegram,
+  contraseñas de los dispositivos y modelos de ML del grupo.
+- `type_name` sigue en assets y sensores, solo como nombre: *Custom* lo hecho a mano (no se enseña), *Mobile*, *System
+  monitoring* y las salas de control. Un sensor de un archivo que solo dice un nombre de la plataforma (*Temperature*)
+  recibe su icono y sus medidas (`utils/sensorLook.ts`).
+- **Un sensor da la posición de su asset si mide `longitude` y `latitude`**, no por el nombre de su tipo. Las cámaras y
+  los sensores del móvil (página *Mobile sensors*) se siguen reconociendo por el nombre, que da el campo *Source* del
+  formulario del sensor.
+- **Una sola librería de iconos**: Material Design, los de la plataforma (`platformIcons.ts`) y los que trajo la
+  organización, sin apartados.

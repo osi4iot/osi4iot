@@ -4,7 +4,6 @@ export interface IAsset {
     groupId: number;
     assetUid: string;
     // the template it was made with (null: it was deleted; the asset keeps its copy)
-    assetTypeId: number | null;
     description: string;
     // copied from its template (stage G3a): the name, icon, marker and geolocation mode
     assetType: string;

@@ -3,7 +3,6 @@ export default interface IComponentsManagedByUser {
 	numAccountsManaged: number;
 	numOrganizationsManaged: number;
 	numGroupsManaged: number;
-	numAssetTypesManaged: number;
 	numAssetsManaged: number;
 	numSensorsManaged: number;
 	numDigitalTwinsManaged: number;

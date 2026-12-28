@@ -1,10 +1,18 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+// jsdom's Blob has no stream() (every browser's has): Node's is used instead
+vi.hoisted(() => {
+    const node = globalThis as unknown as { process: { getBuiltinModule: (id: string) => { Blob: unknown } } };
+    (globalThis as { Blob: unknown }).Blob = node.process.getBuiltinModule("node:buffer").Blob;
+});
 
 const http = { get: vi.fn(), post: vi.fn(), patch: vi.fn() };
 vi.mock("../../../tools/axiosIntance", () => ({ getAxiosInstance: () => http }));
 vi.mock("../../../contexts/authContext", () => ({ useAuthState: () => ({ accessToken: "a", refreshToken: "r" }), useAuthDispatch: () => vi.fn() }));
 vi.mock("react-toastify", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock("../DigitalTwin3DViewer/Workspace/viewerDataApi", () => ({ readModel: vi.fn() }));
+const upload = vi.fn().mockResolvedValue(undefined);
+vi.mock("./assetFileTransfer", () => ({ uploadTwinOfFile: (...a: unknown[]) => upload(...a) }));
 vi.mock("./ComputedTopics", () => ({ default: () => null }));
 vi.mock("./AssetStateHistory", () => ({ default: () => null }));
 let drop: (p: { latitude: number; longitude: number }) => boolean;
@@ -28,10 +36,11 @@ const tables: Record<string, unknown[]> = {
         { id: 101, floorId: 10, buildingId: 1, featureIndex: 2, name: "Store", geometry: box(4, 8) },
     ],
     groupPlaces: [{ groupId: 7, siteIds: [1], mode: "restricted", places: [{ spaceId: 100 }, { spaceId: 101 }] }],
-    assets: [{ id: 3, groupId: 7, orgId: 1, description: "Pump", assetTypeId: null, longitude: 2, latitude: 5, floorId: 10, spaceId: 100, iconRadio: 1, iconSizeFactor: 1, nature: "physical" }],
+    assets: [{ id: 3, groupId: 7, orgId: 1, description: "Pump", longitude: 2, latitude: 5, floorId: 10, spaceId: 100, iconRadio: 1, iconSizeFactor: 1, nature: "physical" }],
 };
 vi.mock("../../../state", () => ({ useTable: (n: string) => tables[n] ?? [], reloadTable: vi.fn() }));
 
+import { buildAssetZip } from "./assetFile";
 import GraphAssetForm, { AssetFormMode } from "./GraphAssetForm";
 
 const edit = { type: "edit", groupId: 7, node: { nodeUid: "n", kind: "asset", name: "Pump", assetId: 3 } } as unknown as AssetFormMode;
@@ -130,5 +139,50 @@ describe("the place of an asset in its form", () => {
         const body = http.post.mock.calls[0][1];
         expect(body).toMatchObject({ floorId: 10, spaceId: 100 });
         expect(body.longitude).toBeCloseTo(2);
+    });
+});
+
+describe("an asset from a file", () => {
+    const icon = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9"><path d="M0 0h9v9z"/></svg>';
+    const file = {
+        format: "osi4iot-asset",
+        version: 1,
+        asset: { description: "Boiler", iconSvgString: icon, nature: "physical", geolocationMode: "dynamic", iconRadio: 0.5, iconSizeFactor: 2 },
+        structure: { topicsRef: [{}], sensorsRef: [{}, {}] },
+        twin: { description: "Boiler" },
+        files: [{ path: "viewerImages/a.png", size: 1 }],
+    };
+    const choose = async (zip: Blob) => {
+        fireEvent.change(screen.getByLabelText("Asset settings"), { target: { value: "file" } });
+        fireEvent.change(screen.getByLabelText("File of the asset"), { target: { files: [Object.assign(zip, { name: "boiler.zip" })] } });
+    };
+    it("fills the form with it, and sends it with what was changed and then the files of its twin", async () => {
+        const { zip } = await buildAssetZip({ getAsset: async () => file, getPart: async () => new Blob(["x"]) });
+        show({ type: "create", groupId: 7, parent: null, rootAsset: null });
+        await choose(zip);
+        await waitFor(() => expect(screen.getByLabelText("Name")).toHaveValue("Boiler"));
+        expect(screen.getByText("It has: 1 topic · 2 sensors · digital twin with 1 file.")).toBeInTheDocument();
+        expect(screen.getByLabelText("Icon ratio (m)")).toHaveValue("0.5");
+        fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Boiler 2" } });
+        http.post.mockResolvedValue({ data: { message: "ok", assetId: 12, digitalTwinId: 5, withFiles: true } });
+        await save("Create");
+        expect(http.post.mock.calls[0][1]).toMatchObject({ description: "Boiler 2", iconSvgString: icon, geolocationMode: "dynamic", iconSizeFactor: 2, file });
+        expect(upload.mock.calls[0].slice(0, 2)).toEqual([7, { id: 12, name: "Boiler 2" }]);
+    });
+    it("asks for the file, and says what is wrong in it", async () => {
+        show({ type: "create", groupId: 7, parent: null, rootAsset: null });
+        fireEvent.change(screen.getByLabelText("Asset settings"), { target: { value: "file" } });
+        fireEvent.change(screen.getByLabelText("Name"), { target: { value: "X" } });
+        await save("Create");
+        expect(screen.getByRole("alert").textContent).toBe("Choose its file");
+        await choose(new Blob(["nope"]));
+        await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("boiler.zip"));
+        expect(http.post).not.toHaveBeenCalled();
+    });
+    it("is not for a subasset nor when an asset is edited", () => {
+        show(edit).unmount();
+        const root = { nodeUid: "n", kind: "asset", name: "Pump", assetId: 3 };
+        show({ type: "create", groupId: 7, parent: root, rootAsset: root } as unknown as AssetFormMode);
+        expect(screen.queryByLabelText("Asset settings")).toBeNull();
     });
 });

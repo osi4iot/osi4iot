@@ -33,7 +33,7 @@ describe("fast refresh", () => {
     });
 
     it("does not cancel a request on its way at a refresh: it skips the refresh", async () => {
-        const options = chartSeriesOptions([{ id: 1, assetId: 7, sensorRef: "sensor_1", sensorTypeId: 1, description: "Rotor", measurements: { rpm: { type: "number", label: "Rotor speed", units: "rpm" } } }] as any, [], 7);
+        const options = chartSeriesOptions([{ id: 1, assetId: 7, sensorRef: "sensor_1", description: "Rotor", measurements: { rpm: { type: "number", label: "Rotor speed", units: "rpm" } } }] as any, 7);
         const NOW = Date.parse("2026-11-09T12:00:00Z");
         const answers: ((v: any) => void)[] = [];
         const signals: AbortSignal[] = [];

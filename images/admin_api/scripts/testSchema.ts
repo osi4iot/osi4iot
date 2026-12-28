@@ -51,15 +51,13 @@ const run = async (db: Pool) => {
 		await q(`INSERT INTO platform.org_building (org_id, building_id) VALUES ($1, $2)`, [org, site]);
 		const group = await id(`INSERT INTO platform."group" (org_id, name, acronym, group_uid) VALUES ($1, 'Workshop', 'WS', $2)`, [org, `g${n}`]);
 		await q(`INSERT INTO platform.group_member (group_id, user_id, role) VALUES ($1, $2, 'Admin')`, [group, user]);
-		const type = await id(`INSERT INTO platform.asset_type (org_id, asset_type_uid, type) VALUES ($1, $2, 'Pump')`, [org, `at${n}`]);
-		const asset = await id(`INSERT INTO platform.asset (group_id, asset_uid, description, asset_type_id, space_id) VALUES ($1, $2, 'Pump 1', $3, $4)`, [group, `a${n}`, type, space]);
+		const asset = await id(`INSERT INTO platform.asset (group_id, asset_uid, description, space_id) VALUES ($1, $2, 'Pump 1', $3)`, [group, `a${n}`, space]);
 		const topic = await id(`INSERT INTO platform.topic (group_id, topic_type, topic_uid) VALUES ($1, 'dev2pdb', $2)`, [group, `t${n}`]);
-		const sensorType = await id(`INSERT INTO platform.sensor_type (org_id, sensor_type_uid, type, default_measurements) VALUES ($1, $2, 'Temp', '{"t":1}')`, [org, `st${n}`]);
-		const sensor = await id(`INSERT INTO platform.sensor (asset_id, topic_id, sensor_uid, sensor_type_id) VALUES ($1, $2, $3, $4)`, [asset, topic, `s${n}`, sensorType]);
+		const sensor = await id(`INSERT INTO platform.sensor (asset_id, topic_id, sensor_uid) VALUES ($1, $2, $3)`, [asset, topic, `s${n}`]);
 		const twin = await id(`INSERT INTO platform.digital_twin (group_id, asset_id, digital_twin_uid) VALUES ($1, $2, $3)`, [group, asset, `d${n}`]);
 		await q(`INSERT INTO platform.fem_job (id, org_id, group_id, kind, source) VALUES ($1, $2, $3, 'solve', 'agent')`, [`j${n}`, org, group]);
 		await q(`INSERT INTO platform.fem_job_log (job_id, attempt, line_from, lines) VALUES ($1, 1, 0, '[]')`, [`j${n}`]);
-		return { account, user, site, floor, space, org, group, type, asset, topic, sensor, twin };
+		return { account, user, site, floor, space, org, group, asset, topic, sensor, twin };
 	};
 	const a = await seed(1);
 	const b = await seed(2);
@@ -69,8 +67,6 @@ const run = async (db: Pool) => {
 		check(`${table}: each row in its account`, JSON.stringify(rows[0].ids.map(Number)) === JSON.stringify([a.account, b.account]), rows);
 	}
 	check("a user of an organization is of its account", (await q("SELECT 1 FROM platform.account_member WHERE role = 'Member'")).length === 2);
-	check("a new asset copies its template", (await q("SELECT type_name FROM platform.asset WHERE id = $1", [a.asset]))[0].type_name === "Pump");
-	check("a new sensor copies the measurements", (await q("SELECT measurements FROM platform.sensor WHERE id = $1", [a.sensor]))[0].measurements.t === 1);
 
 	await q("UPDATE platform.account_member SET role = 'Admin' WHERE user_id = $1", [b.user]);
 	const third = await id(`INSERT INTO platform.org (account_id, name, acronym, org_hash) VALUES ($1, 'Third', 'TH', 'h3')`, [b.account]);
@@ -80,7 +76,6 @@ const run = async (db: Pool) => {
 	const other = /is of another account/;
 	await fails("a site of another account", `INSERT INTO platform.org_building (org_id, building_id) VALUES (${a.org}, ${b.site})`, other);
 	await fails("a place of another account", `UPDATE platform.asset SET space_id = ${b.space} WHERE id = ${a.asset}`, other);
-	await fails("a template of another account", `UPDATE platform.asset SET asset_type_id = ${b.type} WHERE id = ${a.asset}`, other);
 	await fails("a topic of another account", `INSERT INTO platform.asset_topic (asset_id, topic_id, topic_ref) VALUES (${a.asset}, ${b.topic}, 'x')`, other);
 	await fails("a group that does not exist", `INSERT INTO platform.topic (group_id, topic_type, topic_uid) VALUES (999, 'x', 'x')`, /does not exist/);
 	await fails("the account of an organization changes", `UPDATE platform.org SET account_id = ${b.account} WHERE id = ${a.org}`, /cannot change/);

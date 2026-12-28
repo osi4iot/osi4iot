@@ -9,15 +9,10 @@ class CreateSensorDto {
 
 	sensorType: string;
 
-	// its template; null: a custom sensor
-	@IsOptional()
-	@IsNumber()
-	public sensorTypeId?: number | null;
-
 	@IsString()
 	public sensorRef: string;
 
-	// its own icon, without a template (docs/grafo_assets.md §23)
+	// its icon
 	@IsOptional()
 	@IsString()
 	public iconSvgString?: string;

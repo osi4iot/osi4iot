@@ -1,13 +1,13 @@
 // The asset forms of the side panel of the asset graph (stage G4b, docs/grafo_assets.md §22.2): a new asset where it
-// was asked (at the top, in a folder, or a subasset of an asset) and the changes of an asset. A custom asset has its own
-// icon and says whether it moves (§23); one from a template is a copy of it. No topic or sensor files:
-// a new asset gets those of its template (the server applies them) and the others are added in the graph. A new
-// root asset gets its digital twin (its template's, or the default one); a subasset has none and takes the nature
+// was asked (at the top, in a folder, or a subasset of an asset) and the changes of an asset. It has its
+// icon and says whether it moves (§23); its topics and sensors are added in the graph. A new root asset may come from a
+// file (§26): the .zip of an asset with its devices, topics, sensors, subassets and digital twin. If not, it gets the
+// default digital twin; a subasset has none and takes the nature
 // and, without a position of its own, the place of its root asset.
-import { FC, FormEvent, useMemo, useState } from "react";
+import { ChangeEvent, FC, FormEvent, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import styled from "styled-components";
-import { MapPin } from "lucide-react";
+import { FileArchive, MapPin } from "lucide-react";
 import { AxiosError } from "axios";
 import { toast } from "react-toastify";
 import { useAuthDispatch, useAuthState } from "../../../contexts/authContext";
@@ -15,19 +15,18 @@ import { axiosAuth, getDomainName, getProtocol } from "../../../tools/tools";
 import { getAxiosInstance } from "../../../tools/axiosIntance";
 import { reloadTable, useTable } from "../../../state";
 import { panelColors as c } from "../DigitalTwin3DViewer/AssistantPanel/controls";
-import { IAssetType, isTemplateOfOrg } from "../TableColumns/assetTypesColumns";
-import { isControlRoomAssetType } from "./ControlRoomButton";
-import { structureSummary, subtreeSummaryText, twinSummaryText } from "./assetTemplateStructure";
-import { followTwinCopy } from "./twinCopyProgress";
+import { readModel } from "../DigitalTwin3DViewer/Workspace/viewerDataApi";
+import { assetFileSummary, ReadAssetFile, readAssetZip } from "./assetFile";
+import { uploadTwinOfFile } from "./assetFileTransfer";
+import { viewerDataToTwin } from "./viewerDataTwin";
 import { GraphNode } from "./assetGraphModel";
 import ComputedTopics from "./ComputedTopics";
-import SvgComponent from "../../Tools/SvgComponent";
 import AssetStateHistory from "./AssetStateHistory";
 import IconField from "./IconField";
 import AssetLocator, { useGroupFloors } from "./AssetLocator";
 import { AssetPlace, placeIn } from "./assetPlace";
 import { floorLabel } from "../PlatformAdminOptions/sitesModel";
-import { DEFAULT_ICON, LibraryIcon, ownIcons } from "./iconLibrary";
+import { DEFAULT_ICON, iconFileProblem, LibraryIcon, ownIcons } from "./iconLibrary";
 
 const domainName = getDomainName();
 const protocol = getProtocol();
@@ -100,7 +99,6 @@ const GraphAssetForm: FC<{
     const { accessToken, refreshToken } = useAuthState();
     const authDispatch = useAuthDispatch();
     const groupsManaged = useTable("groupsManaged");
-    const assetTypes = useTable("assetTypes") as IAssetType[];
     const assets = useTable("assets");
     const group = groupsManaged.find((g) => g.id === mode.groupId);
     const orgId = group?.orgId;
@@ -108,25 +106,20 @@ const GraphAssetForm: FC<{
     const editing = mode.type === "edit" ? assets.find((a) => a.id === Number(mode.node.assetId)) : undefined;
     const isSubasset = mode.type === "create" ? mode.rootAsset !== null : !!mode.node.isSubasset;
     const isVirtual = mode.type === "edit" && !!editing?.context && editing.context !== "asset";
-    // the templates of the organization and of the platform (not those of the control rooms)
-    const templates = useMemo(
-        () => assetTypes.filter((t) => isTemplateOfOrg(t, orgId) && !isControlRoomAssetType(t.type)).sort((a, b) => a.type.localeCompare(b.type)),
-        [assetTypes, orgId],
-    );
-    const firstTemplate = mode.type === "edit" ? templates.find((t) => t.id === editing?.assetTypeId) : templates[0];
-    const [templateId, setTemplateId] = useState<number | null>(firstTemplate?.id ?? null);
-    // a custom asset (its own icon, static or dynamic) or a copy of a template (§23)
-    const [settings, setSettings] = useState<"custom" | "template">(mode.type === "edit" && editing?.assetTypeId ? "template" : "custom");
-    const custom = settings === "custom" && !isVirtual;
-    const template = custom ? null : (templates.find((t) => t.id === templateId) ?? null);
+    // a new root asset may come from the .zip of another
+    const canLoad = mode.type === "create" && !isSubasset;
+    const [settings, setSettings] = useState<"custom" | "file">("custom");
+    const [loaded, setLoaded] = useState<(ReadAssetFile & { name: string }) | null>(null);
+    const [reading, setReading] = useState(false);
+    const zipInput = useRef<HTMLInputElement>(null);
     const [icon, setIcon] = useState<LibraryIcon>(
         editing?.iconSvgString ? { name: "Its icon", svg: editing.iconSvgString } : DEFAULT_ICON.asset,
     );
     const [iconChanged, setIconChanged] = useState(mode.type === "create");
     const [mobility, setMobility] = useState<"static" | "dynamic">(editing?.geolocationMode === "dynamic" ? "dynamic" : "static");
     const orgIcons = useMemo(
-        () => ownIcons([...templates.map((t) => ({ name: t.type, svg: t.iconSvgString })), ...assets.filter((a) => a.orgId === orgId).map((a) => ({ name: a.description, svg: a.iconSvgString }))]),
-        [templates, assets, orgId],
+        () => ownIcons(assets.filter((a) => a.orgId === orgId).map((a) => ({ name: a.description, svg: a.iconSvgString }))),
+        [assets, orgId],
     );
     const rootAsset = mode.type === "create" ? mode.rootAsset : null;
     const rootNature = mode.type === "create" ? mode.rootAsset?.nature : undefined;
@@ -142,8 +135,6 @@ const GraphAssetForm: FC<{
     const [chosenPlace, setChosenPlace] = useState<AssetPlace | null | undefined>(undefined);
     const [iconRadio, setIconRadio] = useState(String(editing?.iconRadio ?? 1));
     const [iconSizeFactor, setIconSizeFactor] = useState(String(editing?.iconSizeFactor ?? 1));
-    const [withTwin, setWithTwin] = useState(true);
-    const [withSubtree, setWithSubtree] = useState(true);
     const [mapOpen, setMapOpen] = useState(false);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -177,14 +168,43 @@ const GraphAssetForm: FC<{
         const others = floors.map((f) => placeIn(f, p)).filter((x) => x !== null);
         setChosenPlace((current && placeIn(current, p)) ?? (others.length === 1 ? others[0] : null));
     };
-    const twinText = !isSubasset && mode.type === "create" ? twinSummaryText(template) : "";
-    const subtreeText = !isSubasset && mode.type === "create" ? subtreeSummaryText(template) : "";
-    const gives = template ? structureSummary(template) : "";
+
+    // the file fills the form, whose fields can be changed
+    const readFile = async (e: ChangeEvent<HTMLInputElement>) => {
+        const chosen = e.target.files?.[0];
+        e.target.value = "";
+        if (!chosen) return;
+        setReading(true);
+        setError(null);
+        try {
+            const read = await readAssetZip(chosen, async (zip) => {
+                const { twin, ...rest } = await viewerDataToTwin(zip, readModel);
+                return { ...rest, twin: { ...twin } };
+            });
+            if ("error" in read) {
+                setLoaded(null);
+                return setError(`${chosen.name}: ${read.error}`);
+            }
+            const from = read.file.asset;
+            setLoaded({ ...read, name: chosen.name });
+            setDescription(from.description ?? "");
+            if (from.iconSvgString && !iconFileProblem(from.iconSvgString)) setIcon({ name: "The icon of the file", svg: from.iconSvgString });
+            setNature(from.nature === "conceptual" ? "conceptual" : "physical");
+            setMobility(from.geolocationMode === "dynamic" ? "dynamic" : "static");
+            setIconRadio(String(from.iconRadio ?? 1));
+            setIconSizeFactor(String(from.iconSizeFactor ?? 1));
+        } catch (err) {
+            setLoaded(null);
+            setError(`${chosen.name}: ${(err as Error)?.message || "it could not be read"}`);
+        } finally {
+            setReading(false);
+        }
+    };
 
     const problem = (): string | null => {
         if (!description.trim()) return "Write its name";
         if (description.trim().length > 190) return "At most 190 characters in its name";
-        if (mode.type === "create" && !custom && !template) return "Choose its template";
+        if (settings === "file" && !loaded) return "Choose its file";
         if (!conceptual && (longitude.trim() !== "" || latitude.trim() !== "")) {
             const lon = num(longitude);
             const lat = num(latitude);
@@ -207,20 +227,20 @@ const GraphAssetForm: FC<{
         // (a new root asset without a position goes to the middle of its place)
         const sitePlace = mode.type === "create" && !isSubasset ? place : chosenPlace;
         const where = conceptual || floors.length === 0 || sitePlace === undefined ? {} : { floorId: sitePlace?.floorId ?? null, spaceId: sitePlace?.spaceId ?? null };
-        // what a custom asset is drawn with; admin_api makes its marker on the map from the icon
-        const look = custom
-            ? {
-                  assetTypeId: null,
+        // what it is drawn with; admin_api makes its marker on the map from the icon
+        const look = isVirtual
+            ? {}
+            : {
                   geolocationMode: conceptual ? "static" : mobility,
                   ...(iconChanged ? { iconSvgString: icon.svg, iconSvgFileName: icon.name.slice(0, 100) } : {}),
-              }
-            : null;
+              };
+        const file = settings === "file" ? loaded : null;
         const http = getAxiosInstance(refreshToken, authDispatch);
         const config = axiosAuth(accessToken) as any;
         try {
             if (mode.type === "create") {
                 const body = {
-                    ...(look ?? { assetTypeId: template?.id }),
+                    ...look,
                     description: description.trim(),
                     iconRadio: num(iconRadio),
                     iconSizeFactor: num(iconSizeFactor),
@@ -228,22 +248,22 @@ const GraphAssetForm: FC<{
                     ...where,
                     nature,
                     parentNodeUid: mode.parent?.nodeUid ?? null,
-                    ...(twinText ? { withTwin } : {}),
-                    ...(subtreeText ? { withSubtree } : {}),
+                    ...(file ? { file: file.file } : {}),
                 };
                 const { data } = await http.post(`${protocol}://${domainName}/admin_api/asset/${mode.groupId}`, body, config);
                 toast.success(data.message);
-                if (data.digitalTwinId && data.twinFiles > 0) {
-                    followTwinCopy(async () =>
-                        (await http.get(`${protocol}://${domainName}/admin_api/asset_twin_copy/${mode.groupId}/${data.assetId}`, config)).data,
-                    );
+                if (file && data.withFiles) {
+                    void uploadTwinOfFile(mode.groupId, { id: data.assetId, name: body.description }, file, {
+                        http: () => getAxiosInstance(refreshToken, authDispatch),
+                        config: (type) => axiosAuth(accessToken, type),
+                    }).then(() => reloadTable("digitalTwins"));
                 }
                 ["assets", "digitalTwins", "assetTopics", "sensors", "topics"].forEach((t) => reloadTable(t as never));
                 onDone(data.nodeUid ?? null);
             } else {
                 const body = {
                     description: description.trim(),
-                    ...(look ?? { assetTypeId: template?.id ?? editing?.assetTypeId ?? null }),
+                    ...look,
                     iconRadio: num(iconRadio),
                     iconSizeFactor: num(iconSizeFactor),
                     ...position,
@@ -264,7 +284,7 @@ const GraphAssetForm: FC<{
     };
 
     const basePosition = rootAsset && rootAsset.latitude && rootAsset.longitude ? { latitude: rootAsset.latitude, longitude: rootAsset.longitude } : null;
-    const mapIcon = custom ? icon.svg : (template?.iconSvgString ?? editing?.iconSvgString ?? DEFAULT_ICON.asset.svg);
+    const mapIcon = icon.svg;
     const title =
         mode.type === "edit"
             ? `Edit ${mode.node.name}`
@@ -283,26 +303,36 @@ const GraphAssetForm: FC<{
                     own (that of {mode.rootAsset?.name} speaks for it).
                 </p>
             )}
-            {!isVirtual && (
+            {canLoad && (
                 <label>
                     Asset settings
                     <select
                         value={settings}
                         onChange={(e) => {
-                            const next = e.target.value === "template" ? "template" : "custom";
-                            setSettings(next);
-                            const t = templates.find((x) => x.id === templateId);
-                            if (next === "template" && t && mode.type === "create" && !isSubasset) setNature(t.nature === "conceptual" ? "conceptual" : "physical");
+                            setSettings(e.target.value === "file" ? "file" : "custom");
+                            setError(null);
                         }}
                     >
                         <option value="custom">Custom asset</option>
-                        <option value="template" disabled={templates.length === 0}>
-                            From template
-                        </option>
+                        <option value="file">From file</option>
                     </select>
                 </label>
             )}
-            {custom ? (
+            {canLoad && settings === "file" && (
+                <>
+                    <button type="button" onClick={() => zipInput.current?.click()} disabled={reading} style={{ justifyContent: "center" }}>
+                        <FileArchive size={14} /> {reading ? "Reading the file…" : (loaded?.name ?? "Choose the .zip file…")}
+                    </button>
+                    <input ref={zipInput} type="file" accept=".zip,application/zip" aria-label="File of the asset" hidden onChange={(e) => void readFile(e)} />
+                    <span className="hint">
+                        {loaded
+                            ? `It has: ${assetFileSummary(loaded.file)}.`
+                            : "The .zip of an asset (its Download (.zip) in this page): with its devices, topics, sensors, subassets, icons and digital twin."}
+                    </span>
+                    {!!loaded?.warnings.length && <span className="hint">Left out of its digital twin: {loaded.warnings.slice(0, 5).join("; ")}</span>}
+                </>
+            )}
+            {!isVirtual && (settings === "custom" || loaded) && (
                 <IconField
                     use="asset"
                     value={icon}
@@ -314,30 +344,7 @@ const GraphAssetForm: FC<{
                     }}
                     onProblem={setError}
                 />
-            ) : (
-                <label>
-                    Template
-                    <select value={templateId ?? ""} onChange={(e) => {
-                        const t = templates.find((x) => x.id === Number(e.target.value));
-                        setTemplateId(t?.id ?? null);
-                        if (t && mode.type === "create" && !isSubasset) setNature(t.nature === "conceptual" ? "conceptual" : "physical");
-                    }} disabled={isVirtual}>
-                        {mode.type === "edit" && !firstTemplate && <option value="">{editing?.assetType ?? "—"} (its own copy)</option>}
-                        {templates.map((t) => (
-                            <option key={t.id} value={t.id}>
-                                {t.type}
-                                {t.orgId === null || t.orgId === undefined ? " (platform)" : ""}
-                            </option>
-                        ))}
-                    </select>
-                </label>
             )}
-            {template?.iconSvgString && (
-                <div className="icon" aria-hidden="true">
-                    <SvgComponent svgString={template.iconSvgString} imgWidth="48" imgHeight="48" backgroundColor="transparent" />
-                </div>
-            )}
-            {mode.type === "create" && !custom && <span className="hint">{gives ? `It gives the asset: ${gives}` : "It gives no topics nor sensors: add them in the graph"}</span>}
             <label>
                 Name
                 <input value={description} maxLength={190} onChange={(e) => setDescription(e.target.value)} autoFocus />
@@ -351,32 +358,14 @@ const GraphAssetForm: FC<{
                     </select>
                 </label>
             )}
-            {twinText && (
-                <label>
-                    Digital twin ({twinText})
-                    <select value={withTwin ? "yes" : "no"} onChange={(e) => setWithTwin(e.target.value === "yes")}>
-                        <option value="yes">With the template's viewer data</option>
-                        <option value="no">The default one (empty viewer)</option>
-                    </select>
-                </label>
-            )}
-            {subtreeText && (
-                <label>
-                    Folders and subassets ({subtreeText})
-                    <select value={withSubtree ? "yes" : "no"} onChange={(e) => setWithSubtree(e.target.value === "yes")}>
-                        <option value="yes">Make them under the asset</option>
-                        <option value="no">Only the asset</option>
-                    </select>
-                </label>
-            )}
-            {custom && !conceptual && (
+            {!isVirtual && !conceptual && (
                 <label>
                     Mobility
                     <select value={mobility} onChange={(e) => setMobility(e.target.value === "dynamic" ? "dynamic" : "static")}>
                         <option value="static">Static (it stays in its place)</option>
                         <option value="dynamic">Dynamic (it moves)</option>
                     </select>
-                    {mobility === "dynamic" && <span className="hint">Its position comes from a sensor made from the template Geolocation: this place is where it starts.</span>}
+                    {mobility === "dynamic" && <span className="hint">Its position comes from a sensor that measures its longitude and latitude: this place is where it starts.</span>}
                 </label>
             )}
             {!conceptual && (
@@ -452,7 +441,7 @@ const GraphAssetForm: FC<{
                 <button type="button" onClick={onCancel}>
                     Cancel
                 </button>
-                <button type="submit" disabled={busy || locating} title={locating ? "Accept or cancel the place on the map first" : undefined}>
+                <button type="submit" disabled={busy || reading || locating} title={locating ? "Accept or cancel the place on the map first" : undefined}>
                     {mode.type === "create" ? "Create" : "Save"}
                 </button>
             </div>

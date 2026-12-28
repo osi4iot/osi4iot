@@ -313,32 +313,8 @@ export const measurementsTextError = (text: string | undefined): string | null =
 // field of the messages shown in the measurements table of a sensor (its first measurement; "" if none)
 export const measurementsPayloadKey = (value: unknown): string => Object.keys(toMeasurements(value))[0] ?? "";
 
-// same, falling back to the default measurements of its sensor type when the sensor has none (as admin_api does)
-export const sensorPayloadKey = (
-    sensor: { measurements?: unknown; sensorTypeId?: number | null },
-    sensorTypes: { id: number; defaultMeasurements?: unknown }[],
-): string => {
-    const own = measurementsPayloadKey(sensor.measurements);
-    if (own !== "") return own;
-    const sensorType = sensorTypes.find((type) => type.id === sensor.sensorTypeId);
-    return measurementsPayloadKey(sensorType?.defaultMeasurements);
-};
-
-// the measurements of a sensor, or those of its sensor type when it has none (as admin_api does)
-export const sensorMeasurements = (
-    sensor: { measurements?: unknown; sensorTypeId?: number | null },
-    sensorTypes: { id: number; defaultMeasurements?: unknown }[],
-): Measurements => {
-    const own = toMeasurements(sensor.measurements);
-    if (Object.keys(own).length > 0) return own;
-    return toMeasurements(sensorTypes.find((type) => type.id === sensor.sensorTypeId)?.defaultMeasurements);
-};
-
 // where the measurements table of a sensor finds its field in the messages
-export const sensorPayloadPath = (
-    sensor: { measurements?: unknown; sensorTypeId?: number | null },
-    sensorTypes: { id: number; defaultMeasurements?: unknown }[],
-): string[] => {
-    const key = sensorPayloadKey(sensor, sensorTypes);
-    return key === "" ? [] : tablePath(key, sensorMeasurements(sensor, sensorTypes)[key]);
+export const sensorPayloadPath = (sensor: { measurements?: unknown }): string[] => {
+    const key = measurementsPayloadKey(sensor.measurements);
+    return key === "" ? [] : tablePath(key, toMeasurements(sensor.measurements)[key]);
 };

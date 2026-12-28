@@ -8,10 +8,6 @@ import { GroupsProvider } from '../../../contexts/groupsOptions';
 import GroupsContainer from './GroupsContainer';
 import { OrgsManagedProvider } from '../../../contexts/orgsManagedOptions';
 import OrgsManagedContainer from './OrgsManagedContainer';
-import { AssetTypesProvider } from '../../../contexts/assetTypesOptions';
-import AssetTypesContainer from './AssetTypesContainer';
-import { SensorTypesProvider } from '../../../contexts/sensorTypesOptions';
-import SensorTypesContainer from './SensorTypesContainer';
 import LlmUsageContainer from './LlmUsageContainer';
 import FemUsageContainer from './FemUsageContainer';
 import GeoProviderKeysContainer from './GeoProviderKeysContainer';
@@ -63,8 +59,6 @@ const OrganizationAdminOptions: FC<{}> = () => {
     const orgsManagedTable = useTable("orgsManaged");
     const orgUsersTable = useTable("orgUsers");
     const groupsTable = useTable("groups");
-    const assetTypesTable = useTable("assetTypes");
-    const sensorTypesTable = useTable("sensorTypes");
     const loading = useTablesPending([
         "buildings",
         "floors",
@@ -74,8 +68,6 @@ const OrganizationAdminOptions: FC<{}> = () => {
         "orgUsers",
         "groups",
         "globalUsers",
-        "assetTypes",
-        "sensorTypes",
     ]);
     // sección abierta: la elige el menú lateral y se conserva al cambiar de capa
     const [optionToShow] = usePersistentState("org.optionToShow", ORG_ADMIN_OPTIONS.ORGS_MANAGED);
@@ -83,8 +75,6 @@ const OrganizationAdminOptions: FC<{}> = () => {
     const refreshOrgsManaged = useCallback(() => reloadTable("orgsManaged"), []);
     const refreshOrgUsers = useCallback(() => reloadTables(["orgUsers", "globalUsers"]), []);
     const refreshGroups = useCallback(() => reloadTable("groups"), []);
-    const refreshSensorTypes = useCallback(() => reloadTable("sensorTypes"), []);
-    const refreshAssetTypes = useCallback(() => reloadTable("assetTypes"), []);
 
 
 
@@ -114,14 +104,6 @@ loading ?
                                     />
                                 </GroupsProvider>
                             }
-                            {optionToShow === ORG_ADMIN_OPTIONS.SENSOR_TYPES &&
-                                <SensorTypesProvider>
-                                    <SensorTypesContainer
-                                        sensorTypes={sensorTypesTable}
-                                        refreshSensorTypes={refreshSensorTypes}
-                                    />
-                                </SensorTypesProvider>
-                            }
                             {optionToShow === ORG_ADMIN_OPTIONS.AI_USAGE &&
                                 <LlmUsageContainer orgsManaged={orgsManagedTable} />
                             }
@@ -130,14 +112,6 @@ loading ?
                             }
                             {optionToShow === ORG_ADMIN_OPTIONS.DATA_PROVIDERS &&
                                 <GeoProviderKeysContainer orgsManaged={orgsManagedTable} />
-                            }
-                            {optionToShow === ORG_ADMIN_OPTIONS.ASSET_TYPES &&
-                                <AssetTypesProvider>
-                                    <AssetTypesContainer
-                                        assetTypes={assetTypesTable}
-                                        refreshAssetTypes={refreshAssetTypes}
-                                    />
-                                </AssetTypesProvider>
                             }
                         </>
                 }

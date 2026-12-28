@@ -24,14 +24,8 @@ export interface ChartSensor {
     id: number;
     assetId: number;
     sensorRef: string;
-    sensorTypeId: number;
     description: string;
     measurements: unknown;
-}
-
-export interface ChartSensorType {
-    id: number;
-    defaultMeasurements: unknown;
 }
 
 // a field that can be a series: everything a chart needs to show and ask for it
@@ -43,21 +37,16 @@ export interface ChartSeriesOption extends ChartSeriesRef {
     units: string;
 }
 
-// The fields of the asset's sensors (their measurements, or those of their type), nested ones too
+// The fields of the asset's sensors (their measurements), nested ones too
 // ("battery.voltage", a JSON Pointer); an array field gives one option per item of its label ("Ax,Ay,Az")
 export const chartSeriesOptions = (
     sensors: ChartSensor[],
-    sensorTypes: ChartSensorType[],
     assetId: number | undefined,
 ): ChartSeriesOption[] => {
     const options: ChartSeriesOption[] = [];
     for (const sensor of sensors) {
         if (assetId !== undefined && sensor.assetId !== assetId) continue;
-        let measurements = toMeasurements(sensor.measurements);
-        if (Object.keys(measurements).length === 0) {
-            const type = sensorTypes.find((t) => t.id === sensor.sensorTypeId);
-            measurements = toMeasurements(type?.defaultMeasurements);
-        }
+        const measurements = toMeasurements(sensor.measurements);
         // each value (an array: each item) at its path; texts are not drawn (charts draw numbers and booleans)
         for (const [field, m] of Object.entries(measurements)) {
             const base = { sensor: sensor.sensorRef, sensorId: sensor.id, sensorDescription: sensor.description, units: m.units };

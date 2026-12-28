@@ -11,7 +11,7 @@ import { logger } from "../config/winston";
 import { createGroup, createView, defaultOrgGroupName, getAllGroups, getDefaultOrgGroup } from "../components/group/groupDAL";
 import { insertOrganization } from "../components/organization/organizationDAL";
 import { createUser } from "../components/user/userDAL";
-import { createDefaultTemplates, createSystemMonitoring } from "./defaultContents";
+import { createSystemMonitoring } from "./defaultContents";
 
 const newUid = (): string => nanoid(20).replace(/-/g, "x").replace(/_/g, "X");
 
@@ -88,10 +88,6 @@ const ensureContents = async (accountId: number, orgId: number, adminId: number)
 		ON CONFLICT (account_id, user_id) DO UPDATE SET role = 'Admin'`,
 		[accountId, adminId]
 	);
-	if (!(await idOf("SELECT id FROM platform.asset_type WHERE org_id = $1 LIMIT 1", [orgId]))) {
-		await pool.query("DELETE FROM platform.sensor_type WHERE org_id = $1", [orgId]);
-		await createDefaultTemplates(orgId, true);
-	}
 	let group = await getDefaultOrgGroup(orgId);
 	if (!group) {
 		const name = process_env.MAIN_ORGANIZATION_NAME;

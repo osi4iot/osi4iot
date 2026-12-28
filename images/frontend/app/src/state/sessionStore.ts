@@ -6,7 +6,6 @@ export interface UserRoleData {
     numAccountsManaged: number;
     numOrganizationsManaged: number;
     numGroupsManaged: number;
-    numAssetTypesManaged: number;
     numAssetsManaged: number;
     numSensorsManaged: number;
     numDigitalTwinsManaged: number;
@@ -23,7 +22,6 @@ const initialSession: UserRoleData = {
     numAccountsManaged: 0,
     numOrganizationsManaged: 0,
     numGroupsManaged: 0,
-    numAssetTypesManaged: 0,
     numAssetsManaged: 0,
     numSensorsManaged: 0,
     numDigitalTwinsManaged: 0,

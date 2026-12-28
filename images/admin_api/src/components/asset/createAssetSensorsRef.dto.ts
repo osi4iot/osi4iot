@@ -6,8 +6,6 @@ class CreateAssetSensorsRefDto {
 	@IsString()
 	public sensorRef: string;
 
-	sensorTypeId?: number;
-
 	@IsString()
 	public sensorType: string;
 
@@ -17,7 +15,7 @@ class CreateAssetSensorsRefDto {
 	@IsString()
 	public description: string;
 
-	// the icon of a sensor without template (sensorType "Custom")
+	// its icon (that of sensorType, when it is one of the platform and this is left out)
 	@IsOptional()
 	@IsString()
 	public iconSvgString?: string;

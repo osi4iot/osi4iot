@@ -41,8 +41,6 @@ import UserProfileDto from "../user/interfaces/UserProfile.dto";
 import { verifyPassword } from "../../utils/helpers/password";
 import process_env from "../../config/api_config";
 import {
-	getNumAssetTypes,
-	getNumAssetTypesByOrgsIdArray,
 	getNumAssets,
 	getNumAssetsByGroupsIdArray
 } from "../asset/assetDAL";
@@ -392,7 +390,6 @@ class AuthenticationController implements IController {
 				numOrganizationsManaged: 0,
 				numGroupsManaged: 0,
 				numAssetsManaged: 0,
-				numAssetTypesManaged: 0,
 				numSensorsManaged: 0,
 				numDigitalTwinsManaged: 0,
 				numMLModelsManaged: 0,
@@ -404,7 +401,6 @@ class AuthenticationController implements IController {
 				componentsManaged.numOrganizationsManaged = await getNumOrganizations();
 				componentsManaged.numGroupsManaged = await getNumGroups();
 				componentsManaged.numAssetsManaged = await getNumAssets();
-				componentsManaged.numAssetTypesManaged = await getNumAssetTypes();
 				componentsManaged.numSensorsManaged = await getNumSensors();
 				componentsManaged.numDigitalTwinsManaged = await getNumDigitalTwins();
 			} else {
@@ -437,7 +433,6 @@ class AuthenticationController implements IController {
 					componentsManaged.userRole = "AccountAdmin"; // (also before its account has any organization)
 					componentsManaged.numAccountsManaged = accounts.length;
 				}
-				componentsManaged.numAssetTypesManaged = await getNumAssetTypesByOrgsIdArray(orgIdsArray);
 				componentsManaged.numAssetsManaged = await getNumAssetsByGroupsIdArray(groupsIdArray);
 				componentsManaged.numSensorsManaged = await getNumSensorsByGroupsIdArray(groupsIdArray);
 				componentsManaged.numDigitalTwinsManaged = await getNumDigitalTwinsByGroupsIdArray(groupsIdArray);

@@ -1,58 +1,23 @@
-// What an organization and a group have from the start: the predefined templates of the organization, and the asset with
-// the sensors of the mobile phones of the group, with its digital twin. The main organization has also System monitoring.
+// What the default group of an organization has from the start: the asset with the sensors of the mobile phones, with its
+// digital twin. That of the main organization has System monitoring.
 import pointOnFeature from "@turf/point-on-feature";
 import rhumbDestination from "@turf/rhumb-destination";
 import { point, polygon } from "@turf/helpers";
 import { nanoid } from "nanoid";
 import IAsset from "../components/asset/asset.interface";
-import IAssetType from "../components/asset/assetType.interface";
 import {
 	createNewAsset,
-	createNewAssetType,
 	createSystemMonitoringAsset,
-	getAssetTypeByTypeAndOrgId,
 } from "../components/asset/assetDAL";
 import { getFloorByOrgIdAndFloorNumber } from "../components/building/buildingDAL";
 import { createDigitalTwin, uploadMobilePhoneModel } from "../components/digitalTwin/digitalTwinDAL";
 import IGroup from "../components/group/interfaces/Group.interface";
-import { createNewSensorType } from "../components/sensor/sensorDAL";
 import { findGroupGeojsonData } from "../utils/geolocation.ts/geolocation";
-import { predefinedAssetTypes, systemMonitoringAssetType } from "./predefinedAssetTypes";
-import { predefinedSensorTypes, systemMonitoringSensorTypes } from "./predefinedSensorTypes";
+import { mobileAssetLook, systemMonitoringLook } from "./defaultAssetLooks";
 
 const SYSTEM_MONITORING = "System monitoring";
 
 const newUid = (): string => nanoid(20).replace(/-/g, "x").replace(/_/g, "X");
-
-export const createDefaultTemplates = async (orgId: number, isMainOrg = false): Promise<void> => {
-	const sensorTypes = isMainOrg ? [...predefinedSensorTypes, ...systemMonitoringSensorTypes] : predefinedSensorTypes;
-	for (const sensorType of sensorTypes) {
-		await createNewSensorType({
-			orgId,
-			type: sensorType.type,
-			iconSvgFileName: sensorType.iconSvgFileName,
-			iconSvgString: sensorType.iconSvgString,
-			defaultMeasurements: JSON.stringify(sensorType.defaultMeasurements),
-			isPredefined: true,
-		});
-	}
-	const assetTypes = [...(predefinedAssetTypes as IAssetType[])];
-	if (isMainOrg) assetTypes.push({ ...(systemMonitoringAssetType as IAssetType), type: SYSTEM_MONITORING });
-	for (const assetType of assetTypes) {
-		await createNewAssetType({
-			orgId,
-			type: assetType.type,
-			iconSvgFileName: assetType.iconSvgFileName,
-			iconSvgString: assetType.iconSvgString,
-			geolocationMode: assetType.geolocationMode,
-			nature: assetType.nature,
-			markerSvgFileName: assetType.markerSvgFileName,
-			markerSvgString: assetType.markerSvgString,
-			assetStateFormat: "{}",
-			isPredefined: true,
-		});
-	}
-};
 
 // Next to the middle of the area of the group; [0, 0] when it has no floor
 const positionInGroup = async (group: IGroup): Promise<number[]> => {
@@ -82,12 +47,11 @@ const MOBILE_SENSORS: { name: string; topicRef: string; topicType: string }[] = 
 ];
 
 export const createMobileAssetOfGroup = async (group: IGroup): Promise<void> => {
-	const assetType = await getAssetTypeByTypeAndOrgId(group.orgId, "Mobile");
 	const [longitude, latitude] = await positionInGroup(group);
 	const asset = await createNewAsset(
 		group,
 		{
-			assetTypeId: assetType.id,
+			...mobileAssetLook,
 			description: `Mobile for group ${group.acronym}`,
 			iconRadio: 1.0,
 			iconSizeFactor: 1.0,
@@ -99,9 +63,6 @@ export const createMobileAssetOfGroup = async (group: IGroup): Promise<void> => 
 				sensorType: `Mobile ${s.name}`,
 				topicRef: s.topicRef,
 				description: `Mobile ${s.name}`,
-				measurements: JSON.stringify(
-					predefinedSensorTypes.find((type) => type.type === `Mobile ${s.name}`)?.defaultMeasurements ?? {}
-				),
 			})),
 		}
 	);
@@ -134,11 +95,10 @@ const SYSTEM_SENSORS: [sensorType: string, description: string][] = [
 // The services and machines of the platform, in the group of its administrators: conceptual, it is in no place
 // (made at the first start, before the connection to NATS: nothing is announced)
 export const createSystemMonitoring = async (group: IGroup): Promise<void> => {
-	const assetType = await getAssetTypeByTypeAndOrgId(group.orgId, SYSTEM_MONITORING);
 	const asset: IAsset = await createSystemMonitoringAsset(
 		group,
 		{
-			assetTypeId: assetType.id,
+			...systemMonitoringLook,
 			nature: "conceptual",
 			description: SYSTEM_MONITORING,
 			iconRadio: 1.0,

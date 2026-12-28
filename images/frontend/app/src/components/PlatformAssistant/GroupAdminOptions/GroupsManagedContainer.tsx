@@ -24,7 +24,6 @@ import { IOrgOfGroupsManaged } from '../TableColumns/orgsOfGroupsManagedColumns'
 import { IBuilding } from '../TableColumns/buildingsColumns';
 import { IFloor } from '../TableColumns/floorsColumns';
 import { IAsset } from '../TableColumns/assetsColumns';
-import { IAssetType } from '../TableColumns/assetTypesColumns';
 
 
 export interface IGroupMemberInput {
@@ -58,7 +57,6 @@ interface GroupsManagedContainerProps {
     floorsFiltered: IFloor[];
     refreshGroupsManaged: () => void;
     refreshGroupMembers: () => void;
-    assetTypes: IAssetType[];
     assets: IAsset[];
     refreshAssets: () => void;
     refreshGroups: () => void;
@@ -73,7 +71,6 @@ const GroupsManagedContainer: FC<GroupsManagedContainerProps> = ({
     floorsFiltered,
     refreshGroupsManaged,
     refreshGroupMembers,
-    assetTypes,
     assets,
     refreshAssets,
     refreshGroups,

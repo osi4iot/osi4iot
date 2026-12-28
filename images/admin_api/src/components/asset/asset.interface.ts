@@ -12,8 +12,6 @@ export default interface IAsset {
 	assetUid: string;
 	description: string;
 	assetType?: string;
-	// its template; null: a custom asset, or its template was deleted
-	assetTypeId: number | null;
 	iconRadio: number;
 	iconSizeFactor: number;
 	// 0, 0 for a conceptual asset (stored empty)

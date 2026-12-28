@@ -305,9 +305,8 @@ export const simulationMessageSchema = (topicType: string, simulationFormat: unk
 // measurements of the sensors whose messages go through the topic (by sensor, the first one wins for a field)
 const topicMeasurements = async (topicId: number, topicType: string): Promise<Measurements> => {
 	const result = await pool.query(
-		`SELECT platform.sensor.measurements, platform.sensor_type.default_measurements AS "defaultMeasurements"
+		`SELECT platform.sensor.measurements
 		FROM platform.sensor
-		LEFT JOIN platform.sensor_type ON platform.sensor_type.id = platform.sensor.sensor_type_id
 		WHERE platform.sensor.topic_id = $1
 		OR ($2 AND platform.sensor.id IN (
 			SELECT platform.digital_twin_sensor.sensor_id FROM platform.digital_twin_sensor
@@ -319,9 +318,7 @@ const topicMeasurements = async (topicId: number, topicType: string): Promise<Me
 	);
 	const measurements: Measurements = {};
 	for (const row of result.rows) {
-		let sensorMeasurements = toMeasurements(row.measurements);
-		if (Object.keys(sensorMeasurements).length === 0) sensorMeasurements = toMeasurements(row.defaultMeasurements);
-		for (const [field, measurement] of Object.entries(sensorMeasurements)) {
+		for (const [field, measurement] of Object.entries(toMeasurements(row.measurements))) {
 			if (!(field in measurements)) measurements[field] = measurement;
 		}
 	}

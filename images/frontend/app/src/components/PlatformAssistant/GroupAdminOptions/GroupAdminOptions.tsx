@@ -74,11 +74,9 @@ const GROUP_ADMIN_TABLES: TableName[] = [
     "floors",
     "orgsOfGroupsManaged",
     "groupsManaged",
-    "assetTypes",
     "assets",
     "assetTopics",
     "assetS3Folders",
-    "sensorTypes",
     "sensors",
     "groupMembers",
     "selectOrgUsers",
@@ -94,7 +92,6 @@ const GroupAdminOptions: FC<{}> = () => {
     const floorsTable = useTable("floors");
     const orgsOfGroupManagedTable = useTable("orgsOfGroupsManaged");
     const groupsManagedTable = useTable("groupsManaged");
-    const assetTypesTable = useTable("assetTypes");
     const assetsTable = useTable("assets");
     const assetS3FoldersTable = useTable("assetS3Folders");
     const groupMembersTable = useTable("groupMembers");
@@ -131,7 +128,6 @@ const GroupAdminOptions: FC<{}> = () => {
                                     floorsFiltered={floorsFiltered}
                                     refreshGroupsManaged={refreshGroupsManaged}
                                     refreshGroupMembers={refreshGroupMembers}
-                                    assetTypes={assetTypesTable}
                                     assets={assetsTable}
                                     refreshAssets={refreshAssets}
                                     refreshGroups={refreshGroupsManaged}

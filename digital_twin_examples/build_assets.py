@@ -1,17 +1,17 @@
-"""Builds the asset templates of the examples (docs/grafo_assets.md §21, stage G3d): one .zip per example in templates/,
-to load in a platform with Organization admin › Asset templates › Load template (.zip).
+"""Builds the files of the assets of the examples (docs/grafo_assets.md §26): one .zip per example in assets/, to make its
+asset in a group with Group admin › Assets management › New asset › From file.
 
-    python3 build_templates.py            # every example
-    python3 build_templates.py fem_lab    # some of them
+    python3 build_assets.py            # every example
+    python3 build_assets.py fem_lab    # some of them
 
-Each .zip has a template.json (format osi4iot-asset-template: the name, nature and icon of the template and the
-structure of its assets, from assetTopicsRef.json and assetSensorsRef.json when the example has them) and the
-example's viewer_data.zip as it is: the browser reads it as the Viewer does and makes the template's digital twin from
-it (frontend OrganizationAdminOptions/viewerDataTemplate.ts). Run it again after rebuilding an example's
-viewer_data.zip. The examples only name predefined sensor templates, which every organization has.
+Each .zip has an asset.json (format osi4iot-asset: the name, nature and icon of the asset and its structure, from
+assetTopicsRef.json and assetSensorsRef.json when the example has them) and the example's viewer_data.zip as it is: the
+browser reads it as the Viewer does and makes the digital twin from it (frontend GroupAdminOptions/viewerDataTwin.ts).
+Run it again after rebuilding an example's viewer_data.zip. A sensor of the examples only names one of those of the
+platform (Temperature…), which gives its icon and, if it has none, its measurements.
 
-The subassets and folders of an example (the taxis of taxi_fleet, with the icon of icons/taxi.svg) are in SUBTREES. What a
-template cannot carry: the data its pipeline stores; an asset made with it starts empty of measurements. Its pipeline starts once the files are copied.
+The subassets and folders of an example (the taxis of taxi_fleet, with the icon of icons/taxi.svg) are in SUBTREES. The
+data that a pipeline stores are not in the file: the asset starts without measurements.
 """
 
 import json
@@ -21,9 +21,9 @@ import zipfile
 from datetime import datetime, timezone
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-OUT = os.path.join(HERE, "templates")
+OUT = os.path.join(HERE, "assets")
 
-# folder: (name of the template, at most 40 characters; nature; description of its twin)
+# folder: (name of the asset, and its type, at most 40 characters; nature; description of its twin)
 EXAMPLES = {
     "examples_fem": ("FEM examples", "physical", "91 go.fem examples, one per slide"),
     "blender_fem_assistant": ("Blender and FEM assistant", "physical", "A chat that builds Blender scenes and analyses them with go.fem"),
@@ -52,13 +52,13 @@ def read_json(path):
 def icon_of(folder):
     svgs = sorted(f for f in os.listdir(folder) if f.lower().endswith(".svg"))
     if not svgs:
-        return "-", DEFAULT_ICON
+        return DEFAULT_ICON
     with open(os.path.join(folder, svgs[0]), encoding="utf-8") as f:
-        return svgs[0], f.read()
+        return f.read()
 
 
 def structure_of(folder):
-    """The topics and sensors of its assets, as in the files of Create asset (none: the defaults of Create asset)."""
+    """The topics and sensors of its assets (none: only the asset)."""
     topics_path = os.path.join(folder, "assetTopicsRef.json")
     sensors_path = os.path.join(folder, "assetSensorsRef.json")
     if not os.path.exists(topics_path) or not os.path.exists(sensors_path):
@@ -85,12 +85,12 @@ def subasset_icon(*path):
         return f.read().strip()
 
 
-# the subtree of an example's asset (stage G3e): folders and subassets, by example
+# the subtree of an example's asset: folders and subassets, by example
 SUBTREES = {
     "taxi_fleet": {
         "folders": [{"path": ["Electric"]}, {"path": ["Hybrid"]}],
         "subassets": [
-            {"name": f"Taxi {i:02d}", "folder": ["Electric" if i in (1, 2, 5) else "Hybrid"], "template": "",
+            {"name": f"Taxi {i:02d}", "folder": ["Electric" if i in (1, 2, 5) else "Hybrid"],
              "iconSvgString": subasset_icon("taxi_fleet", "icons", "taxi.svg"), "geolocationMode": "dynamic",
              "topicsRef": [], "sensorsRef": [], "devices": []}
             for i in range(1, 7)
@@ -107,24 +107,23 @@ def build(name):
         return
     title, nature, description = EXAMPLES[name]
     assert len(title) <= 40, title
-    icon_name, icon = icon_of(folder)
+    icon = icon_of(folder)
     package = {
-        "format": "osi4iot-asset-template",
+        "format": "osi4iot-asset",
         "version": 1,
         "source": f"digital_twin_examples/{name}",
         "created": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        "template": {
+        "asset": {
+            "description": title,
             "type": title,
-            "iconSvgFileName": icon_name,
             "iconSvgString": icon,
-            "markerSvgFileName": "-",
             "markerSvgString": "",
             "geolocationMode": "static",
-            "assetStateFormat": {},
             "nature": nature,
-            "structure": {**{"topicsRef": [], "sensorsRef": [], "devices": []}, **structure_of(folder), **SUBTREES.get(name, {})},
+            "iconRadio": 1,
+            "iconSizeFactor": 1,
         },
-        "sensorTemplates": [],
+        "structure": {**{"topicsRef": [], "sensorsRef": [], "devices": []}, **structure_of(folder), **SUBTREES.get(name, {})},
         # its parts come from viewer_data.zip; these are the settings of its form
         "twin": {
             "description": description,
@@ -133,14 +132,13 @@ def build(name):
             "pipelineRequiresGpu": False,
             "chatAssistantEnabled": False,
             "chatAssistantLanguage": "none",
-            "savedFrom": name,
         },
         "files": [],
     }
     os.makedirs(OUT, exist_ok=True)
-    target = os.path.join(OUT, f"asset_template_{name}.zip")
+    target = os.path.join(OUT, f"asset_{name}.zip")
     with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as z:
-        z.writestr("template.json", json.dumps(package, indent=2, ensure_ascii=False))
+        z.writestr("asset.json", json.dumps(package, indent=2, ensure_ascii=False))
         # already compressed: stored
         z.write(viewer_data, "viewer_data.zip", compress_type=zipfile.ZIP_STORED)
     print(f"{name}: {os.path.relpath(target, HERE)} ({os.path.getsize(target) // 1024} kB)")

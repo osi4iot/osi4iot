@@ -7,9 +7,9 @@ vi.hoisted(() => {
 import YAML from "yaml";
 import { buildViewerDataZip, DataFile } from "../DigitalTwin3DViewer/Workspace/viewerData";
 import { VIEWER_CONFIG_FORMAT } from "../DigitalTwin3DViewer/Workspace/viewerConfig";
-import { scopeFolder, viewerDataToTwin } from "./viewerDataTemplate";
-import { withViewerData } from "./assetTemplatePackage";
-import { isTemplateOfOrg } from "../TableColumns/assetTypesColumns";
+import { scopeFolder, viewerDataToTwin } from "./viewerDataTwin";
+import { writeZip } from "../DigitalTwin3DViewer/Workspace/zipStream";
+import { readAssetZip } from "./assetFile";
 
 const text = (name: string, value: string): DataFile => ({ name, data: new Blob([value]) });
 const json = (name: string, value: unknown): DataFile => text(name, JSON.stringify(value));
@@ -37,7 +37,7 @@ const exampleZip = () =>
         { digitalTwinUid: "abc", description: "Pump" },
     );
 
-describe("the twin of a template from a viewer_data.zip (stage G3d)", () => {
+describe("the twin of an asset from a viewer_data.zip (stage G3d)", () => {
     it("names the folder of a slide and of a frame of its canvas", () => {
         expect(scopeFolder("slide-1")).toBe("slides/slide-1");
         expect(scopeFolder("slide-1:frame-2")).toBe("slides/slide-1/frames/frame-2");
@@ -58,18 +58,23 @@ describe("the twin of a template from a viewer_data.zip (stage G3d)", () => {
         // (a layout without slides is none: the layouts of the examples were checked on their zips)
     });
 
-    it("gives the template its twin and the list of its files", async () => {
-        const read = { pkg: { format: "osi4iot-asset-template", version: 1, template: { type: "Pump" }, twin: { description: "Pump" }, files: [] }, files: [], viewerData: await exampleZip() };
-        const done = await withViewerData(read, (zip) => viewerDataToTwin(zip, async () => ({ sensorsRef: [] })));
-        expect(done.files).toHaveLength(5);
-        expect(done.pkg.files.map((f) => f.path)).toContain("slides/slide-1/gltfFile/pump.glb");
-        expect((done.pkg.twin as { description: string; slideModels: unknown[] }).description).toBe("Pump");
-        expect((done.pkg.twin as { slideModels: unknown[] }).slideModels).toHaveLength(1);
-    });
-
-    it("lets every organization use the templates of the platform", () => {
-        expect(isTemplateOfOrg({ orgId: null }, 3)).toBe(true);
-        expect(isTemplateOfOrg({ orgId: 3 }, 3)).toBe(true);
-        expect(isTemplateOfOrg({ orgId: 2 }, 3)).toBe(false);
+    it("gives the file of an asset its twin and the list of its files", async () => {
+        const json = { format: "osi4iot-asset", version: 1, asset: { description: "Pump" }, twin: { description: "Pump" }, files: [] };
+        const zip = await writeZip(
+            [
+                { path: "asset.json", data: new Blob([JSON.stringify(json)]), deflate: true },
+                { path: "viewer_data.zip", data: await exampleZip(), deflate: false },
+            ],
+            () => undefined,
+        );
+        const read = await readAssetZip(zip, async (data) => {
+            const { twin, ...rest } = await viewerDataToTwin(data, async () => ({ sensorsRef: [] }));
+            return { ...rest, twin: { ...twin } };
+        });
+        if ("error" in read) throw new Error(read.error);
+        expect(read.parts).toHaveLength(5);
+        expect(read.file.files.map((f) => f.path)).toContain("slides/slide-1/gltfFile/pump.glb");
+        expect(read.file.twin?.description).toBe("Pump");
+        expect(read.file.twin?.slideModels).toHaveLength(1);
     });
 });

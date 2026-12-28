@@ -409,7 +409,7 @@ type TableProps<T extends object> = {
     componentName: string;
     reloadTable?: () => void;
     createComponent?: () => void;
-    // more buttons after "New …" (Load template (.zip) of the asset templates)
+    // more buttons after "New …"
     extraButtons?: ReactNode;
 };
 

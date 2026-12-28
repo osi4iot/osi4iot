@@ -1,3 +1,4 @@
+import { toMeasurements } from "../../utils/measurements/measurements";
 // Aggregated time series of sensor fields and of the states of assets (the chart panels of the Viewer page):
 //
 //   GET /time_series/:groupId?series=[{"sensorId":12,"field":"temperature"},{"sensorId":13,"field":"acc","index":1},
@@ -34,7 +35,6 @@ import {
 	RAW_INTERVAL,
 	rawStepSeconds,
 	resolvedSeries,
-	sensorMeasurements,
 	SeriesRequest,
 	seriesLabel,
 } from "./timeSeries";
@@ -79,7 +79,7 @@ class TimeSeriesController implements IController {
 			const located = (s: SeriesRequest) => {
 				if (s.assetId !== undefined) return s;
 				const sensor = byId.get(s.sensorId);
-				return resolvedSeries(s, sensorMeasurements(sensor.measurements, sensor.defaultMeasurements));
+				return resolvedSeries(s, toMeasurements(sensor.measurements));
 			};
 			// where the values are (the topic of a sensor, an asset), its name, label and units
 			const describe = (s: SeriesRequest) => {
@@ -89,7 +89,7 @@ class TimeSeriesController implements IController {
 					return { key: asset.assetUid, label: stateLabel, units: "-", sensor: `${asset.description} · state`, extra: asset.historyOn ? {} : { historyOff: true } };
 				}
 				const sensor = byId.get(s.sensorId);
-				const { label, units } = seriesLabel(s, sensorMeasurements(sensor.measurements, sensor.defaultMeasurements));
+				const { label, units } = seriesLabel(s, toMeasurements(sensor.measurements));
 				return { key: sensor.topicUid, label, units, sensor: sensor.description, extra: {} };
 			};
 			const histogram = parseHistogram(req.query.histogram, req.query.bucketSize, req.query.bucketOffset);

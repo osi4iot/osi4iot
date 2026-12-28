@@ -27,6 +27,8 @@ import {
     MdWaterDrop, MdWaves, MdWbSunny, MdWifi, MdWindPower, MdWindow, MdYard,
 } from "react-icons/md";
 
+import { PLATFORM_ASSET_ICONS, PLATFORM_SENSOR_ICONS } from "./platformIcons";
+
 export interface LibraryIcon {
     name: string;
     svg: string;
@@ -90,18 +92,28 @@ export const iconSvg = (icon: IconType): string => {
 
 // "MdLocalShipping" -> "Local shipping"
 const nameOf = (key: string): string => {
+    if (RENAMED[key]) return RENAMED[key];
     const words = key.slice(2).replace(/([a-z])([A-Z0-9])/g, "$1 $2").toLowerCase();
     return words[0].toUpperCase() + words.slice(1);
 };
 
+// (those of the platform have these names)
+const RENAMED: Record<string, string> = { MdPower: "Power plug", MdPhotoCamera: "Photo", MdSensors: "Sensor" };
+
 const made = new Map<IconUse, LibraryIcon[]>();
 
-// the icons of the library, first those meant for the use
+// The icons of the library: first those meant for the use, the platform's own ones (platformIcons.ts) before the others
 export const libraryIcons = (use: IconUse): LibraryIcon[] => {
     let icons = made.get(use);
     if (!icons) {
-        const list = use === "asset" ? { ...ASSET_ICONS, ...SENSOR_ICONS } : { ...SENSOR_ICONS, ...ASSET_ICONS };
-        icons = Object.entries(list).map(([key, icon]) => ({ name: nameOf(key), svg: iconSvg(icon) }));
+        const drawn = (list: Record<string, IconType>) => Object.entries(list).map(([key, icon]) => ({ name: nameOf(key), svg: iconSvg(icon) }));
+        const ofPlatform = (list: [string, string][]) => list.map(([name, svg]) => ({ name, svg }));
+        const assets = [...ofPlatform(PLATFORM_ASSET_ICONS), ...drawn(ASSET_ICONS)];
+        const sensors = [...ofPlatform(PLATFORM_SENSOR_ICONS), ...drawn(SENSOR_ICONS)];
+        const first = DEFAULT_ICON[use];
+        // (some of Material Design are the same drawing with two names)
+        const seen = new Set<string>();
+        icons = [first, ...(use === "asset" ? [...assets, ...sensors] : [...sensors, ...assets])].filter((i) => !seen.has(i.svg) && seen.add(i.svg));
         made.set(use, icons);
     }
     return icons;
@@ -112,7 +124,7 @@ export const DEFAULT_ICON: Record<IconUse, LibraryIcon> = {
     sensor: { name: nameOf("MdSensors"), svg: iconSvg(MdSensors) },
 };
 
-// The icons of the organization: those of its templates and of what is already made, one of each
+// The icons that the organization already uses and are not of the library (SVG files), one of each
 export const ownIcons = (sources: { name: string; svg?: string | null }[]): LibraryIcon[] => {
     const known = new Set([...libraryIcons("asset")].map((i) => i.svg));
     const out: LibraryIcon[] = [];

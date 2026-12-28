@@ -18,13 +18,11 @@ export const ACCOUNT_PARENTS: Record<string, Reference[]> = {
 	group_member: [["group", "group_id"]],
 	group_place: [["group", "group_id"], ["building", "building_id"], ["floor", "floor_id"], ["space", "space_id"]],
 	nats_service: [["group", "group_id"]],
-	asset_type: [["org", "org_id"]],
-	sensor_type: [["org", "org_id"]],
-	asset: [["group", "group_id"], ["asset_type", "asset_type_id"], ["floor", "floor_id"], ["space", "space_id"]],
+	asset: [["group", "group_id"], ["floor", "floor_id"], ["space", "space_id"]],
 	topic: [["group", "group_id"]],
 	topic_message_schema: [["topic", "topic_id"]],
 	asset_topic: [["asset", "asset_id"], ["topic", "topic_id"]],
-	sensor: [["asset", "asset_id"], ["topic", "topic_id"], ["sensor_type", "sensor_type_id"]],
+	sensor: [["asset", "asset_id"], ["topic", "topic_id"]],
 	device: [["group", "group_id"]],
 	s3_folder: [["group", "group_id"], ["asset", "asset_id"]],
 	asset_graph_node: [
@@ -40,7 +38,6 @@ export const ACCOUNT_PARENTS: Record<string, Reference[]> = {
 	digital_twin_topic: [["digital_twin", "digital_twin_id"], ["topic", "topic_id"]],
 	digital_twin_sensor: [["digital_twin", "digital_twin_id"], ["sensor", "sensor_id"]],
 	digital_twin_slide_model: [["digital_twin", "digital_twin_id"]],
-	digital_twin_template_copy: [["digital_twin", "digital_twin_id"]],
 	viewer_layout: [["digital_twin", "digital_twin_id"], ["group", "group_id"]],
 	knowledge_document: [["group", "group_id"]],
 	digital_twin_knowledge_document: [["digital_twin", "digital_twin_id"], ["group", "group_id"]],
@@ -103,38 +100,6 @@ const accountTriggers = (): string =>
 	FOR EACH ROW EXECUTE FUNCTION platform.set_account_id(${references.flat().map((name) => `'${name}'`).join(", ")});`;
 		})
 		.join("\n");
-
-const TEMPLATE_FUNCTIONS = `
-CREATE FUNCTION platform.copy_asset_template() RETURNS trigger LANGUAGE plpgsql AS $$
-BEGIN
-	IF NEW.asset_type_id IS NOT NULL AND (TG_OP = 'INSERT' OR NEW.asset_type_id IS DISTINCT FROM OLD.asset_type_id) THEN
-		SELECT t.type, t.icon_svg_file_name, t.icon_svg_string, t.geolocation_mode, t.marker_svg_file_name,
-			t.marker_svg_string, t.asset_state_format
-		INTO NEW.type_name, NEW.icon_svg_file_name, NEW.icon_svg_string, NEW.geolocation_mode,
-			NEW.marker_svg_file_name, NEW.marker_svg_string, NEW.asset_state_format
-		FROM platform.asset_type t WHERE t.id = NEW.asset_type_id;
-	END IF;
-	RETURN NEW;
-END $$;
-CREATE TRIGGER trg_copy_asset_template BEFORE INSERT OR UPDATE OF asset_type_id ON platform.asset
-	FOR EACH ROW EXECUTE FUNCTION platform.copy_asset_template();
-
--- a sensor without measurements of its own takes the template's
-CREATE FUNCTION platform.copy_sensor_template() RETURNS trigger LANGUAGE plpgsql AS $$
-DECLARE defaults jsonb;
-BEGIN
-	IF NEW.sensor_type_id IS NOT NULL AND (TG_OP = 'INSERT' OR NEW.sensor_type_id IS DISTINCT FROM OLD.sensor_type_id) THEN
-		SELECT t.type, t.icon_svg_file_name, t.icon_svg_string, t.default_measurements
-		INTO NEW.type_name, NEW.icon_svg_file_name, NEW.icon_svg_string, defaults
-		FROM platform.sensor_type t WHERE t.id = NEW.sensor_type_id;
-		IF NEW.measurements IS NULL OR NEW.measurements IN ('{}'::jsonb, '[]'::jsonb) THEN
-			NEW.measurements := COALESCE(defaults, '{}'::jsonb);
-		END IF;
-	END IF;
-	RETURN NEW;
-END $$;
-CREATE TRIGGER trg_copy_sensor_template BEFORE INSERT OR UPDATE OF sensor_type_id ON platform.sensor
-	FOR EACH ROW EXECUTE FUNCTION platform.copy_sensor_template();`;
 
 const S3_FOLDER_FUNCTIONS = `
 -- another schema of the parquet files closes the row and opens a new one, with its counters at zero
@@ -235,7 +200,6 @@ END $$;`;
 export const PLATFORM_FUNCTIONS_SQL = [
 	ACCOUNT_FUNCTIONS,
 	accountTriggers(),
-	TEMPLATE_FUNCTIONS,
 	S3_FOLDER_FUNCTIONS,
 	TOPIC_FUNCTIONS,
 	GRANTS,

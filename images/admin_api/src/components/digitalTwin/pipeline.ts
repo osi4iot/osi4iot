@@ -1,3 +1,4 @@
+import { measuresPosition } from "../../utils/sensorLook";
 import natsClient from "../../config/natsConfig";
 import { nanoid } from "nanoid";
 import pool from "../../config/dbconfig";
@@ -174,11 +175,9 @@ export const applyPipelineAction = async (
 	await natsClient.jsPublish("pipeline_action", action, digitalTwinId, context);
 };
 
-// The sensor types whose messages carry the position of an asset that moves (latitude, longitude)
-export const GEOLOCATION_SENSOR_TYPES = ["Mobile geolocation", "Geolocation"];
-
-export const hasGeolocationSensor = (sensors: { sensorType?: string }[]): boolean =>
-	sensors.some((sensor) => GEOLOCATION_SENSOR_TYPES.includes(sensor.sensorType ?? ""));
+// Whether some sensor gives the position of its asset
+export const hasGeolocationSensor = (sensors: { measurements?: unknown }[]): boolean =>
+	sensors.some((sensor) => measuresPosition(sensor.measurements));
 
 // The default pipeline of a digital twin: every dev2pdb message of its asset and its subassets stored in the IoT DB and, when the asset
 // has a geolocation sensor (withGeolocation), its position kept in the asset state (section geolocation) for the map

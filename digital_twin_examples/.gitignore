@@ -1,4 +1,5 @@
 out/
 backups/
 __pycache__/
-templates/
+/assets/
+/templates/

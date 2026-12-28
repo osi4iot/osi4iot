@@ -2,11 +2,8 @@ import { FC } from "react";
 import { IDigitalTwinState, ISensorState } from "./GeolocationContainer";
 import GeoAsset from "./GeoAsset";
 import { IAsset } from "../TableColumns/assetsColumns";
-import { IAssetType } from "../TableColumns/assetTypesColumns";
-import { findAssetType } from "./typeLookup";
 
 interface GeoAssetsProps {
-    assetTypeDataArray: IAssetType[];
     assetDataArray: IAsset[];
     assetSelected: IAsset | null;
     selectAsset: (assetSelected: IAsset | null) => void;
@@ -19,7 +16,6 @@ interface GeoAssetsProps {
 
 const GeoAssets: FC<GeoAssetsProps> = (
     {
-        assetTypeDataArray,
         assetDataArray,
         assetSelected,
         selectAsset,
@@ -34,7 +30,6 @@ const GeoAssets: FC<GeoAssetsProps> = (
                 assetDataArray.map(asset => {
                     return <GeoAsset
                         key={asset.id}
-                        assetTypeData={findAssetType(assetTypeDataArray, asset)}
                         assetData={asset}
                         assetSelected={assetSelected}
                         selectAsset={selectAsset}

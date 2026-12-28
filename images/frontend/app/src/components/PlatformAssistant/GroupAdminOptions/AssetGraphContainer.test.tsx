@@ -15,15 +15,10 @@ vi.mock("../../../contexts/authContext", () => ({ useAuthState: () => ({ accessT
 vi.mock("../DigitalTwin3DViewer/Utils/customHooks", () => ({ useNatsConnection: () => ({ natsClient: null }) }));
 let role = "Admin";
 const tables: Record<string, unknown[]> = {
-    assetTypes: [
-        { id: 3, orgId: 1, type: "Taxi", nature: "physical", iconSvgString: "", structure: {} },
-        { id: 4, orgId: null, type: "Course topic", nature: "conceptual", iconSvgString: "", structure: {} },
-    ],
     assets: [],
     digitalTwins: [],
     sensors: [{ id: 55, sensorUid: "sn1", assetId: 42, sensorRef: "sensor_1", description: "Speed", groupId: 7 }],
     topics: [{ id: 31, topicUid: "tp1", topicType: "dev2pdb", description: "Speed", natsAccessControl: "Pub & Sub", messageSchema: "{}" }],
-    sensorTypes: [],
 };
 vi.mock("../../../state", () => ({
     useTable: (name: string) => (name === "groupsManaged" ? [{ id: 7, orgId: 1, name: "Taxis", acronym: "TX", groupUid: "g7", roleInGroup: role }] : (tables[name] ?? [])),
@@ -33,6 +28,8 @@ const navigate = vi.fn();
 vi.mock("react-router", () => ({ useNavigate: () => navigate }));
 const requestOpenTwin = vi.fn();
 vi.mock("./openTwinRequest", () => ({ requestOpenTwin: (...a: unknown[]) => requestOpenTwin(...a) }));
+const downloadAsset = vi.fn();
+vi.mock("./assetFileTransfer", () => ({ downloadAsset: (...a: unknown[]) => downloadAsset(...a), uploadTwinOfFile: vi.fn() }));
 vi.mock("react-toastify", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("@xyflow/react", () => ({ ReactFlow: (props: { nodes: { id: string; data: { label: ReactNode } }[]; edges: { id: string }[] }) => (
         <div>
@@ -358,17 +355,16 @@ describe("Group admin → Assets management", () => {
         expect(roots.value).toBe("");
     });
 
-    it("saves an asset as a template of the organization", async () => {
+    it("downloads a root asset with all it has", async () => {
         const withIds = { ...graph, nodes: graph.nodes.map((n) => (n.nodeUid === "nd_company01" ? { ...n, assetId: 42 } : n)) };
         get.mockResolvedValue({ data: withIds });
-        post.mockResolvedValue({ data: { message: "saved", id: 3 } });
         render(<AssetGraphContainer />);
-        fireEvent.click(await screen.findByText("Taxi company"));
-        fireEvent.click(screen.getByText("Save as template"));
-        giveName("Save Taxi company as a template", "Taxi company model", "Save");
-        await waitFor(() =>
-            expect(post).toHaveBeenCalledWith(expect.stringMatching(/asset_type_from_asset\/7\/42$/), { type: "Taxi company model" }, expect.anything()),
-        );
+        await expandAll();
+        fireEvent.click(screen.getByText("Taxi 0123"));
+        expect(screen.queryByText("Download (.zip)")).toBeNull();
+        fireEvent.click(screen.getByText("Taxi company"));
+        fireEvent.click(screen.getByText("Download (.zip)"));
+        expect(downloadAsset).toHaveBeenCalledWith(7, { id: 42, name: "Taxi company" }, expect.anything());
     });
 
     it("creates a device under an asset", async () => {
@@ -426,14 +422,12 @@ describe("Group admin → Assets management", () => {
         expect(screen.queryByText(/Topic references/)).not.toBeInTheDocument();
         expect(screen.queryByLabelText("Nature")).not.toBeInTheDocument();
         fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Taxi 0124" } });
-        fireEvent.change(screen.getByLabelText("Asset settings"), { target: { value: "template" } });
-        fireEvent.change(screen.getByLabelText("Template"), { target: { value: "3" } });
         fireEvent.click(screen.getByRole("button", { name: "Create" }));
         expect(screen.queryByRole("alert")).toBeNull();
         await waitFor(() =>
             expect(post).toHaveBeenCalledWith(
                 expect.stringMatching(/admin_api\/asset\/7$/),
-                expect.objectContaining({ assetTypeId: 3, description: "Taxi 0124", parentNodeUid: "nd_company01", longitude: 0, latitude: 0 }),
+                expect.objectContaining({ description: "Taxi 0124", parentNodeUid: "nd_company01", longitude: 0, latitude: 0 }),
                 expect.anything(),
             ),
         );
@@ -446,7 +440,6 @@ describe("Group admin → Assets management", () => {
         await screen.findByText("Taxi company");
         fireEvent.click(screen.getByRole("button", { name: "New" }));
         fireEvent.click(screen.getByRole("menuitem", { name: /New asset/ }));
-        expect(screen.queryByLabelText("Template")).not.toBeInTheDocument();
         fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Crane" } });
         fireEvent.change(screen.getByLabelText("Mobility"), { target: { value: "dynamic" } });
         fireEvent.change(screen.getByLabelText("Search an icon"), { target: { value: "forklift" } });
@@ -459,7 +452,7 @@ describe("Group admin → Assets management", () => {
         fireEvent.click(screen.getByRole("button", { name: "Create" }));
         await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
         const body = post.mock.calls[0][1];
-        expect(body).toMatchObject({ assetTypeId: null, geolocationMode: "dynamic", iconSvgFileName: "Forklift", description: "Crane" });
+        expect(body).toMatchObject({ geolocationMode: "dynamic", iconSvgFileName: "Forklift", description: "Crane" });
         expect(body.iconSvgString).toMatch(/^<svg [^>]*viewBox="0 0 24 24"><path d=/);
     });
 
@@ -472,7 +465,11 @@ describe("Group admin → Assets management", () => {
         await screen.findByText("Taxi company");
         fireEvent.click(await screen.findByRole("button", { name: "Make or do in Speed topic" }));
         fireEvent.click(screen.getByRole("menuitem", { name: /sensor/i }));
-        expect(screen.queryByLabelText("Template")).not.toBeInTheDocument();
+        // a source proposes its icon and measurements
+        fireEvent.change(screen.getByLabelText("Source"), { target: { value: "Geolocation" } });
+        expect((screen.getByLabelText("Measurements") as HTMLTextAreaElement).value).toContain("longitude");
+        expect(screen.getByRole("button", { name: "Geolocation" })).toHaveAttribute("aria-pressed", "true");
+        fireEvent.change(screen.getByLabelText("Source"), { target: { value: "" } });
         fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Oil pressure" } });
         fireEvent.click(screen.getByRole("button", { name: "Compress" }));
         const load = (text: string) =>
@@ -485,7 +482,8 @@ describe("Group admin → Assets management", () => {
         await waitFor(() => expect((screen.getByLabelText("Measurements") as HTMLTextAreaElement).value).toContain("bar"));
         fireEvent.click(screen.getByRole("button", { name: "Create" }));
         await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
-        expect(post.mock.calls[0][1]).toMatchObject({ sensorTypeId: null, iconSvgFileName: "Compress", description: "Oil pressure" });
+        expect(post.mock.calls[0][1]).not.toHaveProperty("sensorType");
+        expect(post.mock.calls[0][1]).toMatchObject({ iconSvgFileName: "Compress", description: "Oil pressure" });
         expect(JSON.stringify(post.mock.calls[0][1].measurements)).toContain("bar");
     });
 

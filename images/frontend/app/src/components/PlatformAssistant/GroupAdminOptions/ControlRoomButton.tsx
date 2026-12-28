@@ -16,9 +16,6 @@ import { reloadTable, useTable } from "../../../state";
 
 export type ControlRoomContext = "group" | "organization";
 
-// the asset types of the virtual assets (admin_api controlRoom.ts): only theirs, not for a real asset
-export const CONTROL_ROOM_TYPE_NAMES = ["Group control room", "Organization overview"];
-export const isControlRoomAssetType = (type: string | undefined): boolean => !!type && CONTROL_ROOM_TYPE_NAMES.includes(type);
 export const isVirtualAsset = (asset: { context?: string } | undefined): boolean =>
     asset?.context === "group" || asset?.context === "organization";
 
@@ -68,7 +65,7 @@ const ControlRoomButton: FC<{ groupId: number; context: ControlRoomContext }> = 
             .post(url, { context }, axiosAuth(accessToken))
             .then((response: AxiosResponse<{ message: string }>) => {
                 toast.success(response.data.message);
-                for (const table of ["assets", "digitalTwins", "topics", "assetTopics", "assetTypes", "groupsViewable"] as const) {
+                for (const table of ["assets", "digitalTwins", "topics", "assetTopics", "groupsViewable"] as const) {
                     reloadTable(table);
                 }
             })

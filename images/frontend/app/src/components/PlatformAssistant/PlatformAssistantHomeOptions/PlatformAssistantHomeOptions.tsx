@@ -1,4 +1,3 @@
-import { findAssetType } from "../Geolocation/typeLookup";
 import { OPEN_TWIN_REQUEST_KEY } from "../GroupAdminOptions/openTwinRequest";
 import { FC, useEffect, useState, useCallback, Suspense, useMemo } from "react";
 import styled from "styled-components";
@@ -17,7 +16,6 @@ import { IDigitalTwinGltfData } from "../DigitalTwin3DViewer/ViewerTools/ViewerU
 import SceneLoader from "../../Tools/SceneLoader";
 import { IAsset, isConceptualAsset } from "../TableColumns/assetsColumns";
 import ContentsPanel from "../Contents/ContentsPanel";
-import { IAssetType } from "../TableColumns/assetTypesColumns";
 import fetchFemResFileCode from "../../../webWorkers/fetchFemResFileCode";
 import HomeOptionsLoader from "../../Tools/HomeOptionsLoader";
 import IAssetS3Folder from "../TableColumns/assetS3FolderColumns";
@@ -147,12 +145,8 @@ const MapSearchPill = styled.button`
     }
 `;
 
-// the assets drawn with a marker: those that move and have one (their own copy of their template's)
-const findAssetsWithMarker = (assetTypes: IAssetType[], assets: IAsset[]) =>
-    assets.filter((asset) => {
-        const look = findAssetType(assetTypes, asset);
-        return look.geolocationMode === "dynamic" && !!look.markerSvgString;
-    });
+// the assets drawn with a marker: those that move and have one
+const findAssetsWithMarker = (assets: IAsset[]) => assets.filter((asset) => asset.geolocationMode === "dynamic" && !!asset.markerSvgString);
 
 const findBounds = (buildings: IBuilding[], assetsWithMarker: IAsset[]) => {
     let outerBounds: number[][] = [
@@ -218,7 +212,6 @@ const HOME_TABLES: TableName[] = [
     "groupPlaces",
     "orgsOfGroupsViewable",
     "groupsViewable",
-    "assetTypes",
     "assets",
     "sensors",
     "digitalTwins",
@@ -244,7 +237,6 @@ const PlatformAssistantHomeOptions: FC<{}> = () => {
     // every group the user is a member of, whatever its role (the group admin layer: only those it manages)
     const orgsOfGroupsManagedTable = useTable("orgsOfGroupsViewable");
     const groupsManagedTable = useTable("groupsViewable");
-    const assetTypesTable = useTable("assetTypes");
     const assetsOfOrg = useTable("assets");
     // the group chosen in the menu: everything here is only of it
     const [groupId, setGroupId] = usePersistentState<number | null>(HOME_GROUP_KEY, null);
@@ -286,8 +278,8 @@ const PlatformAssistantHomeOptions: FC<{}> = () => {
 
     // Activos con marcador en el mapa: su última geolocalización se pide solo si hay activos de ese tipo
     const assetsWithMarkerCandidates = useMemo(
-        () => findAssetsWithMarker(assetTypesTable, assetsTable),
-        [assetTypesTable, assetsTable],
+        () => findAssetsWithMarker(assetsTable),
+        [assetsTable],
     );
     const lastGeolocationsEnabled =
         assetsWithMarkerCandidates.length !== 0 && buildingsFiltered.length !== 0 && orgsOfGroupsManagedTable.length !== 0;
@@ -302,9 +294,9 @@ const PlatformAssistantHomeOptions: FC<{}> = () => {
     const markersOf = useCallback(
         (assets: IAsset[]) =>
             lastGeolocationsEnabled && lastGeolocationsQuery.data
-                ? findAssetsWithMarker(assetTypesTable, onMap(assets)).filter((asset) => spotOf(places, asset).outside)
+                ? findAssetsWithMarker(onMap(assets)).filter((asset) => spotOf(places, asset).outside)
                 : ([] as IAsset[]),
-        [lastGeolocationsEnabled, lastGeolocationsQuery.data, assetTypesTable, onMap, places],
+        [lastGeolocationsEnabled, lastGeolocationsQuery.data, onMap, places],
     );
     // at the kept positions: the bounds of the map
     const assetsWithMarker = useMemo(() => markersOf(assetsKept), [markersOf, assetsKept]);
@@ -377,7 +369,6 @@ const PlatformAssistantHomeOptions: FC<{}> = () => {
     }, []);
     const refreshOrgsOfGroupsManaged = useCallback(() => reloadTable("orgsOfGroupsViewable"), []);
     const refreshGroupsManaged = useCallback(() => reloadTable("groupsViewable"), []);
-    const refreshAssetTypes = useCallback(() => reloadTable("assetTypes"), []);
     const refreshAssets = useCallback(() => reloadTable("assets"), []);
     const refreshAssetsWithMarker = useCallback(() => reloadTable("lastGeolocations"), []);
     const refreshSensors = useCallback(() => reloadTable("sensors"), []);
@@ -629,7 +620,7 @@ const PlatformAssistantHomeOptions: FC<{}> = () => {
     const handleCloseViewer = () => {
         selectAsset(null);
         if (assetSelected) {
-            if (findAssetType(assetTypesTable, assetSelected).geolocationMode === "dynamic") {
+            if (assetSelected.geolocationMode === "dynamic") {
                 resetBuildingSelection();
                 setOuterBounds(initialOuterBounds);
                 setUiValue(MAP_VIEW_KEY, null); // el mapa vuelve a encuadrarse, no a la vista anterior
@@ -686,7 +677,6 @@ const PlatformAssistantHomeOptions: FC<{}> = () => {
                                     spots={spots}
                                     allAssets={assetsLive}
                                     groups={groupsShown}
-                                    assetTypes={assetTypesTable}
                                     assets={onMap(assetsLive)}
                                     assetsWithMarker={assetsWithMarkerLive}
                                     buildingSelected={buildingSelected}
@@ -706,7 +696,6 @@ const PlatformAssistantHomeOptions: FC<{}> = () => {
                                     }}
                                     refreshOrgsOfGroupsManaged={refreshOrgsOfGroupsManaged}
                                     refreshGroupsManaged={refreshGroupsManaged}
-                                    refreshAssetTypes={refreshAssetTypes}
                                     refreshAssets={refreshAssets}
                                     refreshAssetS3Folders={refreshAssetS3Folders}
                                     refreshAssetsWithMarker={refreshAssetsWithMarker}

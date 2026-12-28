@@ -213,9 +213,7 @@ const CreateOrganization: FC<CreateOrganizationProps> = ({
 
                 reloadTable("orgsOfGroupsManaged");
                 reloadTable("groupMembers");
-                reloadTable("assetTypes");
                 reloadTable("assets");
-                reloadTable("sensorTypes");
                 reloadTable("sensors");
                 reloadTable("topics");
                 reloadTable("digitalTwins");

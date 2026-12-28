@@ -19,7 +19,7 @@ import SelectSensor from './SelectSensor';
 import { ISelectSensor } from '../TableColumns/selectSensorColumns';
 import { AxiosError, AxiosResponse } from 'axios';
 import { Column } from '../Utils/platformTable';
-import { sensorPayloadKey, sensorPayloadPath, withValueAtPath } from "../../../tools/measurements";
+import { measurementsPayloadKey, sensorPayloadPath, withValueAtPath } from "../../../tools/measurements";
 import { useTable } from "../../../state";
 
 const giveMeasurementSensor = (selectedSensor: ISensor) => {
@@ -52,11 +52,10 @@ const MeasurementsContainer: FC<MeasurementsContainerProps> = ({ sensors, topics
 
     const groupId = selectedSensor.groupId;
     const measurementTopic = useMemo(() => giveMeasurementSensor(selectedSensor), [selectedSensor]);
-    const sensorTypes = useTable("sensorTypes");
     // campo de los mensajes que se muestra: el primero que mide el sensor (o su tipo)
-    const payloadKey = useMemo(() => sensorPayloadKey(selectedSensor, sensorTypes), [selectedSensor, sensorTypes]);
+    const payloadKey = useMemo(() => measurementsPayloadKey(selectedSensor.measurements), [selectedSensor]);
     // where it is in the message (a nested field: battery.voltage, or a JSON Pointer)
-    const payloadPath = useMemo(() => sensorPayloadPath(selectedSensor, sensorTypes), [selectedSensor, sensorTypes]);
+    const payloadPath = useMemo(() => sensorPayloadPath(selectedSensor), [selectedSensor]);
 
     const updateMeasurementsTable = (measurementsTable: IMeasurement[]) => {
         setMeasurementsTable(measurementsTable);

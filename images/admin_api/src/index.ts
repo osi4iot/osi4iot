@@ -18,7 +18,7 @@ import BuildingController from "./components/building/building.controller";
 import MeasurementController from "./components/mesurement/measurement.controller";
 import MLModelController from "./components/ml_model/ml_modelController";
 import AssetController from "./components/asset/asset.controller";
-import TemplatePackageController from "./components/template/templatePackage.controller";
+import AssetFileController from "./components/assetFile/assetFile.controller";
 import SensorController from "./components/sensor/sensor.controller";
 import natsClient from "./config/natsConfig";
 import process_env from "./config/api_config";
@@ -96,7 +96,7 @@ const main = async (): Promise<void> => {
 			new TimeSeriesController(),
 			new SkillController(),
 			new AssetController(),
-			new TemplatePackageController(),
+			new AssetFileController(),
 			new S3FolderController(),
 			new SensorController(),
 			new TopicController(),

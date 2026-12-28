@@ -77,7 +77,7 @@ import { accountOfBuilding, accountOfOrg, accountsAdministeredBy, accountWithId,
 import { orgByPropAccountAdminAuth, someAccountAdminAuth } from "../../middleware/accountAuth.middleware";
 import { nanoid } from "nanoid";
 import infoLogger from "../../utils/logger/infoLogger";
-import { createDefaultTemplates, createMobileAssetOfGroup } from "../../initialization/defaultContents";
+import { createMobileAssetOfGroup } from "../../initialization/defaultContents";
 import natsClient from "../../config/natsConfig";
 import asHandler from "../../utils/routeHelpers/asyncRequestHandler";
 
@@ -383,7 +383,7 @@ class OrganizationController implements IController {
 		delete data.femPool;
 	};
 
-	// Its keys, sites, administrators, templates, and its default group, with the mobile asset if it has a site
+	// Its keys, sites, administrators, and its default group, with the mobile asset if it has a site
 	private completeNewOrganization = async (orgId: number, organizationData: CreateOrganizationDto, creator: IUser): Promise<void> => {
 		if (organizationData.llmEnabled && organizationData.llmProviderApiKey !== "") {
 			const hashedLlmProviderApiKey = encrypt(organizationData.llmProviderApiKey);
@@ -445,7 +445,6 @@ class OrganizationController implements IController {
 		defaultOrgGroup.groupAdminDataArray.forEach((admin, index) => (admin.userId = adminIdArray[index]));
 		const group = await createGroup(orgId, defaultOrgGroup, organizationData.name, true);
 
-		await createDefaultTemplates(orgId);
 		if (organizationData.buildingId !== null) await createMobileAssetOfGroup(group);
 	};
 

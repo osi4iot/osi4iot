@@ -116,7 +116,7 @@ const PAGE = [
 	"/groups/user_managed", "/groups/user_viewable", "/organizations/user_groups_managed/", "/organizations/user_groups_viewable/",
 	"/assets/user_managed", "/digital_twins/user_managed", "/sensors/user_managed", "/ml_models/user_managed", "/topics/user_managed",
 	"/buildings/user_groups_managed/", "/building_floors/user_groups_managed/", "/building_spaces/user_groups_managed/",
-	"/places_of_groups/user_viewable/", "/asset_types/user_managed", "/digital_twins_state/user_managed", "/sensors_state/user_managed",
+	"/places_of_groups/user_viewable/", "/digital_twins_state/user_managed", "/sensors_state/user_managed",
 ];
 
 const main = async () => {

@@ -8,10 +8,8 @@ import calcGeoBounds from "../../../tools/calcGeoBounds";
 import { IAsset } from "../TableColumns/assetsColumns";
 
 import { AssetSvgImages } from "./AssetSvgImages";
-import { IAssetType } from "../TableColumns/assetTypesColumns";
 
 interface GeoAssetProps {
-    assetTypeData: IAssetType;
     assetData: IAsset;
     assetSelected: IAsset | null;
     selectAsset: (assetSelected: IAsset | null) => void;
@@ -22,7 +20,6 @@ interface GeoAssetProps {
 }
 
 const GeoAsset: FC<GeoAssetProps> = ({
-    assetTypeData,
     assetData,
     assetSelected,
     selectAsset,
@@ -100,7 +97,7 @@ const GeoAsset: FC<GeoAssetProps> = ({
                 key={`${assetData.id}-${status}`}
                 status={status}
                 assetId={assetData.id}
-                iconSvgString={assetTypeData.iconSvgString}
+                iconSvgString={assetData.iconSvgString ?? ""}
                 assetSelected={assetSelected as IAsset}
                 fillColor={fillColor}
                 bounds={bounds as LatLngTuple[]}

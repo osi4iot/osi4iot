@@ -77,5 +77,5 @@ export const markerOfIcon = (icon: string): string =>
 	`<g style="fill:#2a81cb;stroke:none"><rect x="73" y="0" width="366" height="366" rx="72"/><path d="M197 364 256 512 315 364z"/></g>` +
 	`<svg x="118" y="45" width="276" height="276" style="fill:#ffffff">${icon}</svg></svg>`;
 
-// The name of the type of what is made without a template
+// The name of the type of what is made by hand
 export const CUSTOM_TYPE = "Custom";

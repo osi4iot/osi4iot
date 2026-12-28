@@ -17,10 +17,9 @@ beforeAll(() => {
 
 const options = chartSeriesOptions(
     [
-        { id: 1, assetId: 7, sensorRef: "sensor_1", sensorTypeId: 1, description: "Rotor", measurements: { rpm: { type: "number", label: "Rotor speed", units: "rpm" } } },
-        { id: 2, assetId: 7, sensorRef: "sensor_2", sensorTypeId: 1, description: "Tower", measurements: { acc: { type: "number", label: "Acceleration", units: "m/s^2" } } },
+        { id: 1, assetId: 7, sensorRef: "sensor_1", description: "Rotor", measurements: { rpm: { type: "number", label: "Rotor speed", units: "rpm" } } },
+        { id: 2, assetId: 7, sensorRef: "sensor_2", description: "Tower", measurements: { acc: { type: "number", label: "Acceleration", units: "m/s^2" } } },
     ],
-    [],
     7,
 );
 const NOW = Date.parse("2026-11-09T12:00:00Z");
