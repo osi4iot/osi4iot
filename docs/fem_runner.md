@@ -945,3 +945,7 @@ plataforma en marcha) y `osi4iot node resources`. Las imágenes son las de la 2.
 
 CLI 2.0.97 (2026-12-28): las reservas por defecto son el uso real de cada servicio y las bases de datos reservan su tamaño,
 sin límites (`osi4iot service resources --apply` lo pone en una plataforma en marcha). Las imágenes son las de la 2.0.95.
+
+CLI 2.0.98 (2026-12-28): admin_api 2.0.44 y frontend 2.0.62, con el archivo .zip de un asset entero en lugar de las
+plantillas de assets y sensores (`docs/grafo_assets.md` §26). Las demás imágenes son las de la 2.0.95. Las tablas de las
+plantillas no se borran en una plataforma ya instalada; no están en una nueva.
