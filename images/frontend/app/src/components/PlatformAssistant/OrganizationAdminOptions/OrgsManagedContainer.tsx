@@ -63,15 +63,15 @@ const OrgsManagedContainer: FC<OrgsManagedContainerProps> = ({ orgsManaged, refr
             lines: [{ icon: <MapPin size={14} />, text: placeText(o) }],
             tags: serviceTags(o),
             details: [
-                { label: "Id", value: o.id },
+                { label: "Id", value: o.id, copy: true },
                 { label: "Role", value: o.role },
                 { label: "Org hash", value: o.orgHash, copy: true },
             ],
             moreActions: <RemoveAllOrgUsersModal orgId={o.id} refreshOrgUsers={refreshOrgUsers} />,
             actions: (
                 <>
-                    <AddOrgUsers orgManagedId={Number(o.id)} rowIndex={index} />
-                    <OrgOverviewButton orgId={Number(o.id)} />
+                    <AddOrgUsers orgManagedId={o.id} rowIndex={index} />
+                    <OrgOverviewButton orgId={o.id} />
                 </>
             ),
         }),

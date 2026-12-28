@@ -99,7 +99,7 @@ func (s *Service) geoPrefix(c *call) (string, error) {
 	if dt == nil {
 		return "", fmt.Errorf("the digital twin is no longer in this group")
 	}
-	return fmt.Sprintf("org_data/org_%d/group_%d/digitalTwin_%d/slides/", dt.OrgId, c.GroupID, c.DigitalTwinID), nil
+	return fmt.Sprintf("org_data/org_%s/group_%s/digitalTwin_%s/slides/", dt.OrgId, c.GroupID, c.DigitalTwinID), nil
 }
 
 // geoSets lists the sets of the digital twin's slides

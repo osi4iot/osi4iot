@@ -32,7 +32,7 @@ const job = (over: Partial<FemJob>): FemJob => ({
 });
 const failed = job({ id: "fj_failed01", state: "failed", error: "the model needs about 10219 MB" });
 const auth = { accessToken: "t", refreshToken: "r", authDispatch: () => {} };
-const panel = (canCancel = true) => <FemRunnerPanel groupId={3} digitalTwinId={7} auth={auth} canCancel={canCancel} />;
+const panel = (canCancel = true) => <FemRunnerPanel groupId="3" digitalTwinId="7" auth={auth} canCancel={canCancel} />;
 const flush = (ms = 0) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
 
 describe("the log of a FEM job", () => {
@@ -67,14 +67,14 @@ describe("FemRunnerPanel", () => {
 
         api.readFemJobLog.mockResolvedValueOnce([{ id: 12, attempt: 1, from: 1, lines: ["MUMPS needs about 3307 MB"] }]);
         await flush(FEM_PANEL_ACTIVE_MS);
-        expect(api.readFemJobLog).toHaveBeenLastCalledWith(3, "fj_running1", 11, auth);
+        expect(api.readFemJobLog).toHaveBeenLastCalledWith("3", "fj_running1", 11, auth);
         expect(screen.getByRole("log").textContent).toBe("254016 equations\nMUMPS needs about 3307 MB");
 
         api.listFemJobs.mockResolvedValue([job({ state: "done" }), failed]);
         api.readFemJobLog.mockResolvedValue([{ id: 13, attempt: 1, from: 0, lines: ["all"] }]);
         await flush(FEM_PANEL_ACTIVE_MS);
         await flush();
-        expect(api.readFemJobLog).toHaveBeenLastCalledWith(3, "fj_running1", 0, auth);
+        expect(api.readFemJobLog).toHaveBeenLastCalledWith("3", "fj_running1", 0, auth);
         expect(screen.getByRole("log").textContent).toBe("all");
         expect(screen.getByText(/Nothing is being calculated/)).toBeTruthy();
     });
@@ -91,7 +91,7 @@ describe("FemRunnerPanel", () => {
         await flush();
         api.listFemJobs.mockResolvedValue([job({ state: "cancelled" })]);
         await act(async () => fireEvent.click(screen.getByRole("button", { name: "Cancel the FEM job fj_running1" })));
-        expect(api.cancelFemJob).toHaveBeenCalledWith(3, "fj_running1", auth);
+        expect(api.cancelFemJob).toHaveBeenCalledWith("3", "fj_running1", auth);
         expect(screen.queryByRole("button", { name: /Cancel/ })).toBeNull();
     });
 

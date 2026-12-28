@@ -4,15 +4,15 @@ export interface OrgsManagedDispatch {
 
 export interface OrgsManagedContextProps {
 	orgsManagedOptionToShow: string;
-	orgManagedIdToCreateOrgUsers: number;
-	orgManagedIdToRemoveAllOrgUsers: number;
+	orgManagedIdToCreateOrgUsers: Id;
+	orgManagedIdToRemoveAllOrgUsers: Id;
 	orgManagedRowIndex: number;
 }
 
 export interface OrgsManagedActionPayload {
 	orgsManagedOptionToShow: string;
-	orgManagedIdToCreateOrgUsers: number;
-	orgManagedIdToRemoveAllOrgUsers: number;
+	orgManagedIdToCreateOrgUsers: Id;
+	orgManagedIdToRemoveAllOrgUsers: Id;
 	orgManagedRowIndex: number;
 }
 
@@ -27,11 +27,11 @@ export interface IOrgsManagedOptionToShow {
 }
 
 export interface IOrgManagedIdToCreateOrgUsers {
-	orgManagedIdToCreateOrgUsers: number;
+	orgManagedIdToCreateOrgUsers: Id;
 }
 
 export interface IOrgManagedIdToRemoveAllOrgUsers {
-	orgManagedIdToRemoveAllOrgUsers: number;
+	orgManagedIdToRemoveAllOrgUsers: Id;
 }
 
 export interface IOrgsManagedRowIndex {

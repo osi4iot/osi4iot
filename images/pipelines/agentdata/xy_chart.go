@@ -13,7 +13,7 @@ import (
 
 // DrawXY draws a chart of lines for the agent of a digital twin, kept until its
 // answer (TakeChart). It returns the chart's id.
-func (s *Service) DrawXY(digitalTwinID int, c common.XYChart) (string, error) {
+func (s *Service) DrawXY(digitalTwinID string, c common.XYChart) (string, error) {
 	png, err := renderXY(c)
 	if err != nil {
 		return "", err
@@ -23,7 +23,7 @@ func (s *Service) DrawXY(digitalTwinID int, c common.XYChart) (string, error) {
 
 // KeepImage keeps a picture made elsewhere (the preview of a Blender scene) as a chart of the digital twin's agent:
 // its id, for the answer (TakeChart).
-func (s *Service) KeepImage(digitalTwinID int, image common.ChatChart) (string, error) {
+func (s *Service) KeepImage(digitalTwinID string, image common.ChatChart) (string, error) {
 	return s.charts.put(s.now(), digitalTwinID, image)
 }
 

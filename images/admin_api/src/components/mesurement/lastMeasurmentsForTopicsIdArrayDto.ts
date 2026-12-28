@@ -1,8 +1,9 @@
-import { IsNumber } from "class-validator";
+import type { Id } from "../../types/id";
+import { IsId } from "../../utils/validators/isId";
 
 class LastMeasurementsForTopicsIdArrayDto {
-	@IsNumber({},{each: true})
-	public topicsIdArray: number[];
+	@IsId({ each: true })
+	public topicsIdArray: Id[];
 }
 
 export default LastMeasurementsForTopicsIdArrayDto;

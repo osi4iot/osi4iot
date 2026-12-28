@@ -32,7 +32,7 @@ const (
 )
 
 // SaveSlideFemModel: see common.Manager.
-func (fm *FlowsManager) SaveSlideFemModel(ctx context.Context, groupId, digitalTwinId int, slideId, fem string, files common.SlideFemFiles) (bool, error) {
+func (fm *FlowsManager) SaveSlideFemModel(ctx context.Context, groupId, digitalTwinId string, slideId, fem string, files common.SlideFemFiles) (bool, error) {
 	if fm.Admin == nil {
 		return false, fmt.Errorf("the platform administration is not available")
 	}
@@ -48,7 +48,7 @@ func (fm *FlowsManager) SaveSlideFemModel(ctx context.Context, groupId, digitalT
 		return false, err
 	}
 	name := fmt.Sprintf("%d_%s", time.Now().Unix(), hex.EncodeToString(random))
-	root := fmt.Sprintf("org_data/org_%d/group_%d/digitalTwin_%d/%s/", digitalTwin.OrgId, groupId, digitalTwinId, femIncomingFolder)
+	root := fmt.Sprintf("org_data/org_%s/group_%s/digitalTwin_%s/%s/", digitalTwin.OrgId, groupId, digitalTwinId, femIncomingFolder)
 	defer func() {
 		// also when the script was stopped meanwhile
 		c, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)

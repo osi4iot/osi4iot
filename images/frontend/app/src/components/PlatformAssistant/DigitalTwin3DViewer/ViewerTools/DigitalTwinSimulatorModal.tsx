@@ -176,11 +176,11 @@ interface DigitalTwinSimulationParameter {
     step: number;
     label: string;
     units: string;
-    topicId: number;
+    topicId: Id;
 }
 
 export interface IDigitalTwinSimulator {
-    id: number;
+    id: Id;
     orgAcronym: string;
     groupAcronym: string;
     groupId: string;
@@ -190,7 +190,7 @@ export interface IDigitalTwinSimulator {
     digitalTwinDescription: string;
     description: string;
     digitalTwinSimulationFormat: Record<string, DigitalTwinSimulationParameter>;
-    sensorSimulationTopicId: number;
+    sensorSimulationTopicId: Id;
     mqttTopic: string;
 }
 

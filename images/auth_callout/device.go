@@ -11,8 +11,8 @@ import (
 // NATS or MQTT, and may only publish to the device topics under it (dev2*) and subscribe to its commands (dtm2dev).
 // Nothing else of its group.
 type Device struct {
-	ID                   int64
-	GroupID              int64
+	ID                   string
+	GroupID              string
 	DeviceUID            string
 	Name                 string
 	SecretHash           string
@@ -60,7 +60,7 @@ func (m *AuthModel) GetDeviceByUID(deviceUID string) (*Device, error) {
 }
 
 // GetDeviceTopics gives the topics under a device in the asset graph
-func (m *AuthModel) GetDeviceTopics(deviceID int64) ([]DeviceTopic, error) {
+func (m *AuthModel) GetDeviceTopics(deviceID string) ([]DeviceTopic, error) {
 	rows, err := m.db.Query(context.Background(), `SELECT COALESCE(tp.topic_type, ''), COALESCE(tp.topic_uid, ''),
 		COALESCE(tp.nats_access_control, 'Pub & Sub')
 		FROM platform.asset_graph_node dn

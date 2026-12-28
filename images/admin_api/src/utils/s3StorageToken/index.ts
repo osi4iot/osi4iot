@@ -1,3 +1,4 @@
+import type { Id } from "../../types/id";
 import jwt from 'jsonwebtoken';
 import process_env from '../../config/api_config';
 import { haveThisUserGroupAdminPermissions } from '../../components/group/groupDAL';
@@ -5,9 +6,9 @@ import { getUserByProp } from '../../components/user/userDAL';
 import IGroup from '../../components/group/interfaces/Group.interface';
 
 export const generateS3StorageToken = (
-	userId: number,
-	groupId: number,
-	assetId: number,
+	userId: Id,
+	groupId: Id,
+	assetId: Id,
 	s3FolderName: string,
 	initDate: string,
 	finalDate: string
@@ -25,9 +26,9 @@ export const generateS3StorageToken = (
 }
 
 interface IS3StoragePayload extends jwt.JwtPayload {
-	userId: number;
-	groupId: number;
-	assetId: number;
+	userId: Id;
+	groupId: Id;
+	assetId: Id;
 	s3FolderName: string;
 	initDate: string;
 	finalDate: string;
@@ -47,7 +48,7 @@ export const isS3StorageTokenValid = async (
 		const user = await getUserByProp("id", decoded.userId);
 		if (!user) return false;
 		if (group.id !== decoded.groupId ||
-			parseInt(assetId, 10) !== decoded.assetId ||
+			assetId !== decoded.assetId ||
 			s3FolderName !== decoded.s3FolderName ||
 			initDate !== decoded.initDate ||
 			finalDate !== decoded.finalDate

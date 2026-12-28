@@ -6,10 +6,10 @@ import { ApiAuth } from "./viewerLayoutApi";
 import { TimeSeriesResponse } from "./chartSeries";
 
 export interface TimeSeriesQuery {
-    groupId: number;
+    groupId: Id;
     // a sensor's field; with assetId, a field of the state of an asset (its history); with sensor "@assetState" or
     // "@live:<topic>", a series of those sources before they are asked for (charts/chartSources.ts)
-    series: { sensorId: number; field: string; index?: number; assetId?: number; sensor?: string }[];
+    series: { sensorId: Id; field: string; index?: number; assetId?: Id; sensor?: string }[];
     from: number;
     to: number;
     points: number;

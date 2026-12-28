@@ -12,7 +12,6 @@ import (
 	"net"
 	"net/http"
 	"path"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -42,8 +41,8 @@ import (
 const maxDocumentBytes = 100 << 20
 
 // KnowledgePrefix is where a group's knowledge base lives in the bucket.
-func KnowledgePrefix(orgID, groupID int) string {
-	return fmt.Sprintf("org_data/org_%d/group_%d/knowledge/", orgID, groupID)
+func KnowledgePrefix(orgID, groupID string) string {
+	return fmt.Sprintf("org_data/org_%s/group_%s/knowledge/", orgID, groupID)
 }
 
 // Service is the knowledge bases of one pipelines replica.
@@ -62,10 +61,10 @@ type Service struct {
 	policyMu sync.Mutex
 	// gpuForGroup tells whether a group's embeddings run on this
 	// replica's GPU (see SetGPUPolicy). nil: always CPU.
-	gpuForGroup func(groupID int) bool
+	gpuForGroup func(groupID string) bool
 	// ragForGroup tells whether a group's knowledge base is enabled (see
 	// SetRAGPolicy). nil: none is.
-	ragForGroup func(groupID int) bool
+	ragForGroup func(groupID string) bool
 
 	tokenKey []byte // signs the per-digital-twin tokens
 }
@@ -98,7 +97,7 @@ func NewService(ctx context.Context, cfg *config.Config, s3Client *s3.Client, lo
 // SetGPUPolicy sets which groups' embeddings run on this replica's GPU:
 // the platform's GPU policy (organization and group) and the replica
 // having a usable GPU (flows_manager).
-func (s *Service) SetGPUPolicy(gpuForGroup func(groupID int) bool) {
+func (s *Service) SetGPUPolicy(gpuForGroup func(groupID string) bool) {
 	s.policyMu.Lock()
 	s.gpuForGroup = gpuForGroup
 	s.policyMu.Unlock()
@@ -107,14 +106,14 @@ func (s *Service) SetGPUPolicy(gpuForGroup func(groupID int) bool) {
 // SetRAGPolicy sets which groups have their knowledge base enabled (the
 // organization's and the group's setting, flows_manager). The others are
 // neither indexed nor searched.
-func (s *Service) SetRAGPolicy(ragForGroup func(groupID int) bool) {
+func (s *Service) SetRAGPolicy(ragForGroup func(groupID string) bool) {
 	s.policyMu.Lock()
 	s.ragForGroup = ragForGroup
 	s.policyMu.Unlock()
 }
 
 // Enabled reports whether a group's knowledge base is enabled.
-func (s *Service) Enabled(groupID int) bool {
+func (s *Service) Enabled(groupID string) bool {
 	s.policyMu.Lock()
 	policy := s.ragForGroup
 	s.policyMu.Unlock()
@@ -122,7 +121,7 @@ func (s *Service) Enabled(groupID int) bool {
 }
 
 // providerFor is where a group's embeddings run on this replica.
-func (s *Service) providerFor(groupID int) string {
+func (s *Service) providerFor(groupID string) string {
 	s.policyMu.Lock()
 	policy := s.gpuForGroup
 	s.policyMu.Unlock()
@@ -135,7 +134,7 @@ func (s *Service) providerFor(groupID int) string {
 // Preload loads, in the background, the embedders the groups will use on
 // this replica, so that the first search (or indexing) does not wait for
 // the model. Replicas with no enabled knowledge base load nothing.
-func (s *Service) Preload(groupIDs []int) {
+func (s *Service) Preload(groupIDs []string) {
 	providers := map[string]bool{}
 	for _, id := range groupIDs {
 		if s.Enabled(id) {
@@ -173,7 +172,7 @@ func (s *Service) getEmbedder(provider string) (*Embedder, error) {
 
 // embed runs fn with the embedder of a group: on CUDA when the group may
 // use this replica's GPU, falling back to CPU if CUDA fails.
-func (s *Service) embed(groupID int, fn func(*Embedder) ([][]float32, error)) ([][]float32, error) {
+func (s *Service) embed(groupID string, fn func(*Embedder) ([][]float32, error)) ([][]float32, error) {
 	provider := s.providerFor(groupID)
 	for {
 		e, err := s.getEmbedder(provider)
@@ -206,7 +205,7 @@ func (s *Service) Ready(ctx context.Context) error {
 // IndexDocument indexes one document of a group's knowledge base, unless
 // it is already indexed in its current version. Returns whether it did
 // any work.
-func (s *Service) IndexDocument(ctx context.Context, orgID, groupID int, fileName string) (bool, error) {
+func (s *Service) IndexDocument(ctx context.Context, orgID, groupID string, fileName string) (bool, error) {
 	if err := s.store.Ready(ctx); err != nil {
 		return false, err
 	}
@@ -233,15 +232,15 @@ func (s *Service) IndexDocument(ctx context.Context, orgID, groupID int, fileNam
 	n, err := s.indexDocument(ctx, groupID, key, fileName, docID)
 	if err != nil {
 		if markErr := s.store.MarkError(context.WithoutCancel(ctx), docID, err); markErr != nil {
-			s.log.Errorf("Knowledge base of group %d: %v", groupID, markErr)
+			s.log.Errorf("Knowledge base of group %s: %v", groupID, markErr)
 		}
 		return true, err
 	}
-	s.log.Infof("Knowledge base of group %d: %s indexed (%d chunks)", groupID, fileName, n)
+	s.log.Infof("Knowledge base of group %s: %s indexed (%d chunks)", groupID, fileName, n)
 	return true, nil
 }
 
-func (s *Service) indexDocument(ctx context.Context, groupID int, key, fileName string, docID int64) (int, error) {
+func (s *Service) indexDocument(ctx context.Context, groupID string, key, fileName string, docID string) (int, error) {
 	if !SupportedExtension(fileName) {
 		return 0, fmt.Errorf("%w: %s", ErrUnsupportedFormat, path.Ext(fileName))
 	}
@@ -290,7 +289,7 @@ func (s *Service) indexDocument(ctx context.Context, groupID int, key, fileName 
 		return 0, err
 	}
 	timer.step("store")
-	s.log.Infof("Knowledge base of group %d: %s (%d KB): %d chunks, embeddings on %s; %s",
+	s.log.Infof("Knowledge base of group %s: %s (%d KB): %d chunks, embeddings on %s; %s",
 		groupID, fileName, size>>10, len(texts), provider, timer)
 	return len(chunks), nil
 }
@@ -335,7 +334,7 @@ func (t *stepTimer) String() string {
 }
 
 // DeleteDocument removes a document from a group's knowledge base.
-func (s *Service) DeleteDocument(ctx context.Context, orgID, groupID int, fileName string) error {
+func (s *Service) DeleteDocument(ctx context.Context, orgID, groupID string, fileName string) error {
 	if err := s.store.Ready(ctx); err != nil {
 		return err
 	}
@@ -343,7 +342,7 @@ func (s *Service) DeleteDocument(ctx context.Context, orgID, groupID int, fileNa
 }
 
 // DeleteGroup removes a group's knowledge base from the database.
-func (s *Service) DeleteGroup(ctx context.Context, groupID int) error {
+func (s *Service) DeleteGroup(ctx context.Context, groupID string) error {
 	if err := s.store.Ready(ctx); err != nil {
 		return err
 	}
@@ -352,7 +351,7 @@ func (s *Service) DeleteGroup(ctx context.Context, groupID int) error {
 
 // GroupFiles lists the documents of a group's knowledge base in the
 // bucket (file names).
-func (s *Service) GroupFiles(ctx context.Context, orgID, groupID int) ([]string, error) {
+func (s *Service) GroupFiles(ctx context.Context, orgID, groupID string) ([]string, error) {
 	prefix := KnowledgePrefix(orgID, groupID)
 	var names []string
 	paginator := s3.NewListObjectsV2Paginator(s.s3, &s3.ListObjectsV2Input{
@@ -377,7 +376,7 @@ func (s *Service) GroupFiles(ctx context.Context, orgID, groupID int) ([]string,
 // ReconcileGroup makes a group's index match its bucket folder: indexes
 // what is missing or changed, removes what is gone. lock is taken around
 // each document (several replicas may reconcile at once).
-func (s *Service) ReconcileGroup(ctx context.Context, orgID, groupID int, lock func(key string) (func(), bool)) error {
+func (s *Service) ReconcileGroup(ctx context.Context, orgID, groupID string, lock func(key string) (func(), bool)) error {
 	if err := s.store.Ready(ctx); err != nil {
 		return err
 	}
@@ -396,7 +395,7 @@ func (s *Service) ReconcileGroup(ctx context.Context, orgID, groupID int, lock f
 		_, err := s.IndexDocument(ctx, orgID, groupID, name)
 		release()
 		if err != nil {
-			s.log.Errorf("Knowledge base of group %d: %s: %v", groupID, name, err)
+			s.log.Errorf("Knowledge base of group %s: %s: %v", groupID, name, err)
 		}
 	}
 	indexed, err := s.store.GroupDocuments(ctx, groupID)
@@ -415,7 +414,7 @@ func (s *Service) ReconcileGroup(ctx context.Context, orgID, groupID int, lock f
 
 // DeleteGroupsNotIn removes the knowledge bases of the groups not in
 // groupIDs: deleted, or with their knowledge base disabled.
-func (s *Service) DeleteGroupsNotIn(ctx context.Context, groupIDs []int) error {
+func (s *Service) DeleteGroupsNotIn(ctx context.Context, groupIDs []string) error {
 	if err := s.store.Ready(ctx); err != nil {
 		return err
 	}
@@ -431,7 +430,7 @@ func (s *Service) DeleteGroupsNotIn(ctx context.Context, groupIDs []int) error {
 // DigitalTwinDocuments returns the documents a digital twin's agents may
 // read, with their titles: none when its group's knowledge base is not
 // enabled.
-func (s *Service) DigitalTwinDocuments(ctx context.Context, groupID, digitalTwinID int) ([]AllowedDocument, error) {
+func (s *Service) DigitalTwinDocuments(ctx context.Context, groupID, digitalTwinID string) ([]AllowedDocument, error) {
 	if !s.Enabled(groupID) {
 		return nil, nil
 	}
@@ -443,15 +442,15 @@ func (s *Service) DigitalTwinDocuments(ctx context.Context, groupID, digitalTwin
 
 // Search returns the best chunks for a question among the documents a
 // digital twin's agents may read.
-func (s *Service) Search(ctx context.Context, groupID, digitalTwinID int, query string, topK int) ([]SearchResult, error) {
+func (s *Service) Search(ctx context.Context, groupID, digitalTwinID string, query string, topK int) ([]SearchResult, error) {
 	docs, err := s.DigitalTwinDocuments(ctx, groupID, digitalTwinID)
 	if err != nil {
 		return nil, err
 	}
-	var ids []int64
+	var ids []string
 	titles := map[string]string{}
 	for _, d := range docs {
-		if d.Status == StatusReady && d.DocumentID != 0 {
+		if d.Status == StatusReady && d.DocumentID != "" {
 			ids = append(ids, d.DocumentID)
 		}
 		titles[d.FileName] = d.Title
@@ -482,13 +481,13 @@ func (s *Service) Search(ctx context.Context, groupID, digitalTwinID int, query 
 // to list and search its documents: an HMAC of the group and digital twin
 // ids with a key that only this process knows (new at every start, so
 // tokens die with it). It can reach that digital twin's documents only.
-func (s *Service) DigitalTwinToken(groupID, digitalTwinID int) string {
+func (s *Service) DigitalTwinToken(groupID, digitalTwinID string) string {
 	mac := hmac.New(sha256.New, s.tokenKey)
-	mac.Write([]byte("knowledge-dt:" + strconv.Itoa(groupID) + ":" + strconv.Itoa(digitalTwinID)))
+	mac.Write([]byte("knowledge-dt:" + groupID + ":" + digitalTwinID))
 	return hex.EncodeToString(mac.Sum(nil))
 }
 
-func (s *Service) validToken(groupID, digitalTwinID int, token string) bool {
+func (s *Service) validToken(groupID, digitalTwinID string, token string) bool {
 	return hmac.Equal([]byte(s.DigitalTwinToken(groupID, digitalTwinID)), []byte(token))
 }
 
@@ -501,8 +500,8 @@ func (s *Service) BaseURL() string {
 // knowledgeRequest is what doc_info sends: the digital twin, its token,
 // and, to search, the question.
 type knowledgeRequest struct {
-	GroupID       int    `json:"group_id"`
-	DigitalTwinID int    `json:"digital_twin_id"`
+	GroupID       string `json:"group_id"`
+	DigitalTwinID string `json:"digital_twin_id"`
 	Token         string `json:"token"`
 	Query         string `json:"query,omitempty"`
 	TopK          int    `json:"top_k,omitempty"`
@@ -581,7 +580,7 @@ func (s *Service) handleDocuments(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	docs, err := s.DigitalTwinDocuments(ctx, req.GroupID, req.DigitalTwinID)
 	if err != nil {
-		s.log.Errorf("Knowledge documents (digital twin %d): %v", req.DigitalTwinID, err)
+		s.log.Errorf("Knowledge documents (digital twin %s): %v", req.DigitalTwinID, err)
 		writeJSON(w, http.StatusInternalServerError, documentsResponse{Error: err.Error()})
 		return
 	}
@@ -610,7 +609,7 @@ func (s *Service) handleSearch(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	results, err := s.Search(ctx, req.GroupID, req.DigitalTwinID, req.Query, req.TopK)
 	if err != nil {
-		s.log.Errorf("Knowledge search (digital twin %d): %v", req.DigitalTwinID, err)
+		s.log.Errorf("Knowledge search (digital twin %s): %v", req.DigitalTwinID, err)
 		reply(http.StatusInternalServerError, searchResponse{Error: err.Error()})
 		return
 	}

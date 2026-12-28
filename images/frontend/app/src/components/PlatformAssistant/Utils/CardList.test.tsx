@@ -5,15 +5,15 @@ import { byText, newestFirst, serviceTags } from "./cardModel";
 import DeleteIcon from "./DeleteIcon";
 
 interface Item {
-    id: number;
+    id: Id;
     name: string;
     org: string;
     uid: string;
 }
 const items: Item[] = [
-    { id: 1, name: "Río", org: "a", uid: "x1" },
-    { id: 2, name: "Bridge", org: "b", uid: "x2" },
-    { id: 3, name: "Hall", org: "a", uid: "x3" },
+    { id: "1", name: "Río", org: "a", uid: "x1" },
+    { id: "2", name: "Bridge", org: "b", uid: "x2" },
+    { id: "3", name: "Hall", org: "a", uid: "x3" },
 ];
 const SORTS: CardSort<Item>[] = [{ label: "By name", compare: byText((i) => i.name) }, newestFirst()];
 const FILTERS: CardFilter<Item>[] = [{ label: "Org", all: "All", options: [{ value: "a", label: "A" }], matches: (i, v) => i.org === v }];
@@ -41,11 +41,11 @@ it("orders, searches without accents and filters", () => {
 it("gives the actions the index of the item, not that of the order shown", () => {
     show(items);
     fireEvent.click(within(screen.getByRole("listitem", { name: "Río" })).getByRole("button", { name: "Delete" }));
-    expect(remove).toHaveBeenCalledWith(1, 0);
+    expect(remove).toHaveBeenCalledWith("1", 0);
 });
 
 it("goes page by page and back to the first when searching", () => {
-    show(Array.from({ length: CARDS_PER_PAGE + 1 }, (_, i) => ({ id: i, name: `n${i}`, org: "a", uid: "" })));
+    show(Array.from({ length: CARDS_PER_PAGE + 1 }, (_, i) => ({ id: `${i}`, name: `n${i}`, org: "a", uid: "" })));
     expect(titles()).toHaveLength(CARDS_PER_PAGE);
     fireEvent.click(screen.getByLabelText("Next page"));
     expect(titles()).toEqual([`n${CARDS_PER_PAGE}`]);

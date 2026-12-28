@@ -286,9 +286,9 @@ const EditGroup: FC<EditGroupProps> = ({
                                 )}
                                 <DetailsSection
                                     details={[
-                                        { label: "Id", value: groupId },
+                                        { label: "Id", value: groupId, copy: true },
                                         { label: "Group uid", value: groups[groupRowIndex].groupUid, copy: true },
-                                        { label: "Organization id", value: groups[groupRowIndex].orgId },
+                                        { label: "Organization", value: organization.name },
                                     ]}
                                 />
                             </ControlsContainer>

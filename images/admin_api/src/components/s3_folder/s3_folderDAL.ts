@@ -1,3 +1,4 @@
+import type { Id } from "../../types/id";
 import pool, { readQuery } from "../../config/dbconfig";
 import { removeFilesFromBucketFolder } from "../digitalTwin/digitalTwinDAL";
 import CreateS3FolderDto from "./s3_folder.dto";
@@ -14,8 +15,8 @@ import UpdateS3FolderParquetStatsDto from "./s3_folderParquetStatsUpdate.dto";
 import natsClient from "../../config/natsConfig";
 
 export const insertS3Folder = async (
-	groupId: number,
-	assetId: number,
+	groupId: Id,
+	assetId: Id,
 	s3FolderData: CreateS3FolderDto
 ): Promise<IS3Folder> => {
 	const result = await pool.query(
@@ -36,7 +37,7 @@ export const insertS3Folder = async (
 };
 
 export const updateS3FolderParquetSchemaById = async (
-	id: number,
+	id: Id,
 	s3FolderData: UpdateS3FolderParquetSchemaDto
 ): Promise<IS3Folder> => {
 	const result = await pool.query(
@@ -59,7 +60,7 @@ export const updateS3FolderParquetSchemaById = async (
 };
 
 export const updateS3FolderParquetStatsById = async (
-	id: number,
+	id: Id,
 	s3FolderData: UpdateS3FolderParquetStatsDto
 ): Promise<IS3Folder> => {
 	const result = await pool.query(
@@ -85,7 +86,7 @@ export const updateS3FolderParquetStatsById = async (
 };
 
 export const getS3FolderByProp = async (
-	assetId: number,
+	assetId: Id,
 	propName: string,
 	propValue: string | number
 ): Promise<IS3Folder> => {
@@ -170,7 +171,7 @@ export const getAllS3FoldersWithHistory = async (): Promise<IS3Folder[]> => {
 	return result.rows as IS3Folder[];
 };
 
-export const getS3FoldersByGroupsIdArray = async (groupsIdArray: number[]): Promise<IS3Folder[]> => {
+export const getS3FoldersByGroupsIdArray = async (groupsIdArray: Id[]): Promise<IS3Folder[]> => {
 	const result = await readQuery(
 		`SELECT platform.s3_folder.id,
 		platform.group.org_id AS "orgId",
@@ -198,7 +199,7 @@ export const getS3FoldersByGroupsIdArray = async (groupsIdArray: number[]): Prom
 	return result.rows as IS3Folder[];
 };
 
-export const getS3FoldersWithHistoryByGroupsIdArray = async (groupsIdArray: number[]): Promise<IS3Folder[]> => {
+export const getS3FoldersWithHistoryByGroupsIdArray = async (groupsIdArray: Id[]): Promise<IS3Folder[]> => {
 	const result = await readQuery(
 		`SELECT platform.s3_folder.id,
 		platform.group.org_id AS "orgId",
@@ -226,7 +227,7 @@ export const getS3FoldersWithHistoryByGroupsIdArray = async (groupsIdArray: numb
 	return result.rows as IS3Folder[];
 };
 
-export const getS3FoldersByOrgId = async (orgId: number): Promise<IS3Folder[]> => {
+export const getS3FoldersByOrgId = async (orgId: Id): Promise<IS3Folder[]> => {
 	const result = await readQuery(
 		`SELECT platform.s3_folder.id,
 		platform.group.org_id AS "orgId",
@@ -254,7 +255,7 @@ export const getS3FoldersByOrgId = async (orgId: number): Promise<IS3Folder[]> =
 	return result.rows as IS3Folder[];
 };
 
-export const getS3FoldersByGroupId = async (groupId: number): Promise<IS3Folder[]> => {
+export const getS3FoldersByGroupId = async (groupId: Id): Promise<IS3Folder[]> => {
 	const result = await readQuery(
 		`SELECT platform.s3_folder.id,
 		platform.group.org_id AS "orgId",
@@ -282,7 +283,7 @@ export const getS3FoldersByGroupId = async (groupId: number): Promise<IS3Folder[
 	return result.rows as IS3Folder[];
 };
 
-export const getS3FoldersByAssetId = async (groupId: number, assetId: number): Promise<IS3Folder[]> => {
+export const getS3FoldersByAssetId = async (groupId: Id, assetId: Id): Promise<IS3Folder[]> => {
 	const result = await readQuery(
 		`SELECT platform.s3_folder.id,
 		platform.group.org_id AS "orgId",
@@ -311,8 +312,8 @@ export const getS3FoldersByAssetId = async (groupId: number, assetId: number): P
 };
 
 export const getS3FolderHistoryByName = async (
-	groupId: number,
-	assetId: number,
+	groupId: Id,
+	assetId: Id,
 	folderName: string
 ): Promise<IS3Folder[]> => {
 	const result = await readQuery(
@@ -356,7 +357,7 @@ export const deleteFoldersInS3Bucket = async (s3Folders: IS3Folder[]): Promise<v
 	await Promise.all(deletePromises);
 };
 
-export const deleteS3FoldersByName = async (groupId: number, assetId: number, folderName: string): Promise<void> => {
+export const deleteS3FoldersByName = async (groupId: Id, assetId: Id, folderName: string): Promise<void> => {
 	await pool.query(
 		`DELETE FROM platform.s3_folder
 		WHERE group_id = $1 AND asset_id = $2 AND folderName = $3`,

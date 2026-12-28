@@ -1,5 +1,6 @@
 // The history of the Approval nodes of a group: the table iot_data.approval of the IoT database (one row per event,
 // see utils/eventHistory/eventHistory.ts).
+import type { Id } from "../../types/id";
 import { timescaledbReadQuery } from "../../config/timescaledb_config";
 import {
 	historyWhere,
@@ -38,7 +39,7 @@ export const getApprovalHistory = async (f: IHistoryFilter, limit: number): Prom
 };
 
 // One event, with the copy of the message that caused it
-export const getApprovalEvent = async (groupId: number, eventId: string): Promise<any | null> => {
+export const getApprovalEvent = async (groupId: Id, eventId: string): Promise<any | null> => {
 	const result = await timescaledbReadQuery(
 		`SELECT ${DETAIL_COLUMNS} FROM iot_data.approval WHERE group_id = $1 AND event_id = $2 LIMIT 1`,
 		[groupId, eventId]

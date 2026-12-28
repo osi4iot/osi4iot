@@ -14,6 +14,7 @@ import { reloadTable } from "../../../../state";
 import YAML from "yaml";
 import * as THREE from "three";
 import { nanoid } from "nanoid";
+import { newUid } from "../../../../tools/newUid";
 
 import {
     ViewerState,
@@ -934,9 +935,7 @@ const normalizeFormData = (data: any, nodeType: string) => {
     }
 
     if (nodeType === "MlModel") {
-        if (typeof normalized.mlModelId === "string") {
-            normalized.mlModelId = parseInt(normalized.mlModelId) || 0;
-        }
+        normalized.mlModelId = typeof normalized.mlModelId === "string" ? normalized.mlModelId : "";
     }
 
     const stringFields = ["label", "topic", "to", "subject", "body", "chatId", "telegramBotToken", "message"];
@@ -1357,7 +1356,7 @@ export const createNodesAndEdges = (
         if (!existingNodeNameSet.has(node.name) && !existingNodeUidSet.has(node.nodeUid)) {
             pipelineNodes.push(node);
         } else {
-            let newNodeUid = nanoid(20).replace(/-/g, "x").replace(/_/g, "X");
+            let newNodeUid = newUid();
             const newNode = { ...node, nodeUid: newNodeUid };
             pipelineNodes.push(newNode);
             nodeUidMap.set(node.nodeUid, newNodeUid);

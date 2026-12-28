@@ -22,14 +22,14 @@ export interface ApiAuth {
     authDispatch: any;
 }
 
-export const viewerLayoutUrl = (groupId: number, digitalTwinId: number) =>
+export const viewerLayoutUrl = (groupId: Id, digitalTwinId: Id) =>
     `${PROTOCOL}://${DOMAIN_NAME}/admin_api/viewer_layout/${groupId}/${digitalTwinId}`;
 
 // null when it could not be read (the page then uses the automatic layout, without a message: older
 // platforms have no such endpoint)
 export const fetchViewerLayout = async (
-    groupId: number,
-    digitalTwinId: number,
+    groupId: Id,
+    digitalTwinId: Id,
     { accessToken, refreshToken, authDispatch }: ApiAuth,
 ): Promise<SavedViewerLayout | null> => {
     try {
@@ -44,8 +44,8 @@ export const fetchViewerLayout = async (
 };
 
 export const saveViewerLayout = async (
-    groupId: number,
-    digitalTwinId: number,
+    groupId: Id,
+    digitalTwinId: Id,
     layout: WorkspaceLayout,
     { accessToken, refreshToken, authDispatch }: ApiAuth,
 ): Promise<SavedViewerLayout | null> => {
@@ -64,8 +64,8 @@ export const saveViewerLayout = async (
 };
 
 export const deleteViewerLayout = async (
-    groupId: number,
-    digitalTwinId: number,
+    groupId: Id,
+    digitalTwinId: Id,
     { accessToken, refreshToken, authDispatch }: ApiAuth,
 ): Promise<boolean | "models removed"> => {
     try {

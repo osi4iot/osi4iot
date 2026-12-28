@@ -8,8 +8,8 @@ const dispatch = vi.fn();
 vi.mock("../../../contexts/authContext", () => ({ useAuthState: () => auth, useAuthDispatch: () => dispatch, logout: vi.fn() }));
 const outline = { type: "FeatureCollection", features: [{ type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: [[[2.1, 41], [2.2, 41], [2.2, 41.1], [2.1, 41]]] } }] };
 const sites = [
-    { id: 5, accountId: 2, name: "Hall", latitude: 41.05, longitude: 2.15, geoJsonData: outline },
-    { id: 6, accountId: 3, name: "Other", latitude: 0, longitude: 0, geoJsonData: outline },
+    { id: 5, accountId: "2", name: "Hall", latitude: 41.05, longitude: 2.15, geoJsonData: outline },
+    { id: 6, accountId: "3", name: "Other", latitude: 0, longitude: 0, geoJsonData: outline },
 ];
 vi.mock("../../../state", async () => {
     const { usePersistentState, useUiStore } = await vi.importActual<typeof import("../../../state/uiStore")>("../../../state/uiStore");
@@ -23,10 +23,10 @@ import type { IAccount } from "./accountModel";
 import { AccountBaseMap, BOX, boxAround, boxOf, mapSchema, progressText, tilesOf } from "./baseMapsModel";
 import MapsContainer from "./MapsContainer";
 
-const account = (id: number, name: string, isMain = false): IAccount => ({
+const account = (id: Id, name: string, isMain = false): IAccount => ({
     id, accountUid: `u${id}`, name, acronym: name, isMain, numOrganizations: 1, numSites: 1, numUsers: 1, created: "",
 });
-const accounts = [account(1, "Main", true), account(2, "Acme"), account(3, "Beta")];
+const accounts = [account("1", "Main", true), account("2", "Acme"), account("3", "Beta")];
 const made: AccountBaseMap = { name: "site", bounds: [2.1, 41, 2.2, 41.1], maxZoom: 15, map: { bytes: 12e6, tiles: 90, created: "2026-12-28T08:00:00Z" }, job: null };
 const running: AccountBaseMap = { ...made, name: "new", map: null, job: { status: "running", requested: "2026-12-28T09:00:00Z", stage: "tiles", done: 25, total: 100e6 } };
 running.job!.done = 25e6;

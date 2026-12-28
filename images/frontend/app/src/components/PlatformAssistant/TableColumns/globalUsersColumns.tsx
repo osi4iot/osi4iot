@@ -17,7 +17,7 @@ import axiosErrorHandler from '../../../tools/axiosErrorHandler';
 import { AxiosResponse, AxiosError } from 'axios';
 
 export interface IGlobalUser {
-    id: number;
+    id: Id;
     firstName: string;
     surname: string;
     login: string;
@@ -29,7 +29,7 @@ export interface IGlobalUser {
 
 interface DeleteGlobalUserModalProps {
     rowIndex: number;
-    globalUserId: number;
+    globalUserId: Id;
     refreshGlobalUsers: () => void;
 }
 
@@ -83,7 +83,7 @@ export const DeleteGlobalUserModal: FC<DeleteGlobalUserModalProps> = ({ rowIndex
 
 interface EditGlobalUsersProps {
     rowIndex: number;
-    globalUserId: number;
+    globalUserId: Id;
 }
 
 export const EditGlobalUsers: FC<EditGlobalUsersProps> = ({ rowIndex, globalUserId }) => {

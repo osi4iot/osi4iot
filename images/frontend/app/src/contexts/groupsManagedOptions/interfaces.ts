@@ -3,31 +3,31 @@ export interface GroupsManagedDispatch {
 }
 
 export interface IGroupManagedData {
-    groupId: number;
+    groupId: Id;
     name: string;
     acronym: string;
-	orgId: number;
+	orgId: Id;
     telegramInvitationLink: string;
     telegramChatId: string;
 }
 
 export interface GroupsManagedContextProps {
 	groupsManagedOptionToShow: string;
-	groupManagedIdToCreateGroupMembers: number;
-	groupManagedIdToRemoveAllGroupMembers: number;
+	groupManagedIdToCreateGroupMembers: Id;
+	groupManagedIdToRemoveAllGroupMembers: Id;
 	groupManagedRowIndex: number;
-	groupManagedIdToEdit: number;
-	groupManagedBuildingId: number;
+	groupManagedIdToEdit: Id;
+	groupManagedBuildingId: Id;
 	groupManagedInputFormData: IGroupManagedData;
 }
 
 export interface GroupsManagedActionPayload {
 	groupsManagedOptionToShow: string;
-	groupManagedIdToCreateGroupMembers: number;
-	groupManagedIdToRemoveAllGroupMembers: number;
+	groupManagedIdToCreateGroupMembers: Id;
+	groupManagedIdToRemoveAllGroupMembers: Id;
 	groupManagedRowIndex: number;
-	groupManagedIdToEdit: number;
-	groupManagedBuildingId: number;
+	groupManagedIdToEdit: Id;
+	groupManagedBuildingId: Id;
 	groupManagedInputFormData: IGroupManagedData;
 }
 
@@ -42,11 +42,11 @@ export interface IGroupsManagedOptionToShow {
 }
 
 export interface IGroupManagedIdToCreateGroupMembers {
-	groupManagedIdToCreateGroupMembers: number;
+	groupManagedIdToCreateGroupMembers: Id;
 }
 
 export interface IGroupManagedIdToRemoveAllGroupMembers{
-	groupManagedIdToRemoveAllGroupMembers: number;
+	groupManagedIdToRemoveAllGroupMembers: Id;
 }
 
 export interface IGroupManagedRowIndex {
@@ -54,11 +54,11 @@ export interface IGroupManagedRowIndex {
 }
 
 export interface IGroupsManagedIdToEdit {
-	groupManagedIdToEdit: number;
+	groupManagedIdToEdit: Id;
 }
 
 export interface IGroupsManagedBuildingId {
-	groupManagedBuildingId: number;
+	groupManagedBuildingId: Id;
 }
 
 export interface IGroupsManagedInputFormData {

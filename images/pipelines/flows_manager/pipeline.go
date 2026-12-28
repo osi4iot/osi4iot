@@ -15,11 +15,11 @@ import (
 )
 
 type Pipeline struct {
-	OrgId                  int
+	OrgId                  string
 	OrgHash                string
-	GroupId                int
-	AssetId                int
-	DigitalTwinId          int
+	GroupId                string
+	AssetId                string
+	DigitalTwinId          string
 	DigitalTwinUid         string
 	DigitalTwinDescription string
 	Fm                     *FlowsManager
@@ -72,7 +72,7 @@ func (fm *FlowsManager) createPipeline(
 
 	pipeline, err := fm.createPipelineInstanceFromData(ctx, pipelineData)
 	if err != nil {
-		errorDetails := fmt.Sprintf("Failed to create pipeline for Digital Twin %d: %v", digitalTwin.Id, err)
+		errorDetails := fmt.Sprintf("Failed to create pipeline for Digital Twin %s: %v", digitalTwin.Id, err)
 		fm.log.Errorf("%s", errorDetails)
 		pipeline.LogPipelineError("Pipeline creation failed", errorDetails)
 		pipeline.SetStatus(ctx, common.PipelineStatusError)
@@ -232,7 +232,7 @@ func (p *Pipeline) AddWire(newWire *common.Wire) {
 		p.Wires[newWire.WireUid] = newWire
 		err := p.addWireToPipelineUnsafe(newWire)
 		if err != nil {
-			p.Fm.log.Errorf("Failed to add wire %d to digital twin %d: %v", newWire.WireUid, p.DigitalTwinId, err)
+			p.Fm.log.Errorf("Failed to add wire %d to digital twin %s: %v", newWire.WireUid, p.DigitalTwinId, err)
 		}
 	} else {
 		p.Fm.log.Warnf("Wire with UID %d already exists", newWire.WireUid)
@@ -324,25 +324,25 @@ func (p *Pipeline) ClearChatMessagesHistory(ctx context.Context, userName string
 	state2simSubject := utils.TopicToNatsSubject(state2simTopic.TopicType, state2simTopic.GroupUid, state2simTopic.TopicUid)
 
 	if state2simSubject == "" {
-		p.Fm.Log().Errorf("No state2sim subject is set for digital twin %d", p.DigitalTwinId)
+		p.Fm.Log().Errorf("No state2sim subject is set for digital twin %s", p.DigitalTwinId)
 		return
 	}
 
 	kvStore := p.Fm.GetDigitalTwinKvStore(p.GetDigitalTwinId())
 	// the conversation and its charts
 	if err := utils.DeleteChatHistory(ctx, p.Fm.Log(), kvStore, userName, p.GetOrgHash(), p.GetDigitalTwinUid()); err != nil {
-		p.Fm.Log().Warnf("Chat history of %s in digital twin %d not deleted: %v", userName, p.GetDigitalTwinId(), err)
+		p.Fm.Log().Warnf("Chat history of %s in digital twin %s not deleted: %v", userName, p.GetDigitalTwinId(), err)
 	}
 	// and the files the user attached to it
 	if client, bucket := p.Fm.GetS3Client(), p.Fm.GetS3BucketName(); client != nil && bucket != "" {
 		prefix := utils.ChatAttachmentsUserPrefix(p.GetOrgId(), p.GetGroupId(), p.GetDigitalTwinId(), userName)
 		if err := utils.DeleteS3Prefix(ctx, client, bucket, prefix); err != nil {
-			p.Fm.Log().Warnf("Chat attachments of %s in digital twin %d not deleted: %v", userName, p.GetDigitalTwinId(), err)
+			p.Fm.Log().Warnf("Chat attachments of %s in digital twin %s not deleted: %v", userName, p.GetDigitalTwinId(), err)
 		}
 		// and the Blender scene of the conversation
 		prefix = utils.BlenderScenesUserPrefix(p.GetOrgId(), p.GetGroupId(), p.GetDigitalTwinId(), userName)
 		if err := utils.DeleteS3Prefix(ctx, client, bucket, prefix); err != nil {
-			p.Fm.Log().Warnf("Blender scene of %s in digital twin %d not deleted: %v", userName, p.GetDigitalTwinId(), err)
+			p.Fm.Log().Warnf("Blender scene of %s in digital twin %s not deleted: %v", userName, p.GetDigitalTwinId(), err)
 		}
 	}
 
@@ -353,12 +353,12 @@ func (p *Pipeline) ClearChatMessagesHistory(ctx context.Context, userName string
 	}
 	jsonData, err := json.Marshal(payload)
 	if err != nil {
-		p.Fm.Log().Errorf("failed to marshal message for digital twin %d: %w", p.GetDigitalTwinId(), err)
+		p.Fm.Log().Errorf("failed to marshal message for digital twin %s: %w", p.GetDigitalTwinId(), err)
 		return
 	}
 	err = p.Fm.NatsPublish(utils.UserInboxSubject(userName, state2simSubject), jsonData)
 	if err != nil {
-		p.Fm.Log().Errorf("failed to publish message for digital twin %d: %v", p.GetDigitalTwinId(), err)
+		p.Fm.Log().Errorf("failed to publish message for digital twin %s: %v", p.GetDigitalTwinId(), err)
 		return
 	}
 }
@@ -442,7 +442,7 @@ func (p *Pipeline) DeleteWire(wireUid string) error {
 	return nil
 }
 
-func (p *Pipeline) GetAssetId() int {
+func (p *Pipeline) GetAssetId() string {
 	return p.AssetId
 }
 
@@ -450,7 +450,7 @@ func (p *Pipeline) GetDigitalTwinDescription() string {
 	return p.DigitalTwinDescription
 }
 
-func (p *Pipeline) GetDigitalTwinId() int {
+func (p *Pipeline) GetDigitalTwinId() string {
 	return p.DigitalTwinId
 }
 
@@ -458,7 +458,7 @@ func (p *Pipeline) GetDigitalTwinUid() string {
 	return p.DigitalTwinUid
 }
 
-func (p *Pipeline) GetGroupId() int {
+func (p *Pipeline) GetGroupId() string {
 	return p.GroupId
 }
 
@@ -540,7 +540,7 @@ func (p *Pipeline) GetOrgHash() string {
 	return p.OrgHash
 }
 
-func (p *Pipeline) GetOrgId() int {
+func (p *Pipeline) GetOrgId() string {
 	return p.OrgId
 }
 
@@ -707,18 +707,18 @@ func (p *Pipeline) PublishPipelineStatus(payload common.PipelineStatusMessage) {
 	state2simSubject := utils.TopicToNatsSubject(state2simTopic.TopicType, state2simTopic.GroupUid, state2simTopic.TopicUid)
 
 	if state2simSubject == "" {
-		p.Fm.Log().Errorf("No state2sim subject is set for digital twin %d", p.DigitalTwinId)
+		p.Fm.Log().Errorf("No state2sim subject is set for digital twin %s", p.DigitalTwinId)
 		return
 	}
 
 	jsonData, err := json.Marshal(payload)
 	if err != nil {
-		p.Fm.Log().Errorf("failed to marshal message for digital twin %d: %w", p.GetDigitalTwinId(), err)
+		p.Fm.Log().Errorf("failed to marshal message for digital twin %s: %w", p.GetDigitalTwinId(), err)
 		return
 	}
 	err = p.Fm.NatsPublish(state2simSubject, jsonData)
 	if err != nil {
-		p.Fm.Log().Errorf("failed to publish message for digital twin %d: %w", p.GetDigitalTwinId(), err)
+		p.Fm.Log().Errorf("failed to publish message for digital twin %s: %w", p.GetDigitalTwinId(), err)
 		return
 	}
 }
@@ -742,7 +742,7 @@ func (p *Pipeline) PublishChatMessages(ctx context.Context, userName string) {
 	state2simSubject := utils.TopicToNatsSubject(state2simTopic.TopicType, state2simTopic.GroupUid, state2simTopic.TopicUid)
 
 	if state2simSubject == "" {
-		p.Fm.Log().Errorf("No state2sim subject is set for digital twin %d", p.DigitalTwinId)
+		p.Fm.Log().Errorf("No state2sim subject is set for digital twin %s", p.DigitalTwinId)
 		return
 	}
 	userSubject := utils.UserInboxSubject(userName, state2simSubject)
@@ -775,12 +775,12 @@ func (p *Pipeline) PublishChatMessages(ctx context.Context, userName string) {
 	}
 	jsonData, err := json.Marshal(payload)
 	if err != nil {
-		p.Fm.Log().Errorf("failed to marshal message for digital twin %d: %w", p.GetDigitalTwinId(), err)
+		p.Fm.Log().Errorf("failed to marshal message for digital twin %s: %w", p.GetDigitalTwinId(), err)
 		return
 	}
 	err = p.Fm.NatsPublish(userSubject, jsonData)
 	if err != nil {
-		p.Fm.Log().Errorf("failed to publish message for digital twin %d: %v", p.GetDigitalTwinId(), err)
+		p.Fm.Log().Errorf("failed to publish message for digital twin %s: %v", p.GetDigitalTwinId(), err)
 		return
 	}
 }
@@ -799,7 +799,7 @@ func (p *Pipeline) PublishChatChart(ctx context.Context, userName, chartId strin
 	}
 	chart, err := utils.GetChatChart(ctx, kvStore, userName, p.GetOrgHash(), p.GetDigitalTwinUid(), chartId)
 	if err != nil {
-		p.Fm.Log().Warnf("Chart %s of %s in digital twin %d: %v", chartId, userName, p.GetDigitalTwinId(), err)
+		p.Fm.Log().Warnf("Chart %s of %s in digital twin %s: %v", chartId, userName, p.GetDigitalTwinId(), err)
 		return
 	}
 	jsonData, err := json.Marshal(ChatChartPayload{UserName: userName, ChatChart: chart})
@@ -807,7 +807,7 @@ func (p *Pipeline) PublishChatChart(ctx context.Context, userName, chartId strin
 		return
 	}
 	if err := p.Fm.NatsPublish(utils.UserInboxSubject(userName, state2simSubject), jsonData); err != nil {
-		p.Fm.Log().Errorf("failed to publish chart %s for digital twin %d: %v", chartId, p.GetDigitalTwinId(), err)
+		p.Fm.Log().Errorf("failed to publish chart %s for digital twin %s: %v", chartId, p.GetDigitalTwinId(), err)
 	}
 }
 
@@ -868,13 +868,13 @@ func (p *Pipeline) RestartNode(ctx context.Context, nodeUid string) error {
 		case <-ticker.C:
 			if p.Nodes[nodeUid].GetStatus() == common.NodeStatusRunning {
 				elapsed := time.Since(startTime)
-				msg := fmt.Sprintf("Node %s in digital twin %d has been restarted successfully (took %v)", p.Nodes[nodeUid].GetName(), p.DigitalTwinId, elapsed)
+				msg := fmt.Sprintf("Node %s in digital twin %s has been restarted successfully (took %v)", p.Nodes[nodeUid].GetName(), p.DigitalTwinId, elapsed)
 				p.Fm.log.Infof(msg)
 				p.SetStatus(ctx, common.PipelineStatusRunning)
 				return nil
 			}
 		case <-timeoutChan:
-			errMsg := fmt.Sprintf("Timeout while waiting for node %s to restart in digital twin %d.", p.Nodes[nodeUid].GetName(), p.DigitalTwinId)
+			errMsg := fmt.Sprintf("Timeout while waiting for node %s to restart in digital twin %s.", p.Nodes[nodeUid].GetName(), p.DigitalTwinId)
 			p.Fm.log.Warnf(errMsg)
 			p.LogPipelineError("Pipeline start failed", errMsg)
 			return nil
@@ -924,14 +924,14 @@ func (p *Pipeline) Start(ctx context.Context, needReinitialization bool) {
 			return
 		case <-ticker.C:
 			if p.allNodesRunning() {
-				p.Fm.log.Infof("All nodes running in digital twin %d (took %v)", p.DigitalTwinId, time.Since(startTime))
+				p.Fm.log.Infof("All nodes running in digital twin %s (took %v)", p.DigitalTwinId, time.Since(startTime))
 				p.LogPipelineInfo(fmt.Sprintf("Pipeline of digital twin '%s' started successfully.", p.DigitalTwinDescription))
 				p.SetStatus(ctx, common.PipelineStatusRunning)
 				return
 			}
 		case <-timer.C:
 			notRunning := p.getNotRunningNodes()
-			p.Fm.log.Warnf("Timeout waiting for nodes in digital twin %d: %v", p.DigitalTwinId, notRunning)
+			p.Fm.log.Warnf("Timeout waiting for nodes in digital twin %s: %v", p.DigitalTwinId, notRunning)
 			p.LogPipelineError("Pipeline start failed", fmt.Sprintf("Timeout waiting for nodes: %v", notRunning))
 			p.SetStatus(ctx, common.PipelineStatusError)
 			return
@@ -968,7 +968,7 @@ func (p *Pipeline) StartStatusPublisher(ctx context.Context) {
 		for {
 			select {
 			case <-ctx.Done():
-				p.Fm.Log().Infof("Stopping status publisher for pipeline DigitalTwin: %d", p.GetDigitalTwinId())
+				p.Fm.Log().Infof("Stopping status publisher for pipeline DigitalTwin: %s", p.GetDigitalTwinId())
 				return
 			case <-ticker.C:
 				p.publishStatus(ctx)
@@ -976,7 +976,7 @@ func (p *Pipeline) StartStatusPublisher(ctx context.Context) {
 		}
 	}()
 
-	p.Fm.Log().Infof("Started status publisher for pipeline DigitalTwin: %d", p.GetDigitalTwinId())
+	p.Fm.Log().Infof("Started status publisher for pipeline DigitalTwin: %s", p.GetDigitalTwinId())
 }
 
 func (p *Pipeline) Stop(ctx context.Context, action string) error {
@@ -1000,7 +1000,7 @@ func (p *Pipeline) Stop(ctx context.Context, action string) error {
 		select {
 		case <-ticker.C:
 			if !p.anyNodeRunning() {
-				p.Fm.log.Infof("All nodes in digital twin %d have stopped", p.GetDigitalTwinId())
+				p.Fm.log.Infof("All nodes in digital twin %s have stopped", p.GetDigitalTwinId())
 				switch action {
 				case "stop":
 					p.SetStatus(ctx, common.PipelineStatusStopped)
@@ -1015,10 +1015,10 @@ func (p *Pipeline) Stop(ctx context.Context, action string) error {
 				return nil
 			}
 		case <-timer.C:
-			p.Fm.log.Warnf("Timeout while waiting for nodes to stop in digital twin %d", p.GetDigitalTwinId())
+			p.Fm.log.Warnf("Timeout while waiting for nodes to stop in digital twin %s", p.GetDigitalTwinId())
 			p.LogPipelineError("Pipeline stop failed", "Timeout while waiting for nodes to stop")
 			p.SetStatus(ctx, common.PipelineStatusError)
-			return fmt.Errorf("timeout while waiting for nodes to stop in digital twin %d", p.GetDigitalTwinId())
+			return fmt.Errorf("timeout while waiting for nodes to stop in digital twin %s", p.GetDigitalTwinId())
 		}
 	}
 }
@@ -1029,7 +1029,7 @@ func (p *Pipeline) StopStatusPublisher() {
 		return
 	}
 
-	p.Fm.Log().Infof("Requesting stop for status publisher DigitalTwin: %d", p.GetDigitalTwinId())
+	p.Fm.Log().Infof("Requesting stop for status publisher DigitalTwin: %s", p.GetDigitalTwinId())
 
 	// Cancelar el contexto
 	p.statusPublisherCancel()
@@ -1040,7 +1040,7 @@ func (p *Pipeline) StopStatusPublisher() {
 	// Limpiar referencias
 	p.statusPublisherCancel = nil
 
-	p.Fm.Log().Infof("Status publisher stopped DigitalTwin: %d", p.GetDigitalTwinId())
+	p.Fm.Log().Infof("Status publisher stopped DigitalTwin: %s", p.GetDigitalTwinId())
 }
 
 func (p *Pipeline) updatePipelineNodeWireIndicesUnsafe(wire *common.Wire, add bool) {

@@ -58,8 +58,8 @@ export interface GeoSets {
 }
 
 export interface GeoTarget {
-    groupId: number;
-    digitalTwinId: number;
+    groupId: Id;
+    digitalTwinId: Id;
     slide: string;
 }
 

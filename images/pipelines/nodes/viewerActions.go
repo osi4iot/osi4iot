@@ -15,7 +15,7 @@ import (
 const viewerActionCheckTimeout = 10 * time.Second
 
 // viewerActionRefusal is why a user may not act ("" when it may).
-func viewerActionRefusal(ctx context.Context, fm common.Manager, groupId int, user string) string {
+func viewerActionRefusal(ctx context.Context, fm common.Manager, groupId string, user string) string {
 	ctx, cancel := context.WithTimeout(ctx, viewerActionCheckTimeout)
 	defer cancel()
 	ok, err := fm.CanOperateGroup(ctx, groupId, user)

@@ -10,8 +10,9 @@ import axiosErrorHandler from '../../../tools/axiosErrorHandler';
 import { AxiosResponse, AxiosError } from 'axios';
 
 export interface IRefreshToken {
-    id: number;
-    userId: string;
+    id: Id;
+    userId: Id;
+    userName: string;
     token: string;
     createdAtAge: string;
     updatedAtAge: string;
@@ -23,7 +24,7 @@ interface IRefreshTokenColumn extends IRefreshToken {
 
 interface DeleteRefreshTokenModalProps {
     rowIndex: number;
-    refreshTokenId: number;
+    refreshTokenId: Id;
     refreshRefreshTokens: () => void;
 }
 
@@ -78,14 +79,8 @@ const DeleteRefreshTokenModal: FC<DeleteRefreshTokenModalProps> = ({ rowIndex, r
 export const Create_REFRESH_TOKENS_COLUMNS = (refreshRefreshTokens: () => void): Column<IRefreshTokenColumn>[] => {
     return [
         {
-            Header: "Id",
-            accessor: "id",
-            filter: 'equals',
-        },
-        {
-            Header: "UserId",
-            accessor: "userId",
-            filter: 'equals',
+            Header: "User",
+            accessor: "userName",
         },
         {
             Header: "Refresh tokens",
@@ -106,11 +101,9 @@ export const Create_REFRESH_TOKENS_COLUMNS = (refreshRefreshTokens: () => void):
             accessor: "delete",
             disableFilters: true,
             disableSortBy: true,
-            Cell: (props: { row: { id: string; }; rows: any[]; }) => {
+            Cell: (props: { row: { id: string; original: IRefreshToken } }) => {
                 const rowIndex = parseInt(props.row.id, 10);
-                const row = props.rows.filter((row: { index: number; }) => row.index === rowIndex)[0];
-                const refreshTokenId = row?.cells[0]?.value;
-                return <DeleteRefreshTokenModal refreshTokenId={refreshTokenId} rowIndex={rowIndex} refreshRefreshTokens={refreshRefreshTokens} />
+                return <DeleteRefreshTokenModal refreshTokenId={props.row.original.id} rowIndex={rowIndex} refreshRefreshTokens={refreshRefreshTokens} />
             }
         }
     ]

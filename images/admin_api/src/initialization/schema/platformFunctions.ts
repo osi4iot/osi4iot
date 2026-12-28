@@ -49,8 +49,8 @@ export const ACCOUNT_PARENTS: Record<string, Reference[]> = {
 const ACCOUNT_FUNCTIONS = `
 CREATE FUNCTION platform.set_account_id() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
-	own   bigint;
-	other bigint;
+	own   uuid;
+	other uuid;
 BEGIN
 	EXECUTE format('SELECT p.account_id FROM platform.%I p WHERE p.id = ($1).%I', TG_ARGV[0], TG_ARGV[1]) INTO own USING NEW;
 	IF own IS NULL AND TG_OP = 'UPDATE' AND to_jsonb(NEW)->>TG_ARGV[1] = to_jsonb(OLD)->>TG_ARGV[1] THEN
@@ -104,7 +104,7 @@ const accountTriggers = (): string =>
 const S3_FOLDER_FUNCTIONS = `
 -- another schema of the parquet files closes the row and opens a new one, with its counters at zero
 CREATE FUNCTION platform.scd2_s3_folder() RETURNS trigger LANGUAGE plpgsql AS $$
-DECLARE v_new_id bigint;
+DECLARE v_new_id uuid;
 BEGIN
 	IF OLD.parquet_schema IS NOT DISTINCT FROM NEW.parquet_schema THEN
 		NEW.updated := now();
@@ -124,12 +124,12 @@ CREATE TRIGGER trg_scd2_s3_folder BEFORE UPDATE ON platform.s3_folder
 
 -- the current row of the folder after the update: its own, or that of its new version
 CREATE FUNCTION platform.update_s3_folder(
-	p_id bigint, p_parquet_schema jsonb, p_last_s3_storage timestamptz DEFAULT NULL,
+	p_id uuid, p_parquet_schema jsonb, p_last_s3_storage timestamptz DEFAULT NULL,
 	p_file_count integer DEFAULT NULL, p_total_bytes bigint DEFAULT NULL
 ) RETURNS platform.s3_folder LANGUAGE plpgsql AS $$
 DECLARE
 	v_result platform.s3_folder;
-	v_id     bigint;
+	v_id     uuid;
 BEGIN
 	PERFORM set_config('app.last_scd2_id', '', true);
 	UPDATE platform.s3_folder
@@ -138,7 +138,7 @@ BEGIN
 		parquet_file_count  = COALESCE(p_file_count, parquet_file_count),
 		parquet_total_bytes = COALESCE(p_total_bytes, parquet_total_bytes)
 	WHERE id = p_id AND is_current;
-	v_id := COALESCE(NULLIF(current_setting('app.last_scd2_id', true), '')::bigint, p_id);
+	v_id := COALESCE(NULLIF(current_setting('app.last_scd2_id', true), '')::uuid, p_id);
 	SELECT * INTO v_result FROM platform.s3_folder WHERE id = v_id;
 	PERFORM set_config('app.last_scd2_id', '', true);
 	RETURN v_result;

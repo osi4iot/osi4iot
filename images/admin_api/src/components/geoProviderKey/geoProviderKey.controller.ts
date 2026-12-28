@@ -8,7 +8,8 @@
 //       Removes it.
 //   GET /geo_provider_key_secret/:orgId/:provider
 //       { provider, encryptedKey } for pipelines (the platform administrator: its service account); 404 without a key.
-import { Router, NextFunction, Response } from "express";
+import { newRouter } from "../../types/id";
+import { NextFunction, Response } from "express";
 import IController from "../../interfaces/controller.interface";
 import HttpException from "../../exceptions/HttpException";
 import organizationExists from "../../middleware/organizationExists.middleware";
@@ -26,7 +27,7 @@ import {
 class GeoProviderKeyController implements IController {
 	public path = "/geo_provider_key";
 
-	public router = Router();
+	public router = newRouter();
 
 	constructor() {
 		this.initializeRoutes();

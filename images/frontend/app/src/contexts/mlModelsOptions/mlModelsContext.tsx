@@ -19,7 +19,7 @@ export const useMlModelsOptionToShow = (): string => {
 	return useMlModelsStore((state) => state.mlModelsOptionToShow);
 }
 
-export const useMlModelIdToEdit = (): number => {
+export const useMlModelIdToEdit = (): Id => {
 	return useMlModelsStore((state) => state.mlModelIdToEdit);
 }
 

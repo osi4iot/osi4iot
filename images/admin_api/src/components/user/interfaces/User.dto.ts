@@ -1,7 +1,9 @@
-import { IsString, IsEmail, ValidateIf, IsNumber, IsBoolean, Matches } from "class-validator";
+import { IsId } from "../../../utils/validators/isId";
+import type { Id } from "../../../types/id";
+import { IsString, IsEmail, ValidateIf, IsBoolean, Matches } from "class-validator";
 
 class CreateUserDto {
-	public id?: number;
+	public id?: Id;
 
 	public name?: string;
 
@@ -33,8 +35,8 @@ class CreateUserDto {
 	public isPlatformAdmin?: boolean;
 
 	@ValidateIf((obj) => obj.OrgId !== undefined)
-	@IsNumber()
-	public OrgId?: number;
+	@IsId()
+	public OrgId?: Id;
 
 	@ValidateIf((obj) => obj.roleInOrg !== undefined)
 	@IsString()

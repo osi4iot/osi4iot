@@ -11,7 +11,7 @@ import (
 )
 
 type User struct {
-	ID              int    `json:"id"`
+	ID              string `json:"id"`
 	Username        string `json:"login"`
 	FirstName       string `json:"first_name"`
 	LastName        string `json:"surname"`
@@ -114,7 +114,7 @@ func (u *User) GetPermissions(authModel *AuthModel, group *Group, svc *Service) 
 			return defaultPermissions
 		}
 		full := uniqueGroups(append(append([]Group{}, groupsManaged...), editors...))
-		fullIDs := make(map[int64]bool, len(full))
+		fullIDs := make(map[string]bool, len(full))
 		for _, g := range full {
 			fullIDs[g.ID] = true
 			groupPermissions := g.GroupPermissions(authModel)

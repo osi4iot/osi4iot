@@ -2796,8 +2796,8 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
     );
     const chartAssetState = useAssetState(
         loadAssetState,
-        digitalTwinSelected?.groupId ?? 0,
-        digitalTwinSelected?.id ?? 0,
+        digitalTwinSelected?.groupId ?? "",
+        digitalTwinSelected?.id ?? "",
         !inViewer || !assetStateWanted || !digitalTwinSelected || dtScope === "group",
         assetStateLive,
     );
@@ -3779,7 +3779,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                                     groupId={digitalTwinSelected.groupId}
                                     // a control room: those of the whole group (shown only: acting on them goes through the
                                     // Alarms and Approvals pages, which know each digital twin)
-                                    digitalTwinId={dtScope === "group" ? 0 : digitalTwinSelected.id}
+                                    digitalTwinId={dtScope === "group" ? "" : digitalTwinSelected.id}
                                     api={historyApi}
                                     paused={!inViewer}
                                     actions={dtScope === "group" ? undefined : historyActions}

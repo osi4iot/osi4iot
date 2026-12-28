@@ -216,7 +216,7 @@ const AlarmsBoard: FC<AlarmsBoardProps> = ({ natsClient, isNatsConnected, userNa
     const [loaded, setLoaded] = useState(false);
     const [updatedAt, setUpdatedAt] = useState<number | null>(null);
     const [now, setNow] = useState(() => Date.now());
-    const [groupFilter, setGroupFilter] = useState<number | "all">("all");
+    const [groupFilter, setGroupFilter] = useState<Id | "all">("all");
     const [minutes, setMinutes] = useState(60);
     const [busy, setBusy] = useState(false);
     const alive = useRef(true);
@@ -252,7 +252,7 @@ const AlarmsBoard: FC<AlarmsBoardProps> = ({ natsClient, isNatsConnected, userNa
     }, [refresh]);
 
     const groups = useMemo(() => {
-        const seen = new Map<number, string>();
+        const seen = new Map<Id, string>();
         targets.forEach((t) => seen.set(t.groupId, t.groupLabel));
         return Array.from(seen.entries());
     }, [targets]);
@@ -315,7 +315,7 @@ const AlarmsBoard: FC<AlarmsBoardProps> = ({ natsClient, isNatsConnected, userNa
                         <Select
                             aria-label="Group"
                             value={groupFilter}
-                            onChange={(e) => setGroupFilter(e.target.value === "all" ? "all" : Number(e.target.value))}
+                            onChange={(e) => setGroupFilter(e.target.value === "all" ? "all" : e.target.value)}
                         >
                             <option value="all">All groups</option>
                             {groups.map(([id, label]) => (

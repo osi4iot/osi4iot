@@ -44,10 +44,10 @@ const AssetS3FolderContainer: FC<AssetS3FolderContainerProps> = ({
     const shown = useMemo(() => (showHistory ? assetS3Folders : assetS3Folders.filter(isCurrent)), [assetS3Folders, showHistory]);
     const groupsManaged = useTable("groupsManaged");
     const assets = useTable("assets");
-    const groupNames = useMemo(() => new Map(groupsManaged.map((g) => [Number(g.id), g.name])), [groupsManaged]);
-    const assetNames = useMemo(() => new Map(assets.map((a) => [Number(a.id), a.description])), [assets]);
+    const groupNames = useMemo(() => new Map(groupsManaged.map((g) => [g.id, g.name])), [groupsManaged]);
+    const assetNames = useMemo(() => new Map(assets.map((a) => [a.id, a.description])), [assets]);
     const filters = useMemo(
-        () => optionFilter("Group", "All the groups", assetS3Folders, (f) => f.groupId, (f) => groupNames.get(Number(f.groupId)) ?? `Group ${f.groupId}`),
+        () => optionFilter("Group", "All the groups", assetS3Folders, (f) => f.groupId, (f) => groupNames.get(f.groupId) ?? `Group ${f.groupId}`),
         [assetS3Folders, groupNames],
     );
     const card = useCallback(
@@ -60,8 +60,8 @@ const AssetS3FolderContainer: FC<AssetS3FolderContainerProps> = ({
                 icon: <FolderArchive size={22} />,
                 color: isCurrent(f) ? CARD_COLORS.amber : CARD_COLORS.grey,
                 lines: [
-                    { icon: <Box size={14} />, text: assetNames.get(Number(f.assetId)) },
-                    { icon: <Users size={14} />, text: groupNames.get(Number(f.groupId)) },
+                    { icon: <Box size={14} />, text: assetNames.get(f.assetId) },
+                    { icon: <Users size={14} />, text: groupNames.get(f.groupId) },
                     { icon: <HardDrive size={14} />, text: `${f.parquetFileCount ?? 0} files · ${f.parquetTotalMBytes} MB` },
                     { icon: <Clock size={14} />, text: f.lastS3Storage !== "-" ? `Last stored ${f.lastS3Storage}` : "Nothing stored yet" },
                 ],
@@ -69,7 +69,7 @@ const AssetS3FolderContainer: FC<AssetS3FolderContainerProps> = ({
                 // only the current one is changed, downloaded and deleted
                 actions: isCurrent(f) && (
                     <>
-                        <EditFolderButton assetS3FolderId={f.id as number} rowIndex={index} />
+                        <EditFolderButton assetS3FolderId={f.id as Id} rowIndex={index} />
                         <DownLoadZipFile groupId={f.groupId} assetId={f.assetId} folderName={f.folderName} />
                         <DeleteAssetS3FolderModal
                             groupId={f.groupId}

@@ -1,3 +1,4 @@
+import type { Id } from "../../types/id";
 import {
 	DeleteObjectCommand,
 	GetObjectCommand,
@@ -23,7 +24,7 @@ import { logger } from "../../config/winston";
 
 export const platformSkillsFolder = (): string => "platform_data/skills";
 
-export const groupSkillsFolder = (orgId: number, groupId: number): string =>
+export const groupSkillsFolder = (orgId: Id, groupId: Id): string =>
 	`org_data/org_${orgId}/group_${groupId}/skills`;
 
 export interface ISkillFileInfo {
@@ -191,15 +192,15 @@ export const deleteSkill = async (folder: string, name: string): Promise<void> =
 
 // An AiAgent node that uses a skill.
 export interface ISkillUse {
-	digitalTwinId: number;
+	digitalTwinId: Id;
 	digitalTwinUid: string;
-	groupId: number;
+	groupId: Id;
 	nodeName: string;
 }
 
 // The AiAgent nodes whose "skills" setting has ref ("platform:<name>" or
 // "group:<name>"), in every group or in one.
-export const findSkillUses = async (ref: string, groupId?: number): Promise<ISkillUse[]> => {
+export const findSkillUses = async (ref: string, groupId?: Id): Promise<ISkillUse[]> => {
 	const params: (string | number)[] = [`%${ref}%`];
 	let query = `SELECT id, digital_twin_uid AS "digitalTwinUid", group_id AS "groupId", pipeline_file_data AS "data"
 		FROM platform.digital_twin WHERE pipeline_file_data LIKE $1`;
@@ -209,7 +210,7 @@ export const findSkillUses = async (ref: string, groupId?: number): Promise<ISki
 	}
 	const result = await pool.query(query, params);
 	const uses: ISkillUse[] = [];
-	for (const row of result.rows as { id: number; digitalTwinUid: string; groupId: number; data: string }[]) {
+	for (const row of result.rows as { id: Id; digitalTwinUid: string; groupId: Id; data: string }[]) {
 		let nodes: unknown;
 		try {
 			nodes = JSON.parse(row.data);

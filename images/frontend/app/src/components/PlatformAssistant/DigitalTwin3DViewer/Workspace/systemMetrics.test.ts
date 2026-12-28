@@ -4,7 +4,7 @@ import { addPanel, defaultWorkspaceLayout, sanitizeWorkspaceLayout } from "./wor
 
 describe("System metrics panel", () => {
     it("asks admin_api for a view, its range and its filters", () => {
-        const url = systemMetricsUrl(3, 9, "containers", 1000.4, 5000, { service: ["admin_api"], node: [], text: " x " });
+        const url = systemMetricsUrl("3", "9", "containers", 1000.4, 5000, { service: ["admin_api"], node: [], text: " x " });
         expect(url).toMatch(/\/admin_api\/system_metrics\/3\/9\?/);
         const params = new URL(url).searchParams;
         expect(params.get("view")).toBe("containers");

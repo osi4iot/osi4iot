@@ -1,4 +1,5 @@
-import { Router, NextFunction, Response } from "express";
+import { type Id, newRouter } from "../../types/id";
+import { NextFunction, Response } from "express";
 import multer from "multer";
 import multerS3 from "multer-s3";
 import type { Readable } from "stream";
@@ -50,7 +51,7 @@ const KNOWLEDGE_EXTENSIONS = [
 	".html", ".htm", ".rst", ".pdf", ".docx",
 ];
 
-export const knowledgeFolder = (orgId: number, groupId: number | string): string =>
+export const knowledgeFolder = (orgId: Id, groupId: Id | string): string =>
 	`org_data/org_${orgId}/group_${groupId}/knowledge`;
 
 // A plain file name: no path, nothing hidden, a supported extension.
@@ -124,7 +125,7 @@ interface IKnowledgeDocumentRow {
 // rag.documents table, in the same database), by S3 key. null when there
 // is no knowledge database: the platform runs without Patroni, or
 // pipelines has not created its tables yet.
-const getKnowledgeIndexingStatus = async (groupId: number): Promise<Map<string, IKnowledgeDocumentRow> | null> => {
+const getKnowledgeIndexingStatus = async (groupId: Id): Promise<Map<string, IKnowledgeDocumentRow> | null> => {
 	const exists = await pool.query<{ exists: boolean }>(
 		"SELECT to_regclass('rag.documents') IS NOT NULL AS exists"
 	);
@@ -139,7 +140,7 @@ const getKnowledgeIndexingStatus = async (groupId: number): Promise<Map<string, 
 class GroupKnowledgeController implements IController {
 	public path = "/group_knowledge";
 
-	public router = Router();
+	public router = newRouter();
 
 	constructor() {
 		this.initializeRoutes();

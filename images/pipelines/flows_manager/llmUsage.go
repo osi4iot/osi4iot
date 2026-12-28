@@ -66,7 +66,7 @@ func (fm *FlowsManager) notifyGroupTokenLimit(status llmusage.GroupStatus, logSu
 			percentOf(status.MonthTokens, status.MonthlyTokenLimit), formatThousands(status.MonthTokens),
 			formatThousands(status.MonthlyTokenLimit), status.Month)
 	}
-	fm.log.Warnf("LLM usage of group %d: %s", status.GroupID, text)
+	fm.log.Warnf("LLM usage of group %s: %s", status.GroupID, text)
 	data, err := json.Marshal(common.PipelineLog{
 		Level:       level,
 		Component:   "pipeline",
@@ -99,7 +99,7 @@ func (fm *FlowsManager) notifyLlmTokenLimit(status llmusage.OrgStatus, logSubjec
 			percentOf(status.MonthTokens, status.MonthlyTokenLimit), formatThousands(status.MonthTokens),
 			formatThousands(status.MonthlyTokenLimit), status.Month)
 	}
-	fm.log.Warnf("LLM usage of organization %d: %s", status.OrgID, text)
+	fm.log.Warnf("LLM usage of organization %s: %s", status.OrgID, text)
 	logData := common.PipelineLog{
 		Level:       level,
 		Component:   "pipeline",

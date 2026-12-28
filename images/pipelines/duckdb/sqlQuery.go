@@ -36,9 +36,9 @@ const DefaultQueryTimeout = 10 * time.Second
 type S3StorageConfig struct {
 	BucketName       string
 	BucketPath       string
-	OrgId            int
-	GroupId          int
-	AssetId          int
+	OrgId            string
+	GroupId          string
+	AssetId          string
 	AvailableFolders map[string][]common.ParquetSchemaHistory
 }
 

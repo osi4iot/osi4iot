@@ -3,7 +3,7 @@ import { FeatureCollection } from 'geojson';
 
 
 export interface IOrgOfGroupsManaged {
-    id: number;
+    id: Id;
     name: string;
     acronym: string;
     role: string;
@@ -12,7 +12,7 @@ export interface IOrgOfGroupsManaged {
     latitude: number;
     longitude: number;
     geoJsonData: FeatureCollection;
-    buildingId: number | null;
+    buildingId: Id | null;
     orgHash: string;
     natsAccessControl: string;
     llmEnabled: boolean;

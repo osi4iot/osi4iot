@@ -1,5 +1,6 @@
 // The accounts (docs/arquitectura_cuentas.md §14): each customer of the platform, with its organizations, its sites and its
 // users. A user may be of several.
+import type { Id } from "../../types/id";
 import pool, { readQuery } from "../../config/dbconfig";
 import { getAccountGroupsOfUser, removeMembersInGroupsArray } from "../group/groupDAL";
 import IGroupMember from "../group/interfaces/GroupMember.interface";
@@ -9,7 +10,7 @@ import { createGlobalUsers } from "../user/userDAL";
 export type AccountRole = "Admin" | "Member";
 
 export interface IAccount {
-	id: number;
+	id: Id;
 	accountUid: string;
 	name: string;
 	acronym: string;
@@ -21,8 +22,8 @@ export interface IAccount {
 }
 
 export interface IAccountUser {
-	accountId: number;
-	userId: number;
+	accountId: Id;
+	userId: Id;
 	firstName: string;
 	surname: string;
 	login: string;
@@ -33,38 +34,38 @@ export interface IAccountUser {
 	lastSeenAtAge: string;
 }
 
-type WithRole = { id: number; isPlatformAdmin?: boolean };
+type WithRole = { id: Id; isPlatformAdmin?: boolean };
 
-const idOf = async (sql: string, value: number): Promise<number | null> => {
-	const id = (await pool.query<{ id: number | null }>(sql, [value])).rows[0]?.id;
-	return id === undefined || id === null ? null : Number(id);
+const idOf = async (sql: string, value: Id): Promise<Id | null> => {
+	const id = (await pool.query<{ id: Id | null }>(sql, [value])).rows[0]?.id;
+	return id === undefined || id === null ? null : id;
 };
 
 // ── whose is it ──────────────────────────────────────────────
-export const accountOfOrg = (id: number) => idOf("SELECT account_id AS id FROM platform.org WHERE id = $1", id);
-export const accountOfBuilding = (id: number) => idOf("SELECT account_id AS id FROM platform.building WHERE id = $1", id);
-export const accountOfFloor = (id: number) => idOf("SELECT account_id AS id FROM platform.floor WHERE id = $1", id);
-export const accountOfSpace = (id: number) => idOf("SELECT account_id AS id FROM platform.space WHERE id = $1", id);
+export const accountOfOrg = (id: Id) => idOf("SELECT account_id AS id FROM platform.org WHERE id = $1", id);
+export const accountOfBuilding = (id: Id) => idOf("SELECT account_id AS id FROM platform.building WHERE id = $1", id);
+export const accountOfFloor = (id: Id) => idOf("SELECT account_id AS id FROM platform.floor WHERE id = $1", id);
+export const accountOfSpace = (id: Id) => idOf("SELECT account_id AS id FROM platform.space WHERE id = $1", id);
 // That of the platform: it only has the main organization with its default group, and no sites
-export const isMainAccount = async (id: number): Promise<boolean> =>
+export const isMainAccount = async (id: Id): Promise<boolean> =>
 	(await idOf("SELECT account_id AS id FROM platform.org WHERE role = 'Main' AND account_id = $1", id)) !== null;
-export const accountWithId = (id: number) => idOf("SELECT id FROM platform.account WHERE id = $1", id);
+export const accountWithId = (id: Id) => idOf("SELECT id FROM platform.account WHERE id = $1", id);
 
 // ── who administers it ───────────────────────────────────────
 // null: all of them (the administrator of the platform)
-export const accountsAdministeredBy = async (user: WithRole): Promise<number[] | null> => {
+export const accountsAdministeredBy = async (user: WithRole): Promise<Id[] | null> => {
 	if (user.isPlatformAdmin === true) return null;
-	const result = await pool.query<{ id: number }>(
+	const result = await pool.query<{ id: Id }>(
 		"SELECT account_id AS id FROM platform.account_member WHERE user_id = $1 AND role = 'Admin' ORDER BY account_id",
 		[user.id]
 	);
-	return result.rows.map((row) => Number(row.id));
+	return result.rows.map((row) => row.id);
 };
 
-export const administersAccount = async (user: WithRole, accountId: number | null): Promise<boolean> => {
+export const administersAccount = async (user: WithRole, accountId: Id | null): Promise<boolean> => {
 	if (accountId === null) return false;
 	const own = await accountsAdministeredBy(user);
-	return own === null || own.includes(Number(accountId));
+	return own === null || own.includes(accountId);
 };
 
 // ── the accounts ─────────────────────────────────────────────
@@ -75,30 +76,30 @@ const ACCOUNTS = `SELECT a.id, a.account_uid AS "accountUid", a.name, a.acronym,
 		(SELECT count(*)::int FROM platform.account_member m WHERE m.account_id = a.id) AS "numUsers"
 	FROM platform.account a`;
 
-export const getAccounts = async (ids: number[] | null): Promise<IAccount[]> =>
-	(await pool.query<IAccount>(`${ACCOUNTS} WHERE $1::bigint[] IS NULL OR a.id = ANY($1) ORDER BY a.id`, [ids])).rows;
+export const getAccounts = async (ids: Id[] | null): Promise<IAccount[]> =>
+	(await pool.query<IAccount>(`${ACCOUNTS} WHERE $1::uuid[] IS NULL OR a.id = ANY($1) ORDER BY a.id`, [ids])).rows;
 
-export const getAccount = async (id: number): Promise<IAccount | undefined> => (await getAccounts([id]))[0];
+export const getAccount = async (id: Id): Promise<IAccount | undefined> => (await getAccounts([id]))[0];
 
-export const insertAccount = async (accountUid: string, name: string, acronym: string): Promise<number> => {
-	const result = await pool.query<{ id: number }>(
+export const insertAccount = async (accountUid: string, name: string, acronym: string): Promise<Id> => {
+	const result = await pool.query<{ id: Id }>(
 		"INSERT INTO platform.account (account_uid, name, acronym) VALUES ($1, $2, $3) RETURNING id",
 		[accountUid, name, acronym]
 	);
-	return Number(result.rows[0].id);
+	return result.rows[0].id;
 };
 
-export const updateAccount = async (id: number, name: string, acronym: string): Promise<void> => {
+export const updateAccount = async (id: Id, name: string, acronym: string): Promise<void> => {
 	await pool.query("UPDATE platform.account SET name = $2, acronym = $3, updated = NOW() WHERE id = $1", [id, name, acronym]);
 };
 
 // (one with organizations or sites is refused by their foreign keys)
-export const deleteAccount = async (id: number): Promise<void> => {
+export const deleteAccount = async (id: Id): Promise<void> => {
 	await pool.query("DELETE FROM platform.account WHERE id = $1", [id]);
 };
 
 // ── its users ────────────────────────────────────────────────
-export const getAccountUsers = async (accountId: number): Promise<IAccountUser[]> => {
+export const getAccountUsers = async (accountId: Id): Promise<IAccountUser[]> => {
 	const result = await readQuery(
 		`SELECT m.account_id AS "accountId", u.id AS "userId", u.first_name AS "firstName", u.surname, u.login, u.email,
 			m.role AS "roleInAccount", u.is_platform_admin AS "isPlatformAdmin",
@@ -111,7 +112,7 @@ export const getAccountUsers = async (accountId: number): Promise<IAccountUser[]
 	return result.rows as IAccountUser[];
 };
 
-export const getAccountUser = async (accountId: number, userId: number) =>
+export const getAccountUser = async (accountId: Id, userId: Id) =>
 	(
 		await pool.query<{ role: AccountRole; email: string; firstName: string; surname: string; isPlatformAdmin: boolean }>(
 			`SELECT m.role, u.email, u.first_name AS "firstName", u.surname, u.is_platform_admin AS "isPlatformAdmin"
@@ -122,7 +123,7 @@ export const getAccountUser = async (accountId: number, userId: number) =>
 
 // Users into an account: those the platform does not have are made. The role is only raised: nobody stops being its
 // administrator by being added again
-export const addUsersToAccount = async (accountId: number, users: CreateUserDto[], role: AccountRole): Promise<void> => {
+export const addUsersToAccount = async (accountId: Id, users: CreateUserDto[], role: AccountRole): Promise<void> => {
 	const emails = users.map((user) => user.email);
 	const known = await pool.query<{ email: string }>(
 		"SELECT lower(email) AS email FROM platform.user WHERE lower(email) = ANY(SELECT lower(unnest($1::text[])))",
@@ -140,7 +141,7 @@ export const addUsersToAccount = async (accountId: number, users: CreateUserDto[
 	);
 };
 
-export const setRoleInAccount = async (accountId: number, userId: number, role: AccountRole): Promise<void> => {
+export const setRoleInAccount = async (accountId: Id, userId: Id, role: AccountRole): Promise<void> => {
 	await pool.query("UPDATE platform.account_member SET role = $3, updated = NOW() WHERE account_id = $1 AND user_id = $2", [
 		accountId,
 		userId,
@@ -149,7 +150,7 @@ export const setRoleInAccount = async (accountId: number, userId: number, role: 
 };
 
 // Out of the account, and so of its organizations and groups. The user stays in the platform: it may be of others
-export const removeUserFromAccount = async (accountId: number, userId: number): Promise<void> => {
+export const removeUserFromAccount = async (accountId: Id, userId: Id): Promise<void> => {
 	const user = await getAccountUser(accountId, userId);
 	if (!user) return;
 	const groups = await getAccountGroupsOfUser(accountId, userId);
@@ -166,5 +167,5 @@ export const removeUserFromAccount = async (accountId: number, userId: number): 
 		client.release();
 	}
 	// (its groups with their own function, which also takes its address out of their notifications)
-	await removeMembersInGroupsArray(groups, [{ ...user, userId, groupId: 0, roleInGroup: "Viewer" } as IGroupMember]);
+	await removeMembersInGroupsArray(groups, [{ ...user, userId, groupId: "", roleInGroup: "Viewer" } as IGroupMember]);
 };

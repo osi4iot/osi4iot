@@ -11,21 +11,21 @@ const sc = StringCodec();
 
 const DTS = [
     {
-        id: 1, groupId: 10, assetId: 100, digitalTwinUid: "dtA", description: "Pump twin",
+        id: "1", groupId: "10", assetId: "100", digitalTwinUid: "dtA", description: "Pump twin",
         pipelineFileData: JSON.stringify([
             { nodeUid: "AL1", type: "Alarm", name: "Motor temperature", settings: { latched: false } },
             { nodeUid: "AL2", type: "Alarm", name: "Overload trip", settings: { latched: true } },
         ]),
     },
     {
-        id: 2, groupId: 10, assetId: 101, digitalTwinUid: "dtB", description: "Line twin",
+        id: "2", groupId: "10", assetId: "101", digitalTwinUid: "dtB", description: "Line twin",
         pipelineFileData: JSON.stringify([{ nodeUid: "AL3", type: "Alarm", name: "Vibration" }]),
     },
 ];
-const GROUPS = [{ id: 10, name: "Plant", acronym: "PLT" }];
+const GROUPS = [{ id: "10", name: "Plant", acronym: "PLT" }];
 const ASSETS = [
-    { id: 100, assetUid: "a", description: "Pump P-101" },
-    { id: 101, assetUid: "b", description: "Line 2" },
+    { id: "100", assetUid: "a", description: "Pump P-101" },
+    { id: "101", assetUid: "b", description: "Line 2" },
 ];
 const TOPICS = { 10: { DT_dtA: { approval: "approval/Group_g/Topic_1" }, DT_dtB: { approval: "approval/Group_g/Topic_2" } } };
 const targets = buildApprovalTargets(DTS, GROUPS, ASSETS, TOPICS, alarmNodesOfPipeline);
@@ -57,7 +57,7 @@ const fakeNats = () => {
 describe("the Alarms page data", () => {
     it("finds every Alarm node, and their groups with the approvals'", () => {
         expect(targets.map((t) => t.key).sort()).toEqual(["dtA/AL1", "dtA/AL2", "dtB/AL3"]);
-        expect(groupsWithApprovalNodes(DTS, [approvalNodesOfPipeline, alarmNodesOfPipeline])).toEqual([10]);
+        expect(groupsWithApprovalNodes(DTS, [approvalNodesOfPipeline, alarmNodesOfPipeline])).toEqual(["10"]);
         expect(groupsWithApprovalNodes(DTS)).toEqual([]);
     });
 

@@ -38,7 +38,7 @@ interface Props {
 const GeoProviderKeysContainer: FC<Props> = ({ orgsManaged }) => {
     const { accessToken, refreshToken } = useAuthState();
     const authDispatch = useAuthDispatch();
-    const [orgId, setOrgId] = usePersistentState<number | null>("org.geoKeys.orgId", null);
+    const [orgId, setOrgId] = usePersistentState<Id | null>("org.geoKeys.orgId", null);
     const [keys, setKeys] = useState<GeoProviderKeyInfo[] | null>(null);
     const [typed, setTyped] = useState<Record<string, string>>({});
     const [busy, setBusy] = useState<string | null>(null);
@@ -94,7 +94,7 @@ const GeoProviderKeysContainer: FC<Props> = ({ orgsManaged }) => {
             <Toolbar>
                 <h1>Data providers</h1>
                 {orgsManaged.length > 1 && (
-                    <Select aria-label="Organization" value={selectedOrgId ?? ""} onChange={(e) => setOrgId(Number(e.target.value))}>
+                    <Select aria-label="Organization" value={selectedOrgId ?? ""} onChange={(e) => setOrgId(e.target.value)}>
                         {orgsManaged.map((o) => (
                             <option key={o.id} value={o.id}>
                                 {o.name}

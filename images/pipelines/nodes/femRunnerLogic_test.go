@@ -25,20 +25,20 @@ func TestFemRunnerConfig(t *testing.T) {
 func TestFemJobBody(t *testing.T) {
 	cfg := &femRunnerConfig{Kind: "viewer", Slide: "s1", Fem: "beam", MaxSeconds: 600, OnNew: femRunnerOnNewQueue}
 	model := map[string]any{"nodes": []any{}}
-	body, err := cfg.femJobBody(map[string]any{"model": model, "viewer": map[string]any{"deformed": true}}, 7, "n1")
+	body, err := cfg.femJobBody(map[string]any{"model": model, "viewer": map[string]any{"deformed": true}}, "7", "n1")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if body["kind"] != "viewer" || body["slide"] != "s1" || body["fem"] != "beam" || body["maxSeconds"] != 600 ||
-		body["digitalTwinId"] != 7 || body["nodeUid"] != "n1" || body["source"] != "pipeline" || body["viewer"] == nil {
+		body["digitalTwinId"] != "7" || body["nodeUid"] != "n1" || body["source"] != "pipeline" || body["viewer"] == nil {
 		t.Errorf("viewer body %v", body)
 	}
 	// solve: numbers, never to a slide
-	body, err = cfg.femJobBody(map[string]any{"kind": "solve", "model": model, "viewer": map[string]any{}}, 7, "n1")
+	body, err = cfg.femJobBody(map[string]any{"kind": "solve", "model": model, "viewer": map[string]any{}}, "7", "n1")
 	if err != nil || body["slide"] != nil || body["viewer"] != nil {
 		t.Errorf("solve body %v %v", body, err)
 	}
-	body, err = cfg.femJobBody(map[string]any{"kind": "parametric", "study": map[string]any{}, "points": []any{map[string]any{}}}, 7, "n1")
+	body, err = cfg.femJobBody(map[string]any{"kind": "parametric", "study": map[string]any{}, "points": []any{map[string]any{}}}, "7", "n1")
 	if err != nil || body["points"] == nil || body["model"] != nil {
 		t.Errorf("parametric body %v %v", body, err)
 	}
@@ -48,7 +48,7 @@ func TestFemJobBody(t *testing.T) {
 		{"kind": "reduced", "cases": []any{map[string]any{}}},
 		{"kind": "other", "model": model},
 	} {
-		if _, err := cfg.femJobBody(bad, 7, "n1"); err == nil {
+		if _, err := cfg.femJobBody(bad, "7", "n1"); err == nil {
 			t.Errorf("%v accepted", bad)
 		}
 	}

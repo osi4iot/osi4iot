@@ -47,8 +47,8 @@ export interface AssetStateLive {
 // read at once when pipelines says it changed, and only every ASSET_STATE_REFRESH_LIVE_MS besides
 export const useAssetState = (
     load: AssetStateLoader | undefined,
-    groupId: number,
-    digitalTwinId: number,
+    groupId: Id,
+    digitalTwinId: Id,
     paused = false,
     live?: AssetStateLive,
 ) => {
@@ -360,8 +360,8 @@ export const AssetStateContent: FC<AssetStateContentProps> = ({ view, error, set
 
 export interface AssetStatePanelProps {
     panel: WorkspacePanel;
-    groupId: number;
-    digitalTwinId: number;
+    groupId: Id;
+    digitalTwinId: Id;
     load: AssetStateLoader;
     paused?: boolean;
     // the changes told by pipelines (NATS): without it, the panel reads every 5 s
@@ -483,8 +483,8 @@ const Group: FC<{ title: string; children: ReactNode }> = ({ title, children }) 
 
 export interface AssetStateEditorProps {
     panel: WorkspacePanel;
-    groupId: number;
-    digitalTwinId: number;
+    groupId: Id;
+    digitalTwinId: Id;
     // the state of the digital twin's asset (the preview and the paths offered)
     load?: AssetStateLoader;
     onApply: (panel: WorkspacePanel) => void;

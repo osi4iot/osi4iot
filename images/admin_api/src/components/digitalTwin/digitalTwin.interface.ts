@@ -1,8 +1,9 @@
+import type { Id } from "../../types/id";
 export default interface IDigitalTwin {
-	id?: number;
-	orgId: number;
-	groupId: number;
-	assetId: number;
+	id?: Id;
+	orgId: Id;
+	groupId: Id;
+	assetId: Id;
 	scope: string;
 	digitalTwinUid: string;
 	description: string;

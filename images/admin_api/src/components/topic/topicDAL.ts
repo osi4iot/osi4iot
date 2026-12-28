@@ -1,4 +1,5 @@
-import { nanoid } from "nanoid";
+import { newUid } from "../../utils/uid";
+import type { Id } from "../../types/id";
 import pool, { readQuery } from "../../config/dbconfig";
 import IMobileTopic from "./mobileTopic.interface";
 import IMqttTopicInfo from "./mqttTopicInfo.interface";
@@ -38,7 +39,7 @@ export const insertTopic = async (topicData: Partial<ITopic>): Promise<ITopic> =
 	return result.rows[0] as ITopic;
 };
 
-export const updateTopicById = async (groupId: number, topicId: number, topic: ITopic): Promise<void> => {
+export const updateTopicById = async (groupId: Id, topicId: Id, topic: ITopic): Promise<void> => {
 	const query = `UPDATE platform.topic SET topic_type = $1, description = $2,
 					nats_access_control = $3, message_schema = $4,
 					updated = NOW()
@@ -55,18 +56,18 @@ export const updateTopicById = async (groupId: number, topicId: number, topic: I
 };
 
 // tells pipelines that a topic changed (it reads it again)
-export const announceTopicUpdate = async (groupId: number, topicId: number): Promise<void> => {
+export const announceTopicUpdate = async (groupId: Id, topicId: Id): Promise<void> => {
 	await natsClient.jsPublish("topic", "update", topicId, { groupId });
 };
 
 export const changeTopicUidByUid = async (topic: ITopic): Promise<string> => {
 	const oldTopicUid = topic.topicUid;
-	const newTopicUid = nanoid(20).replace(/-/g, "x").replace(/_/g, "X");
+	const newTopicUid = newUid();
 	await pool.query("UPDATE platform.topic SET topic_uid = $1 WHERE topic_uid = $2", [newTopicUid, oldTopicUid]);
 	return newTopicUid;
 };
 
-export const deleteTopicById = async (groupId: number, topicId: number): Promise<void> => {
+export const deleteTopicById = async (groupId: Id, topicId: Id): Promise<void> => {
 	await pool.query(`DELETE FROM platform.topic WHERE platform.topic.id = $1`, [topicId]);
 
 	const context = {
@@ -75,8 +76,8 @@ export const deleteTopicById = async (groupId: number, topicId: number): Promise
 	await natsClient.jsPublish("topic", "delete", topicId, context);
 };
 
-export const createTopic = async (groupId: number, topicInput: CreateTopicDto, isDefault = false): Promise<ITopic> => {
-	const topicUid = nanoid(20).replace(/-/g, "x").replace(/_/g, "X");
+export const createTopic = async (groupId: Id, topicInput: CreateTopicDto, isDefault = false): Promise<ITopic> => {
+	const topicUid = newUid();
 	const topicUpdated: Partial<ITopic> = { ...topicInput, topicUid, groupId };
 	const topic = await insertTopic(topicUpdated);
 	if (!isDefault) {
@@ -188,7 +189,7 @@ export const getNumTopics = async (): Promise<number> => {
 	return parseInt(result.rows[0].count as string, 10);
 };
 
-export const getTopicsByGroupId = async (groupId: number): Promise<ITopic[]> => {
+export const getTopicsByGroupId = async (groupId: Id): Promise<ITopic[]> => {
 	const response = await readQuery(
 		`SELECT platform.topic.id, platform.group.org_id AS "orgId",
 		platform.topic.group_id AS "groupId",
@@ -211,7 +212,7 @@ export const getTopicsByGroupId = async (groupId: number): Promise<ITopic[]> => 
 	return response.rows as ITopic[];
 };
 
-export const getTopicsByGroupsIdArray = async (groupsIdArray: number[]): Promise<ITopic[]> => {
+export const getTopicsByGroupsIdArray = async (groupsIdArray: Id[]): Promise<ITopic[]> => {
 	const response = await readQuery(
 		`SELECT platform.topic.id, platform.group.org_id AS "orgId",
 		platform.topic.group_id AS "groupId",
@@ -225,7 +226,7 @@ export const getTopicsByGroupsIdArray = async (groupsIdArray: number[]): Promise
 		platform.topic.created, platform.topic.updated
 		FROM platform.topic
 		INNER JOIN platform.group ON platform.topic.group_id = platform.group.id
-		WHERE platform.topic.group_id = ANY($1::bigint[])
+		WHERE platform.topic.group_id = ANY($1::uuid[])
 		ORDER BY platform.group.org_id ASC,
 				platform.topic.group_id ASC,
 				platform.topic.id  ASC`,
@@ -234,7 +235,7 @@ export const getTopicsByGroupsIdArray = async (groupsIdArray: number[]): Promise
 	return response.rows as ITopic[];
 };
 
-export const getMobileTopicsByGroupsIdArray = async (groupsIdArray: number[]): Promise<IMobileTopic[]> => {
+export const getMobileTopicsByGroupsIdArray = async (groupsIdArray: Id[]): Promise<IMobileTopic[]> => {
 	const response = await readQuery(
 		`SELECT platform.topic.id, 
 		platform.org.acronym AS "orgAcronym",
@@ -264,7 +265,7 @@ export const getMobileTopicsByGroupsIdArray = async (groupsIdArray: number[]): P
 		INNER JOIN platform.asset ON platform.asset_topic.asset_id = platform.asset.id
 		INNER JOIN platform.sensor ON platform.sensor.asset_id = platform.asset.id
 		WHERE platform.sensor.topic_id = platform.topic.id AND ${MOBILE_SENSOR_CONDITION} AND
-			platform.topic.group_id = ANY($3::bigint[])
+			platform.topic.group_id = ANY($3::uuid[])
 		ORDER BY platform.org.acronym ASC,
 			platform.group.acronym ASC,
 			platform.topic.id  ASC;`,
@@ -273,16 +274,16 @@ export const getMobileTopicsByGroupsIdArray = async (groupsIdArray: number[]): P
 	return response.rows as IMobileTopic[];
 };
 
-export const getNumTopicsByGroupsIdArray = async (groupsIdArray: number[]): Promise<number> => {
+export const getNumTopicsByGroupsIdArray = async (groupsIdArray: Id[]): Promise<number> => {
 	const result = await readQuery(
 		`SELECT COUNT(*) FROM platform.topic
-									WHERE platform.topic.group_id = ANY($1::bigint[])`,
+									WHERE platform.topic.group_id = ANY($1::uuid[])`,
 		[groupsIdArray]
 	);
 	return parseInt(result.rows[0].count as string, 10);
 };
 
-export const getTopicsByOrgId = async (orgId: number): Promise<ITopic[]> => {
+export const getTopicsByOrgId = async (orgId: Id): Promise<ITopic[]> => {
 	const response = await readQuery(
 		`SELECT platform.topic.id, platform.group.org_id AS "orgId",
 		platform.topic.group_id AS "groupId",
@@ -305,15 +306,15 @@ export const getTopicsByOrgId = async (orgId: number): Promise<ITopic[]> => {
 	return response.rows as ITopic[];
 };
 
-export const checkIfExistTopics = async (topicsIdArray: number[]): Promise<string> => {
+export const checkIfExistTopics = async (topicsIdArray: Id[]): Promise<string> => {
 	let message = "OK";
 	const response = await readQuery(
 		`SELECT platform.topic.id FROM platform.topic
-		WHERE platform.topic.id = ANY($1::bigint[])
+		WHERE platform.topic.id = ANY($1::uuid[])
 		ORDER BY platform.topic.id ASC;`,
 		[topicsIdArray]
 	);
-	const existentTopicsId = response.rows.map((elem) => elem.id as number);
+	const existentTopicsId = response.rows.map((elem) => elem.id as Id);
 	const nonExistentTopicsId = topicsIdArray.filter((topicId) => !existentTopicsId.includes(topicId));
 	if (nonExistentTopicsId.length !== 0) {
 		message = `Topics with id=[${nonExistentTopicsId.toString()}] no longer exist`;
@@ -321,32 +322,27 @@ export const checkIfExistTopics = async (topicsIdArray: number[]): Promise<strin
 	return message;
 };
 
-export const markInexistentTopics = async (topicsId: number[]): Promise<number[]> => {
+// Those of the topics that exist
+export const getExistentTopics = async (topicsId: Id[]): Promise<Set<Id>> => {
 	const response = await readQuery(
 		`SELECT platform.topic.id FROM platform.topic
-		WHERE platform.topic.id = ANY($1::bigint[])
+		WHERE platform.topic.id = ANY($1::uuid[])
 		ORDER BY platform.topic.id ASC;`,
 		[topicsId]
 	);
-	const existentTopicsId = response.rows.map((elem) => elem.id as number);
-	const markedTopics = topicsId.map((topicId) => {
-		if (!existentTopicsId.includes(topicId)) return -topicId;
-		else return topicId;
-	});
-	return markedTopics;
+	return new Set(response.rows.map((elem) => elem.id as Id));
 };
 
-export const getMqttTopicsInfoFromIdArray = async (topicsIdArray: number[]): Promise<IMqttTopicInfo[]> => {
+export const getMqttTopicsInfoFromIdArray = async (topicsIdArray: Id[]): Promise<IMqttTopicInfo[]> => {
 	if (topicsIdArray.length === 0) return [];
-	const filteredTopicsIdArray = topicsIdArray.filter((id) => id > 0);
 	const response = await readQuery(
 		`SELECT platform.topic.id AS "topicId", platform.topic.topic_type AS "topicType",
 		platform.group.group_uid AS "groupHash", platform.topic.topic_uid AS "topicHash"
 		FROM platform.topic
 		INNER JOIN platform.group ON platform.topic.group_id = platform.group.id
-		WHERE platform.topic.id = ANY($1::bigint[])
+		WHERE platform.topic.id = ANY($1::uuid[])
 		ORDER BY platform.topic.id ASC;`,
-		[filteredTopicsIdArray]
+		[topicsIdArray]
 	);
 
 	return response.rows as IMqttTopicInfo[];

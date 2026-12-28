@@ -1,8 +1,10 @@
+import { NEW_UID_SQL } from "../../utils/uid";
 // The asset graph of each group (docs/grafo_assets.md): its nodes (folders and assets since stage G1; devices, topics
 // and sensors since G2, made here from the topics and sensors of each asset) and its edges ("contains": the tree; "measures": a sensor and the asset it measures, G2). The graph is
 // the structure: the data of each thing stays in its own table (platform.asset…), which the node points to. Every
 // asset has its node (created with it, and here for the assets of before the graph); a node without a parent is a root
 // asset or a folder of the group, which classifies root assets (§18). The rules are in graphRules.ts; the writes take a lock of the group's graph, check them and tell pipelines.
+import type { Id } from "../../types/id";
 import crypto from "crypto";
 import { nanoid } from "nanoid";
 import { PoolClient } from "pg";
@@ -39,14 +41,14 @@ export class AssetGraphRefused extends Error {
 	}
 }
 
-const NEW_NODE_UID = `'nd_' || substr(replace(gen_random_uuid()::text, '-', ''), 1, 24)`;
+const NEW_NODE_UID = `'nd_' || ${NEW_UID_SQL}`;
 
 // The node of every asset that has none (the assets of before the graph; one group, or all); how many were created
-export const createMissingAssetNodes = async (groupId: number | null = null): Promise<number> => {
+export const createMissingAssetNodes = async (groupId: Id | null = null): Promise<number> => {
 	const result = await pool.query(
 		`INSERT INTO platform.asset_graph_node (group_id, node_uid, kind, asset_id)
 		SELECT a.group_id, ${NEW_NODE_UID}, 'asset', a.id FROM platform.asset a
-		WHERE ($1::bigint IS NULL OR a.group_id = $1)
+		WHERE ($1::uuid IS NULL OR a.group_id = $1)
 		AND NOT EXISTS (SELECT 1 FROM platform.asset_graph_node n WHERE n.asset_id = a.id)
 		ON CONFLICT DO NOTHING`,
 		[groupId]
@@ -55,7 +57,7 @@ export const createMissingAssetNodes = async (groupId: number | null = null): Pr
 };
 
 // The node of a new asset (a root)
-export const createAssetNode = async (groupId: number, assetId: number): Promise<void> => {
+export const createAssetNode = async (groupId: Id, assetId: Id): Promise<void> => {
 	await pool.query(
 		`INSERT INTO platform.asset_graph_node (group_id, node_uid, kind, asset_id)
 		VALUES ($1, ${NEW_NODE_UID}, 'asset', $2) ON CONFLICT DO NOTHING`,
@@ -84,24 +86,24 @@ const ASSET_TOPICS_SQL = `SELECT at.topic_id, at.asset_id, 0 AS pri FROM platfor
 const GROUPS_TO_SYNC_SQL = `
 	SELECT a.group_id AS "groupId" FROM (${ASSET_TOPICS_SQL}) t
 	JOIN platform.asset a ON a.id = t.asset_id
-	WHERE ($1::bigint IS NULL OR a.group_id = $1)
+	WHERE ($1::uuid IS NULL OR a.group_id = $1)
 	AND NOT EXISTS (SELECT 1 FROM platform.asset_graph_node n WHERE n.topic_id = t.topic_id)
 	UNION
 	SELECT a.group_id FROM platform.sensor s JOIN platform.asset a ON a.id = s.asset_id
-	WHERE ($1::bigint IS NULL OR a.group_id = $1)
+	WHERE ($1::uuid IS NULL OR a.group_id = $1)
 	AND NOT EXISTS (SELECT 1 FROM platform.asset_graph_node n WHERE n.sensor_id = s.id)
 	AND EXISTS (SELECT 1 FROM platform.asset_graph_node n WHERE n.topic_id = s.topic_id)
 	UNION
 	SELECT n.group_id FROM platform.asset_graph_node n
-	WHERE ($1::bigint IS NULL OR n.group_id = $1) AND n.kind IN ('device', 'topic', 'sensor')
+	WHERE ($1::uuid IS NULL OR n.group_id = $1) AND n.kind IN ('device', 'topic', 'sensor')
 	AND NOT EXISTS (SELECT 1 FROM platform.asset_graph_edge e WHERE e.child_id = n.id AND e.relation = 'contains')
 	UNION
 	SELECT d.group_id FROM platform.device d
-	WHERE ($1::bigint IS NULL OR d.group_id = $1)
+	WHERE ($1::uuid IS NULL OR d.group_id = $1)
 	AND NOT EXISTS (SELECT 1 FROM platform.asset_graph_node n WHERE n.device_id = d.id)`;
 
 // a contains edge at the end of the parent's children
-const appendChild = async (client: PoolClient, groupId: number, parentId: number, childId: number): Promise<void> => {
+const appendChild = async (client: PoolClient, groupId: Id, parentId: Id, childId: Id): Promise<void> => {
 	await client.query(
 		`INSERT INTO platform.asset_graph_edge (group_id, parent_id, child_id, relation, position)
 		VALUES ($1, $2, $3, 'contains',
@@ -111,24 +113,24 @@ const appendChild = async (client: PoolClient, groupId: number, parentId: number
 };
 
 // the device node of an asset node: its first one, or a new device without credentials ("<asset> · device")
-const deviceNodeOf = async (client: PoolClient, groupId: number, assetNodeId: number, assetName: string): Promise<number> => {
+const deviceNodeOf = async (client: PoolClient, groupId: Id, assetNodeId: Id, assetName: string): Promise<Id> => {
 	const existing = await client.query<{ id: string }>(
 		`SELECT n.id FROM platform.asset_graph_edge e JOIN platform.asset_graph_node n ON n.id = e.child_id
 		WHERE e.parent_id = $1 AND e.relation = 'contains' AND n.kind = 'device' ORDER BY e.position, n.id LIMIT 1`,
 		[assetNodeId]
 	);
-	if (existing.rows[0]) return Number(existing.rows[0].id);
+	if (existing.rows[0]) return existing.rows[0].id;
 	const base = `${assetName} · device`.slice(0, 180);
-	let deviceId: number | null = null;
+	let deviceId: Id | null = null;
 	for (let n = 1; deviceId === null && n < 100; n++) {
 		const name = n === 1 ? base : `${base} (${n})`;
 		const created = await client.query<{ id: string }>(
 			`INSERT INTO platform.device (group_id, device_uid, name)
-			VALUES ($1, substr(replace(gen_random_uuid()::text, '-', ''), 1, 20), $2)
+			VALUES ($1, ${NEW_UID_SQL}, $2)
 			ON CONFLICT (group_id, name) DO NOTHING RETURNING id`,
 			[groupId, name]
 		);
-		if (created.rows[0]) deviceId = Number(created.rows[0].id);
+		if (created.rows[0]) deviceId = created.rows[0].id;
 	}
 	if (deviceId === null) throw new Error(`No name left for the device of ${assetName}`);
 	const node = await client.query<{ id: string }>(
@@ -136,7 +138,7 @@ const deviceNodeOf = async (client: PoolClient, groupId: number, assetNodeId: nu
 		VALUES ($1, ${NEW_NODE_UID}, 'device', $2) RETURNING id`,
 		[groupId, deviceId]
 	);
-	const nodeId = Number(node.rows[0].id);
+	const nodeId = node.rows[0].id;
 	await appendChild(client, groupId, assetNodeId, nodeId);
 	return nodeId;
 };
@@ -144,7 +146,7 @@ const deviceNodeOf = async (client: PoolClient, groupId: number, assetNodeId: nu
 // Puts in the graph of a group what it lacks, under its lock (docs/grafo_assets.md §14, G2): the device of each asset
 // with device topics, the topics under their device or asset, the sensors under their topic with their measures edge;
 // what lost its parent (its asset or device was deleted) goes first, and is made again if it is still there
-const syncGroupNodes = async (client: PoolClient, groupId: number): Promise<void> => {
+const syncGroupNodes = async (client: PoolClient, groupId: Id): Promise<void> => {
 	for (let pass = 0; pass < 8; pass++) {
 		const gone = await client.query(
 			`DELETE FROM platform.asset_graph_node n WHERE n.group_id = $1 AND n.kind IN ('device', 'topic', 'sensor')
@@ -170,16 +172,16 @@ const syncGroupNodes = async (client: PoolClient, groupId: number): Promise<void
 		[groupId]
 	);
 	for (const t of topics.rows) {
-		const assetNodeId = Number(t.assetNodeId);
+		const assetNodeId = t.assetNodeId;
 		const parent = DEVICE_TOPIC_TYPES.includes(t.topicType)
 			? await deviceNodeOf(client, groupId, assetNodeId, t.assetName)
 			: assetNodeId;
 		const node = await client.query<{ id: string }>(
 			`INSERT INTO platform.asset_graph_node (group_id, node_uid, kind, topic_id)
 			VALUES ($1, ${NEW_NODE_UID}, 'topic', $2) RETURNING id`,
-			[groupId, Number(t.topicId)]
+			[groupId, t.topicId]
 		);
-		await appendChild(client, groupId, parent, Number(node.rows[0].id));
+		await appendChild(client, groupId, parent, node.rows[0].id);
 	}
 	const sensors = await client.query<{ sensorId: string; topicNodeId: string; assetNodeId: string | null }>(
 		`SELECT s.id AS "sensorId", tn.id AS "topicNodeId", an.id AS "assetNodeId"
@@ -195,15 +197,15 @@ const syncGroupNodes = async (client: PoolClient, groupId: number): Promise<void
 		const node = await client.query<{ id: string }>(
 			`INSERT INTO platform.asset_graph_node (group_id, node_uid, kind, sensor_id)
 			VALUES ($1, ${NEW_NODE_UID}, 'sensor', $2) RETURNING id`,
-			[groupId, Number(s.sensorId)]
+			[groupId, s.sensorId]
 		);
-		const nodeId = Number(node.rows[0].id);
-		await appendChild(client, groupId, Number(s.topicNodeId), nodeId);
+		const nodeId = node.rows[0].id;
+		await appendChild(client, groupId, s.topicNodeId, nodeId);
 		if (s.assetNodeId !== null) {
 			await client.query(
 				`INSERT INTO platform.asset_graph_edge (group_id, parent_id, child_id, relation)
 				VALUES ($1, $2, $3, 'measures') ON CONFLICT DO NOTHING`,
-				[groupId, nodeId, Number(s.assetNodeId)]
+				[groupId, nodeId, s.assetNodeId]
 			);
 		}
 	}
@@ -211,16 +213,16 @@ const syncGroupNodes = async (client: PoolClient, groupId: number): Promise<void
 
 // The nodes of the graph that are missing (one group, or all): those of the assets, then the devices, topics and
 // sensors. Cheap when nothing is missing. How many groups were completed.
-export const createMissingGraphNodes = async (groupId: number | null = null): Promise<number> => {
+export const createMissingGraphNodes = async (groupId: Id | null = null): Promise<number> => {
 	await createMissingAssetNodes(groupId);
 	const groups = await pool.query<{ groupId: string }>(GROUPS_TO_SYNC_SQL, [groupId]);
 	let done = 0;
 	for (const row of groups.rows) {
-		const id = Number(row.groupId);
+		const id = row.groupId;
 		const client = await pool.connect();
 		try {
 			await client.query("BEGIN");
-			await client.query(`SELECT pg_advisory_xact_lock(hashtext('asset_graph'), $1::int)`, [id]);
+			await client.query(`SELECT pg_advisory_xact_lock(hashtext('asset_graph'), hashtext($1::text))`, [id]);
 			await syncGroupNodes(client, id);
 			await client.query("COMMIT");
 			done++;
@@ -235,12 +237,12 @@ export const createMissingGraphNodes = async (groupId: number | null = null): Pr
 };
 
 // Completes the graph of a group after a change of its assets, topics or sensors and tells who follows it
-export const syncAssetGraph = async (groupId: number): Promise<void> => {
+export const syncAssetGraph = async (groupId: Id): Promise<void> => {
 	if ((await createMissingGraphNodes(groupId)) > 0) await announceAssetGraph(groupId);
 };
 
 // The folders of an asset (under it, through folders), before it is deleted: those left empty go with it
-export const foldersOfAsset = async (assetId: number): Promise<number[]> => {
+export const foldersOfAsset = async (assetId: Id): Promise<Id[]> => {
 	const result = await pool.query<{ id: string }>(
 		`WITH RECURSIVE down (id) AS (
 			SELECT e.child_id FROM platform.asset_graph_node a
@@ -255,16 +257,16 @@ export const foldersOfAsset = async (assetId: number): Promise<number[]> => {
 		SELECT id FROM down`,
 		[assetId]
 	);
-	return result.rows.map((row) => Number(row.id));
+	return result.rows.map((row) => row.id);
 };
 
 // Deletes the empty ones among some folders (the inner first, so that a folder holding only empty folders goes too);
 // those that still hold assets stay, as folders of the group (docs/grafo_assets.md, 4.3 and §18). How many went.
-export const removeEmptyFolders = async (folderIds: number[]): Promise<number> => {
+export const removeEmptyFolders = async (folderIds: Id[]): Promise<number> => {
 	let removed = 0;
 	for (let pass = 0; pass < 64 && folderIds.length > 0; pass++) {
 		const result = await pool.query(
-			`DELETE FROM platform.asset_graph_node n WHERE n.id = ANY($1::bigint[]) AND n.kind = 'folder'
+			`DELETE FROM platform.asset_graph_node n WHERE n.id = ANY($1::uuid[]) AND n.kind = 'folder'
 			AND NOT EXISTS (SELECT 1 FROM platform.asset_graph_edge e WHERE e.parent_id = n.id AND e.relation = 'contains')`,
 			[folderIds]
 		);
@@ -277,7 +279,7 @@ export const removeEmptyFolders = async (folderIds: number[]): Promise<number> =
 // Tells pipelines (the Listen nodes of subassets) and whoever follows the admin messages that a graph changed
 // (the admin message), and the members of the group and the Listen nodes of subassets on its subject
 // (assetgraph.Group_<uid>, auth_callout's AssetGraphSubject)
-export const announceAssetGraph = async (groupId: number): Promise<void> => {
+export const announceAssetGraph = async (groupId: Id): Promise<void> => {
 	try {
 		await natsClient.jsPublish("assetGraph", "update", groupId, { groupId });
 	} catch (error) {
@@ -310,7 +312,7 @@ export interface IGraphNode {
 	parentUid: string | null;
 	position: number;
 	// an asset
-	assetId?: number;
+	assetId?: Id;
 	assetUid?: string;
 	assetType?: string;
 	iconSvgString?: string;
@@ -319,7 +321,7 @@ export interface IGraphNode {
 	geolocationMode?: string;
 	longitude?: number;
 	latitude?: number;
-	digitalTwinIds?: number[];
+	digitalTwinIds?: Id[];
 	isSubasset?: boolean;
 	// a device: it connects as dev_<deviceUid> once it has a password (auth_callout, device.go)
 	deviceUid?: string;
@@ -344,7 +346,7 @@ export interface IGraphEdge {
 }
 
 export interface IAssetGraph {
-	groupId: number;
+	groupId: Id;
 	nodes: IGraphNode[];
 	edges: IGraphEdge[];
 }
@@ -395,7 +397,7 @@ interface LoadedGraph {
 	byUid: Map<string, NodeRow>;
 }
 
-const loadGraph = async (groupId: number, client: PoolClient | null = null): Promise<LoadedGraph> => {
+const loadGraph = async (groupId: Id, client: PoolClient | null = null): Promise<LoadedGraph> => {
 	const db = client ?? pool;
 	const nodes = await db.query<NodeRow>(
 		`SELECT n.id, n.node_uid AS "nodeUid", n.kind, n.name, n.props,
@@ -427,7 +429,7 @@ const loadGraph = async (groupId: number, client: PoolClient | null = null): Pro
 	const byUid = new Map<string, NodeRow>();
 	for (const row of nodes.rows) {
 		const node: RuleNode = {
-			id: Number(row.id),
+			id: row.id,
 			kind: row.kind,
 			label: labelOf(row),
 			hasTwin: (row.digitalTwinIds?.length ?? 0) > 0,
@@ -439,7 +441,7 @@ const loadGraph = async (groupId: number, client: PoolClient | null = null): Pro
 		byUid.set(row.nodeUid, row);
 	}
 	for (const edge of edges.rows) {
-		if (edge.relation === "contains") rules.parentOf.set(Number(edge.childId), Number(edge.parentId));
+		if (edge.relation === "contains") rules.parentOf.set(edge.childId, edge.parentId);
 	}
 	return { rows: nodes.rows, edges: edges.rows, rules, byUid };
 };
@@ -463,18 +465,18 @@ const labelOf = (row: NodeRow): string => {
 };
 
 // The graph of a group: all of it, or the tree of a root asset (its node and what is under it)
-export const getAssetGraph = async (groupId: number, rootAssetId: number | null = null): Promise<IAssetGraph> => {
+export const getAssetGraph = async (groupId: Id, rootAssetId: Id | null = null): Promise<IAssetGraph> => {
 	await createMissingGraphNodes(groupId);
 	const graph = await loadGraph(groupId);
-	const uidOf = new Map(graph.rows.map((row) => [Number(row.id), row.nodeUid]));
-	const positionOf = new Map<number, number>();
-	for (const edge of graph.edges) if (edge.relation === "contains") positionOf.set(Number(edge.childId), edge.position);
-	let keep: Set<number> | null = null;
+	const uidOf = new Map(graph.rows.map((row) => [row.id, row.nodeUid]));
+	const positionOf = new Map<Id, number>();
+	for (const edge of graph.edges) if (edge.relation === "contains") positionOf.set(edge.childId, edge.position);
+	let keep: Set<Id> | null = null;
 	if (rootAssetId !== null) {
-		const root = graph.rows.find((row) => row.kind === "asset" && Number(row.assetId) === rootAssetId);
-		keep = new Set<number>();
+		const root = graph.rows.find((row) => row.kind === "asset" && row.assetId === rootAssetId);
+		keep = new Set<Id>();
 		if (root) {
-			const stack = [Number(root.id)];
+			const stack = [root.id];
 			while (stack.length > 0) {
 				const id = stack.pop() ;
 				keep.add(id);
@@ -484,7 +486,7 @@ export const getAssetGraph = async (groupId: number, rootAssetId: number | null 
 	}
 	const nodes: IGraphNode[] = [];
 	for (const row of graph.rows) {
-		const id = Number(row.id);
+		const id = row.id;
 		if (keep && !keep.has(id)) continue;
 		const parent = graph.rules.parentOf.get(id);
 		const node: IGraphNode = {
@@ -506,7 +508,7 @@ export const getAssetGraph = async (groupId: number, rootAssetId: number | null 
 				above = graph.rules.parentOf.get(above);
 			}
 			Object.assign(node, {
-				assetId: Number(row.assetId),
+				assetId: row.assetId,
 				assetUid: row.assetUid ?? "",
 				assetType: row.assetType ?? "",
 				iconSvgString: row.iconSvgString ?? "",
@@ -539,8 +541,8 @@ export const getAssetGraph = async (groupId: number, rootAssetId: number | null 
 	for (const edge of graph.edges) {
 		// measures is stored sensor → asset (one asset per sensor) and given asset → sensor
 		const measures = edge.relation === "measures";
-		const p = Number(measures ? edge.childId : edge.parentId);
-		const c = Number(measures ? edge.parentId : edge.childId);
+		const p = measures ? edge.childId : edge.parentId;
+		const c = measures ? edge.parentId : edge.childId;
 		if (keep && (!keep.has(p) || !keep.has(c))) continue;
 		edges.push({
 			parentUid: uidOf.get(p) ?? "",
@@ -553,27 +555,27 @@ export const getAssetGraph = async (groupId: number, rootAssetId: number | null 
 };
 
 // The asset above an asset (null: a root asset) and its path of folders
-export const parentOfAsset = async (assetId: number): Promise<{ parentAssetId: number; path: string[] } | null> => {
+export const parentOfAsset = async (assetId: Id): Promise<{ parentAssetId: Id; path: string[] } | null> => {
 	const result = await pool.query<{ parentAssetId: string; path: string[] }>(
 		`SELECT parent_asset_id AS "parentAssetId", path FROM platform.asset_graph_parent WHERE asset_id = $1`,
 		[assetId]
 	);
 	const row = result.rows[0];
-	return row ? { parentAssetId: Number(row.parentAssetId), path: row.path ?? [] } : null;
+	return row ? { parentAssetId: row.parentAssetId, path: row.path ?? [] } : null;
 };
 
 // The subassets among some assets (they are left out of the Geolocation page)
-export const subassetIdsAmong = async (assetIds: number[]): Promise<Set<number>> => {
+export const subassetIdsAmong = async (assetIds: Id[]): Promise<Set<Id>> => {
 	if (assetIds.length === 0) return new Set();
 	const result = await pool.query<{ assetId: string }>(
-		`SELECT asset_id AS "assetId" FROM platform.asset_graph_parent WHERE asset_id = ANY($1::bigint[])`,
+		`SELECT asset_id AS "assetId" FROM platform.asset_graph_parent WHERE asset_id = ANY($1::uuid[])`,
 		[assetIds]
 	);
-	return new Set(result.rows.map((row) => Number(row.assetId)));
+	return new Set(result.rows.map((row) => row.assetId));
 };
 
 export interface ISubasset {
-	assetId: number;
+	assetId: Id;
 	assetUid: string;
 	description: string;
 	assetType: string;
@@ -586,7 +588,7 @@ export interface ISubasset {
 }
 
 // The subassets of an asset, with their path of folders (in the order of the tree)
-export const getSubassets = async (assetId: number): Promise<ISubasset[]> => {
+export const getSubassets = async (assetId: Id): Promise<ISubasset[]> => {
 	const result = await pool.query<ISubasset & { assetId: string }>(
 		`SELECT a.id AS "assetId", a.asset_uid AS "assetUid", a.description, a.type_name AS "assetType",
 			a.icon_svg_string AS "iconSvgString", a.geolocation_mode AS "geolocationMode",
@@ -597,18 +599,18 @@ export const getSubassets = async (assetId: number): Promise<ISubasset[]> => {
 		ORDER BY p.path, a.description`,
 		[assetId]
 	);
-	return result.rows.map((row) => ({ ...row, assetId: Number(row.assetId), path: row.path ?? [] }));
+	return result.rows.map((row) => ({ ...row, assetId: row.assetId, path: row.path ?? [] }));
 };
 
 // ---------------------------------------------------------------------------------------------------------------
 // Writing: in a transaction with the lock of the group's graph
 
-const withGraphLock = async <T>(groupId: number, fn: (client: PoolClient, graph: LoadedGraph) => Promise<T>): Promise<T> => {
+const withGraphLock = async <T>(groupId: Id, fn: (client: PoolClient, graph: LoadedGraph) => Promise<T>): Promise<T> => {
 	await createMissingGraphNodes(groupId);
 	const client = await pool.connect();
 	try {
 		await client.query("BEGIN");
-		await client.query(`SELECT pg_advisory_xact_lock(hashtext('asset_graph'), $1::int)`, [groupId]);
+		await client.query(`SELECT pg_advisory_xact_lock(hashtext('asset_graph'), hashtext($1::text))`, [groupId]);
 		const graph = await loadGraph(groupId, client);
 		const out = await fn(client, graph);
 		await client.query("COMMIT");
@@ -631,9 +633,9 @@ const nodeOf = (graph: LoadedGraph, nodeUid: unknown, what = "The node"): NodeRo
 // puts a node under a parent at a position among its brothers (the others move to make room)
 const placeUnder = async (
 	client: PoolClient,
-	groupId: number,
-	childId: number,
-	parentId: number | null,
+	groupId: Id,
+	childId: Id,
+	parentId: Id | null,
 	position: number | null
 ): Promise<void> => {
 	await client.query(`DELETE FROM platform.asset_graph_edge WHERE child_id = $1 AND relation = 'contains'`, [childId]);
@@ -643,7 +645,7 @@ const placeUnder = async (
 		WHERE parent_id = $1 AND relation = 'contains' ORDER BY position, id`,
 		[parentId]
 	);
-	const order = brothers.rows.map((row) => Number(row.childId));
+	const order = brothers.rows.map((row) => row.childId);
 	const at = position === null || position < 0 || position > order.length ? order.length : position;
 	order.splice(at, 0, childId);
 	await client.query(
@@ -660,7 +662,7 @@ const placeUnder = async (
 };
 
 export const createFolder = async (
-	groupId: number,
+	groupId: Id,
 	parentNodeUid: unknown,
 	name: unknown,
 	props: unknown,
@@ -671,20 +673,20 @@ export const createFolder = async (
 	return withGraphLock(groupId, async (client, graph) => {
 		// no parent: a folder of the group, at the top
 		const parent = parentNodeUid === null || parentNodeUid === undefined ? null : nodeOf(graph, parentNodeUid, "The parent");
-		const problem = newFolderProblem(graph.rules, parent === null ? null : Number(parent.id), name as string);
+		const problem = newFolderProblem(graph.rules, parent === null ? null : parent.id, name as string);
 		if (problem) throw new AssetGraphRefused(problem.startsWith("The name") ? 400 : 409, problem);
 		const created = await client.query<{ id: string; nodeUid: string }>(
 			`INSERT INTO platform.asset_graph_node (group_id, node_uid, kind, name, props)
 			VALUES ($1, ${NEW_NODE_UID}, 'folder', $2, $3::jsonb) RETURNING id, node_uid AS "nodeUid"`,
 			[groupId, (name as string).trim(), JSON.stringify(props ?? {})]
 		);
-		await placeUnder(client, groupId, Number(created.rows[0].id), parent === null ? null : Number(parent.id), position);
+		await placeUnder(client, groupId, created.rows[0].id, parent === null ? null : parent.id, position);
 		return created.rows[0].nodeUid;
 	});
 };
 
 // Renames a folder or changes the props of a node (byAdmin: only an Admin renames)
-export const updateNode = async (groupId: number, nodeUid: string, name: unknown, props: unknown): Promise<void> => {
+export const updateNode = async (groupId: Id, nodeUid: string, name: unknown, props: unknown): Promise<void> => {
 	const propsWrong = propsProblem(props);
 	if (propsWrong) throw new AssetGraphRefused(400, propsWrong);
 	await withGraphLock(groupId, async (client, graph) => {
@@ -711,19 +713,19 @@ export const updateNode = async (groupId: number, nodeUid: string, name: unknown
 // makes root assets get one
 export interface MoveTwins {
 	// the assets whose twin goes (they become subassets)
-	losing: { assetId: number; label: string }[];
+	losing: { assetId: Id; label: string }[];
 	// the assets that become root assets without a twin
-	gaining: number[];
+	gaining: Id[];
 }
 
-const twinsOfMove = (graph: LoadedGraph, nodeId: number, parentId: number | null): MoveTwins => {
+const twinsOfMove = (graph: LoadedGraph, nodeId: Id, parentId: Id | null): MoveTwins => {
 	const after = new Map(graph.rules.parentOf);
 	if (parentId === null) after.delete(nodeId);
 	else after.set(nodeId, parentId);
 	const out: MoveTwins = { losing: [], gaining: [] };
-	const assetsAbove = (parentOf: Map<number, number>, id: number) => {
+	const assetsAbove = (parentOf: Map<Id, Id>, id: Id) => {
 		let n = 0;
-		const seen = new Set<number>([id]);
+		const seen = new Set<Id>([id]);
 		let p = parentOf.get(id);
 		while (p !== undefined && !seen.has(p)) {
 			seen.add(p);
@@ -735,11 +737,11 @@ const twinsOfMove = (graph: LoadedGraph, nodeId: number, parentId: number | null
 	for (const id of subtreeOf(graph.rules, nodeId)) {
 		const n = graph.rules.nodes.get(id);
 		if (n?.kind !== "asset" || n.virtual) continue;
-		const row = graph.rows.find((r) => Number(r.id) === id);
+		const row = graph.rows.find((r) => r.id === id);
 		const before = assetsAbove(graph.rules.parentOf, id);
 		const now = assetsAbove(after, id);
-		if (now > 0 && n.hasTwin) out.losing.push({ assetId: Number(row?.assetId), label: n.label });
-		if (now === 0 && before > 0 && !n.hasTwin) out.gaining.push(Number(row?.assetId));
+		if (now > 0 && n.hasTwin) out.losing.push({ assetId: row?.assetId, label: n.label });
+		if (now === 0 && before > 0 && !n.hasTwin) out.gaining.push(row?.assetId);
 	}
 	return out;
 };
@@ -748,18 +750,18 @@ const twinsOfMove = (graph: LoadedGraph, nodeId: number, parentId: number | null
 // brothers. A root asset made a subasset loses its digital twin: by itself when it was never touched, else only with
 // dropTwins (409 with the twins, to confirm). Returns what the caller does to the twins after the move.
 export const moveNode = async (
-	groupId: number,
+	groupId: Id,
 	nodeUid: unknown,
 	parentNodeUid: unknown,
 	position: number | null,
 	dropTwins = false,
-	untouched: (assetId: number) => Promise<boolean> = () => Promise.resolve(false)
+	untouched: (assetId: Id) => Promise<boolean> = () => Promise.resolve(false)
 ): Promise<MoveTwins> => {
 	return withGraphLock(groupId, async (client, graph) => {
 		const node = nodeOf(graph, nodeUid);
 		const parent = parentNodeUid === null ? null : nodeOf(graph, parentNodeUid, "The new parent");
-		const parentId = parent === null ? null : Number(parent.id);
-		const twins = twinsOfMove(graph, Number(node.id), parentId);
+		const parentId = parent === null ? null : parent.id;
+		const twins = twinsOfMove(graph, node.id, parentId);
 		if (twins.losing.length && !dropTwins) {
 			const kept: string[] = [];
 			for (const a of twins.losing) if (!(await untouched(a.assetId))) kept.push(a.label);
@@ -775,13 +777,13 @@ export const moveNode = async (
 		}
 		// the rules see them without twin: they go after the move
 		for (const a of twins.losing) {
-			const row = graph.rows.find((r) => Number(r.assetId) === a.assetId);
-			const ruleNode = row ? graph.rules.nodes.get(Number(row.id)) : undefined;
+			const row = graph.rows.find((r) => r.assetId === a.assetId);
+			const ruleNode = row ? graph.rules.nodes.get(row.id) : undefined;
 			if (ruleNode) ruleNode.hasTwin = false;
 		}
-		const problem = moveProblem(graph.rules, Number(node.id), parentId);
+		const problem = moveProblem(graph.rules, node.id, parentId);
 		if (problem) throw new AssetGraphRefused(409, problem);
-		await placeUnder(client, groupId, Number(node.id), parentId, position);
+		await placeUnder(client, groupId, node.id, parentId, position);
 		return twins;
 	});
 };
@@ -789,44 +791,44 @@ export const moveNode = async (
 // Where a new asset goes (stage G4b): at the top (null), in a folder or under an asset of the group. Returns its parent
 // node and the asset it would be a subasset of (null: a root asset), or why it cannot go there.
 export const newAssetPlace = async (
-	groupId: number,
+	groupId: Id,
 	parentNodeUid: unknown,
 	nature: "physical" | "conceptual"
-): Promise<{ parentUid: string | null; rootAssetId: number | null; rootNature: "physical" | "conceptual" | null }> => {
+): Promise<{ parentUid: string | null; rootAssetId: Id | null; rootNature: "physical" | "conceptual" | null }> => {
 	if (parentNodeUid === null || parentNodeUid === undefined) return { parentUid: null, rootAssetId: null, rootNature: null };
 	const graph = await loadGraph(groupId);
 	const parent = nodeOf(graph, parentNodeUid, "The place of the asset");
-	const parentId = Number(parent.id);
+	const parentId = parent.id;
 	// the asset above the place (the place itself when it is an asset)
 	let root: NodeRow | undefined;
-	for (let id: number | undefined = parentId; id !== undefined; id = graph.rules.parentOf.get(id)) {
-		const row = graph.rows.find((r) => Number(r.id) === id);
+	for (let id: Id | undefined = parentId; id !== undefined; id = graph.rules.parentOf.get(id)) {
+		const row = graph.rows.find((r) => r.id === id);
 		if (row?.kind === "asset") root = row;
 		if (root) break;
 	}
 	const rootNature = root ? (root.nature === "conceptual" ? "conceptual" : "physical") : null;
 	// a new node, as the rules see it
-	const NEW = -1;
+	const NEW = "new";
 	graph.rules.nodes.set(NEW, { id: NEW, kind: "asset", label: "The new asset", hasTwin: false, nature: rootNature ?? nature });
 	const problem = moveProblem(graph.rules, NEW, parentId);
 	if (problem) throw new AssetGraphRefused(409, problem);
-	return { parentUid: parent.nodeUid, rootAssetId: root ? Number(root.assetId) : null, rootNature };
+	return { parentUid: parent.nodeUid, rootAssetId: root ? root.assetId : null, rootNature };
 };
 
 // The node of an asset
-export const nodeUidOfAsset = async (assetId: number): Promise<string | null> => {
+export const nodeUidOfAsset = async (assetId: Id): Promise<string | null> => {
 	const r = await pool.query<{ nodeUid: string }>(`SELECT node_uid AS "nodeUid" FROM platform.asset_graph_node WHERE asset_id = $1`, [assetId]);
 	return r.rows[0]?.nodeUid ?? null;
 };
 
 // Deletes a folder: empty, or lifting its children to its parent
-export const deleteFolder = async (groupId: number, nodeUid: string, liftChildren: boolean): Promise<void> => {
+export const deleteFolder = async (groupId: Id, nodeUid: string, liftChildren: boolean): Promise<void> => {
 	await withGraphLock(groupId, async (client, graph) => {
 		const node = nodeOf(graph, nodeUid);
 		if (node.kind !== "folder") {
 			throw new AssetGraphRefused(400, "Only a folder is deleted here: the others are deleted with what they are");
 		}
-		const id = Number(node.id);
+		const id = node.id;
 		const children = [...graph.rules.parentOf].filter(([, parent]) => parent === id).map(([child]) => child);
 		if (children.length > 0 && !liftChildren) {
 			throw new AssetGraphRefused(409, "The folder is not empty: move its contents, or lift them to its parent");
@@ -848,18 +850,18 @@ export const deleteFolder = async (groupId: number, nodeUid: string, liftChildre
 // The asset a sensor measures (stage G2d): by default its own, set when its node is made; an administrator may give
 // another asset of its tree (a sensor of the fleet's root that measures a taxi, a sensor of a taxi that measures the
 // fleet)
-export const setMeasures = async (groupId: number, sensorNodeUid: unknown, assetNodeUid: unknown): Promise<void> => {
+export const setMeasures = async (groupId: Id, sensorNodeUid: unknown, assetNodeUid: unknown): Promise<void> => {
 	await withGraphLock(groupId, async (client, graph) => {
 		const sensor = nodeOf(graph, sensorNodeUid, "The sensor");
 		const asset = nodeOf(graph, assetNodeUid, "The asset");
-		const problem = measuresProblem(graph.rules, Number(sensor.id), Number(asset.id));
+		const problem = measuresProblem(graph.rules, sensor.id, asset.id);
 		if (problem) throw new AssetGraphRefused(409, problem);
 		await client.query(`DELETE FROM platform.asset_graph_edge WHERE parent_id = $1 AND relation = 'measures'`, [
-			Number(sensor.id),
+			sensor.id,
 		]);
 		await client.query(
 			`INSERT INTO platform.asset_graph_edge (group_id, parent_id, child_id, relation) VALUES ($1, $2, $3, 'measures')`,
-			[groupId, Number(sensor.id), Number(asset.id)]
+			[groupId, sensor.id, asset.id]
 		);
 	});
 };
@@ -894,7 +896,7 @@ const descriptionOf = (description: unknown): string => {
 
 // A new device without password under an asset. Answers its node uid.
 export const createDevice = async (
-	groupId: number,
+	groupId: Id,
 	assetNodeUid: unknown,
 	name: unknown,
 	description: unknown
@@ -907,7 +909,7 @@ export const createDevice = async (
 		if (asset.kind !== "asset") throw new AssetGraphRefused(400, "A device goes under an asset");
 		const created = await client.query<{ id: string }>(
 			`INSERT INTO platform.device (group_id, device_uid, name, description)
-			VALUES ($1, substr(replace(gen_random_uuid()::text, '-', ''), 1, 20), $2, $3)
+			VALUES ($1, ${NEW_UID_SQL}, $2, $3)
 			ON CONFLICT (group_id, name) DO NOTHING RETURNING id`,
 			[groupId, (name as string).trim(), text]
 		);
@@ -915,16 +917,16 @@ export const createDevice = async (
 		const node = await client.query<{ id: string; nodeUid: string }>(
 			`INSERT INTO platform.asset_graph_node (group_id, node_uid, kind, device_id)
 			VALUES ($1, ${NEW_NODE_UID}, 'device', $2) RETURNING id, node_uid AS "nodeUid"`,
-			[groupId, Number(created.rows[0].id)]
+			[groupId, created.rows[0].id]
 		);
-		await appendChild(client, groupId, Number(asset.id), Number(node.rows[0].id));
+		await appendChild(client, groupId, asset.id, node.rows[0].id);
 		return node.rows[0].nodeUid;
 	});
 };
 
 // Renames a device, changes its description or disables it (a disabled device cannot connect)
 export const updateDevice = async (
-	groupId: number,
+	groupId: Id,
 	nodeUid: unknown,
 	changes: { name?: unknown; description?: unknown; isDisabled?: unknown }
 ): Promise<void> => {
@@ -958,7 +960,7 @@ export const updateDevice = async (
 // A new password for a device (the earlier one stops working). Answers the username and the password, which is not
 // kept: it is shown once.
 export const newDevicePassword = async (
-	groupId: number,
+	groupId: Id,
 	nodeUid: unknown
 ): Promise<{ username: string; password: string }> => {
 	return withGraphLock(groupId, async (client, graph) => {
@@ -975,10 +977,10 @@ export const newDevicePassword = async (
 };
 
 // Deletes a device without topics (its topics go first to another device of its asset)
-export const deleteDevice = async (groupId: number, nodeUid: unknown): Promise<void> => {
+export const deleteDevice = async (groupId: Id, nodeUid: unknown): Promise<void> => {
 	await withGraphLock(groupId, async (client, graph) => {
 		const row = deviceNodeRow(graph, nodeUid);
-		const id = Number(row.id);
+		const id = row.id;
 		if ([...graph.rules.parentOf.values()].includes(id)) {
 			throw new AssetGraphRefused(409, "The device has topics: move them to another device of its asset first");
 		}
@@ -1071,10 +1073,10 @@ export const nextTopicRef = (taken: string[], topicType: string): string => {
 
 // A topic in a device or an asset node. Answers its node uid, its reference and its id.
 export const createGraphTopic = async (
-	groupId: number,
+	groupId: Id,
 	parentNodeUid: unknown,
 	input: GraphTopicInput
-): Promise<{ nodeUid: string; topicRef: string; topicId: number }> => {
+): Promise<{ nodeUid: string; topicRef: string; topicId: Id }> => {
 	const problem = topicInputProblem(input, true);
 	if (problem) throw new AssetGraphRefused(400, problem);
 	const topicType = input.topicType as string;
@@ -1092,8 +1094,8 @@ export const createGraphTopic = async (
 			if (!DEVICE_TOPIC_TYPES.includes(topicType)) {
 				throw new AssetGraphRefused(400, `A device publishes or receives topics of the types ${DEVICE_TOPIC_TYPES.join(", ")}`);
 			}
-			const assetNodeId = graph.rules.parentOf.get(Number(parent.id));
-			asset = graph.rows.find((row) => Number(row.id) === assetNodeId);
+			const assetNodeId = graph.rules.parentOf.get(parent.id);
+			asset = graph.rows.find((row) => row.id === assetNodeId);
 		} else if (parent.kind === "asset") {
 			if (!TWIN_TOPIC_TYPES.includes(topicType)) {
 				throw new AssetGraphRefused(400, `A topic of the types ${DEVICE_TOPIC_TYPES.join(", ")} goes in a device of the asset`);
@@ -1101,7 +1103,7 @@ export const createGraphTopic = async (
 			asset = parent;
 		} else throw new AssetGraphRefused(400, "A topic goes in a device or in an asset");
 		if (!asset || asset.kind !== "asset" || asset.assetId === null) throw new AssetGraphRefused(409, "The device is not under an asset");
-		const assetId = Number(asset.assetId);
+		const assetId = asset.assetId;
 		const refs = await client.query<{ topicRef: string }>(
 			`SELECT topic_ref AS "topicRef" FROM platform.asset_topic WHERE asset_id = $1`,
 			[assetId]
@@ -1123,16 +1125,16 @@ export const createGraphTopic = async (
 			VALUES ($1, ${NEW_NODE_UID}, 'topic', $2) RETURNING id, node_uid AS "nodeUid"`,
 			[groupId, topic.id]
 		);
-		await appendChild(client, groupId, Number(parent.id), Number(node.rows[0].id));
+		await appendChild(client, groupId, parent.id, node.rows[0].id);
 		return { nodeUid: node.rows[0].nodeUid, topicRef, topicId: topic.id };
 	});
 };
 
 // The topic of a node of the group (its id, type, reference and asset)
 export const topicOfNode = async (
-	groupId: number,
+	groupId: Id,
 	nodeUid: unknown
-): Promise<{ topicId: number; topicType: string; topicRef: string | null; assetUid: string | null }> => {
+): Promise<{ topicId: Id; topicType: string; topicRef: string | null; assetUid: string | null }> => {
 	const result = await pool.query<{ topicId: string; topicType: string; topicRef: string | null; assetUid: string | null }>(
 		`SELECT n.topic_id AS "topicId", tp.topic_type AS "topicType", at.topic_ref AS "topicRef", a.asset_uid AS "assetUid"
 		FROM platform.asset_graph_node n
@@ -1144,12 +1146,12 @@ export const topicOfNode = async (
 	);
 	const row = result.rows[0];
 	if (!row) throw new AssetGraphRefused(404, "The topic is not in this group");
-	return { ...row, topicId: Number(row.topicId) };
+	return { ...row, topicId: row.topicId };
 };
 
 // Changes the name, access control or message schema of a topic of the graph (its type and reference stay: the
 // pipelines find it by them); the name of a device or computed topic keeps its trace (" · dev2dtm_2 for Asset_<uid>")
-export const updateGraphTopic = async (groupId: number, nodeUid: unknown, input: GraphTopicInput): Promise<void> => {
+export const updateGraphTopic = async (groupId: Id, nodeUid: unknown, input: GraphTopicInput): Promise<void> => {
 	const problem = topicInputProblem(input, false);
 	if (problem) throw new AssetGraphRefused(400, problem);
 	const found = await topicOfNode(groupId, nodeUid);

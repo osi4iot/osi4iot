@@ -108,7 +108,7 @@ const GroupsManagedContainer: FC<GroupsManagedContainerProps> = ({
                 ...serviceTags(g),
             ],
             details: [
-                { label: "Id", value: g.id },
+                { label: "Id", value: g.id, copy: true },
                 { label: "Group hash", value: g.groupUid, copy: true },
                 { label: "Telegram", value: g.telegramInvitationLink, copy: true },
                 { label: "Telegram chat id", value: g.telegramChatId, copy: true },
@@ -135,7 +135,7 @@ const GroupsManagedContainer: FC<GroupsManagedContainerProps> = ({
                                 telegramChatId: g.telegramChatId,
                             }}
                         />
-                        <AddGroupMembers groupManagedId={Number(g.id)} rowIndex={index} />
+                        <AddGroupMembers groupManagedId={g.id} rowIndex={index} />
                         <ControlRoomButton groupId={g.id} context="group" />
                     </>
                 ),

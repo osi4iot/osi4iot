@@ -1,3 +1,4 @@
+import type { Id } from "../../../types/id";
 export interface IEmailChannelSettings {
 	addresses: string; // separated by ;
 }
@@ -8,8 +9,8 @@ export interface ITelegramChannelSettings {
 }
 
 export default interface INotificationChannel {
-	id: number;
-	orgId: number;
+	id: Id;
+	orgId: Id;
 	uid: string;
 	name: string;
 	type: "email" | "telegram";

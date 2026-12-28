@@ -23,7 +23,7 @@ type Node struct {
 	Props     map[string]any `json:"props"`
 	ParentUid *string        `json:"parentUid"`
 	Position  int            `json:"position"`
-	AssetId   int            `json:"assetId,omitempty"`
+	AssetId   string         `json:"assetId,omitempty"`
 	AssetUid  string         `json:"assetUid,omitempty"`
 	AssetType string         `json:"assetType,omitempty"`
 	Context   string         `json:"context,omitempty"`
@@ -31,9 +31,9 @@ type Node struct {
 	Longitude *float64       `json:"longitude,omitempty"`
 	Latitude  *float64       `json:"latitude,omitempty"`
 	// dynamic: it moves (its position comes from a sensor)
-	GeolocationMode string `json:"geolocationMode,omitempty"`
-	DigitalTwinIds  []int  `json:"digitalTwinIds,omitempty"`
-	IsSubasset      bool   `json:"isSubasset,omitempty"`
+	GeolocationMode string   `json:"geolocationMode,omitempty"`
+	DigitalTwinIds  []string `json:"digitalTwinIds,omitempty"`
+	IsSubasset      bool     `json:"isSubasset,omitempty"`
 	// a device (stage G2: one per asset with device topics, made from them)
 	DeviceUid            string `json:"deviceUid,omitempty"`
 	DeviceDisabled       bool   `json:"deviceDisabled,omitempty"`
@@ -58,7 +58,7 @@ type Edge struct {
 
 // Graph is the asset graph of a group.
 type Graph struct {
-	GroupId int    `json:"groupId"`
+	GroupId string `json:"groupId"`
 	Nodes   []Node `json:"nodes"`
 	Edges   []Edge `json:"edges"`
 	// its sites, floors and spaces, and the assets in them
@@ -298,7 +298,7 @@ func (ix *index) sensorsOf(n *Node) int {
 }
 
 // AssetUidOf is the uid of the asset with this id ("" when it is not in the graph).
-func AssetUidOf(g *Graph, assetId int) string {
+func AssetUidOf(g *Graph, assetId string) string {
 	for _, n := range g.Nodes {
 		if n.Kind == "asset" && n.AssetId == assetId {
 			return n.AssetUid

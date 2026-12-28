@@ -139,7 +139,7 @@ export const submitFemJob = async (
     return response.data as FemJob;
 };
 
-export const getFemJob = async (groupId: number, jobId: string, auth: ApiAuth): Promise<FemJob> => {
+export const getFemJob = async (groupId: Id, jobId: string, auth: ApiAuth): Promise<FemJob> => {
     const response = await axiosOf(auth).get(`${base}/fem_job/${groupId}/${jobId}`, axiosAuth(auth.accessToken) as any);
     return response.data as FemJob;
 };
@@ -152,7 +152,7 @@ export const listFemJobs = async (ref: TwinRef, auth: ApiAuth, limit = 20): Prom
     return response.data as FemJob[];
 };
 
-export const cancelFemJob = async (groupId: number, jobId: string, auth: ApiAuth): Promise<FemJob> => {
+export const cancelFemJob = async (groupId: Id, jobId: string, auth: ApiAuth): Promise<FemJob> => {
     const response = await axiosOf(auth).post(`${base}/fem_job_cancel/${groupId}/${jobId}`, {}, axiosAuth(auth.accessToken) as any);
     return response.data as FemJob;
 };
@@ -172,7 +172,7 @@ export interface FemJobLogChunk {
 }
 
 // the parts of the log that came after the part `after` (0: all those kept)
-export const readFemJobLog = async (groupId: number, jobId: string, after: number, auth: ApiAuth): Promise<FemJobLogChunk[]> => {
+export const readFemJobLog = async (groupId: Id, jobId: string, after: number, auth: ApiAuth): Promise<FemJobLogChunk[]> => {
     const response = await axiosOf(auth).get(`${base}/fem_job_log/${groupId}/${jobId}?after=${after}`, axiosAuth(auth.accessToken) as any);
     return response.data as FemJobLogChunk[];
 };

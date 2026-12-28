@@ -67,7 +67,7 @@ func CreateFemRunnerNode(node common.NodeData, fm common.Manager, p common.Pipel
 	}
 	group := fm.GetGroup(p.GetGroupId())
 	if group == nil || group.GroupUID == "" {
-		return nil, fmt.Errorf("FEM Runner node: the group %d is not known", p.GetGroupId())
+		return nil, fmt.Errorf("FEM Runner node: the group %s is not known", p.GetGroupId())
 	}
 	n := &FemRunnerNode{BaseNode: newSignalBase(node, fm, p, "FemRunner"), cfg: cfg,
 		subject: "femjob.Group_" + group.GroupUID + ".>", sources: map[string]string{}}
@@ -190,7 +190,7 @@ func (n *FemRunnerNode) submit(from common.Message, topic string, state map[stri
 	} else if len(pending) >= femRunnerMaxPending {
 		return false, n.refuse(from, topic, state, fmt.Errorf("the node already has %d FEM jobs that have not ended", len(pending)), log)
 	}
-	status, answer, err := n.Fm.FemJobRequest(n.Ctx, http.MethodPost, fmt.Sprintf("/fem_job/%d", n.GetGroupId()), body)
+	status, answer, err := n.Fm.FemJobRequest(n.Ctx, http.MethodPost, fmt.Sprintf("/fem_job/%s", n.GetGroupId()), body)
 	if err != nil {
 		return false, n.refuse(from, topic, state, fmt.Errorf("the FEM job could not be sent: %w", err), log)
 	}
@@ -268,7 +268,7 @@ func (n *FemRunnerNode) readTerrain(ctx context.Context, set, variable string) (
 	if client == nil || bucket == "" {
 		return floodTerrain{}, fmt.Errorf("the bucket is not available")
 	}
-	base := fmt.Sprintf("org_data/org_%d/group_%d/digitalTwin_%d/slides/%s/geo/%s", n.GetOrgId(), n.GetGroupId(),
+	base := fmt.Sprintf("org_data/org_%s/group_%s/digitalTwin_%s/slides/%s/geo/%s", n.GetOrgId(), n.GetGroupId(),
 		n.GetDigitalTwinId(), n.cfg.Slide, set)
 	data, found, err := utils.GetS3Object(ctx, client, bucket, base+"/"+geo.ManifestFile)
 	if err != nil {
@@ -415,7 +415,7 @@ func (n *FemRunnerNode) take(jobId string) (*femRunnerJob, error) {
 
 func (n *FemRunnerNode) cancelJobs(jobs []*femRunnerJob, log *logger.Logger) {
 	for _, job := range jobs {
-		path := fmt.Sprintf("/fem_job_cancel/%d/%s", n.GetGroupId(), job.JobId)
+		path := fmt.Sprintf("/fem_job_cancel/%s/%s", n.GetGroupId(), job.JobId)
 		status, _, err := n.Fm.FemJobRequest(n.Ctx, http.MethodPost, path, nil)
 		// 409: it ended meanwhile; its end is told as the others
 		if err != nil || (status >= 300 && status != http.StatusConflict) {
@@ -461,7 +461,7 @@ func stateOrEmpty(state map[string]any) map[string]any {
 // fetch is the job as admin_api keeps it (found false: it does not exist).
 func (n *FemRunnerNode) fetch(ctx context.Context, jobId string) (femJobAnswer, bool, error) {
 	var a femJobAnswer
-	status, answer, err := n.Fm.FemJobRequest(ctx, http.MethodGet, fmt.Sprintf("/fem_job/%d/%s", n.GetGroupId(), jobId), nil)
+	status, answer, err := n.Fm.FemJobRequest(ctx, http.MethodGet, fmt.Sprintf("/fem_job/%s/%s", n.GetGroupId(), jobId), nil)
 	if err != nil {
 		return a, false, err
 	}

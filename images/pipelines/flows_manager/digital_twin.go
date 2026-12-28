@@ -8,7 +8,6 @@ import (
 	nats_pkg "pipelines/nats"
 	"pipelines/nodes"
 	"pipelines/utils"
-	"strconv"
 	"strings"
 
 	"github.com/nats-io/nats.go"
@@ -23,15 +22,15 @@ func (fm *FlowsManager) GetDigitalTwins() []*common.DigitalTwin {
 	return digitalTwins
 }
 
-func (fm *FlowsManager) GetDigitalTwin(digitalTwinId int) *common.DigitalTwin {
-	digitalTwinIdStr := strconv.Itoa(digitalTwinId)
+func (fm *FlowsManager) GetDigitalTwin(digitalTwinId string) *common.DigitalTwin {
+	digitalTwinIdStr := digitalTwinId
 	if digitalTwin, ok := fm.DigitalTwins.Load(digitalTwinIdStr); ok {
 		return digitalTwin.(*common.DigitalTwin)
 	}
 	return nil
 }
 
-func (fm *FlowsManager) GetDigitalTwinsInOrg(orgId int) []*common.DigitalTwin {
+func (fm *FlowsManager) GetDigitalTwinsInOrg(orgId string) []*common.DigitalTwin {
 	var digitalTwins []*common.DigitalTwin
 	fm.DigitalTwins.Range(func(key, value interface{}) bool {
 		digitalTwin := value.(*common.DigitalTwin)
@@ -45,16 +44,16 @@ func (fm *FlowsManager) GetDigitalTwinsInOrg(orgId int) []*common.DigitalTwin {
 }
 
 func (fm *FlowsManager) AddDigitalTwin(ctx context.Context, digitalTwin *common.DigitalTwin, createPipeline bool) {
-	digitalTwinIdStr := strconv.Itoa(digitalTwin.Id)
+	digitalTwinIdStr := digitalTwin.Id
 	if _, ok := fm.DigitalTwins.Load(digitalTwinIdStr); !ok {
 		org := fm.GetOrg(digitalTwin.OrgId)
 		if org == nil {
-			fm.log.Error("Org with ID %d not found for Digital Twin %d", digitalTwin.OrgId, digitalTwin.Id)
+			fm.log.Error("Org with ID %s not found for Digital Twin %s", digitalTwin.OrgId, digitalTwin.Id)
 			return
 		}
 		kv, err := nats_pkg.CreateDigitalTwinKeyValueStore(ctx, org.OrgHash, digitalTwin.DigitalTwinUid, fm.log, fm.JetStream, fm.NumStreamReplicas)
 		if err != nil {
-			fm.log.Error("Failed to create KeyValue store for Digital Twin %d: %v", digitalTwin.Id, err)
+			fm.log.Error("Failed to create KeyValue store for Digital Twin %s: %v", digitalTwin.Id, err)
 		} else {
 			digitalTwin.KvStore = kv
 		}
@@ -74,7 +73,7 @@ func (fm *FlowsManager) AddDigitalTwin(ctx context.Context, digitalTwin *common.
 		// the Telegram channel of its chat (chat_telegram.go)
 		fm.SyncChatTelegramChannel(ctx, digitalTwin)
 	} else {
-		fm.log.Error("Digital Twin with ID %d already exists", digitalTwin.Id)
+		fm.log.Error("Digital Twin with ID %s already exists", digitalTwin.Id)
 	}
 }
 
@@ -84,12 +83,12 @@ func (fm *FlowsManager) AddDigitalTwins(ctx context.Context, digitalTwins []*com
 	}
 }
 
-func (fm *FlowsManager) CreatePipelineInDigitalTwin(ctx context.Context, digitalTwinId int) {
-	fm.log.Infof("Creating pipeline for digital twin %d", digitalTwinId)
+func (fm *FlowsManager) CreatePipelineInDigitalTwin(ctx context.Context, digitalTwinId string) {
+	fm.log.Infof("Creating pipeline for digital twin %s", digitalTwinId)
 
 	digitalTwin := fm.GetDigitalTwin(digitalTwinId)
 	if digitalTwin == nil {
-		fm.log.Errorf("Digital twin %d not found", digitalTwinId)
+		fm.log.Errorf("Digital twin %s not found", digitalTwinId)
 		return
 	}
 
@@ -110,7 +109,7 @@ func (fm *FlowsManager) CreatePipelineInDigitalTwin(ctx context.Context, digital
 	}
 	org := fm.GetOrg(digitalTwin.OrgId)
 	if org == nil {
-		fm.log.Errorf("Organization with ID %d not found for digital twin %d", digitalTwin.OrgId, digitalTwinId)
+		fm.log.Errorf("Organization with ID %s not found for digital twin %s", digitalTwin.OrgId, digitalTwinId)
 		return
 	}
 	digitalTwin.Pipeline = fm.createPipeline(ctx, digitalTwin, org, "create")
@@ -119,18 +118,18 @@ func (fm *FlowsManager) CreatePipelineInDigitalTwin(ctx context.Context, digital
 	digitalTwin.Pipeline.StartStatusPublisher(ctx)
 }
 
-func (fm *FlowsManager) UpdatePipelineInDigitalTwin(ctx context.Context, digitalTwinId int) {
+func (fm *FlowsManager) UpdatePipelineInDigitalTwin(ctx context.Context, digitalTwinId string) {
 	fm.remakePipelineInDigitalTwin(ctx, digitalTwinId, true)
 }
 
 // remakePipelineInDigitalTwin makes the pipeline of a digital twin again from its data; start: and starts it (else it is
 // left stopped)
-func (fm *FlowsManager) remakePipelineInDigitalTwin(ctx context.Context, digitalTwinId int, start bool) {
-	fm.log.Infof("Updating pipeline for digital twin %d", digitalTwinId)
+func (fm *FlowsManager) remakePipelineInDigitalTwin(ctx context.Context, digitalTwinId string, start bool) {
+	fm.log.Infof("Updating pipeline for digital twin %s", digitalTwinId)
 
 	digitalTwin := fm.GetDigitalTwin(digitalTwinId)
 	if digitalTwin == nil {
-		fm.log.Errorf("Digital twin %d not found", digitalTwinId)
+		fm.log.Errorf("Digital twin %s not found", digitalTwinId)
 		return
 	}
 
@@ -151,7 +150,7 @@ func (fm *FlowsManager) remakePipelineInDigitalTwin(ctx context.Context, digital
 	}
 	org := fm.GetOrg(digitalTwin.OrgId)
 	if org == nil {
-		fm.log.Errorf("Organization with ID %d not found for digital twin %d", digitalTwin.OrgId, digitalTwinId)
+		fm.log.Errorf("Organization with ID %s not found for digital twin %s", digitalTwin.OrgId, digitalTwinId)
 		return
 	}
 	digitalTwin.Pipeline = fm.createPipeline(ctx, digitalTwin, org, "update")
@@ -174,7 +173,7 @@ func (fm *FlowsManager) SetPipelineStatusSubscription(ctx context.Context, digit
 	p := digitalTwin.Pipeline
 	sim2stateTopic := fm.GetTopicByTopicRef(p.GetAssetId(), p.GetDigitalTwinId(), "sim2state")
 	if sim2stateTopic == nil {
-		fm.log.Errorf("No sim2state topic is set for digital twin %d", digitalTwin.Id)
+		fm.log.Errorf("No sim2state topic is set for digital twin %s", digitalTwin.Id)
 		return nil
 	}
 	sim2stateSubject := utils.TopicToNatsSubject(sim2stateTopic.TopicType, sim2stateTopic.GroupUid, sim2stateTopic.TopicUid)
@@ -184,7 +183,7 @@ func (fm *FlowsManager) SetPipelineStatusSubscription(ctx context.Context, digit
 		// audio takes seconds to transcribe or to synthesize)
 		if msg.Header != nil && msg.Header.Get(nodes.ChatVoiceRequestHeader) != "" {
 			if userName == "" {
-				fm.log.Warnf("Digital twin %d: voice request ignored, it came on %s and not on the user's subject",
+				fm.log.Warnf("Digital twin %s: voice request ignored, it came on %s and not on the user's subject",
 					digitalTwin.Id, msg.Subject)
 				return
 			}
@@ -193,7 +192,7 @@ func (fm *FlowsManager) SetPipelineStatusSubscription(ctx context.Context, digit
 		}
 		var rawMessage map[string]interface{}
 		if err := json.Unmarshal(msg.Data, &rawMessage); err != nil {
-			fm.log.Errorf("failed to unmarshal message for digital twin %d: %v", digitalTwin.Id, err)
+			fm.log.Errorf("failed to unmarshal message for digital twin %s: %v", digitalTwin.Id, err)
 			return
 		}
 		action, _ := rawMessage["action"].(string)
@@ -208,7 +207,7 @@ func (fm *FlowsManager) SetPipelineStatusSubscription(ctx context.Context, digit
 			p.PublishPipelineStatus(payload)
 		case "queryChatMessages", "queryChatChart", "queryRemoveChatMessages":
 			if userName == "" {
-				fm.log.Warnf("Digital twin %d: %s ignored, it came on %s and not on the user's subject (%s)",
+				fm.log.Warnf("Digital twin %s: %s ignored, it came on %s and not on the user's subject (%s)",
 					digitalTwin.Id, action, msg.Subject, utils.AllUsersChatSubject(sim2stateSubject))
 				return
 			}
@@ -230,25 +229,25 @@ func (fm *FlowsManager) SetPipelineStatusSubscription(ctx context.Context, digit
 		handle(msg, "")
 	})
 	if err != nil {
-		fm.log.Errorf("Failed to subscribe to status subject for digital twin %d: %v", digitalTwin.Id, err)
+		fm.log.Errorf("Failed to subscribe to status subject for digital twin %s: %v", digitalTwin.Id, err)
 		return nil
 	}
 	userSub, err := fm.NatsQueueSubscribe(utils.AllUsersChatSubject(sim2stateSubject), queueName, func(msg *nats.Msg) {
 		userName, ok := utils.UserOfChatSubject(msg.Subject, sim2stateSubject)
 		if !ok {
-			fm.log.Warnf("Digital twin %d: message on %s without a valid user", digitalTwin.Id, msg.Subject)
+			fm.log.Warnf("Digital twin %s: message on %s without a valid user", digitalTwin.Id, msg.Subject)
 			return
 		}
 		handle(msg, userName)
 	})
 	if err != nil {
-		fm.log.Errorf("Failed to subscribe to the users' status subject for digital twin %d: %v", digitalTwin.Id, err)
+		fm.log.Errorf("Failed to subscribe to the users' status subject for digital twin %s: %v", digitalTwin.Id, err)
 	}
 	return common.NewSubscriptionGroup(sub, userSub)
 }
 
-func (fm *FlowsManager) DeleteDigitalTwin(ctx context.Context, digitalTwinId int) error {
-	digitalTwinIdStr := strconv.Itoa(digitalTwinId)
+func (fm *FlowsManager) DeleteDigitalTwin(ctx context.Context, digitalTwinId string) error {
+	digitalTwinIdStr := digitalTwinId
 	if entry, ok := fm.DigitalTwins.Load(digitalTwinIdStr); ok {
 		digitalTwin := entry.(*common.DigitalTwin)
 		fm.StopChatTelegramChannel(digitalTwinId)
@@ -266,12 +265,12 @@ func (fm *FlowsManager) DeleteDigitalTwin(ctx context.Context, digitalTwinId int
 		// folder (before slides had models) and of its slides (admin_api
 		// removes the rest of the digital twin's files).
 		if err := fm.deleteFemResultsParquet(ctx, digitalTwin, "", ""); err != nil {
-			fm.log.Errorf("Digital twin %d: %v", digitalTwinId, err)
+			fm.log.Errorf("Digital twin %s: %v", digitalTwinId, err)
 		}
 		if fm.S3Client != nil && fm.S3BucketName != "" {
-			slides := fmt.Sprintf("org_data/org_%d/group_%d/digitalTwin_%d/slides/", digitalTwin.OrgId, digitalTwin.GroupId, digitalTwin.Id)
+			slides := fmt.Sprintf("org_data/org_%s/group_%s/digitalTwin_%s/slides/", digitalTwin.OrgId, digitalTwin.GroupId, digitalTwin.Id)
 			if err := utils.DeleteS3Prefix(ctx, fm.S3Client, fm.S3BucketName, slides); err != nil {
-				fm.log.Errorf("Digital twin %d: %v", digitalTwinId, err)
+				fm.log.Errorf("Digital twin %s: %v", digitalTwinId, err)
 			}
 		}
 
@@ -281,7 +280,7 @@ func (fm *FlowsManager) DeleteDigitalTwin(ctx context.Context, digitalTwinId int
 }
 
 func (fm *FlowsManager) UpdateDigitalTwin(updatedDigitalTwin *common.DigitalTwin) error {
-	digitalTwinIdStr := strconv.Itoa(updatedDigitalTwin.Id)
+	digitalTwinIdStr := updatedDigitalTwin.Id
 	if entry, ok := fm.DigitalTwins.Load(digitalTwinIdStr); ok {
 		digitalTwin := entry.(*common.DigitalTwin)
 		digitalTwin.Description = updatedDigitalTwin.Description
@@ -310,7 +309,7 @@ func (fm *FlowsManager) UpdateDigitalTwin(updatedDigitalTwin *common.DigitalTwin
 	return common.ErrNotFound
 }
 
-func (fm *FlowsManager) GetDigitalTwinKvStore(digitalTwinId int) *nats_pkg.KVStore {
+func (fm *FlowsManager) GetDigitalTwinKvStore(digitalTwinId string) *nats_pkg.KVStore {
 	digitalTwin := fm.GetDigitalTwin(digitalTwinId)
 	if digitalTwin == nil {
 		return nil
@@ -320,10 +319,10 @@ func (fm *FlowsManager) GetDigitalTwinKvStore(digitalTwinId int) *nats_pkg.KVSto
 
 func (fm *FlowsManager) AddDigitalTwinTopicsRef(digitalTwinTopics []*common.DigitalTwinTopic) {
 	for _, digitalTwinTopic := range digitalTwinTopics {
-		topicIdStr := strconv.Itoa(digitalTwinTopic.TopicId)
+		topicIdStr := digitalTwinTopic.TopicId
 		value, ok := fm.Topics.Load(topicIdStr)
 		if !ok {
-			fm.log.Errorf("Topic with ID %d does not exist", digitalTwinTopic.TopicId)
+			fm.log.Errorf("Topic with ID %s does not exist", digitalTwinTopic.TopicId)
 			return
 		}
 		topic := value.(*common.Topic)
@@ -337,11 +336,11 @@ func (fm *FlowsManager) AddDigitalTwinTopicsRef(digitalTwinTopics []*common.Digi
 	}
 }
 
-func (fm *FlowsManager) AddDigitalTwinTopicRef(digitalTwinId int, topicRef string, topicId int) error {
-	topicIdStr := strconv.Itoa(topicId)
+func (fm *FlowsManager) AddDigitalTwinTopicRef(digitalTwinId string, topicRef string, topicId string) error {
+	topicIdStr := topicId
 	value, ok := fm.Topics.Load(topicIdStr)
 	if !ok {
-		fm.log.Errorf("Topic with ID %d does not exist", topicId)
+		fm.log.Errorf("Topic with ID %s does not exist", topicId)
 		return common.ErrNotFound
 	}
 	topic := value.(*common.Topic)
@@ -355,7 +354,7 @@ func (fm *FlowsManager) AddDigitalTwinTopicRef(digitalTwinId int, topicRef strin
 	return common.ErrAlreadyExists
 }
 
-func (fm *FlowsManager) GetTopicByADigitalTwinId(digitalTwinId int, topicRef string) *common.Topic {
+func (fm *FlowsManager) GetTopicByADigitalTwinId(digitalTwinId string, topicRef string) *common.Topic {
 	indexKey := makeDigitalTwinTopicRefKey(digitalTwinId, topicRef)
 	if value, ok := fm.DigitalTwinTopicsRef.Load(indexKey); ok {
 		return value.(*common.Topic)
@@ -363,9 +362,9 @@ func (fm *FlowsManager) GetTopicByADigitalTwinId(digitalTwinId int, topicRef str
 	return nil
 }
 
-func (fm *FlowsManager) GetTopicsByDigitalTwinId(digitalTwinId int) map[string]*common.Topic {
+func (fm *FlowsManager) GetTopicsByDigitalTwinId(digitalTwinId string) map[string]*common.Topic {
 	topicsMap := make(map[string]*common.Topic)
-	prefix := "dt:" + strconv.Itoa(digitalTwinId) + ":" // Assuming format is "dt:<digitalTwinId>:topicRef:<topicRef>"
+	prefix := "dt:" + digitalTwinId + ":" // Assuming format is "dt:<digitalTwinId>:topicRef:<topicRef>"
 	fm.DigitalTwinTopicsRef.Range(func(key, value interface{}) bool {
 		digitalTwinTopicRefKey := key.(string)
 		if strings.HasPrefix(digitalTwinTopicRefKey, prefix) {
@@ -378,9 +377,9 @@ func (fm *FlowsManager) GetTopicsByDigitalTwinId(digitalTwinId int) map[string]*
 	return topicsMap
 }
 
-func (fm *FlowsManager) DeleteDigitalTwinTopicsRefByDTid(digitalTwinId int) error {
+func (fm *FlowsManager) DeleteDigitalTwinTopicsRefByDTid(digitalTwinId string) error {
 	var digitalTwinTopicRefKeysToDelete []common.DigitalTwinTopic
-	prefix := "dt:" + strconv.Itoa(digitalTwinId) + ":" // Assuming format is "dt:<digitalTwinId>:topicRef:<topicRef>"
+	prefix := "dt:" + digitalTwinId + ":" // Assuming format is "dt:<digitalTwinId>:topicRef:<topicRef>"
 	fm.DigitalTwinTopicsRef.Range(func(key, value interface{}) bool {
 		digitalTwinTopicRefKey := key.(string)
 		if strings.HasPrefix(digitalTwinTopicRefKey, prefix) {
@@ -401,7 +400,7 @@ func (fm *FlowsManager) DeleteDigitalTwinTopicsRefByDTid(digitalTwinId int) erro
 	return nil
 }
 
-func (fm *FlowsManager) DeleteDigitalTwinTopicRef(digitalTwinId int, topicRef string) error {
+func (fm *FlowsManager) DeleteDigitalTwinTopicRef(digitalTwinId string, topicRef string) error {
 	key := makeDigitalTwinTopicRefKey(digitalTwinId, topicRef)
 	if _, ok := fm.DigitalTwinTopicsRef.Load(key); ok {
 		fm.DigitalTwinTopicsRef.Delete(key)
@@ -436,10 +435,10 @@ func (fm *FlowsManager) CheckIfNodeExistInPipelineFile(digitalTwin *common.Digit
 	return false
 }
 
-func (fm *FlowsManager) GetS3DigitalTwinFolderInfo(ctx context.Context, groupId int, digitalTwinId int, folder string, slideId, fem string) []*common.S3FolderFileInfo {
+func (fm *FlowsManager) GetS3DigitalTwinFolderInfo(ctx context.Context, groupId string, digitalTwinId string, folder string, slideId, fem string) []*common.S3FolderFileInfo {
 	return fm.Admin.GetS3DigitalTwinFolderInfo(ctx, groupId, digitalTwinId, folder, slideId, fem)
 }
 
-func makeDigitalTwinTopicRefKey(digitalTwinId int, topicRef string) string {
-	return fmt.Sprintf("dt:%d:topicRef:%s", digitalTwinId, topicRef)
+func makeDigitalTwinTopicRefKey(digitalTwinId string, topicRef string) string {
+	return fmt.Sprintf("dt:%s:topicRef:%s", digitalTwinId, topicRef)
 }

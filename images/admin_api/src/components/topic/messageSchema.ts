@@ -11,6 +11,7 @@
 //    dtm2pdb_n topics of an asset, with its computed sensors) takes the measurements of its sensors instead.
 // Only the "user" ones are edited; the others are computed here again whenever what they depend on changes (sensors,
 // sensor types, digital twins) and on every start of admin_api.
+import type { Id } from "../../types/id";
 import pool from "../../config/dbconfig";
 import { logger } from "../../config/winston";
 import { ANY_ITEM, measurementPath, toMeasurements, Measurements } from "../../utils/measurements/measurements";
@@ -303,7 +304,7 @@ export const simulationMessageSchema = (topicType: string, simulationFormat: unk
 };
 
 // measurements of the sensors whose messages go through the topic (by sensor, the first one wins for a field)
-const topicMeasurements = async (topicId: number, topicType: string): Promise<Measurements> => {
+const topicMeasurements = async (topicId: Id, topicType: string): Promise<Measurements> => {
 	const result = await pool.query(
 		`SELECT platform.sensor.measurements
 		FROM platform.sensor
@@ -326,7 +327,7 @@ const topicMeasurements = async (topicId: number, topicType: string): Promise<Me
 };
 
 // the digital twin's format and those of the simulators of the slides of its Viewer (the group's layout)
-const topicSimulationFormat = async (topicId: number): Promise<unknown[]> => {
+const topicSimulationFormat = async (topicId: Id): Promise<unknown[]> => {
 	const result = await pool.query<{ format: unknown; layout: { slides?: { panels?: { type?: string; format?: unknown }[] }[] } | null }>(
 		`SELECT platform.digital_twin.digital_twin_simulation_format AS "format", platform.viewer_layout.layout
 		FROM platform.digital_twin
@@ -346,7 +347,7 @@ const topicSimulationFormat = async (topicId: number): Promise<unknown[]> => {
 
 // Schema of a topic that is not written by the user (null for the "user" ones). topicId undefined: a topic not
 // created yet (it has no sensors nor digital twin yet).
-export const computeMessageSchema = async (topicType: string, topicId?: number): Promise<JsonSchema | null> => {
+export const computeMessageSchema = async (topicType: string, topicId?: Id): Promise<JsonSchema | null> => {
 	const source = messageSchemaSource(topicType);
 	// a dtm2pdb topic of an asset with computed sensors (dtm2pdb_n): the measurements of its sensors; without
 	// sensors (the digital twin's own dtm2pdb), the schema written by the user
@@ -365,20 +366,20 @@ export const computeMessageSchema = async (topicType: string, topicId?: number):
 export const messageSchemaToStore = async (
 	topicType: string,
 	userSchema: unknown,
-	topicId?: number
+	topicId?: Id
 ): Promise<JsonSchema> => (await computeMessageSchema(topicType, topicId)) ?? normalizeMessageSchema(userSchema);
 
 // Computes again the schema of these topics (only the ones that are not written by the user). A new version is
 // stored only when the schema changes (trigger of platform.topic).
-export const refreshTopicsMessageSchema = async (topicIds: (number | null | undefined)[]): Promise<void> => {
-	const ids = Array.from(new Set(topicIds.filter((id): id is number => typeof id === "number")));
+export const refreshTopicsMessageSchema = async (topicIds: (Id | null | undefined)[]): Promise<void> => {
+	const ids = Array.from(new Set(topicIds.filter((id): id is Id => typeof id === "string")));
 	if (ids.length === 0) return;
 	try {
 		const topics = await pool.query(
-			`SELECT id, topic_type AS "topicType" FROM platform.topic WHERE id = ANY($1::bigint[])`,
+			`SELECT id, topic_type AS "topicType" FROM platform.topic WHERE id = ANY($1::uuid[])`,
 			[ids]
 		);
-		for (const topic of topics.rows as { id: number; topicType: string }[]) {
+		for (const topic of topics.rows as { id: Id; topicType: string }[]) {
 			const schema = await computeMessageSchema(topic.topicType, topic.id);
 			if (schema === null) continue;
 			await pool.query(
@@ -394,25 +395,25 @@ export const refreshTopicsMessageSchema = async (topicIds: (number | null | unde
 };
 
 // topics of the sensors with this property (sensor id, sensor type...)
-export const topicIdsOfSensors = async (whereSql: string, params: unknown[]): Promise<number[]> => {
+export const topicIdsOfSensors = async (whereSql: string, params: unknown[]): Promise<Id[]> => {
 	const result = await pool.query(`SELECT DISTINCT topic_id AS "topicId" FROM platform.sensor WHERE ${whereSql}`, params);
-	return result.rows.map((row) => row.topicId as number);
+	return result.rows.map((row) => row.topicId as Id);
 };
 
 // topics of a digital twin (dev2sim, sim2dtm, dtm2sim...)
-export const topicIdsOfDigitalTwin = async (digitalTwinId: number): Promise<number[]> => {
+export const topicIdsOfDigitalTwin = async (digitalTwinId: Id): Promise<Id[]> => {
 	const result = await pool.query(
 		`SELECT topic_id AS "topicId" FROM platform.digital_twin_topic WHERE digital_twin_id = $1`,
 		[digitalTwinId]
 	);
-	return result.rows.map((row) => row.topicId as number);
+	return result.rows.map((row) => row.topicId as Id);
 };
 
 // all the topics whose schema is not written by the user (on every start of admin_api)
 export const refreshAllComputedMessageSchemas = async (): Promise<void> => {
 	try {
 		const result = await pool.query(`SELECT id, topic_type AS "topicType" FROM platform.topic`);
-		const ids = (result.rows as { id: number; topicType: string }[])
+		const ids = (result.rows as { id: Id; topicType: string }[])
 			.filter((topic) => !isMessageSchemaEditable(topic.topicType) || topic.topicType === "dtm2pdb")
 			.map((topic) => topic.id);
 		await refreshTopicsMessageSchema(ids);
@@ -430,7 +431,7 @@ export interface IMessageSchemaVersion {
 	isCurrent: boolean;
 }
 
-export const getMessageSchemaVersions = async (topicId: number): Promise<IMessageSchemaVersion[]> => {
+export const getMessageSchemaVersions = async (topicId: Id): Promise<IMessageSchemaVersion[]> => {
 	const result = await pool.query(
 		`SELECT version, message_schema AS "messageSchema", valid_from AS "validFrom", valid_to AS "validTo",
 		is_current AS "isCurrent"

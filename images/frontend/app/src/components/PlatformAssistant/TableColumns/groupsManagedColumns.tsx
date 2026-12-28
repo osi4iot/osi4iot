@@ -24,7 +24,7 @@ import { AxiosResponse, AxiosError } from 'axios';
 
 interface AddGroupMembersProps {
     rowIndex: number;
-    groupManagedId: number;
+    groupManagedId: Id;
 }
 
 export const AddGroupMembers: FC<AddGroupMembersProps> = ({ rowIndex, groupManagedId }) => {
@@ -49,7 +49,7 @@ export const AddGroupMembers: FC<AddGroupMembersProps> = ({ rowIndex, groupManag
 }
 
 interface RemoveAllGroupMembersModalProps {
-    groupId: number;
+    groupId: Id;
     refreshGroupMembers: () => void;
 }
 
@@ -106,7 +106,7 @@ export const RemoveAllGroupMembersModal: FC<RemoveAllGroupMembersModalProps> = (
 
 
 interface ChangeGroupHashModalProps {
-    groupId: number;
+    groupId: Id;
     refreshGroupsManaged: () => void;
 }
 
@@ -160,7 +160,7 @@ export const ChangeGroupHashModal: FC<ChangeGroupHashModalProps> = ({ groupId, r
 
 interface EditGroupManagedProps {
     rowIndex: number;
-    groupId: number;
+    groupId: Id;
     groupManagedData: IGroupManagedData;
 }
 
@@ -189,10 +189,10 @@ export const EditGroupManaged: FC<EditGroupManagedProps> = ({ rowIndex, groupId,
 }
 
 export interface IGroupManaged {
-    id: number;
+    id: Id;
     name: string;
     acronym: string;
-    orgId: number;
+    orgId: Id;
     groupUid: string;
     natsAccessControl: string;
     telegramInvitationLink: string;

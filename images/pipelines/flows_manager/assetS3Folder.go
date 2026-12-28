@@ -17,7 +17,7 @@ func (fm *FlowsManager) GetAssetS3Folders() []*common.AssetS3Folder {
 	return assetS3Folders
 }
 
-func (fm *FlowsManager) GetAssetS3Folder(assetId int, folderName string) *common.AssetS3Folder {
+func (fm *FlowsManager) GetAssetS3Folder(assetId string, folderName string) *common.AssetS3Folder {
 	assetS3FolderKey := makeAssetS3FolderKey(assetId, folderName)
 	if assetS3Folder, ok := fm.AssetS3Folders.Load(assetS3FolderKey); ok {
 		return assetS3Folder.(*common.AssetS3Folder)
@@ -73,7 +73,7 @@ func (fm *FlowsManager) AddAssetS3Folders(ctx context.Context, assetS3Folders []
 	}
 }
 
-func (fm *FlowsManager) DeleteAssetS3Folder(ctx context.Context, assetId int, folderName string) error {
+func (fm *FlowsManager) DeleteAssetS3Folder(ctx context.Context, assetId string, folderName string) error {
 	assetS3FolderKey := makeAssetS3FolderKey(assetId, folderName)
 	if _, ok := fm.AssetS3Folders.Load(assetS3FolderKey); ok {
 		fm.AssetS3Folders.Delete(assetS3FolderKey)
@@ -82,8 +82,8 @@ func (fm *FlowsManager) DeleteAssetS3Folder(ctx context.Context, assetId int, fo
 	return fmt.Errorf("Asset S3 Folder with key %s not found", assetS3FolderKey)
 }
 
-func makeAssetS3FolderKey(assetId int, folderName string) string {
-	return fmt.Sprintf("asset:%d:folder:%s", assetId, folderName)
+func makeAssetS3FolderKey(assetId string, folderName string) string {
+	return fmt.Sprintf("asset:%s:folder:%s", assetId, folderName)
 }
 
 func (fm *FlowsManager) UpdateAssetS3FolderHistory(current *common.AssetS3Folder, incoming *common.AssetS3Folder) {
@@ -130,7 +130,7 @@ func (fm *FlowsManager) UpdateAssetS3FolderHistory(current *common.AssetS3Folder
 	current.SchemaHistory = append(current.SchemaHistory, entry)
 }
 
-func (fm *FlowsManager) GetAssetS3FolderSchemaAtVersion(assetId int, folderName string, version int) *common.ParquetSchemaHistory {
+func (fm *FlowsManager) GetAssetS3FolderSchemaAtVersion(assetId string, folderName string, version int) *common.ParquetSchemaHistory {
 	assetS3FolderKey := makeAssetS3FolderKey(assetId, folderName)
 	if assetS3Folder, ok := fm.AssetS3Folders.Load(assetS3FolderKey); ok {
 		a := assetS3Folder.(*common.AssetS3Folder)
@@ -143,7 +143,7 @@ func (fm *FlowsManager) GetAssetS3FolderSchemaAtVersion(assetId int, folderName 
 	return nil
 }
 
-func (fm *FlowsManager) GetAssetS3FolderByAssetId(assetId int) []*common.AssetS3Folder {
+func (fm *FlowsManager) GetAssetS3FolderByAssetId(assetId string) []*common.AssetS3Folder {
 	var assetS3Folders []*common.AssetS3Folder
 	fm.AssetS3Folders.Range(func(key, value interface{}) bool {
 		assetS3Folder := value.(*common.AssetS3Folder)
@@ -158,8 +158,8 @@ func (fm *FlowsManager) GetAssetS3FolderByAssetId(assetId int) []*common.AssetS3
 
 func (fm *FlowsManager) UpdateAssetS3FolderStatsById(
 	ctx context.Context,
-	groupId int,
-	assetId int,
+	groupId string,
+	assetId string,
 	folderName string,
 	stats common.S3FolderStats,
 ) error {

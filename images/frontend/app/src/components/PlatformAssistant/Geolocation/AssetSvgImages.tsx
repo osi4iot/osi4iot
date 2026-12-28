@@ -8,7 +8,7 @@ import { CustomSVGOverlay } from "./svg_assets_overlay/CustomSVGOverlay";
 const SELECTED = "#3274d9";
 const NON_SELECTED = "#9c9a9a";
 
-export const setAssetCircleColor = (assetId: number, assetSelected: IAsset | null): string => {
+export const setAssetCircleColor = (assetId: Id, assetSelected: IAsset | null): string => {
     let color = NON_SELECTED;
     if (assetSelected && assetId === assetSelected.id) {
         return SELECTED;
@@ -19,7 +19,7 @@ export const setAssetCircleColor = (assetId: number, assetSelected: IAsset | nul
 interface AssetSvgImagesProps {
     status: string,
     iconSvgString: string,
-    assetId: number,
+    assetId: Id,
     assetSelected: IAsset | null,
     fillColor: string;
     bounds: LatLngTuple[];

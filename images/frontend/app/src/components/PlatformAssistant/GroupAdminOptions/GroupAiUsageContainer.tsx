@@ -17,7 +17,7 @@ export type GroupUsageState = "none" | "ok" | "warning" | "stopped";
 
 // what admin_api answers (llm_usage_group/:groupId)
 export interface GroupUsage {
-    groupId: number;
+    groupId: Id;
     name: string;
     acronym: string;
     month: string;

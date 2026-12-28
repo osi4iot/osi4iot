@@ -73,8 +73,8 @@ type config struct {
 	secret  []byte
 	dataURL string
 	token   string
-	groupID int
-	dtID    int
+	groupID string
+	dtID    string
 	http    *http.Client
 }
 
@@ -799,8 +799,8 @@ func newServer() *server.MCPServer {
 func main() {
 	flag.StringVar(&cfg.prefix, "prefix", "", "The digital twin's chat attachments: s3://bucket/…/chat_attachments/dt_<id>/ or a local directory")
 	flag.StringVar(&cfg.dataURL, "data_url", "", "pipelines' agent data endpoint (…/v1/agentdata), for the charts")
-	flag.IntVar(&cfg.groupID, "group_id", 0, "Group of the digital twin (charts)")
-	flag.IntVar(&cfg.dtID, "digital_twin_id", 0, "Digital twin (charts)")
+	flag.StringVar(&cfg.groupID, "group_id", "", "Group of the digital twin (charts)")
+	flag.StringVar(&cfg.dtID, "digital_twin_id", "", "Digital twin (charts)")
 	flag.Parse()
 	secret, err := hex.DecodeString(os.Getenv(secretEnv))
 	if err != nil || len(secret) < 16 || cfg.prefix == "" {

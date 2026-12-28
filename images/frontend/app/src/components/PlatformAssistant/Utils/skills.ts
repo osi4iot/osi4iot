@@ -78,18 +78,18 @@ const protocol = getProtocol();
 const api = `${protocol}://${domainName}/admin_api`;
 
 // Where a scope's skills are managed: the platform's, or a group's.
-export const skillsListUrl = (scope: SkillScope, groupId?: number) =>
+export const skillsListUrl = (scope: SkillScope, groupId?: Id) =>
     scope === "platform" ? `${api}/platform_skills` : `${api}/group_skills/${groupId}`;
 
-export const skillUrl = (scope: SkillScope, name: string, groupId?: number) =>
+export const skillUrl = (scope: SkillScope, name: string, groupId?: Id) =>
     scope === "platform"
         ? `${api}/platform_skill/${encodeURIComponent(name)}`
         : `${api}/group_skill/${groupId}/${encodeURIComponent(name)}`;
 
-export const groupAvailableSkillsUrl = (groupId: number) => `${api}/group_available_skills/${groupId}`;
+export const groupAvailableSkillsUrl = (groupId: Id) => `${api}/group_available_skills/${groupId}`;
 
 // A platform skill's files, for a group admin (to view or duplicate it).
-export const groupPlatformSkillUrl = (groupId: number, name: string) =>
+export const groupPlatformSkillUrl = (groupId: Id, name: string) =>
     `${api}/group_platform_skill/${groupId}/${encodeURIComponent(name)}`;
 
 export const mcpServersUrl = () => `${api}/ai_agent_mcp_servers`;

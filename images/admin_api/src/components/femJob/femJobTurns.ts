@@ -1,3 +1,4 @@
+import type { Id } from "../../types/id";
 // Whose turn it is: the decision of the dispatcher of the FEM jobs (femJobDispatcher.ts, docs/fem_runner.md 6.3),
 // without the database or NATS.
 
@@ -9,8 +10,8 @@ export const SHARED_MAX_RUNNING_GROUP = 1;
 
 export interface IWaitingJob {
 	id: string;
-	orgId: number;
-	groupId: number;
+	orgId: Id;
+	groupId: Id;
 	pool: string;
 	maxRunningOrg: number; // 0: that of the pool
 	maxRunningGroup: number;
@@ -40,7 +41,7 @@ export const runningLimits = (job: IWaitingJob, size: IPoolSize | undefined): { 
 
 // The key of the jobs running of an organization or a group in a pool: each pool has its own replicas, so its limits
 // count only its own jobs (an hour of OpenFOAM in the pool cfd does not hold back the flood of the same group)
-export const runningKey = (pool: string, id: number): string => `${pool}/${id}`;
+export const runningKey = (pool: string, id: Id): string => `${pool}/${id}`;
 
 // Which waiting jobs (in order of arrival) to send now, in the order to send them, given those running of each
 // organization and group in each pool (runningKey). Pure: the whole decision of the dispatcher.
@@ -52,7 +53,7 @@ export const pickFemJobs = (
 ): IWaitingJob[] => {
 	const org = new Map(runningOrg);
 	const group = new Map(runningGroup);
-	const byOrg = new Map<number, IWaitingJob[]>();
+	const byOrg = new Map<Id, IWaitingJob[]>();
 	waiting.forEach((job) => {
 		const list = byOrg.get(job.orgId) ?? [];
 		list.push(job);
@@ -61,7 +62,7 @@ export const pickFemJobs = (
 	const arrival = new Map(waiting.map((job, i) => [job.id, i]));
 	const picked: IWaitingJob[] = [];
 	// the jobs of an organization running in all the pools: who goes first
-	const total = (orgId: number): number => {
+	const total = (orgId: Id): number => {
 		let n = 0;
 		org.forEach((v, k) => {
 			if (k.endsWith(`/${orgId}`)) n += v;

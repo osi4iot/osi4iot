@@ -105,13 +105,13 @@ const NewMap: FC<{ account: IAccount; sites: IBuilding[]; taken: string[]; onDon
 const MapsContainer: FC<{ accounts: IAccount[] }> = ({ accounts: all }) => {
     const { send } = useAdminApi();
     const accounts = useMemo(() => customerAccounts(all), [all]);
-    const [chosen, setChosen] = usePersistentState<number | null>(ACCOUNT_CHOSEN, null);
+    const [chosen, setChosen] = usePersistentState<Id | null>(ACCOUNT_CHOSEN, null);
     const account = accounts.find((a) => a.id === chosen) ?? accounts[0];
     const accountId = account?.id;
     const allSites = useTable("buildings") as IBuilding[];
     const sites = useMemo(() => allSites.filter((s) => s.accountId === accountId), [allSites, accountId]);
     // (with its account: the answer of one chosen before is not shown as that of another)
-    const [loaded, setLoaded] = useState<{ accountId: number; maps: AccountBaseMap[] } | null>(null);
+    const [loaded, setLoaded] = useState<{ accountId: Id; maps: AccountBaseMap[] } | null>(null);
     const [adding, setAdding] = useState(false);
     const [version, setVersion] = useState(0);
     const refresh = useCallback(() => setVersion((n) => n + 1), []);
@@ -226,7 +226,7 @@ const MapsContainer: FC<{ accounts: IAccount[] }> = ({ accounts: all }) => {
             onCreate={() => setAdding(true)}
             extraButtons={
                 accounts.length > 1 && (
-                    <select aria-label="Account" value={accountId} onChange={(e) => setChosen(Number(e.target.value))}>
+                    <select aria-label="Account" value={accountId} onChange={(e) => setChosen(e.target.value)}>
                         {accounts.map((a) => (
                             <option key={a.id} value={a.id}>
                                 {a.name}

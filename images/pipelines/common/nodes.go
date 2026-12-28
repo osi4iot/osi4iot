@@ -36,17 +36,17 @@ type Node interface {
 	Start(ctx context.Context, log *logger.Logger, needReinitialization bool)
 	Stop(log *logger.Logger)
 	GetUid() string
-	GetOrgId() int
+	GetOrgId() string
 	GetOrgHash() string
-	GetGroupId() int
-	GetAssetId() int
+	GetGroupId() string
+	GetAssetId() string
 	GetName() string
 	GetType() string
 	GetXpos() float64
 	GetYpos() float64
 	GetNumOutputs() int
 	GetSettings() map[string]any
-	GetDigitalTwinId() int
+	GetDigitalTwinId() string
 	GetDigitalTwinUid() string
 	GetStatus() NodeStatus
 	GetDebug() string

@@ -67,10 +67,10 @@ const stripLegacyPrefix = (model: string): string => {
 };
 
 // One list per group while the editor is open.
-const listCache = new Map<number, ILlmModelList>();
+const listCache = new Map<Id, ILlmModelList>();
 
 interface LlmModelSelectProps {
-    groupId: number;
+    groupId: Id;
     value: string;
     onChange: (model: string) => void;
     // the option for no model (the node's default), always shown when given

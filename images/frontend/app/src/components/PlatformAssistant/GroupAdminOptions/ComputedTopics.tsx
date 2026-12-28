@@ -66,7 +66,7 @@ const Container = styled.div`
 
 const byNumber = (a: string, b: string) => Number(a.split("_").pop()) - Number(b.split("_").pop());
 
-const ComputedTopics: FC<{ groupId: number; assetId: number }> = ({ groupId, assetId }) => {
+const ComputedTopics: FC<{ groupId: Id; assetId: Id }> = ({ groupId, assetId }) => {
     const { accessToken, refreshToken } = useAuthState();
     const authDispatch = useAuthDispatch();
     const assetTopics = useTable("assetTopics");

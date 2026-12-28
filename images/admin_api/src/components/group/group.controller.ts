@@ -1,4 +1,6 @@
-import { Router, NextFunction, Request, Response } from "express";
+import type { Id } from "../../types/id";
+import { newRouter } from "../../types/id";
+import { NextFunction, Request, Response } from "express";
 import IController from "../../interfaces/controller.interface";
 import validationMiddleware from "../../middleware/validation.middleware";
 import organizationExists from "../../middleware/organizationExists.middleware";
@@ -57,7 +59,7 @@ import { createMobileAssetOfGroup } from "../../initialization/defaultContents";
 class GroupController implements IController {
 	public path = "/group";
 
-	public router = Router();
+	public router = newRouter();
 
 	constructor() {
 		this.initializeRoutes();
@@ -185,8 +187,8 @@ class GroupController implements IController {
 				const orgIdsArray = organizations.map((org) => org.id);
 				const groupsInOrgs = await getAllGroupsInOrgArray(orgIdsArray);
 				// the administrator of an organization is Admin of all its groups
-				const orgIds = new Set(orgIdsArray.map(Number));
-				groups = groups.map((group) => (orgIds.has(Number(group.orgId)) ? { ...group, roleInGroup: "Admin" } : group));
+				const orgIds = new Set(orgIdsArray);
+				groups = groups.map((group) => (orgIds.has(group.orgId) ? { ...group, roleInGroup: "Admin" } : group));
 				const groupsIdArray = groups.map((group) => group.id);
 				groupsInOrgs.forEach((groupInOrg) => {
 					if (groupsIdArray.indexOf(groupInOrg.id) === -1) groups.push({ ...groupInOrg, roleInGroup: "Admin" });
@@ -201,11 +203,11 @@ class GroupController implements IController {
 	private groupsViewableByUsers = async (req: IRequestWithUser): Promise<IGroup[]> => {
 		const managed = await this.groupsManagedByUsers(req);
 		if (req.user.isPlatformAdmin) return managed;
-		const byId = new Map<number, IGroup>(managed.map((group) => [Number(group.id), group]));
+		const byId = new Map<Id, IGroup>(managed.map((group) => [group.id, group]));
 		for (const group of ofOrgAsked(req, await getGroupsOfMemberByUserId(req.user.id), (one) => one.orgId)) {
-			if (!byId.has(Number(group.id))) byId.set(Number(group.id), group);
+			if (!byId.has(group.id)) byId.set(group.id, group);
 		}
-		return [...byId.values()].sort((a, b) => Number(a.id) - Number(b.id));
+		return [...byId.values()].sort((a, b) => (a.id < b.id ? -1 : 1));
 	};
 
 	private getGroupsViewableByUser = async (req: IRequestWithUser, res: Response, next: NextFunction): Promise<void> => {
@@ -219,7 +221,7 @@ class GroupController implements IController {
 	private getPlacesOfGroupsViewableByUser = async (req: IRequestWithUser, res: Response, next: NextFunction): Promise<void> => {
 		try {
 			const groups = await this.groupsViewableByUsers(req);
-			res.status(200).send(await getPlacesOfGroups(groups.map((group) => Number(group.id))));
+			res.status(200).send(await getPlacesOfGroups(groups.map((group) => group.id)));
 		} catch (error) {
 			next(error);
 		}
@@ -281,7 +283,7 @@ class GroupController implements IController {
 			const groupInput: CreateGroupDto = req.body;
 			groupInput.acronym = groupInput.acronym.replace(/ /g, "_").toUpperCase();
 			groupInput.email = `${groupInput.acronym.toLocaleLowerCase()}@test.com`;
-			const orgId = parseInt(req.params.orgId, 10);
+			const orgId = req.params.orgId;
 			if (req.organization.role === "Main") {
 				throw new HttpException(req, res, 400, "The main organization of the platform only has its default group");
 			}
@@ -327,7 +329,7 @@ class GroupController implements IController {
 
 	private getAllGroupsInOrg = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
 		try {
-			const orgId = parseInt(req.params.orgId, 10);
+			const orgId = req.params.orgId;
 			const groups = await getAllGroupsInOrganization(orgId);
 			res.status(200).send(groups);
 		} catch (error) {
@@ -339,7 +341,7 @@ class GroupController implements IController {
 		try {
 			const { propName, propValue } = req.params;
 			if (!this.isValidGroupPropName(propName)) throw new InvalidPropNameExeception(req, res, propName);
-			const group = await getGroupOfOrgByProp(Number(req.params.orgId), propName, propValue);
+			const group = await getGroupOfOrgByProp(req.params.orgId, propName, propValue);
 			if (!group) throw new ItemNotFoundException(req, res, "The group", propName, propValue);
 			res.status(200).send(group);
 		} catch (error) {
@@ -352,7 +354,7 @@ class GroupController implements IController {
 			const groupInput: UpdateGroupDto = req.body;
 			const { propName, propValue } = req.params;
 			if (!this.isValidGroupPropName(propName)) throw new InvalidPropNameExeception(req, res, propName);
-			const existentGroup = await getGroupOfOrgByProp(Number(req.params.orgId), propName, propValue);
+			const existentGroup = await getGroupOfOrgByProp(req.params.orgId, propName, propValue);
 			if (!existentGroup) throw new ItemNotFoundException(req, res, "The group", propName, propValue);
 			await updateGroup(groupInput, existentGroup);
 			const message = { message: "Group updated successfully" };
@@ -385,9 +387,9 @@ class GroupController implements IController {
 	private deleteGroupByProp = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
 		try {
 			const { propName, propValue } = req.params;
-			const orgId = parseInt(req.params.orgId, 10);
+			const orgId = req.params.orgId;
 			if (!this.isValidGroupPropName(propName)) throw new InvalidPropNameExeception(req, res, propName);
-			const group = await getGroupOfOrgByProp(Number(req.params.orgId), propName, propValue);
+			const group = await getGroupOfOrgByProp(req.params.orgId, propName, propValue);
 			if (!group) throw new ItemNotFoundException(req, res, "The group", propName, propValue);
 			const message = await deleteGroup(group);
 			// Everything of the group in the bucket, its knowledge base included.
@@ -714,7 +716,7 @@ class GroupController implements IController {
 		next: NextFunction
 	): Promise<void> => {
 		try {
-			const channelId = parseInt(req.params.id, 10);
+			const channelId = req.params.id;
 			const notificationChannel = await getNotificationChannelById(channelId);
 			if (!notificationChannel) {
 				throw new ItemNotFoundException(req, res, "The notification channel", "id", channelId.toString());

@@ -5,7 +5,7 @@ import { MeasurementsProvider } from "../../../contexts/measurementsOptions";
 import { useTable } from "../../../state";
 import MeasurementsContainer from "./MeasurementsContainer";
 
-const GraphSensorMeasurements: FC<{ sensorUid: string; groupId: number; onClose: () => void }> = ({ sensorUid, groupId, onClose }) => {
+const GraphSensorMeasurements: FC<{ sensorUid: string; groupId: Id; onClose: () => void }> = ({ sensorUid, groupId, onClose }) => {
     const sensors = useTable("sensors");
     const topics = useTable("topics");
     const sensor = sensors.find((s) => s.sensorUid === sensorUid);

@@ -158,7 +158,7 @@ const ApprovalsBoard: FC<ApprovalsBoardProps> = ({ natsClient, isNatsConnected, 
     const [loaded, setLoaded] = useState(false);
     const [updatedAt, setUpdatedAt] = useState<number | null>(null);
     const [now, setNow] = useState(() => Date.now());
-    const [groupFilter, setGroupFilter] = useState<number | "all">("all");
+    const [groupFilter, setGroupFilter] = useState<Id | "all">("all");
     const [comments, setComments] = useState<Record<string, string>>({});
     const [busy, setBusy] = useState("");
     const alive = useRef(true);
@@ -197,7 +197,7 @@ const ApprovalsBoard: FC<ApprovalsBoardProps> = ({ natsClient, isNatsConnected, 
     }, [refresh]);
 
     const groups = useMemo(() => {
-        const seen = new Map<number, string>();
+        const seen = new Map<Id, string>();
         targets.forEach((t) => seen.set(t.groupId, t.groupLabel));
         return Array.from(seen.entries());
     }, [targets]);
@@ -275,7 +275,7 @@ const ApprovalsBoard: FC<ApprovalsBoardProps> = ({ natsClient, isNatsConnected, 
                         <Select
                             aria-label="Group"
                             value={groupFilter}
-                            onChange={(e) => setGroupFilter(e.target.value === "all" ? "all" : Number(e.target.value))}
+                            onChange={(e) => setGroupFilter(e.target.value === "all" ? "all" : e.target.value)}
                         >
                             <option value="all">All groups</option>
                             {groups.map(([id, label]) => (

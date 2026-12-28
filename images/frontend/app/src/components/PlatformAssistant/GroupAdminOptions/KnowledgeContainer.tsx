@@ -216,7 +216,7 @@ interface KnowledgeContainerProps {
 const KnowledgeContainer: FC<KnowledgeContainerProps> = ({ groupsManaged }) => {
     const { accessToken, refreshToken } = useAuthState();
     const authDispatch = useAuthDispatch();
-    const [groupId, setGroupId] = useState<number | null>(groupsManaged.length ? groupsManaged[0].id : null);
+    const [groupId, setGroupId] = useState<Id | null>(groupsManaged.length ? groupsManaged[0].id : null);
     const [knowledgeFiles, setKnowledgeFiles] = useState<IKnowledgeFileRow[]>([]);
     const [loading, setLoading] = useState(true);
     const [uploadProgress, setUploadProgress] = useState<{ done: number; total: number } | null>(null);
@@ -367,7 +367,7 @@ const KnowledgeContainer: FC<KnowledgeContainerProps> = ({ groupsManaged }) => {
         (file: IKnowledgeFileRow, index: number): CardView => {
             // no status: the admin_api answering is older than the knowledge bases' indexing (it does not report it)
             const status = STATUS_LABELS[file.status || "unknown"] ?? { label: file.status, color: CARD_COLORS.grey, title: "" };
-            const id = groupId as number;
+            const id = groupId as Id;
             return {
                 title: file.title || file.fileName,
                 titleNode: <EditableTitle groupId={id} fileName={file.fileName} title={file.title || ""} refreshKnowledgeFiles={refreshKnowledgeFiles} />,
@@ -406,12 +406,12 @@ const KnowledgeContainer: FC<KnowledgeContainerProps> = ({ groupsManaged }) => {
                     Group:
                     <GroupSelect
                         value={groupId ?? ""}
-                        onChange={(e) => setGroupId(parseInt(e.target.value, 10))}
+                        onChange={(e) => setGroupId(e.target.value)}
                         disabled={uploadProgress !== null}
                     >
                         {groupsManaged.map((group) => (
                             <option key={group.id} value={group.id}>
-                                {group.name} ({group.acronym}) - Id: {group.id}
+                                {group.name} ({group.acronym})
                             </option>
                         ))}
                     </GroupSelect>

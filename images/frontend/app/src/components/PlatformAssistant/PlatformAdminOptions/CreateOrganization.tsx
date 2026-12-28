@@ -86,9 +86,9 @@ const CreateOrganization: FC<CreateOrganizationProps> = ({
     // (the GPU is given by the administrator of the platform)
     const isPlatformAdmin = useIsPlatformAdmin();
     const accounts = customerAccounts(useTable("accounts"));
-    const [accountChosen] = usePersistentState<number | null>(ACCOUNT_CHOSEN, null);
+    const [accountChosen] = usePersistentState<Id | null>(ACCOUNT_CHOSEN, null);
     const sites = useTable("buildings") as IBuilding[];
-    const sitesOfAccount = (accountId?: number) => sites.filter((s) => s.accountId === accountId);
+    const sitesOfAccount = (accountId?: Id) => sites.filter((s) => s.accountId === accountId);
     const [showCreateOrg, setShowCreateOrg] = useState(true);
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [selectedUsersArray, setSelectedUsersArray] = useState<ISelectGlobalUser[]>([]);
@@ -134,7 +134,7 @@ const CreateOrganization: FC<CreateOrganizationProps> = ({
     const validationSchema = Yup.object().shape({
         name: Yup.string().max(190, "The maximum number of characters allowed is 190").required("Required"),
         acronym: Yup.string().max(20, "The maximum number of characters allowed is 20").required("Required"),
-        accountId: Yup.number().required("Choose its account"),
+        accountId: Yup.string().required("Choose its account"),
         llmProviderUrl: Yup.string().when("llmEnabled", {
             is: true,
             then: (schema) => schema.url("Enter a valid url").required("Required"),
@@ -269,7 +269,7 @@ const CreateOrganization: FC<CreateOrganizationProps> = ({
                                             name="accountId"
                                             options={accounts.map((a) => ({ label: a.name, value: a.id }))}
                                             type="text"
-                                            onChange={(e: { value: number }) => {
+                                            onChange={(e: { value: Id }) => {
                                                 // its sites are others
                                                 const first = sitesOfAccount(e.value)[0]?.id ?? null;
                                                 void formik.setFieldValue("accountId", e.value);

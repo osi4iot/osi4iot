@@ -311,7 +311,7 @@ const NodePropertiesPanel: React.FC<NodePropertiesPanelProps> = ({
     useEffect(() => {
         if (selectedNode) {
             if (selectedNode.type === "MlModel" && mlModelsTable.length > 0) {
-                if (selectedNode.data.settings?.mlModelId === 0) {
+                if (selectedNode.data.settings && !selectedNode.data.settings.mlModelId) {
                     selectedNode.data.settings.mlModelId = mlModelsTable[0].id;
                 }
             }
@@ -2196,7 +2196,7 @@ const NodePropertiesPanel: React.FC<NodePropertiesPanelProps> = ({
                             <Select
                                 value={formData.mlModelId ?? ""}
                                 onChange={(e: { target: { value: string } }) =>
-                                    handleInputChange("mlModelId", parseInt(e.target.value))
+                                    handleInputChange("mlModelId", e.target.value)
                                 }
                             >
                                 {mlModelsTable.map((model) => (

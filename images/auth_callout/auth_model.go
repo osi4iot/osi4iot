@@ -51,4 +51,3 @@ type AuthEntity interface {
 func GiveEntityUserName(ae AuthEntity) string {
 	return ae.GiveUserName()
 }
-

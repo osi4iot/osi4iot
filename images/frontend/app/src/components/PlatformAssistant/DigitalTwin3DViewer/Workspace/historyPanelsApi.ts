@@ -10,16 +10,16 @@ import { AlarmRow, ApprovalRow, HISTORY_PANEL_EVENTS, HistoryPanelKind } from ".
 const base = (kind: HistoryPanelKind) =>
     `${PROTOCOL}://${DOMAIN_NAME}/admin_api/${kind === "alarms" ? "alarm_history" : "approval_history"}`;
 
-// digitalTwinId 0: the whole group (a group's control room)
-const twinQuery = (digitalTwinId: number) => (digitalTwinId > 0 ? `digitalTwinId=${digitalTwinId}&` : "");
+// digitalTwinId "": the whole group (a group's control room)
+const twinQuery = (digitalTwinId: Id) => (digitalTwinId ? `digitalTwinId=${digitalTwinId}&` : "");
 
-export const nowUrl = (kind: HistoryPanelKind, groupId: number, digitalTwinId: number) =>
+export const nowUrl = (kind: HistoryPanelKind, groupId: Id, digitalTwinId: Id) =>
     `${base(kind)}${kind === "alarms" ? "_active" : "_pending"}/${groupId}?${twinQuery(digitalTwinId)}`.replace(/[?&]$/, "");
 
-export const eventsUrl = (kind: HistoryPanelKind, groupId: number, digitalTwinId: number, limit = HISTORY_PANEL_EVENTS) =>
+export const eventsUrl = (kind: HistoryPanelKind, groupId: Id, digitalTwinId: Id, limit = HISTORY_PANEL_EVENTS) =>
     `${base(kind)}/${groupId}?${twinQuery(digitalTwinId)}limit=${limit}`;
 
-export const eventUrl = (kind: HistoryPanelKind, groupId: number, eventId: string) =>
+export const eventUrl = (kind: HistoryPanelKind, groupId: Id, eventId: string) =>
     `${base(kind)}_event/${groupId}/${encodeURIComponent(eventId)}`;
 
 export interface HistoryPanelData {
@@ -30,8 +30,8 @@ export interface HistoryPanelData {
 }
 
 export interface HistoryPanelApi {
-    load: (kind: HistoryPanelKind, groupId: number, digitalTwinId: number, signal: AbortSignal) => Promise<HistoryPanelData>;
-    detail: (kind: HistoryPanelKind, groupId: number, eventId: string) => Promise<Record<string, unknown>>;
+    load: (kind: HistoryPanelKind, groupId: Id, digitalTwinId: Id, signal: AbortSignal) => Promise<HistoryPanelData>;
+    detail: (kind: HistoryPanelKind, groupId: Id, eventId: string) => Promise<Record<string, unknown>>;
 }
 
 export const historyPanelApi = (auth: ApiAuth): HistoryPanelApi => {

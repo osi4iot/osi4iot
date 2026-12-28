@@ -23,11 +23,11 @@ export const useGroupsManagedOptionToShow = (): string => {
 	return useGroupsManagedStore((state) => state.groupsManagedOptionToShow);
 };
 
-export const useGroupManagedIdToCreateGroupMembers = (): number => {
+export const useGroupManagedIdToCreateGroupMembers = (): Id => {
 	return useGroupsManagedStore((state) => state.groupManagedIdToCreateGroupMembers);
 };
 
-export const useGroupManagedIdToRemoveAllGroupMembers = (): number => {
+export const useGroupManagedIdToRemoveAllGroupMembers = (): Id => {
 	return useGroupsManagedStore((state) => state.groupManagedIdToRemoveAllGroupMembers);
 };
 
@@ -35,7 +35,7 @@ export const useGroupManagedRowIndex = (): number => {
 	return useGroupsManagedStore((state) => state.groupManagedRowIndex);
 };
 
-export const useGroupManagedIdToEdit = (): number => {
+export const useGroupManagedIdToEdit = (): Id => {
 	return useGroupsManagedStore((state) => state.groupManagedIdToEdit);
 };
 
@@ -43,6 +43,6 @@ export const useGroupManagedInputFormData = (): IGroupManagedData => {
 	return useGroupsManagedStore((state) => state.groupManagedInputFormData);
 };
 
-export const useGroupManagedBuildingId = (): number => {
+export const useGroupManagedBuildingId = (): Id => {
 	return useGroupsManagedStore((state) => state.groupManagedBuildingId);
 };

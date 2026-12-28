@@ -23,7 +23,7 @@ const graphTTL = 30 * time.Second
 
 // groupGraph is the group's asset graph, from the cache when it is recent.
 // nil when admin_api could not give it (an older admin_api has none).
-func (s *Service) groupGraph(ctx context.Context, groupId int) *graphtext.Graph {
+func (s *Service) groupGraph(ctx context.Context, groupId string) *graphtext.Graph {
 	s.graphMu.Lock()
 	cached, ok := s.graphs[groupId]
 	s.graphMu.Unlock()
@@ -33,7 +33,7 @@ func (s *Service) groupGraph(ctx context.Context, groupId int) *graphtext.Graph 
 	g, err := s.source.AssetGraph(ctx, groupId)
 	if err != nil || g == nil {
 		if err != nil && s.log != nil {
-			s.log.Warnf("agent data: the asset graph of group %d: %v", groupId, err)
+			s.log.Warnf("agent data: the asset graph of group %s: %v", groupId, err)
 		}
 		if ok {
 			return cached.graph
@@ -47,7 +47,7 @@ func (s *Service) groupGraph(ctx context.Context, groupId int) *graphtext.Graph 
 }
 
 // cachedPaths are the paths of the assets of the group's last graph read
-func (s *Service) cachedPaths(groupId int) map[string][]string {
+func (s *Service) cachedPaths(groupId string) map[string][]string {
 	s.graphMu.Lock()
 	defer s.graphMu.Unlock()
 	return s.graphs[groupId].paths

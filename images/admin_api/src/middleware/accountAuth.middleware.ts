@@ -1,6 +1,7 @@
 // Who may touch what is of an account: its administrators and that of the platform. Each route says what it names in its
 // path (an organization, a site, a floor…), and the account is the one of that. What is of another account answers the same
 // as what does not exist.
+import { type Id, isId } from "../types/id";
 import { NextFunction, RequestHandler, Response } from "express";
 import {
 	accountOfBuilding,
@@ -25,14 +26,13 @@ const check =
 		}
 	};
 
-// The id has to be written as the handlers read it: with "12abc" they would take 12 (parseInt)
-const auth = (param: string, accountOf: (id: number) => Promise<number | null>, what: string): RequestHandler[] =>
+const auth = (param: string, accountOf: (id: Id) => Promise<Id | null>, what: string): RequestHandler[] =>
 	[
 		userAuth,
 		check(
 			async (req) => {
 				const text = req.params[param] ?? "";
-				return /^[1-9]\d{0,14}$/.test(text) && administersAccount(req.user, await accountOf(Number(text)));
+				return isId(text) && administersAccount(req.user, await accountOf(text));
 			},
 			404,
 			`The ${what} does not exist, or you do not administer its account`

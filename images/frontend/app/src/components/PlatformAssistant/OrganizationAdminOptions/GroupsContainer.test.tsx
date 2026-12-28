@@ -4,8 +4,8 @@ import { beforeEach, expect, it, vi } from "vitest";
 const auth = { accessToken: "a", refreshToken: "r" };
 vi.mock("../../../contexts/authContext", () => ({ useAuthState: () => auth, useAuthDispatch: () => vi.fn(), logout: vi.fn() }));
 const NONE: unknown[] = [];
-const main = { id: 1, name: "Main", acronym: "MAIN", role: "Main" };
-const plant = { id: 5, name: "Plant", acronym: "PLANT", role: "Generic" };
+const main = { id: "1", name: "Main", acronym: "MAIN", role: "Main" };
+const plant = { id: "5", name: "Plant", acronym: "PLANT", role: "Generic" };
 const tables: Record<string, unknown[]> = {};
 vi.mock("../../../state", () => ({ useTable: (name: string) => tables[name] ?? NONE, reloadTable: vi.fn() }));
 vi.mock("./CreateGroup", async (original) => {
@@ -31,7 +31,7 @@ import { resetSectionStores } from "../../../state/createSectionStore";
 import GroupsContainer from "./GroupsContainer";
 
 const group = {
-    id: 7, orgId: 1, name: "Elastic", acronym: "ELAS", groupUid: "u", telegramInvitationLink: "", telegramChatId: "",
+    id: "7", orgId: "1", name: "Elastic", acronym: "ELAS", groupUid: "u", telegramInvitationLink: "", telegramChatId: "",
     natsAccessControl: "Sub", gpuUsageEnabled: false, llmEnabled: true, ragEnabled: false, featureIndex: 1, isOrgDefaultGroup: "Generic",
 };
 const open = (natsAccessControl: string | null) =>
@@ -75,8 +75,8 @@ it("a new group is of the first organization managed, and never of the main one"
     await open("Sub");
     fireEvent.click(screen.getByRole("button", { name: "New group" }));
     const [data, orgs] = JSON.parse(document.querySelector("pre")!.textContent!);
-    expect(data).toMatchObject({ orgId: 5, orgAcronym: "PLANT" });
-    expect(orgs.map((o: { id: number }) => o.id)).toEqual([5]);
+    expect(data).toMatchObject({ orgId: "5", orgAcronym: "PLANT" });
+    expect(orgs.map((o: { id: Id }) => o.id)).toEqual(["5"]);
 });
 
 it("whoever only has the main organization makes no groups", async () => {

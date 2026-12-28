@@ -1,7 +1,7 @@
 export interface ITopic {
-    id: number;
-    orgId: number;
-    groupId: number;
+    id: Id;
+    orgId: Id;
+    groupId: Id;
     topicType: string;
     description: string;
     topicUid: string;
@@ -11,7 +11,7 @@ export interface ITopic {
 }
 
 export interface IMobileTopic {
-	id: number;
+	id: Id;
 	orgAcronym: string;
 	groupAcronym: string;
     assetDescription: string;

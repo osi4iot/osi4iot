@@ -12,9 +12,9 @@ import { setMlModelIdToEdit, setMlModelRowIndexToEdit, setMlModelsOptionToShow, 
 import { AxiosResponse, AxiosError } from 'axios';
 
 export interface IMlModel {
-    id: number;
-    orgId: number;
-    groupId: number;
+    id: Id;
+    orgId: Id;
+    groupId: Id;
     mlModelUid: string;
     description: string;
 }
@@ -22,8 +22,8 @@ export interface IMlModel {
 
 interface DeleteMlModelModalProps {
     rowIndex: number;
-    groupId: number;
-    mlModelId: number;
+    groupId: Id;
+    mlModelId: Id;
     refreshMlModels: () => void;
 }
 
@@ -79,7 +79,7 @@ export const DeleteMlModelModal: FC<DeleteMlModelModalProps> = ({ rowIndex, grou
 
 interface EditMlModelProps {
     rowIndex: number;
-    mlModelId: number;
+    mlModelId: Id;
 }
 
 export const EditMlModel: FC<EditMlModelProps> = ({ rowIndex, mlModelId }) => {

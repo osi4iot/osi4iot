@@ -15,6 +15,7 @@
 //   (the panel listens to them), and their failures and the nodes' errors in the kept pipeline logs
 //   (observability.log_entries, 7 days); and the CPU their nodes used, from the lines each pipelines replica writes
 //   once a minute for each digital twin (event "pipeline_cpu", pipelines/nodes/cpuUsage.go), also kept 7 days.
+import type { Id } from "../../types/id";
 import pool from "../../config/dbconfig";
 import { timescaledbReadQuery } from "../../config/timescaledb_config";
 import { natsSubject } from "./controlRoomData";
@@ -177,7 +178,7 @@ export const availabilityByBucket = (
 	});
 
 export interface IOverviewGroup {
-	id: number;
+	id: Id;
 	name: string;
 	// the physical assets (availability, MTBF, MTTR and the time without data are theirs) and, apart, the conceptual
 	// ones (the frames of contents: docs/grafo_assets.md §18); state and alarms come from both
@@ -224,7 +225,7 @@ export interface IOverviewPipelines {
 	// the CPU seconds their nodes used in the kept logs
 	cpuSeconds: number;
 	// where each one says its status every second while it runs (state2sim)
-	statusSubjects: { digitalTwinId: number; description: string; subject: string }[];
+	statusSubjects: { digitalTwinId: Id; description: string; subject: string }[];
 }
 
 const emptyResources = (): Pick<IOverviewGroup, "ai" | "s3" | "pipelines"> => ({
@@ -237,7 +238,7 @@ const MONTH_START_SQL = "date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME Z
 const TOP_MODELS = 6;
 
 interface IOverviewResources {
-	byGroup: Map<number, Pick<IOverviewGroup, "ai" | "s3" | "pipelines">>;
+	byGroup: Map<Id, Pick<IOverviewGroup, "ai" | "s3" | "pipelines">>;
 	ai: {
 		month: string;
 		monthTokens: number;
@@ -251,9 +252,9 @@ interface IOverviewResources {
 
 // The CPU used by the nodes of a digital twin's pipeline in the kept logs
 export interface IOverviewTwinCpu {
-	digitalTwinId: number;
+	digitalTwinId: Id;
 	description: string;
-	groupId: number;
+	groupId: Id;
 	cpuSeconds: number;
 	// the most of its replica's cores it used in a minute (%), and in how many minutes it used more than BUSY_PERCENT
 	peakPercent: number;
@@ -261,14 +262,14 @@ export interface IOverviewTwinCpu {
 }
 
 // The resources of the groups of an organization (the logs from `from`, at most PIPELINE_LOG_DAYS back)
-export const getOverviewResources = async (orgId: number, from: Date): Promise<IOverviewResources> => {
+export const getOverviewResources = async (orgId: Id, from: Date): Promise<IOverviewResources> => {
 	const logsFrom = new Date(Math.max(from.getTime(), Date.now() - PIPELINE_LOG_DAYS * 86_400_000));
 	const [groups, s3, twins, org] = await Promise.all([
-		pool.query<{ id: number; groupUid: string; limit: string | number }>(
+		pool.query<{ id: Id; groupUid: string; limit: string | number }>(
 			`SELECT id, group_uid AS "groupUid", llm_monthly_token_limit AS "limit" FROM platform.group WHERE org_id = $1`,
 			[orgId]
 		),
-		pool.query<{ groupId: number; folders: string; bytes: string | null; lastStorage: Date | null }>(
+		pool.query<{ groupId: Id; folders: string; bytes: string | null; lastStorage: Date | null }>(
 			`SELECT a.group_id AS "groupId", count(*) AS folders, sum(f.parquet_total_bytes) AS bytes, max(f.last_s3_storage) AS "lastStorage"
 			 FROM platform.s3_folder f
 			 INNER JOIN platform.asset a ON a.id = f.asset_id
@@ -278,8 +279,8 @@ export const getOverviewResources = async (orgId: number, from: Date): Promise<I
 			[orgId]
 		),
 		pool.query<{
-			id: number;
-			groupId: number;
+			id: Id;
+			groupId: Id;
 			groupUid: string;
 			description: string;
 			digitalTwinUid: string;
@@ -301,17 +302,17 @@ export const getOverviewResources = async (orgId: number, from: Date): Promise<I
 			[orgId]
 		),
 	]);
-	const groupIds = groups.rows.map((g) => Number(g.id));
+	const groupIds = groups.rows.map((g) => g.id);
 	const groupUids = groups.rows.map((g) => g.groupUid);
 	const [tokens, models, logs, cpu] = await Promise.all([
 		groupIds.length
-			? timescaledbReadQuery<{ groupId: number; tokens: string }>(
+			? timescaledbReadQuery<{ groupId: Id; tokens: string }>(
 					`SELECT group_id AS "groupId", COALESCE(SUM(input_tokens + output_tokens), 0) AS tokens
 					 FROM iot_data.llm_usage WHERE org_id = $1 AND created_at >= ${MONTH_START_SQL}
 					 GROUP BY group_id`,
 					[orgId]
 			  )
-			: Promise.resolve({ rows: [] as { groupId: number; tokens: string }[] }),
+			: Promise.resolve({ rows: [] as { groupId: Id; tokens: string }[] }),
 		timescaledbReadQuery<{ model: string; providerType: string; tokens: string }>(
 			`SELECT model, provider_type AS "providerType", COALESCE(SUM(input_tokens + output_tokens), 0) AS tokens
 			 FROM iot_data.llm_usage WHERE org_id = $1 AND created_at >= ${MONTH_START_SQL}
@@ -351,16 +352,16 @@ export const getOverviewResources = async (orgId: number, from: Date): Promise<I
 		groups.rows.map((g) => {
 			const r = emptyResources();
 			r.ai.monthlyTokenLimit = Number(g.limit) || 0;
-			return [Number(g.id), r];
+			return [g.id, r];
 		})
 	);
-	const idOfUid = new Map(groups.rows.map((g) => [g.groupUid, Number(g.id)]));
+	const idOfUid = new Map(groups.rows.map((g) => [g.groupUid, g.id]));
 	for (const t of tokens.rows) {
-		const r = byGroup.get(Number(t.groupId));
+		const r = byGroup.get(t.groupId);
 		if (r) r.ai.monthTokens = Number(t.tokens) || 0;
 	}
 	for (const f of s3.rows) {
-		const r = byGroup.get(Number(f.groupId));
+		const r = byGroup.get(f.groupId);
 		if (r)
 			r.s3 = {
 				folders: Number(f.folders) || 0,
@@ -369,12 +370,12 @@ export const getOverviewResources = async (orgId: number, from: Date): Promise<I
 			};
 	}
 	for (const t of twins.rows) {
-		const r = byGroup.get(Number(t.groupId));
+		const r = byGroup.get(t.groupId);
 		if (!r) continue;
 		r.pipelines.deployed++;
 		if (t.topicType && t.topicUid) {
 			r.pipelines.statusSubjects.push({
-				digitalTwinId: Number(t.id),
+				digitalTwinId: t.id,
 				description: t.description,
 				subject: natsSubject(t.topicType, t.groupUid, t.topicUid),
 			});
@@ -395,12 +396,12 @@ export const getOverviewResources = async (orgId: number, from: Date): Promise<I
 		const t = twinOfUid.get(c.digitalTwinUid);
 		const seconds = Number(c.cpuSeconds) || 0;
 		if (!t || seconds <= 0) continue;
-		const r = byGroup.get(Number(t.groupId));
+		const r = byGroup.get(t.groupId);
 		if (r) r.pipelines.cpuSeconds = roundTo(r.pipelines.cpuSeconds + seconds, 3);
 		pipelineCpu.push({
-			digitalTwinId: Number(t.id),
+			digitalTwinId: t.id,
 			description: t.description,
-			groupId: Number(t.groupId),
+			groupId: t.groupId,
 			cpuSeconds: roundTo(seconds, 3),
 			peakPercent: Number(c.peakPercent) || 0,
 			busyMinutes: Number(c.busyMinutes) || 0,
@@ -432,7 +433,7 @@ export const getOverviewResources = async (orgId: number, from: Date): Promise<I
 };
 
 export interface IOrganizationOverview {
-	orgId: number;
+	orgId: Id;
 	period: OverviewPeriod;
 	from: string;
 	to: string;
@@ -450,11 +451,11 @@ export interface IOrganizationOverview {
 	pipelineCpu: (IOverviewTwinCpu & { group: string })[];
 	groups: IOverviewGroup[];
 	series: { start: string; availability: number | null; alarms: Record<string, number> }[];
-	topAlarms: { groupId: number; group: string; name: string; asset: string; node: string; count: number }[];
+	topAlarms: { groupId: Id; group: string; name: string; asset: string; node: string; count: number }[];
 }
 
 interface GroupAssetRow {
-	id: number;
+	id: Id;
 	name: string;
 	groupUid: string;
 	assetUid: string | null;
@@ -516,7 +517,7 @@ ORDER BY group_uid, asset_uid, time`;
 const roundTo = (value: number, digits: number) => Math.round(value * 10 ** digits) / 10 ** digits;
 
 export const getOrganizationOverview = async (
-	orgId: number,
+	orgId: Id,
 	period: OverviewPeriod,
 	unavailableStatuses: string[],
 	now = new Date()
@@ -559,13 +560,13 @@ export const getOrganizationOverview = async (
 					now,
 			  ])
 			: Promise.resolve({ rows: [] as SpanRow[] }),
-		timescaledbReadQuery<{ groupId: number; bucket: Date; level: string; n: number }>(
+		timescaledbReadQuery<{ groupId: Id; bucket: Date; level: string; n: number }>(
 			`SELECT group_id AS "groupId", date_trunc($3, time, 'UTC') AS bucket, level, count(*)::int AS n
 			 FROM iot_data.alarm WHERE org_id = $1 AND time >= $2 AND event = 'raised'
 			 GROUP BY 1, 2, 3`,
 			[orgId, from, bucket]
 		),
-		timescaledbReadQuery<{ groupId: number; seconds: number; n: number }>(
+		timescaledbReadQuery<{ groupId: Id; seconds: number; n: number }>(
 			`SELECT group_id AS "groupId", sum(extract(epoch FROM ack_at - raised_at))::float8 AS seconds, count(*)::int AS n
 			 FROM iot_data.alarm
 			 WHERE org_id = $1 AND time >= $2 AND event = 'acknowledged' AND ack_at IS NOT NULL AND raised_at IS NOT NULL
@@ -573,7 +574,7 @@ export const getOrganizationOverview = async (
 			 GROUP BY 1`,
 			[orgId, from]
 		),
-		timescaledbReadQuery<{ groupId: number; level: string; n: number }>(
+		timescaledbReadQuery<{ groupId: Id; level: string; n: number }>(
 			`SELECT "groupId", level, count(*)::int AS n FROM (
 				SELECT DISTINCT ON (node_uid, alarm_key) group_id AS "groupId", level, state
 				FROM iot_data.alarm WHERE org_id = $1 AND time >= NOW() - make_interval(days => $2)
@@ -581,7 +582,7 @@ export const getOrganizationOverview = async (
 			) latest WHERE state <> 'normal' GROUP BY 1, 2`,
 			[orgId, ACTIVE_DAYS]
 		),
-		timescaledbReadQuery<{ groupId: number; n: number }>(
+		timescaledbReadQuery<{ groupId: Id; n: number }>(
 			`SELECT "groupId", count(*)::int AS n FROM (
 				SELECT DISTINCT ON (request_id) group_id AS "groupId", event, expires_at
 				FROM iot_data.approval WHERE org_id = $1 AND time >= NOW() - make_interval(days => $2)
@@ -589,7 +590,7 @@ export const getOrganizationOverview = async (
 			) latest WHERE event = 'requested' AND (expires_at IS NULL OR expires_at > NOW()) GROUP BY 1`,
 			[orgId, ACTIVE_DAYS]
 		),
-		timescaledbReadQuery<{ groupId: number; name: string; asset: string; node: string; n: number }>(
+		timescaledbReadQuery<{ groupId: Id; name: string; asset: string; node: string; n: number }>(
 			`SELECT group_id AS "groupId", max(alarm_name) AS name, max(asset_description) AS asset, max(node_name) AS node, count(*)::int AS n
 			 FROM iot_data.alarm WHERE org_id = $1 AND time >= $2 AND event = 'raised'
 			 GROUP BY group_id, node_uid, alarm_key
@@ -627,27 +628,27 @@ export const getOrganizationOverview = async (
 	const seriesAlarms = buckets.map(() => ({} as Record<string, number>));
 	const bucketIndex = new Map(buckets.map((b, i) => [b.start, i]));
 
-	const groupsById = new Map<number, { name: string; groupUid: string; assets: string[]; conceptual: number }>();
+	const groupsById = new Map<Id, { name: string; groupUid: string; assets: string[]; conceptual: number }>();
 	for (const r of groupRows.rows) {
 		const g = groupsById.get(r.id) ?? { name: r.name, groupUid: r.groupUid, assets: [], conceptual: 0 };
 		if (r.assetUid && r.nature === "conceptual") g.conceptual++;
 		else if (r.assetUid) g.assets.push(r.assetUid);
 		groupsById.set(r.id, g);
 	}
-	const raisedOf = new Map<number, number>();
+	const raisedOf = new Map<Id, number>();
 	for (const r of raised.rows) {
-		raisedOf.set(Number(r.groupId), (raisedOf.get(Number(r.groupId)) ?? 0) + r.n);
+		raisedOf.set(r.groupId, (raisedOf.get(r.groupId) ?? 0) + r.n);
 		const i = bucketIndex.get(new Date(r.bucket).getTime());
 		if (i !== undefined) seriesAlarms[i][r.level || "Alarm"] = (seriesAlarms[i][r.level || "Alarm"] ?? 0) + r.n;
 	}
-	const ackOf = new Map(acks.rows.map((r) => [Number(r.groupId), r]));
-	const activeOf = new Map<number, Record<string, number>>();
+	const ackOf = new Map(acks.rows.map((r) => [r.groupId, r]));
+	const activeOf = new Map<Id, Record<string, number>>();
 	for (const r of active.rows) {
-		const levels = activeOf.get(Number(r.groupId)) ?? {};
+		const levels = activeOf.get(r.groupId) ?? {};
 		levels[r.level || "Alarm"] = (levels[r.level || "Alarm"] ?? 0) + r.n;
-		activeOf.set(Number(r.groupId), levels);
+		activeOf.set(r.groupId, levels);
 	}
-	const pendingOf = new Map(pending.rows.map((r) => [Number(r.groupId), r.n]));
+	const pendingOf = new Map(pending.rows.map((r) => [r.groupId, r.n]));
 
 	const periodSeconds = (toMs - fromMs) / 1000;
 	const activeSpans: StatusSpan[][] = [];
@@ -810,8 +811,8 @@ export const getOrganizationOverview = async (
 			};
 		}),
 		topAlarms: top.rows.map((r) => ({
-			groupId: Number(r.groupId),
-			group: groupName.get(Number(r.groupId)) ?? "",
+			groupId: r.groupId,
+			group: groupName.get(r.groupId) ?? "",
 			name: r.name ?? "",
 			asset: r.asset ?? "",
 			node: r.node ?? "",

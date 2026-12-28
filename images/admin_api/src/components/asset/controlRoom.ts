@@ -7,7 +7,8 @@
 // A virtual asset has the icon and the name of its kind (CONTROL_ROOM_ASSET_TYPES); it is a conceptual asset, without position (it is not on the map); no device topics nor physical sensors, only topics for computed values
 // (dtm2pdb_n: the first one is created with it); and its digital twin has no 3D
 // model), created with it. Only the group's administrators create and delete it (README, "Permissions").
-import { nanoid } from "nanoid";
+import { newUid } from "../../utils/uid";
+import type { Id } from "../../types/id";
 import pool from "../../config/dbconfig";
 import { logger } from "../../config/winston";
 import IGroup from "../group/interfaces/Group.interface";
@@ -48,11 +49,11 @@ const RESERVED = [...Object.values(CONTROL_ROOM_ASSET_TYPES).map((t) => t.type),
 export const isReservedAssetType = (type: string | undefined): boolean => !!type && RESERVED.includes(type);
 
 interface AssetIdRow {
-	id: number;
+	id: Id;
 }
 
 // The virtual asset of a kind in a group (null: none)
-export const virtualAssetOfGroup = async (groupId: number, context: VirtualContext): Promise<IAsset | null> => {
+export const virtualAssetOfGroup = async (groupId: Id, context: VirtualContext): Promise<IAsset | null> => {
 	const result = await pool.query<AssetIdRow>(
 		`SELECT id FROM platform.asset WHERE group_id = $1 AND context = $2`,
 		[groupId, context]
@@ -117,7 +118,7 @@ export const createControlRoom = async (
 	}
 
 	// its digital twin: no 3D model, its panels are in the Viewer
-	const digitalTwinUid = nanoid(20).replace(/-/g, "x").replace(/_/g, "X");
+	const digitalTwinUid = newUid();
 	const assetTopic = await getAssetTopicByAssetIdAndTopicRef(asset.id, "dtm2pdb_1");
 	const topic = assetTopic ? await getTopicByProp("id", assetTopic.topicId) : null;
 	if (!topic) throw new Error("its topic for computed indicators (dtm2pdb_1) is missing");
@@ -147,13 +148,13 @@ interface AssetTopicRefRow {
 
 // What stops a sensor of an asset on a topic ("" nothing): a virtual asset has no physical sensors, only computed
 // ones (on its dtm2pdb_n topics)
-export const virtualAssetSensorProblem = async (assetId: number, topicId: unknown): Promise<string> => {
+export const virtualAssetSensorProblem = async (assetId: Id, topicId: unknown): Promise<string> => {
 	const result = await pool.query<AssetTopicRefRow>(
 		`SELECT COALESCE(at.topic_ref, '') AS "topicRef", a.context
 		 FROM platform.asset a
 		 LEFT JOIN platform.asset_topic at ON at.asset_id = a.id AND at.topic_id = $2
 		 WHERE a.id = $1`,
-		[assetId, Number(topicId) || 0]
+		[assetId, topicId || null]
 	);
 	const row = result.rows[0];
 	if (!row || row.context === "asset") return "";

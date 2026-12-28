@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"pipelines/common"
 	"pipelines/utils"
-	"strconv"
 )
 
 func (fm *FlowsManager) GetMlModels() []*common.MLModel {
@@ -17,19 +16,19 @@ func (fm *FlowsManager) GetMlModels() []*common.MLModel {
 	return mlModels
 }
 
-func (fm *FlowsManager) GetMlModel(modelId int) *common.MLModel {
-	if model, ok := fm.MLModels.Load(strconv.Itoa(modelId)); ok {
+func (fm *FlowsManager) GetMlModel(modelId string) *common.MLModel {
+	if model, ok := fm.MLModels.Load(modelId); ok {
 		return model.(*common.MLModel)
 	}
 	return nil
 }
 
 func (fm *FlowsManager) AddMlModel(model *common.MLModel) {
-	modelIdStr := strconv.Itoa(model.Id)
+	modelIdStr := model.Id
 	if _, ok := fm.MLModels.Load(modelIdStr); !ok {
 		fm.MLModels.Store(modelIdStr, model)
 	} else {
-		fm.log.Error("MLModel with ID %d already exists", model.Id)
+		fm.log.Error("MLModel with ID %s already exists", model.Id)
 	}
 }
 
@@ -38,17 +37,17 @@ func (fm *FlowsManager) AddMlModel(model *common.MLModel) {
 // memory when it starts (GetMlModelData).
 func (fm *FlowsManager) AddMlModels(ctx context.Context, models []*common.MLModel) {
 	for _, model := range models {
-		modelIdStr := strconv.Itoa(model.Id)
+		modelIdStr := model.Id
 		if _, ok := fm.MLModels.Load(modelIdStr); !ok {
 			fm.MLModels.Store(modelIdStr, model)
 		} else {
-			fm.log.Error("MLModel with ID %d already exists", model.Id)
+			fm.log.Error("MLModel with ID %s already exists", model.Id)
 		}
 	}
 }
 
-func (fm *FlowsManager) DeleteMlModel(modelId int) error {
-	modelIdStr := strconv.Itoa(modelId)
+func (fm *FlowsManager) DeleteMlModel(modelId string) error {
+	modelIdStr := modelId
 	if _, ok := fm.MLModels.Load(modelIdStr); ok {
 		fm.MLModels.Delete(modelIdStr)
 		return nil
@@ -57,7 +56,7 @@ func (fm *FlowsManager) DeleteMlModel(modelId int) error {
 }
 
 func (fm *FlowsManager) UpdateMlModel(model *common.MLModel) error {
-	modelIdStr := strconv.Itoa(model.Id)
+	modelIdStr := model.Id
 	if _, ok := fm.MLModels.Load(modelIdStr); ok {
 		fm.MLModels.Store(modelIdStr, model)
 		return nil
@@ -65,7 +64,7 @@ func (fm *FlowsManager) UpdateMlModel(model *common.MLModel) error {
 	return common.ErrNotFound
 }
 
-func (fm *FlowsManager) GetS3MlModelFolderInfo(ctx context.Context, groupId int, mlModelId int) []*common.S3FolderFileInfo {
+func (fm *FlowsManager) GetS3MlModelFolderInfo(ctx context.Context, groupId string, mlModelId string) []*common.S3FolderFileInfo {
 	return fm.Admin.GetS3MlModelFolderInfo(ctx, groupId, mlModelId)
 }
 
@@ -73,24 +72,24 @@ func (fm *FlowsManager) GetS3MlModelFolderInfo(ctx context.Context, groupId int,
 // refreshes the model's record. The file itself is read from the bucket
 // by the MlModel nodes when they start, so a node picks up the new file
 // on its next (re)start.
-func (fm *FlowsManager) GetMlModelFile(ctx context.Context, groupId int, mlModelId int) error {
+func (fm *FlowsManager) GetMlModelFile(ctx context.Context, groupId string, mlModelId string) error {
 	mlModel := fm.Admin.GetMlModel(ctx, groupId, mlModelId)
 	if mlModel == nil {
-		fm.log.Errorf("Machine learning model with id: %d does not exist", mlModelId)
+		fm.log.Errorf("Machine learning model with id: %s does not exist", mlModelId)
 		return common.ErrNotFound
 	}
-	fm.MLModels.Store(strconv.Itoa(mlModel.Id), mlModel)
+	fm.MLModels.Store(mlModel.Id, mlModel)
 	return nil
 }
 
 // mlModelS3Prefix is where admin_api stores a model's file(s).
-func mlModelS3Prefix(orgId, groupId, mlModelId int) string {
-	return fmt.Sprintf("org_data/org_%d/group_%d/ml_models/ml_model_%d/", orgId, groupId, mlModelId)
+func mlModelS3Prefix(orgId, groupId, mlModelId string) string {
+	return fmt.Sprintf("org_data/org_%s/group_%s/ml_models/ml_model_%s/", orgId, groupId, mlModelId)
 }
 
 // GetMlModelData reads a model's .onnx file from the bucket into memory:
 // the most recent object in its folder, as admin_api lists it.
-func (fm *FlowsManager) GetMlModelData(ctx context.Context, orgId int, groupId int, mlModelId int) ([]byte, error) {
+func (fm *FlowsManager) GetMlModelData(ctx context.Context, orgId string, groupId string, mlModelId string) ([]byte, error) {
 	if fm.S3Client == nil || fm.S3BucketName == "" {
 		return nil, fmt.Errorf("no S3 client")
 	}
@@ -109,6 +108,6 @@ func (fm *FlowsManager) GetMlModelData(ctx context.Context, orgId int, groupId i
 	if !found {
 		return nil, fmt.Errorf("s3://%s/%s disappeared while reading it", fm.S3BucketName, key)
 	}
-	fm.log.Infof("ML model %d read from s3://%s/%s (%d bytes)", mlModelId, fm.S3BucketName, key, len(data))
+	fm.log.Infof("ML model %s read from s3://%s/%s (%d bytes)", mlModelId, fm.S3BucketName, key, len(data))
 	return data, nil
 }

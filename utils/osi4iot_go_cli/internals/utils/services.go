@@ -876,7 +876,7 @@ func GetDefaultServicesDataMap(pd *osi_types.PlatformData) map[string]osi_types.
 		// ── Legacy single-node databases ──────────────────────────────────────
 		defaultServicesDataMap["postgres"] = osi_types.ServiceData{
 			ServiceName: "postgres",
-			Image:       "ghcr.io/osi4iot/postgres:14.6-alpine-2",
+			Image:       "ghcr.io/osi4iot/postgres:18.4-alpine-1",
 			Replicas:    1,
 			Cpu:         adminDataStorageSvcCpus,
 			Memory:      adminDataStorageSvcMem,

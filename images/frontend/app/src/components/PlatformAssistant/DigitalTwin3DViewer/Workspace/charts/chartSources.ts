@@ -177,7 +177,7 @@ type Fetch = (query: TimeSeriesQuery, signal: AbortSignal) => Promise<TimeSeries
 
 export interface ChartSourcesContext {
     // the twin's asset (its state's history)
-    assetId?: number;
+    assetId?: Id;
     buffer?: LiveSeriesBuffer;
     // the slide shown (its live values, and those of no slide)
     slideId: () => string | null;
@@ -203,7 +203,7 @@ export const combineFetchSeries =
             if (liveOf(i) !== null) return;
             if (item.sensor === ASSET_STATE_SERIES) {
                 if (context.assetId === undefined) return;
-                serverSeries.push({ sensorId: 0, assetId: context.assetId, field: item.field, ...(item.index === undefined ? {} : { index: item.index }) });
+                serverSeries.push({ sensorId: "", assetId: context.assetId, field: item.field, ...(item.index === undefined ? {} : { index: item.index }) });
             } else serverSeries.push({ sensorId: item.sensorId, field: item.field, ...(item.index === undefined ? {} : { index: item.index }) });
             asked.push(i);
         });
@@ -229,7 +229,7 @@ export const combineFetchSeries =
             const k = asked.indexOf(i);
             if (k >= 0 && answer) return answer.series[k];
             const topic = liveOf(i);
-            const base = { sensorId: 0, field: item.field, ...(item.index === undefined ? {} : { index: item.index }), units: "-" };
+            const base = { sensorId: "", field: item.field, ...(item.index === undefined ? {} : { index: item.index }), units: "-" };
             if (topic === null) {
                 // the asset's state of a twin without an asset
                 return { ...base, label: sourceSeriesLabel(item.field), sensor: "Asset state", points: [], historyOff: true };

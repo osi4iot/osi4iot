@@ -183,7 +183,7 @@ func (cfg *femRunnerConfig) femRunnerType(payload map[string]any) (string, error
 }
 
 // femJobBody is what admin_api takes to submit the job of a message (POST /fem_job/<groupId>), or what is wrong in it.
-func (cfg *femRunnerConfig) femJobBody(payload map[string]any, digitalTwinId int, nodeUid string) (map[string]any, error) {
+func (cfg *femRunnerConfig) femJobBody(payload map[string]any, digitalTwinId string, nodeUid string) (map[string]any, error) {
 	kind, err := cfg.femRunnerType(payload)
 	if err != nil {
 		return nil, err
@@ -402,8 +402,8 @@ func resultFile(kind, state string, files []string) string {
 }
 
 // femJobFolder is the folder of a job in the bucket (admin_api femJobService.ts femJobFolder).
-func femJobFolder(orgId, groupId int, jobId string) string {
-	return fmt.Sprintf("org_data/org_%d/group_%d/femJobs/%s", orgId, groupId, jobId)
+func femJobFolder(orgId, groupId string, jobId string) string {
+	return fmt.Sprintf("org_data/org_%s/group_%s/femJobs/%s", orgId, groupId, jobId)
 }
 
 // femRunnerTemplateState is what the node keeps for its FEM JSON, in the digital twin's KV: the last payload of each

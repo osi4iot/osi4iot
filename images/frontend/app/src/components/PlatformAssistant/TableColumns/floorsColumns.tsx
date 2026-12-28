@@ -1,8 +1,8 @@
 import { FeatureCollection } from 'geojson';
 
 export interface IFloor {
-    id: number;
-    buildingId: number;
+    id: Id;
+    buildingId: Id;
     buildingName: number;
     floorNumber: number;
     // "Ground floor"; null: only its number

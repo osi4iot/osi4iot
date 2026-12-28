@@ -1,6 +1,6 @@
 export interface ISelectOrgUser {
-    orgId: number;
-    userId: number;
+    orgId: Id;
+    userId: Id;
     firstName: string;
     surname: string;
     email: string;

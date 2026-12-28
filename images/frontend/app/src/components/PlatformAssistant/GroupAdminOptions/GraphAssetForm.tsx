@@ -32,8 +32,8 @@ const domainName = getDomainName();
 const protocol = getProtocol();
 
 export type AssetFormMode =
-    | { type: "create"; groupId: number; parent: GraphNode | null; rootAsset: GraphNode | null }
-    | { type: "edit"; groupId: number; node: GraphNode };
+    | { type: "create"; groupId: Id; parent: GraphNode | null; rootAsset: GraphNode | null }
+    | { type: "edit"; groupId: Id; node: GraphNode };
 
 const Form = styled.form`
     display: flex;
@@ -103,7 +103,7 @@ const GraphAssetForm: FC<{
     const group = groupsManaged.find((g) => g.id === mode.groupId);
     const orgId = group?.orgId;
     const orgSiteId = useTable("orgsOfGroupsManaged").find((o) => o.id === orgId)?.buildingId;
-    const editing = mode.type === "edit" ? assets.find((a) => a.id === Number(mode.node.assetId)) : undefined;
+    const editing = mode.type === "edit" ? assets.find((a) => a.id === mode.node.assetId) : undefined;
     const isSubasset = mode.type === "create" ? mode.rootAsset !== null : !!mode.node.isSubasset;
     const isVirtual = mode.type === "edit" && !!editing?.context && editing.context !== "asset";
     // a new root asset may come from the .zip of another
@@ -142,8 +142,8 @@ const GraphAssetForm: FC<{
     const conceptual = nature === "conceptual";
     // the position written or put on the map
     const given = Math.abs(num(latitude)) < 90 && Math.abs(num(longitude)) < 180 ? { latitude: num(latitude), longitude: num(longitude) } : null;
-    const rootOf = assets.find((a) => a.id === Number(rootAsset?.assetId));
-    const placeOfAsset = (a: { floorId?: number | null; spaceId?: number | null } | undefined): AssetPlace | null =>
+    const rootOf = assets.find((a) => a.id === rootAsset?.assetId);
+    const placeOfAsset = (a: { floorId?: Id | null; spaceId?: Id | null } | undefined): AssetPlace | null =>
         a?.floorId ? { floorId: a.floorId, spaceId: a.spaceId ?? null } : null;
     const usualPlace = mode.type === "edit" ? placeOfAsset(editing) : isSubasset ? placeOfAsset(rootOf) : first;
     const place = chosenPlace === undefined ? usualPlace : chosenPlace;

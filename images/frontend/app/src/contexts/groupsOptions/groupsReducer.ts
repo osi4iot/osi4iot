@@ -5,10 +5,10 @@ import { GROUPS_OPTIONS } from "../../components/PlatformAssistant/Utils/platfor
 
 export const initialState = {
     groupsOptionToShow: GROUPS_OPTIONS.TABLE,
-    groupIdToEdit: 0,
+    groupIdToEdit: "",
     groupRowIndexToEdit: 0,
     groupInputFormData: {
-        orgId: 0,
+        orgId: "",
         orgAcronym: "",
         name: "",
         acronym: "",

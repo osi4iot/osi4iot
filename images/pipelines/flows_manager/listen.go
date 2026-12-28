@@ -35,7 +35,7 @@ func (fm *FlowsManager) Listen(ctx context.Context) {
 			fm.log.Errorf("Failed to unmarshal message: %v", err)
 			return
 		}
-		fm.log.Infof("Received message in pipeline admin => component: %s, action: %s, id: %d",
+		fm.log.Infof("Received message in pipeline admin => component: %s, action: %s, id: %s",
 			adminMsg.Component, adminMsg.Action, adminMsg.Id)
 		encryptionSecretKey := fm.GetEncryptionSecretKey()
 
@@ -43,7 +43,7 @@ func (fm *FlowsManager) Listen(ctx context.Context) {
 		case "org":
 			switch adminMsg.Action {
 			case "create":
-				fmt.Printf("Creating org with ID: %d\n", adminMsg.Id)
+				fmt.Printf("Creating org with ID: %s\n", adminMsg.Id)
 				org := fm.Admin.GetOrg(ctx, adminMsg.Id, encryptionSecretKey)
 				if org != nil {
 					fm.AddOrg(ctx, org)
@@ -90,7 +90,7 @@ func (fm *FlowsManager) Listen(ctx context.Context) {
 						fm.ApplyGpuPolicyChange(ctx, fm.GetDigitalTwinsInGroup(group.Id))
 					}
 					if ragChanged {
-						fm.applyRagPolicyChange(ctx, []int{group.Id})
+						fm.applyRagPolicyChange(ctx, []string{group.Id})
 					}
 				}
 			case "delete":
@@ -121,14 +121,14 @@ func (fm *FlowsManager) Listen(ctx context.Context) {
 		case "asset":
 			switch adminMsg.Action {
 			case "create":
-				groupId := int(adminMsg.Context["groupId"].(float64))
+				groupId := adminMsg.Context["groupId"].(string)
 				asset := fm.Admin.GetAsset(ctx, groupId, adminMsg.Id)
 				if asset != nil {
 
 					fm.AddAsset(ctx, asset)
 				}
 			case "update":
-				groupId := int(adminMsg.Context["groupId"].(float64))
+				groupId := adminMsg.Context["groupId"].(string)
 				asset := fm.Admin.GetAsset(ctx, groupId, adminMsg.Id)
 				if asset != nil {
 					fm.UpdateAsset(asset)
@@ -150,13 +150,13 @@ func (fm *FlowsManager) Listen(ctx context.Context) {
 		case "topic":
 			switch adminMsg.Action {
 			case "create":
-				groupId := int(adminMsg.Context["groupId"].(float64))
+				groupId := adminMsg.Context["groupId"].(string)
 				topic := fm.Admin.GetTopic(ctx, groupId, adminMsg.Id)
 				if topic != nil {
 					fm.AddTopic(topic)
 				}
 			case "update":
-				groupId := int(adminMsg.Context["groupId"].(float64))
+				groupId := adminMsg.Context["groupId"].(string)
 				topic := fm.Admin.GetTopic(ctx, groupId, adminMsg.Id)
 				if topic != nil {
 					fm.updateTopicAndItsPipelines(ctx, topic)
@@ -178,7 +178,7 @@ func (fm *FlowsManager) Listen(ctx context.Context) {
 		case "asset_topic":
 			switch adminMsg.Action {
 			case "create":
-				topicId := int(adminMsg.Context["topicId"].(float64))
+				topicId := adminMsg.Context["topicId"].(string)
 				topicRef := adminMsg.Context["topicRef"].(string)
 				fm.AddAssetTopicRef(adminMsg.Id, topicId, topicRef)
 				if topic := fm.GetTopic(topicId); topic != nil {
@@ -194,7 +194,7 @@ func (fm *FlowsManager) Listen(ctx context.Context) {
 		case "digital_twin_topic":
 			switch adminMsg.Action {
 			case "create":
-				topicId := int(adminMsg.Context["topicId"].(float64))
+				topicId := adminMsg.Context["topicId"].(string)
 				topicRef := adminMsg.Context["topicRef"].(string)
 				fm.AddDigitalTwinTopicRef(adminMsg.Id, topicRef, topicId)
 			case "delete":
@@ -207,13 +207,13 @@ func (fm *FlowsManager) Listen(ctx context.Context) {
 		case "ml_model":
 			switch adminMsg.Action {
 			case "create":
-				groupId := int(adminMsg.Context["groupId"].(float64))
+				groupId := adminMsg.Context["groupId"].(string)
 				mlModel := fm.Admin.GetMlModel(ctx, groupId, adminMsg.Id)
 				if mlModel != nil {
 					fm.AddMlModel(mlModel)
 				}
 			case "update":
-				groupId := int(adminMsg.Context["groupId"].(float64))
+				groupId := adminMsg.Context["groupId"].(string)
 				mlModel := fm.Admin.GetMlModel(ctx, groupId, adminMsg.Id)
 				if mlModel != nil {
 					fm.UpdateMlModel(mlModel)
@@ -227,7 +227,7 @@ func (fm *FlowsManager) Listen(ctx context.Context) {
 		case "ml_model_file":
 			switch adminMsg.Action {
 			case "upload":
-				groupId := int(adminMsg.Context["groupId"].(float64))
+				groupId := adminMsg.Context["groupId"].(string)
 				fm.GetMlModelFile(ctx, groupId, adminMsg.Id)
 
 			default:
@@ -237,13 +237,13 @@ func (fm *FlowsManager) Listen(ctx context.Context) {
 		case "digitalTwin":
 			switch adminMsg.Action {
 			case "create":
-				groupId := int(adminMsg.Context["groupId"].(float64))
+				groupId := adminMsg.Context["groupId"].(string)
 				digitalTwin := fm.Admin.GetDigitalTwin(ctx, groupId, adminMsg.Id)
 				if digitalTwin != nil {
 					fm.AddDigitalTwin(ctx, digitalTwin, false)
 				}
 			case "update":
-				groupId := int(adminMsg.Context["groupId"].(float64))
+				groupId := adminMsg.Context["groupId"].(string)
 				digitalTwin := fm.Admin.GetDigitalTwin(ctx, groupId, adminMsg.Id)
 				if digitalTwin != nil {
 					requiresGpuChanged := false
@@ -267,13 +267,13 @@ func (fm *FlowsManager) Listen(ctx context.Context) {
 		case "s3_folder":
 			switch adminMsg.Action {
 			case "create":
-				groupId := int(adminMsg.Context["groupId"].(float64))
-				assetId := int(adminMsg.Context["assetId"].(float64))
+				groupId := adminMsg.Context["groupId"].(string)
+				assetId := adminMsg.Context["assetId"].(string)
 				assetS3Folder := fm.Admin.GetAssetS3Folder(ctx, groupId, assetId, adminMsg.Id)
 				fm.AddAssetS3Folder(ctx, assetS3Folder)
 			case "update":
-				groupId := int(adminMsg.Context["groupId"].(float64))
-				assetId := int(adminMsg.Context["assetId"].(float64))
+				groupId := adminMsg.Context["groupId"].(string)
+				assetId := adminMsg.Context["assetId"].(string)
 				updatedField := adminMsg.Context["updatedField"].(string)
 				assetS3Folder := fm.Admin.GetAssetS3Folder(ctx, groupId, assetId, adminMsg.Id)
 				switch updatedField {
@@ -282,7 +282,7 @@ func (fm *FlowsManager) Listen(ctx context.Context) {
 					fm.AddAssetS3Folder(ctx, assetS3Folder)
 				}
 			case "delete":
-				assetId := int(adminMsg.Context["assetId"].(float64))
+				assetId := adminMsg.Context["assetId"].(string)
 				folderName := adminMsg.Context["folderName"].(string)
 				fm.DeleteAssetS3Folder(ctx, assetId, folderName)
 			default:
@@ -331,7 +331,7 @@ func (fm *FlowsManager) Listen(ctx context.Context) {
 		}
 
 		msg.Ack()
-		fm.log.Infof("Message in pipeline admin => component: %s, action: %s, id: %d processed successfully",
+		fm.log.Infof("Message in pipeline admin => component: %s, action: %s, id: %s processed successfully",
 			adminMsg.Component, adminMsg.Action, adminMsg.Id)
 	})
 

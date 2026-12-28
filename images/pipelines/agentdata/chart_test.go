@@ -72,25 +72,25 @@ func TestTimeTicks(t *testing.T) {
 func TestChartStore(t *testing.T) {
 	var cs chartStore
 	now := time.Now()
-	id, err := cs.put(now, 70, common.ChatChart{Title: "x", Data: []byte{1}})
+	id, err := cs.put(now, "70", common.ChatChart{Title: "x", Data: []byte{1}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := cs.take(now, 71, id); ok {
+	if _, ok := cs.take(now, "71", id); ok {
 		t.Fatal("another digital twin took the chart")
 	}
-	if c, ok := cs.take(now, 70, id); !ok || c.Title != "x" {
+	if c, ok := cs.take(now, "70", id); !ok || c.Title != "x" {
 		t.Fatal("chart not taken")
 	}
-	if _, ok := cs.take(now, 70, id); ok {
+	if _, ok := cs.take(now, "70", id); ok {
 		t.Fatal("a chart is given once")
 	}
-	old, _ := cs.put(now, 70, common.ChatChart{})
-	if _, ok := cs.take(now.Add(chartTTL+time.Second), 70, old); ok {
+	old, _ := cs.put(now, "70", common.ChatChart{})
+	if _, ok := cs.take(now.Add(chartTTL+time.Second), "70", old); ok {
 		t.Fatal("expired chart given")
 	}
 	for i := 0; i < maxStoredCharts+10; i++ {
-		_, _ = cs.put(now, 70, common.ChatChart{})
+		_, _ = cs.put(now, "70", common.ChatChart{})
 	}
 	if len(cs.items) > maxStoredCharts {
 		t.Fatalf("%d charts kept", len(cs.items))
@@ -237,7 +237,7 @@ func chartDB(t *testing.T) (*Service, time.Time) {
 func takePNG(t *testing.T, s *Service, out map[string]any, name string) {
 	t.Helper()
 	id, _ := out["chart_id"].(string)
-	chart, ok := s.TakeChart(70, id)
+	chart, ok := s.TakeChart("70", id)
 	if !ok || chart.MimeType != "image/png" || len(chart.Data) == 0 {
 		t.Fatalf("%s: chart %q not available", name, id)
 	}
@@ -269,7 +269,7 @@ func TestChartEndpoints(t *testing.T) {
 		}
 		takePNG(t, s, out, "time_thresholds")
 		// a chart of another digital twin is not given
-		if _, ok := s.TakeChart(71, out["chart_id"].(string)); ok {
+		if _, ok := s.TakeChart("71", out["chart_id"].(string)); ok {
 			t.Fatal("chart given twice or to another digital twin")
 		}
 	})

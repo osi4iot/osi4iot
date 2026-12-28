@@ -4,7 +4,8 @@
 //   GET    /account/:accountId/base_maps          those made and those asked for                administrators of the account
 //   POST   /account/:accountId/base_maps          { name, bounds, maxZoom, replace? }: asks for one
 //   DELETE /account/:accountId/base_map/:name     the map, or what was asked for
-import { NextFunction, Request, Response, Router } from "express";
+import { newRouter } from "../../types/id";
+import { NextFunction, Request, Response } from "express";
 import HttpException from "../../exceptions/HttpException";
 import IController from "../../interfaces/controller.interface";
 import { accountAdminAuth } from "../../middleware/accountAuth.middleware";
@@ -31,7 +32,7 @@ type Handler = (req: Request, res: Response) => Promise<void>;
 class BaseMapController implements IController {
 	public path = "/base_maps";
 
-	public router = Router();
+	public router = newRouter();
 
 	constructor() {
 		this.router
@@ -57,15 +58,15 @@ class BaseMapController implements IController {
 	};
 
 	private getBaseMaps: Handler = async (req, res) => {
-		res.status(200).send(await getBaseMaps(Number((req as IRequestWithGroup).group.accountId)));
+		res.status(200).send(await getBaseMaps((req as IRequestWithGroup).group.accountId));
 	};
 
 	private list: Handler = async (req, res) => {
-		res.status(200).json(await getAccountBaseMaps(Number(req.params.accountId)));
+		res.status(200).json(await getAccountBaseMaps(req.params.accountId));
 	};
 
 	private ask: Handler = async (req, res) => {
-		const accountId = Number(req.params.accountId);
+		const accountId = req.params.accountId;
 		const { name, bounds, maxZoom, replace } = req.body as BaseMapDto;
 		if (await isMainAccount(accountId)) {
 			throw new HttpException(req, res, 400, "The main account of the platform has no sites nor maps");
@@ -87,7 +88,7 @@ class BaseMapController implements IController {
 	};
 
 	private remove: Handler = async (req, res) => {
-		const accountId = Number(req.params.accountId);
+		const accountId = req.params.accountId;
 		const { name } = req.params;
 		// (its name is compared, and never used as it came)
 		const map = (await getAccountBaseMaps(accountId)).find((one) => one.name === name);

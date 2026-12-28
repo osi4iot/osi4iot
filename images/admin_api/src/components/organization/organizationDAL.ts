@@ -1,3 +1,4 @@
+import type { Id } from "../../types/id";
 import { followMainBuilding } from "../place/placeDAL";
 import pool, { readQuery } from "../../config/dbconfig";
 import CreateOrganizationDto from "./interfaces/organization.dto";
@@ -19,7 +20,7 @@ const normalizeLlmAllowedModels = (models?: string[]): string[] =>
 	Array.from(new Set((models || []).map((m) => String(m).trim()).filter((m) => m !== "")));
 
 // The names of the organizations are of their account
-export const exitsOrganizationWithName = async (orgName: string, accountId: number): Promise<boolean> => {
+export const exitsOrganizationWithName = async (orgName: string, accountId: Id): Promise<boolean> => {
 	const result = await pool.query(
 		"SELECT 1 FROM platform.org WHERE name = $1 AND account_id = $2",
 		[orgName, accountId]
@@ -27,7 +28,7 @@ export const exitsOrganizationWithName = async (orgName: string, accountId: numb
 	return result.rows.length !== 0;
 };
 
-export const exitsOrganizationWithAcronym = async (orgAcronym: string, accountId: number): Promise<boolean> => {
+export const exitsOrganizationWithAcronym = async (orgAcronym: string, accountId: Id): Promise<boolean> => {
 	const result = await pool.query(
 		"SELECT 1 FROM platform.org WHERE acronym = $1 AND account_id = $2",
 		[orgAcronym, accountId]
@@ -77,7 +78,7 @@ export const updateOrganizationByProp = async (
 		orgData.femPool ?? null,
 	];
 	const result = await pool.query(query, queryArray);
-	const orgId = result.rows[0].id as number;
+	const orgId = result.rows[0].id as Id;
 	await followMainBuilding(orgId);
 	if (action === "create") {
 		await natsClient.jsPublish("org", "create", orgId);
@@ -88,10 +89,10 @@ export const updateOrganizationByProp = async (
 
 // A new organization of an account, with its main site, if it has any. The rest of its data:
 // updateOrganizationByProp
-type NewOrganization = Pick<CreateOrganizationDto, "name" | "acronym" | "role" | "orgHash"> & { buildingId: number | null };
+type NewOrganization = Pick<CreateOrganizationDto, "name" | "acronym" | "role" | "orgHash"> & { buildingId: Id | null };
 
-export const insertOrganization = async (accountId: number, orgData: NewOrganization): Promise<number> => {
-	const result = await pool.query<{ id: number }>(
+export const insertOrganization = async (accountId: Id, orgData: NewOrganization): Promise<Id> => {
+	const result = await pool.query<{ id: Id }>(
 		`INSERT INTO platform.org (account_id, name, acronym, role, building_id, org_hash)
 		VALUES ($6, $1, $2, $3, $5, $4) RETURNING id`,
 		[orgData.name, orgData.acronym, orgData.role, orgData.orgHash, orgData.buildingId, accountId]
@@ -99,11 +100,11 @@ export const insertOrganization = async (accountId: number, orgData: NewOrganiza
 	return result.rows[0].id;
 };
 
-export const deleteOrganizationById = async (orgId: number): Promise<void> => {
+export const deleteOrganizationById = async (orgId: Id): Promise<void> => {
 	await pool.query("DELETE FROM platform.org WHERE id = $1", [orgId]);
 };
 
-export const updateOrganizationHashById = async (orgId: number, newOrgHash: string): Promise<void> => {
+export const updateOrganizationHashById = async (orgId: Id, newOrgHash: string): Promise<void> => {
 	const query = `UPDATE platform.org SET org_hash = $1 WHERE id = $2;`;
 	const queryArray = [newOrgHash, orgId];
 	await pool.query(query, queryArray);
@@ -153,12 +154,12 @@ export const getOrganizationsFullInfo = async (): Promise<IOrganization[]> => {
 	return result.rows as IOrganization[];
 };
 
-export const getOrganizationsOfAccounts = async (accountIds: number[]): Promise<IOrganization[]> => {
-	const result = await pool.query<{ id: number }>("SELECT id FROM platform.org WHERE account_id = ANY($1::bigint[])", [accountIds]);
-	return getOrganizationsWithIdsArray(result.rows.map((row) => Number(row.id)));
+export const getOrganizationsOfAccounts = async (accountIds: Id[]): Promise<IOrganization[]> => {
+	const result = await pool.query<{ id: Id }>("SELECT id FROM platform.org WHERE account_id = ANY($1::uuid[])", [accountIds]);
+	return getOrganizationsWithIdsArray(result.rows.map((row) => row.id));
 };
 
-export const getOrganizationsWithIdsArray = async (orgIdsArray: number[]): Promise<IOrganization[]> => {
+export const getOrganizationsWithIdsArray = async (orgIdsArray: Id[]): Promise<IOrganization[]> => {
 	const query = `SELECT platform.org.id, platform.org.account_id AS "accountId", platform.org.name, 
 	                platform.org.acronym, platform.org.role, 
 					platform.building.city, platform.building.country,
@@ -173,7 +174,7 @@ export const getOrganizationsWithIdsArray = async (orgIdsArray: number[]): Promi
 					rag_enabled AS "ragEnabled"
 					FROM platform.org
 					LEFT JOIN platform.building ON platform.org.building_id = platform.building.id
-					WHERE platform.org.id = ANY($1::bigint[])
+					WHERE platform.org.id = ANY($1::uuid[])
 					ORDER BY platform.org.id ASC;`;
 	const result = await readQuery(query, [orgIdsArray]);
 	return result.rows as IOrganization[];
@@ -232,7 +233,7 @@ export const getOrganizationFullInfoByProp = async (
 };
 
 export const addUsersToOrganizationAndMembersToDefaultOrgGroup = async (
-	orgId: number,
+	orgId: Id,
 	orgUsersArray: CreateUserDto[]
 ): Promise<IMessage[]> => {
 	const msg_users = await addExistingUsersToOrganization(orgId, orgUsersArray);
@@ -245,10 +246,10 @@ export const addUsersToOrganizationAndMembersToDefaultOrgGroup = async (
 	return msg_users;
 };
 
-export const addAdminToOrganization = async (orgId: number, orgAdminArray: CreateUserDto[]): Promise<number[]> => {
+export const addAdminToOrganization = async (orgId: Id, orgAdminArray: CreateUserDto[]): Promise<Id[]> => {
 	orgAdminArray.forEach((user) => (user.roleInOrg = "Admin"));
-	const adminIdArray: number[] = [];
-	orgAdminArray.forEach(() => adminIdArray.push(0));
+	const adminIdArray: Id[] = [];
+	orgAdminArray.forEach(() => adminIdArray.push(null));
 	const usersIdArray = await getUsersIdByEmailsArray(orgAdminArray.map((user) => user.email));
 	const emailsArray = usersIdArray.map((user) => user.email);
 	const existingUserArray = orgAdminArray.filter((user) => emailsArray.indexOf(user.email) !== -1);
@@ -273,7 +274,7 @@ export const addAdminToOrganization = async (orgId: number, orgAdminArray: Creat
 	return adminIdArray;
 };
 
-export const getOrganizationAdmin = async (orgId: number): Promise<Partial<IUser>[]> => {
+export const getOrganizationAdmin = async (orgId: Id): Promise<Partial<IUser>[]> => {
 	const query = `SELECT platform.user.id, name, login, email
 					FROM platform.user
 					INNER JOIN platform.org_member ON platform.org_member.user_id = platform.user.id
@@ -282,7 +283,7 @@ export const getOrganizationAdmin = async (orgId: number): Promise<Partial<IUser
 	return result.rows as Partial<IUser>[];
 };
 
-export const getOrganizationsManagedByUserId = async (userId: number): Promise<IOrganization[]> => {
+export const getOrganizationsManagedByUserId = async (userId: Id): Promise<IOrganization[]> => {
 	const query = `SELECT platform.org.id, platform.org.account_id AS "accountId", platform.org.name, 
 	                platform.org.acronym, platform.org.role,
 					platform.building.city, platform.building.country,
@@ -305,17 +306,17 @@ export const getOrganizationsManagedByUserId = async (userId: number): Promise<I
 };
 
 export interface ISessionOrganization {
-	id: number;
+	id: Id;
 	name: string;
 	acronym: string;
 	isMain: boolean;
-	accountId: number;
+	accountId: Id;
 	accountName: string;
 }
 
 // Where the user may work: the organizations it administers and those of the groups it is a member of (all of them for
 // the administrator of the platform), with only what is needed to choose one
-export const getSessionOrganizations = async (user: { id: number; isPlatformAdmin?: boolean }): Promise<ISessionOrganization[]> => {
+export const getSessionOrganizations = async (user: { id: Id; isPlatformAdmin?: boolean }): Promise<ISessionOrganization[]> => {
 	const result = await readQuery(
 		`SELECT o.id, o.name, o.acronym, o.role = 'Main' AS "isMain", a.id AS "accountId", a.name AS "accountName"
 		FROM platform.org o JOIN platform.account a ON a.id = o.account_id
@@ -329,7 +330,7 @@ export const getSessionOrganizations = async (user: { id: number; isPlatformAdmi
 };
 
 export const organizationsWhichTheLoggedUserIsUser = async (
-	userId: number
+	userId: Id
 ): Promise<IOrganizationWichTheLoggedUserIsUser[]> => {
 	const query = `SELECT platform.org.id, platform.org.account_id AS "accountId", platform.org.name, 
 	                platform.org.acronym, platform.org.role,
@@ -353,7 +354,7 @@ export const organizationsWhichTheLoggedUserIsUser = async (
 };
 
 export const addOrgUsersToDefaultOrgGroup = async (
-	orgId: number,
+	orgId: Id,
 	usersAddedToOrg: CreateUserDto[]
 ): Promise<IMessage> => {
 	const group = await getDefaultOrgGroup(orgId);
@@ -373,7 +374,7 @@ export const addOrgUsersToDefaultOrgGroup = async (
 };
 
 export const updateOrgUserRoleInDefaultOrgGroup = async (
-	orgId: number,
+	orgId: Id,
 	user: IUserInOrg,
 	newRoleInOrg: string
 ): Promise<IMessage> => {

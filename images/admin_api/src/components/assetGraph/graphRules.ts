@@ -1,3 +1,4 @@
+import type { Id } from "../../types/id";
 // The rules of the asset graph (docs/grafo_assets.md, §3.3 and §4): what each kind of node may contain, and the
 // limits of today (a tree of "contains" edges, one level of subassets, digital twins only on root assets, control
 // rooms alone, subassets of the nature of their root; folders of the group above the root assets, §18). Pure: the DAL gives the graph of the group and asks before writing. Relaxing a rule later is a
@@ -25,7 +26,7 @@ export const FOLDER_NAME_MAX = 190;
 
 // A node as the rules see it
 export interface RuleNode {
-	id: number;
+	id: Id;
 	kind: NodeKind;
 	// the asset of an asset node: whether it has a digital twin, and whether it is a control room (a virtual asset)
 	hasTwin?: boolean;
@@ -39,19 +40,19 @@ export interface RuleNode {
 
 // The graph of a group as the rules see it: its nodes and the parent of each one ("contains"; none: a root)
 export interface RuleGraph {
-	nodes: Map<number, RuleNode>;
-	parentOf: Map<number, number>;
+	nodes: Map<Id, RuleNode>;
+	parentOf: Map<Id, Id>;
 }
 
-export const childrenOf = (graph: RuleGraph, id: number): number[] => {
-	const children: number[] = [];
+export const childrenOf = (graph: RuleGraph, id: Id): Id[] => {
+	const children: Id[] = [];
 	for (const [child, parent] of graph.parentOf) if (parent === id) children.push(child);
 	return children;
 };
 
 // the node and everything under it
-export const subtreeOf = (graph: RuleGraph, id: number): number[] => {
-	const out: number[] = [];
+export const subtreeOf = (graph: RuleGraph, id: Id): Id[] => {
+	const out: Id[] = [];
 	const stack = [id];
 	while (stack.length > 0) {
 		const n = stack.pop() ;
@@ -62,9 +63,9 @@ export const subtreeOf = (graph: RuleGraph, id: number): number[] => {
 };
 
 // the ancestors of a node, nearest first (with a parent map that may be simulated)
-export const ancestorsOf = (parentOf: Map<number, number>, id: number): number[] => {
-	const out: number[] = [];
-	const seen = new Set<number>([id]);
+export const ancestorsOf = (parentOf: Map<Id, Id>, id: Id): Id[] => {
+	const out: Id[] = [];
+	const seen = new Set<Id>([id]);
 	let p = parentOf.get(id);
 	while (p !== undefined && !seen.has(p)) {
 		out.push(p);
@@ -75,16 +76,16 @@ export const ancestorsOf = (parentOf: Map<number, number>, id: number): number[]
 };
 
 // the root of a node (itself if it has no parent)
-export const rootOf = (parentOf: Map<number, number>, id: number): number => {
+export const rootOf = (parentOf: Map<Id, Id>, id: Id): Id => {
 	const ancestors = ancestorsOf(parentOf, id);
 	return ancestors.length === 0 ? id : ancestors[ancestors.length - 1];
 };
 
-const assetsAbove = (graph: RuleGraph, parentOf: Map<number, number>, id: number): number =>
+const assetsAbove = (graph: RuleGraph, parentOf: Map<Id, Id>, id: Id): number =>
 	ancestorsOf(parentOf, id).filter((a) => graph.nodes.get(a)?.kind === "asset").length;
 
 // the nearest asset above a node (undefined: none, a root asset or a folder of the group)
-const assetAbove = (graph: RuleGraph, parentOf: Map<number, number>, id: number): RuleNode | undefined => {
+const assetAbove = (graph: RuleGraph, parentOf: Map<Id, Id>, id: Id): RuleNode | undefined => {
 	for (const a of ancestorsOf(parentOf, id)) {
 		const n = graph.nodes.get(a);
 		if (n?.kind === "asset") return n;
@@ -95,7 +96,7 @@ const assetAbove = (graph: RuleGraph, parentOf: Map<number, number>, id: number)
 const natureOf = (n: RuleNode): string => n.nature ?? "physical";
 
 // Why a node cannot go under a parent (null: none, the root), or null if it can
-export const moveProblem = (graph: RuleGraph, nodeId: number, parentId: number | null): string | null => {
+export const moveProblem = (graph: RuleGraph, nodeId: Id, parentId: Id | null): string | null => {
 	const node = graph.nodes.get(nodeId);
 	if (!node) return "The node is not in this group";
 	// stage G2: the devices and sensors follow their asset (they are made from its topics and sensors); a device topic
@@ -157,7 +158,7 @@ export const moveProblem = (graph: RuleGraph, nodeId: number, parentId: number |
 
 // Why a sensor cannot measure an asset (stage G2d), or null if it can: an asset of the same tree as the asset the
 // sensor belongs to (its root asset and the subassets of that root), not a control room
-export const measuresProblem = (graph: RuleGraph, sensorId: number, assetId: number): string | null => {
+export const measuresProblem = (graph: RuleGraph, sensorId: Id, assetId: Id): string | null => {
 	const sensor = graph.nodes.get(sensorId);
 	const asset = graph.nodes.get(assetId);
 	if (sensor?.kind !== "sensor") return "The node is not a sensor";
@@ -165,7 +166,7 @@ export const measuresProblem = (graph: RuleGraph, sensorId: number, assetId: num
 	if (asset.virtual) return `"${asset.label}" is a control room: it is measured by no sensor`;
 	const own = assetAbove(graph, graph.parentOf, sensorId);
 	if (!own) return "The sensor is not under an asset";
-	const rootOfAsset = (id: number): number => {
+	const rootOfAsset = (id: Id): Id => {
 		let root = id;
 		for (const a of ancestorsOf(graph.parentOf, id)) if (graph.nodes.get(a)?.kind === "asset") root = a;
 		return root;
@@ -177,7 +178,7 @@ export const measuresProblem = (graph: RuleGraph, sensorId: number, assetId: num
 };
 
 // Why a folder cannot be created under a parent (null: a folder of the group, at the top), or null if it can
-export const newFolderProblem = (graph: RuleGraph, parentId: number | null, name: string): string | null => {
+export const newFolderProblem = (graph: RuleGraph, parentId: Id | null, name: string): string | null => {
 	if (parentId === null) return folderNameProblem(name);
 	const parent = graph.nodes.get(parentId);
 	if (!parent) return "The parent is not in this group";
@@ -195,7 +196,7 @@ export const folderNameProblem = (name: unknown): string | null => {
 };
 
 // Whether an asset node is a subasset (an asset above it)
-export const isSubasset = (graph: RuleGraph, nodeId: number): boolean => assetsAbove(graph, graph.parentOf, nodeId) > 0;
+export const isSubasset = (graph: RuleGraph, nodeId: Id): boolean => assetsAbove(graph, graph.parentOf, nodeId) > 0;
 
 // The props a node may have: a plain object of at most 4 KB (colour, icon, order…)
 export const PROPS_MAX_BYTES = 4096;

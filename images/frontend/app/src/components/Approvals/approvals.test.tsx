@@ -15,7 +15,7 @@ const pipeline = (nodes: any[]) => JSON.stringify(nodes);
 
 const DTS = [
     {
-        id: 1, groupId: 10, assetId: 100, digitalTwinUid: "dtA", description: "Pump twin",
+        id: "1", groupId: "10", assetId: "100", digitalTwinUid: "dtA", description: "Pump twin",
         pipelineFileData: pipeline([
             { nodeUid: "LISTEN", type: "Listen", name: "Listen", settings: {} },
             { nodeUid: "APV1", type: "Approval", name: "Setpoint approval", settings: { channel: "viewer", title: "Setpoint" } },
@@ -23,20 +23,20 @@ const DTS = [
         ]),
     },
     {
-        id: 2, groupId: 20, assetId: 200, digitalTwinUid: "dtB", description: "",
+        id: "2", groupId: "20", assetId: "200", digitalTwinUid: "dtB", description: "",
         pipelineFileData: pipeline([{ nodeUid: "APV3", type: "Approval", name: "Valve", settings: { channel: "both" } }]),
     },
-    { id: 3, groupId: 20, assetId: 201, digitalTwinUid: "dtC", description: "No approvals", pipelineFileData: "" },
+    { id: "3", groupId: "20", assetId: "201", digitalTwinUid: "dtC", description: "No approvals", pipelineFileData: "" },
     // its pipeline was not saved since the node was added: no approval topic yet
-    { id: 4, groupId: 20, assetId: 202, digitalTwinUid: "dtD", description: "New", pipelineFileData: pipeline([{ nodeUid: "APV4", type: "Approval", name: "x" }]) },
+    { id: "4", groupId: "20", assetId: "202", digitalTwinUid: "dtD", description: "New", pipelineFileData: pipeline([{ nodeUid: "APV4", type: "Approval", name: "x" }]) },
 ];
 const GROUPS = [
-    { id: 10, name: "Pumping station", acronym: "PUMP" },
-    { id: 20, name: "VALV", acronym: "VALV" },
+    { id: "10", name: "Pumping station", acronym: "PUMP" },
+    { id: "20", name: "VALV", acronym: "VALV" },
 ];
 const ASSETS = [
-    { id: 100, assetUid: "a100", description: "Pump P-101" },
-    { id: 200, assetUid: "a200", description: "" },
+    { id: "100", assetUid: "a100", description: "Pump P-101" },
+    { id: "200", assetUid: "a200", description: "" },
 ];
 const TOPICS = {
     10: { DT_dtA: { approval: "approval/Group_g10/Topic_t1", sim2llm: "sim2llm/Group_g10/Topic_t2" } },
@@ -48,7 +48,7 @@ describe("the Approvals page data", () => {
         expect(approvalNodesOfPipeline(DTS[0].pipelineFileData).map((n) => n.nodeUid)).toEqual(["APV1"]);
         expect(approvalNodesOfPipeline("not json")).toEqual([]);
         expect(approvalNodesOfPipeline("")).toEqual([]);
-        expect(groupsWithApprovalNodes(DTS)).toEqual([10, 20]);
+        expect(groupsWithApprovalNodes(DTS)).toEqual(["10", "20"]);
     });
 
     it("builds one target per node with its subject and names", () => {

@@ -5,7 +5,7 @@ import { PERSON_SORTS, personCard } from "../Utils/personCard";
 import { ISelectOrgUser } from "../TableColumns/selectOrgUsersColumns";
 
 interface SelectOrgUsersProps {
-    orgId: number;
+    orgId: Id;
     backToCreate: () => void;
     setSelectedUsersArray: (selectedUsers: ISelectOrgUser[]) => void;
 }

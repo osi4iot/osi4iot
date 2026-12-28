@@ -1,4 +1,5 @@
-import { Router, NextFunction, Request, Response } from "express";
+import { type Id, newRouter } from "../../types/id";
+import { NextFunction, Request, Response } from "express";
 import IController from "../../interfaces/controller.interface";
 import groupExists from "../../middleware/groupExists.middleware";
 import { superAdminAuth, userAuth, groupViewerAuth, groupEditorAuth } from "../../middleware/auth.middleware";
@@ -56,7 +57,7 @@ import {
 class SkillController implements IController {
 	public path = "";
 
-	public router = Router();
+	public router = newRouter();
 
 	constructor() {
 		this.initializeRoutes();
@@ -186,7 +187,7 @@ class SkillController implements IController {
 		next: NextFunction,
 		folder: string,
 		scope: SkillScope,
-		groupId?: number
+		groupId?: Id
 	): Promise<void> => {
 		const { skillName } = req.params;
 		try {
@@ -218,7 +219,7 @@ class SkillController implements IController {
 		next: NextFunction,
 		folder: string,
 		scope: SkillScope,
-		groupId?: number
+		groupId?: Id
 	): Promise<void> => {
 		const { skillName } = req.params;
 		try {

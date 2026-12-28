@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/require-await */
+import type { Id } from "../types/id";
 import passport from "passport";
 import { NextFunction, Response } from "express";
 import IRequestWithUser from "../interfaces/requestWithUser.interface";
@@ -107,7 +108,7 @@ export const organizationAdminAuth = async (req: IRequestWithUser, res: Response
 		}
 		const { orgId } = req.params;
 
-		let isOrganizationAdmin = await isThisUserOrgAdmin(user.id, parseInt(orgId, 10));
+		let isOrganizationAdmin = await isThisUserOrgAdmin(user.id, orgId);
 		if (user.isPlatformAdmin) isOrganizationAdmin = true;
 
 		if (user && !isOrganizationAdmin) {
@@ -217,8 +218,8 @@ export interface IRequestWithGroupRole extends IRequestWithUserAndGroup {
 }
 
 export const groupRoleOfUser = async (
-	user: { id: number; isPlatformAdmin?: boolean },
-	group: { orgId: number; id?: number }
+	user: { id: Id; isPlatformAdmin?: boolean },
+	group: { orgId: Id; id?: Id }
 ): Promise<GroupRole | null> => {
 	if (user.isPlatformAdmin === true) return "Admin";
 	if (await isThisUserOrgAdmin(user.id, group.orgId)) return "Admin";

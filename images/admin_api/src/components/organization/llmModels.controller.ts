@@ -1,4 +1,5 @@
-import { Router, NextFunction, Request, Response } from "express";
+import { isId, newRouter } from "../../types/id";
+import { NextFunction, Request, Response } from "express";
 import IController from "../../interfaces/controller.interface";
 import groupExists from "../../middleware/groupExists.middleware";
 import organizationExists from "../../middleware/organizationExists.middleware";
@@ -31,7 +32,7 @@ import ItemNotFoundException from "../../exceptions/ItemNotFoundException";
 class LlmModelsController implements IController {
 	public path = "";
 
-	public router = Router();
+	public router = newRouter();
 
 	constructor() {
 		this.initializeRoutes();
@@ -69,10 +70,10 @@ class LlmModelsController implements IController {
 			};
 			const asString = (v: unknown): string => (typeof v === "string" ? v : "");
 			let apiKey = asString(body.llmProviderApiKey).trim();
-			const orgId = Number(body.orgId);
-			if (apiKey === "" && Number.isInteger(orgId) && orgId > 0) {
+			const orgId = body.orgId;
+			if (apiKey === "" && isId(orgId)) {
 				// (its key goes to the address of the request: only for those who administer it)
-				if (!(await administersAccount(req.user, await accountOfOrg(orgId)))) throw new ItemNotFoundException(req, res, "The organization", "id", String(orgId));
+				if (!(await administersAccount(req.user, await accountOfOrg(orgId)))) throw new ItemNotFoundException(req, res, "The organization", "id", orgId);
 				const org = await getOrganizationFullInfoByProp("id", orgId);
 				if (org?.hashedLlmProviderApiKey) apiKey = decrypt(org.hashedLlmProviderApiKey);
 			}

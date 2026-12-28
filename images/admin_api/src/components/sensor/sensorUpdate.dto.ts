@@ -1,8 +1,10 @@
-import { IsNumber, IsOptional, IsString, MaxLength } from "class-validator";
+import { IsId } from "../../utils/validators/isId";
+import type { Id } from "../../types/id";
+import { IsOptional, IsString, MaxLength } from "class-validator";
 
 class UpdateSensorDto {
-	@IsNumber()
-	public topicId: number;
+	@IsId()
+	public topicId: Id;
 
 	@IsString()
 	public description: string;

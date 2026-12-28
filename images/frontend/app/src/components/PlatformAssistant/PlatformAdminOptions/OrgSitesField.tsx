@@ -6,8 +6,8 @@ import { customerAccounts } from "../AccountAdminOptions/accountModel";
 import { IBuilding } from "../TableColumns/buildingsColumns";
 
 export interface OrgSitesValue {
-    buildingIds: number[];
-    mainBuildingId: number | null; // (null: it has no sites)
+    buildingIds: Id[];
+    mainBuildingId: Id | null; // (null: it has no sites)
 }
 
 export const sameSites = (a: OrgSitesValue, b: OrgSitesValue): boolean =>
@@ -55,7 +55,7 @@ const OrgSitesField: FC<{
     value: OrgSitesValue;
     onChange: (value: OrgSitesValue) => void;
     // only the sites of its account (null: it is not chosen yet)
-    accountId?: number | null;
+    accountId?: Id | null;
     // what is in use in the sites taken away: it is confirmed
     problem?: string | null;
     confirmed?: boolean;
@@ -70,7 +70,7 @@ const OrgSitesField: FC<{
           ? "Choose first the account of the organization."
           : `${account ? `The account ${account.name}` : "The account"} has no sites yet. The organization can be made without them, and given some later.`;
     // the first one is the main one, which is the last to be taken away
-    const toggle = (id: number) => {
+    const toggle = (id: Id) => {
         const buildingIds = value.buildingIds.includes(id) ? value.buildingIds.filter((x) => x !== id) : [...value.buildingIds, id];
         onChange({ buildingIds, mainBuildingId: buildingIds.length ? (value.mainBuildingId ?? id) : null });
     };

@@ -176,10 +176,10 @@ const EditAssetS3Folder: FC<EditAssetS3FolderProps> = ({ assetS3Folders, backToT
                                 </CodeMirrorWrapper>
                                 <DetailsSection
                                     details={[
-                                        { label: "Id", value: storedAssetS3Folder.id },
-                                        { label: "Asset id", value: assetId },
-                                        { label: "Group id", value: groupId },
-                                        { label: "Organization id", value: storedAssetS3Folder.orgId },
+                                        { label: "Id", value: storedAssetS3Folder.id, copy: true },
+                                        { label: "Asset", value: asset.description },
+                                        { label: "Group", value: group.name },
+                                        { label: "Organization", value: organization.name },
                                     ]}
                                 />
                             </ControlsContainer>

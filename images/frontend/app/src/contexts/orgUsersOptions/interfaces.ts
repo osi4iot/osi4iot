@@ -4,15 +4,15 @@ export interface OrgUsersDispatch {
 
 export interface OrgUsersContextProps {
 	orgUsersOptionToShow: string;
-	orgUserOrgIdToEdit: number;
-	orgUserUserIdToEdit: number;
+	orgUserOrgIdToEdit: Id;
+	orgUserUserIdToEdit: Id;
 	orgUserRowIndexToEdit: number;
 }
 
 export interface OrgUsersActionPayload {
 	orgUsersOptionToShow: string;
-	orgUserOrgIdToEdit: number;
-	orgUserUserIdToEdit: number;
+	orgUserOrgIdToEdit: Id;
+	orgUserUserIdToEdit: Id;
 	orgUserRowIndexToEdit: number;
 }
 
@@ -27,11 +27,11 @@ export interface IOrgUsersOptionToShow {
 }
 
 export interface IOrgUserOrgIdToEdit {
-	orgUserOrgIdToEdit: number;
+	orgUserOrgIdToEdit: Id;
 }
 
 export interface IOrgUserUserIdToEdit {
-	orgUserUserIdToEdit: number;
+	orgUserUserIdToEdit: Id;
 }
 
 export interface IOrgUserRowIndexToEdit {

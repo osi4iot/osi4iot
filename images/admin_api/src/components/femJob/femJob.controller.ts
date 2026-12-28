@@ -28,7 +28,8 @@
 //   GET /fem_runner_usage/:orgId?from=YYYY-MM-DD&to=YYYY-MM-DD
 //       What the jobs that ended consumed, by day, group, asset, digital twin, user, kind, source and pool (its
 //       administrator; the current month by default, at most 400 days).
-import { Router, NextFunction, Response } from "express";
+import { type Id, isId, newRouter } from "../../types/id";
+import { NextFunction, Response } from "express";
 import IController from "../../interfaces/controller.interface";
 import HttpException from "../../exceptions/HttpException";
 import groupExists from "../../middleware/groupExists.middleware";
@@ -67,7 +68,7 @@ const FEM_USAGE_MAX_DAYS = 400;
 class FemJobController implements IController {
 	public path = "/fem_job";
 
-	public router = Router();
+	public router = newRouter();
 
 	constructor() {
 		this.initializeRoutes();
@@ -91,16 +92,16 @@ class FemJobController implements IController {
 			const trusted = req.user?.isPlatformAdmin === true;
 			const request = readFemJobRequest(req.body, trusted, req.user?.login ?? "");
 			if (typeof request === "string") throw new HttpException(req, res, 400, request);
-			let assetId: number | null = null;
+			let assetId: Id | null = null;
 			if (request.digitalTwinId !== null) {
 				const twin = await pool.query(
 					`SELECT asset_id AS "assetId" FROM platform.digital_twin WHERE id = $1 AND group_id = $2`,
 					[request.digitalTwinId, req.group.id]
 				);
 				if (!twin.rows[0]) throw new HttpException(req, res, 404, "The digital twin is not in this group");
-				assetId = twin.rows[0].assetId === null ? null : Number(twin.rows[0].assetId);
+				assetId = twin.rows[0].assetId === null ? null : twin.rows[0].assetId;
 				if (request.slide) {
-					const layout = (await getViewerLayout(Number(req.group.id), request.digitalTwinId))?.layout ?? null;
+					const layout = (await getViewerLayout(req.group.id, request.digitalTwinId))?.layout ?? null;
 					const refused = isGeoJob(request.kind)
 						? geoSlideProblem(layout, request.slide)
 						: pipelineModelProblem(layout, request.slide, request.byEditor);
@@ -109,8 +110,8 @@ class FemJobController implements IController {
 			}
 			try {
 				const job = await submitFemJob(request, {
-					orgId: Number(req.group.orgId),
-					groupId: Number(req.group.id),
+					orgId: req.group.orgId,
+					groupId: req.group.id,
 					groupUid: req.group.groupUid,
 					assetId,
 				});
@@ -126,14 +127,15 @@ class FemJobController implements IController {
 
 	private list = async (req: IRequestWithUserAndGroup, res: Response, next: NextFunction): Promise<void> => {
 		try {
-			const twin = req.query.digitalTwinId === undefined ? null : Number(req.query.digitalTwinId);
-			if (twin !== null && !(Number.isSafeInteger(twin) && twin > 0))
+			const asked = req.query.digitalTwinId;
+			const twin = isId(asked) ? asked : null;
+			if (asked !== undefined && twin === null)
 				throw new HttpException(req, res, 400, "digitalTwinId must be the id of a digital twin");
 			const limit = req.query.limit === undefined ? 50 : Number(req.query.limit);
 			if (!Number.isSafeInteger(limit) || limit < 1 || limit > MAX_LISTED) {
 				throw new HttpException(req, res, 400, `limit must be a whole number from 1 to ${MAX_LISTED}`);
 			}
-			res.status(200).json(await listFemJobs(Number(req.group.id), twin, limit));
+			res.status(200).json(await listFemJobs(req.group.id, twin, limit));
 		} catch (error) {
 			next(error);
 		}
@@ -142,7 +144,7 @@ class FemJobController implements IController {
 	private jobOf = async (req: IRequestWithUserAndGroup, res: Response) => {
 		const jobId = req.params.jobId;
 		if (!JOB_ID.test(jobId)) throw new HttpException(req, res, 400, "Invalid job id");
-		const job = await getFemJob(Number(req.group.id), jobId);
+		const job = await getFemJob(req.group.id, jobId);
 		if (!job) throw new HttpException(req, res, 404, "The FEM job is not in this group");
 		return job;
 	};
@@ -181,10 +183,7 @@ class FemJobController implements IController {
 
 	private cancelOfTwin = async (req: IRequestWithUserAndGroup, res: Response, next: NextFunction): Promise<void> => {
 		try {
-			const digitalTwinId = Number(req.params.digitalTwinId);
-			if (!Number.isSafeInteger(digitalTwinId) || digitalTwinId <= 0) {
-				throw new HttpException(req, res, 400, "The id of the digital twin is a number");
-			}
+			const digitalTwinId = req.params.digitalTwinId;
 			const twin = await pool.query(`SELECT 1 FROM platform.digital_twin WHERE id = $1 AND group_id = $2`, [
 				digitalTwinId,
 				req.group.id,
@@ -198,7 +197,7 @@ class FemJobController implements IController {
 
 	private getSettings = async (req: IRequestWithOrganization, res: Response, next: NextFunction): Promise<void> => {
 		try {
-			const orgId = Number(req.organization.id);
+			const orgId = req.organization.id;
 			const settings = await getFemRunnerSettings(orgId);
 			const usage = await pool.query(
 				`SELECT COALESCE(SUM(cpu_seconds) FILTER (WHERE finished_at IS NULL OR
@@ -230,7 +229,7 @@ class FemJobController implements IController {
 					`from and to must be days (YYYY-MM-DD), from not after to, at most ${FEM_USAGE_MAX_DAYS} days apart`
 				);
 			}
-			res.status(200).json(await getFemUsageSummary(Number(req.organization.id), range.from, range.to));
+			res.status(200).json(await getFemUsageSummary(req.organization.id, range.from, range.to));
 		} catch (error) {
 			next(error);
 		}
@@ -247,7 +246,7 @@ class FemJobController implements IController {
 			};
 			const problem = femRunnerSettingsProblem(settings);
 			if (problem) throw new HttpException(req, res, 400, problem);
-			await updateFemRunnerSettings(Number(req.organization.id), settings);
+			await updateFemRunnerSettings(req.organization.id, settings);
 			res.status(200).json({ message: "The limits of the FEM jobs of the organization have been updated" });
 		} catch (error) {
 			next(error);

@@ -1,6 +1,5 @@
 package flows_manager
 
-
-func (fm *FlowsManager) DeleteSensor(sensorId int) error {
+func (fm *FlowsManager) DeleteSensor(sensorId string) error {
 	return nil
 }

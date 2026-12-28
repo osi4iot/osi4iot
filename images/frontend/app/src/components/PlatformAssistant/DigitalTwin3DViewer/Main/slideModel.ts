@@ -72,8 +72,8 @@ const isGlb = (fileName: string) => fileName.toLowerCase().endsWith(".glb");
 
 export interface SlideModelSource {
     digitalTwinUid: string;
-    groupId: number;
-    digitalTwinId: number;
+    groupId: Id;
+    digitalTwinId: Id;
     auth: ApiAuth;
 }
 

@@ -24,7 +24,7 @@ describe("State history of an asset (Edit asset)", () => {
     it("is off by default and saves what is chosen", async () => {
         get.mockResolvedValue({ data: { statusChanges: false, snapshotMinutes: 0, rows: 0, lastRecorded: null } });
         put.mockResolvedValue({ data: { statusChanges: true, snapshotMinutes: 15, rows: 0, lastRecorded: null } });
-        render(<AssetStateHistory groupId={3} assetId={5} />);
+        render(<AssetStateHistory groupId="3" assetId="5" />);
         await screen.findByText("Nothing kept yet.");
         expect(get.mock.calls[0][0]).toMatch(/\/admin_api\/asset_state_history\/3\/5$/);
         const save = screen.getByText("Save state history") as HTMLButtonElement;
@@ -44,20 +44,20 @@ describe("State history of an asset (Edit asset)", () => {
         get.mockResolvedValue({ data: { statusChanges: false, snapshotMinutes: 0, geolocation: false, rows: 0, lastRecorded: null } });
         put.mockResolvedValue({ data: { statusChanges: false, snapshotMinutes: 0, geolocation: true, rows: 0, lastRecorded: null } });
         put.mockClear();
-        const { unmount } = render(<AssetStateHistory groupId={3} assetId={5} />);
+        const { unmount } = render(<AssetStateHistory groupId="3" assetId="5" />);
         fireEvent.click(await screen.findByLabelText("Keep the route of this asset and of its subassets"));
         fireEvent.click(screen.getByText("Save state history"));
         await waitFor(() => expect(put).toHaveBeenCalled());
         expect(put.mock.calls[0][1]).toEqual({ statusChanges: false, snapshotMinutes: 0, geolocation: true });
         unmount();
-        render(<AssetStateHistory groupId={3} assetId={6} subasset />);
+        render(<AssetStateHistory groupId="3" assetId="6" subasset />);
         await screen.findByText(/when its root asset keeps it/);
         expect(screen.queryByLabelText("Keep the route of this asset and of its subassets")).toBeNull();
     });
 
     it("says how much is kept", async () => {
         get.mockResolvedValue({ data: { statusChanges: true, snapshotMinutes: 60, rows: 1234, lastRecorded: "2026-11-21T09:00:00Z" } });
-        render(<AssetStateHistory groupId={3} assetId={5} />);
+        render(<AssetStateHistory groupId="3" assetId="5" />);
         expect(await screen.findByText(/rows kept/)).toHaveTextContent((1234).toLocaleString());
     });
 });

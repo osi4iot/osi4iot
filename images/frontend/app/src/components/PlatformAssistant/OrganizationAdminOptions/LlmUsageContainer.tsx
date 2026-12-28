@@ -34,7 +34,7 @@ export interface LlmUsageSummary {
     totals: UsageTotals;
     byProviderModel: (UsageTotals & { providerType: string; providerHost: string; model: string })[];
     bySource: (UsageTotals & { source: string })[];
-    byGroup: (UsageTotals & { groupId: number | null; groupName: string })[];
+    byGroup: (UsageTotals & { groupId: Id | null; groupName: string })[];
     byDigitalTwin: (UsageTotals & { digitalTwinUid: string; digitalTwinName: string; groupName: string })[];
     byNode: (UsageTotals & { nodeUid: string; nodeName: string; nodeType: string; digitalTwinUid: string })[];
     byUser: (UsageTotals & { userName: string })[];
@@ -986,7 +986,7 @@ const LimitCard: FC<{
 // ---------------------------------------------------------------- limits of the groups
 
 interface GroupTokenUsage {
-    groupId: number;
+    groupId: Id;
     name: string;
     acronym: string;
     monthTokens: number;
@@ -995,7 +995,7 @@ interface GroupTokenUsage {
 
 // The monthly token limit of each group (README, "Permissions"): set here by the administrator of the
 // organization. Unlike the organization's limit, a group that reaches its own is stopped until the month ends.
-const GroupLimitRow: FC<{ group: GroupTokenUsage; onSave: (groupId: number, limit: number) => Promise<void> }> = ({
+const GroupLimitRow: FC<{ group: GroupTokenUsage; onSave: (groupId: Id, limit: number) => Promise<void> }> = ({
     group,
     onSave,
 }) => {
@@ -1048,7 +1048,7 @@ const GroupLimitRow: FC<{ group: GroupTokenUsage; onSave: (groupId: number, limi
     );
 };
 
-const GroupLimitsCard: FC<{ groups: GroupTokenUsage[]; onSave: (groupId: number, limit: number) => Promise<void> }> = ({
+const GroupLimitsCard: FC<{ groups: GroupTokenUsage[]; onSave: (groupId: Id, limit: number) => Promise<void> }> = ({
     groups,
     onSave,
 }) => (
@@ -1093,7 +1093,7 @@ interface LlmUsageContainerProps {
 const LlmUsageContainer: FC<LlmUsageContainerProps> = ({ orgsManaged }) => {
     const { accessToken, refreshToken } = useAuthState();
     const authDispatch = useAuthDispatch();
-    const [orgId, setOrgId] = usePersistentState<number | null>("org.llmUsage.orgId", null);
+    const [orgId, setOrgId] = usePersistentState<Id | null>("org.llmUsage.orgId", null);
     const [month, setMonth] = usePersistentState<string>("org.llmUsage.month", currentMonth());
     const [summary, setSummary] = useState<LlmUsageSummary | null>(null);
     const [loading, setLoading] = useState(false);
@@ -1101,7 +1101,7 @@ const LlmUsageContainer: FC<LlmUsageContainerProps> = ({ orgsManaged }) => {
     const [showTable, setShowTable] = useState(false);
     const [groupsUsage, setGroupsUsage] = useState<GroupTokenUsage[]>([]);
     const loadGroupsUsage = useCallback(
-        (id: number) => {
+        (id: Id) => {
             const url = `${getProtocol()}://${getDomainName()}/admin_api/llm_usage_groups/${id}`;
             getAxiosInstance(refreshToken, authDispatch)
                 .get(url, axiosAuth(accessToken))
@@ -1111,7 +1111,7 @@ const LlmUsageContainer: FC<LlmUsageContainerProps> = ({ orgsManaged }) => {
         [accessToken, refreshToken, authDispatch],
     );
     const saveGroupLimit = useCallback(
-        (groupId: number, limit: number): Promise<void> => {
+        (groupId: Id, limit: number): Promise<void> => {
             if (orgId === null) return Promise.resolve();
             const url = `${getProtocol()}://${getDomainName()}/admin_api/llm_usage_group_limit/${orgId}/${groupId}`;
             return getAxiosInstance(refreshToken, authDispatch)
@@ -1188,7 +1188,7 @@ const LlmUsageContainer: FC<LlmUsageContainerProps> = ({ orgsManaged }) => {
             <Toolbar>
                 <h1>AI usage</h1>
                 {orgsManaged.length > 1 && (
-                    <Select aria-label="Organization" value={selectedOrgId ?? ""} onChange={(e) => setOrgId(Number(e.target.value))}>
+                    <Select aria-label="Organization" value={selectedOrgId ?? ""} onChange={(e) => setOrgId(e.target.value)}>
                         {orgsManaged.map((o) => (
                             <option key={o.id} value={o.id}>
                                 {o.name}

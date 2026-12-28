@@ -1,5 +1,6 @@
+import { type Id, newRouter } from "../../types/id";
 import { readSlideScene, readSlideSceneFile, removeSlideScene, saveSlideScene, sceneFileName, sceneScopeProblem } from "./slideScene";
-import { Router, NextFunction, Request, Response } from "express";
+import { NextFunction, Request, Response } from "express";
 import multer from "multer";
 import multerS3 from "multer-s3";
 import { ReadStream } from "fs";
@@ -118,7 +119,7 @@ const uploadDigitalTwinFile = multer({
 		key: (req: IRequestWithDigitalTwinAndGroup, file, cb) => {
 			const group = req.group;
 			const { groupId, digitalTwinId, folder, fileName } = req.params;
-			const twin = { orgId: group.orgId, groupId: Number(groupId), id: Number(digitalTwinId) };
+			const twin = { orgId: group.orgId, groupId, id: digitalTwinId };
 			// a model and its FEM results go to their slide, and to its FEM model (validDigitalTwinUploadFolder checked them)
 			cb(null, `${folderKey(twin, folder, scopeOfQuery(req.query.slide) ?? "", femOfQuery(req.query.fem) ?? "")}/${fileName}`);
 		},
@@ -146,7 +147,7 @@ export const viewerImageContentType = (fileName: string): string => {
 // model (?fem=<name>; femResJson without it: the results of the FEM objects of the scene)
 const SLIDE_FOLDERS = ["gltfFile", "femGltfFile", "femResJson"];
 const FEM_FOLDERS = ["femGltfFile", "femResJson"];
-const folderKey = (twin: { orgId: number; groupId: number; id?: number }, folder: string, slideId: string, fem: string): string =>
+const folderKey = (twin: { orgId: Id; groupId: Id; id?: Id }, folder: string, slideId: string, fem: string): string =>
 	SLIDE_FOLDERS.includes(folder) ? slideFolderKey(twin, slideId, folder, FEM_FOLDERS.includes(folder) ? fem : "") : `${twinKeyBase(twin)}/${folder}`;
 // the FEM model of a request's femGltfFile or femResJson ("" the scene's results)
 const femOfRequest = (folder: string, fem: string): string => (folder === "femGltfFile" ? fem || DEFAULT_FEM_MODEL : folder === "femResJson" ? fem : "");
@@ -185,7 +186,7 @@ const validDigitalTwinUploadFolder = (req: IRequestWithDigitalTwinAndGroup, res:
 class DigitalTwinController implements IController {
 	public path = "/digital_twin";
 
-	public router = Router();
+	public router = newRouter();
 
 	constructor() {
 		this.initializeRoutes();
@@ -429,7 +430,7 @@ class DigitalTwinController implements IController {
 	private getSlideModels = async (req: IRequestWithDigitalTwinAndGroup, res: Response, next: NextFunction): Promise<void> => {
 		try {
 			const models = await getSlideModels(req.digitalTwin);
-			const layout = (await getViewerLayout(Number(req.group.id), Number(req.digitalTwin.id)))?.layout ?? null;
+			const layout = (await getViewerLayout(req.group.id, req.digitalTwin.id))?.layout ?? null;
 			res.status(200).json(
 				slidesInOrder(layout, Object.keys(models)).map((slideId) => ({ slideId, ...models[slideId] }))
 			);
@@ -444,7 +445,7 @@ class DigitalTwinController implements IController {
 			if (!scope) throw new HttpException(req, res, 400, "The slide of the model is missing: ?slide=<slide id>");
 			const fem = femOfQuery(req.query.fem);
 			if (fem === null) throw new HttpException(req, res, 400, "Invalid FEM model name: letters, digits, _ and -, at most 40");
-			const layout = (await getViewerLayout(Number(req.group.id), Number(req.digitalTwin.id)))?.layout ?? null;
+			const layout = (await getViewerLayout(req.group.id, req.digitalTwin.id))?.layout ?? null;
 			// (only the pipelines' service account reaches here: it says when an Editor asked in the chat)
 			const refused = pipelineModelProblem(layout, scope, req.query.byEditor === "1");
 			if (refused) throw new HttpException(req, res, 403, refused);
@@ -475,7 +476,7 @@ class DigitalTwinController implements IController {
 	private putSlideGeoSet = async (req: IRequestWithDigitalTwinAndGroup, res: Response, next: NextFunction): Promise<void> => {
 		try {
 			const { slide, name } = this.geoTarget(req, res);
-			const layout = (await getViewerLayout(Number(req.group.id), Number(req.digitalTwin.id)))?.layout ?? null;
+			const layout = (await getViewerLayout(req.group.id, req.digitalTwin.id))?.layout ?? null;
 			const refused = geoSlideProblem(layout, slide);
 			if (refused) throw new HttpException(req, res, 403, refused);
 			const save = readGeoSetSave(req.body);
@@ -519,7 +520,7 @@ class DigitalTwinController implements IController {
 		try {
 			const scope = scopeOfQuery(req.query.slide);
 			if (!scope) throw new HttpException(req, res, 400, "The slide of the scene is missing: ?slide=<slide id>");
-			const layout = (await getViewerLayout(Number(req.group.id), Number(req.digitalTwin.id)))?.layout ?? null;
+			const layout = (await getViewerLayout(req.group.id, req.digitalTwin.id))?.layout ?? null;
 			const refused = sceneScopeProblem(layout, scope);
 			if (refused) throw new HttpException(req, res, 400, refused);
 			const scene = readSlideScene(req.body);
@@ -558,7 +559,7 @@ class DigitalTwinController implements IController {
 		try {
 			const scope = scopeOfQuery(req.query.slide);
 			if (!scope) throw new HttpException(req, res, 400, "The slide of the scene is missing: ?slide=<slide id>");
-			const layout = (await getViewerLayout(Number(req.group.id), Number(req.digitalTwin.id)))?.layout ?? null;
+			const layout = (await getViewerLayout(req.group.id, req.digitalTwin.id))?.layout ?? null;
 			const refused = sceneScopeProblem(layout, scope);
 			if (refused) throw new HttpException(req, res, 400, refused);
 			res.status(200).json({ removed: await removeSlideScene(req.digitalTwin, scope) });
@@ -574,7 +575,7 @@ class DigitalTwinController implements IController {
 			if (!scope) throw new HttpException(req, res, 400, "The slide of the model is missing: ?slide=<slide id>");
 			const fem = femOfQuery(req.query.fem);
 			if (fem === null) throw new HttpException(req, res, 400, "Invalid FEM model name: letters, digits, _ and -, at most 40");
-			const layout = (await getViewerLayout(Number(req.group.id), Number(req.digitalTwin.id)))?.layout ?? null;
+			const layout = (await getViewerLayout(req.group.id, req.digitalTwin.id))?.layout ?? null;
 			// (only the pipelines' service account reaches here: it says when an Editor asked in the chat)
 			const refused = pipelineModelProblem(layout, scope, req.query.byEditor === "1");
 			if (refused) throw new HttpException(req, res, 403, refused);
@@ -747,7 +748,7 @@ class DigitalTwinController implements IController {
 	private getDigitalTwinData = async (req: IRequestWithGroup, res: Response, next: NextFunction): Promise<void> => {
 		try {
 			const { digitalTwinId } = req.params;
-			const digitalTwin = await getDigitalTwinByProp("id", parseInt(digitalTwinId, 10));
+			const digitalTwin = await getDigitalTwinByProp("id", digitalTwinId);
 			if (!digitalTwin) throw new ItemNotFoundException(req, res, "The digital twin", "id", digitalTwinId);
 			const digitalTwinData = await getDigitalTwinData(req.group, digitalTwin);
 			// the viewer opens a control room or the organization overview with their panels (any member reads it)
@@ -762,7 +763,7 @@ class DigitalTwinController implements IController {
 	private getDigitalTwinGltfFile = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
 		try {
 			const { digitalTwinId } = req.params;
-			const digitalTwin = await getDigitalTwinByProp("id", parseInt(digitalTwinId, 10));
+			const digitalTwin = await getDigitalTwinByProp("id", digitalTwinId);
 			if (!digitalTwin) throw new ItemNotFoundException(req, res, "The digital twin", "id", digitalTwinId);
 			const digitalTwinGltfFile = await getDigitalTwinGltfFile(digitalTwin, scopeOfQuery(req.query.slide) ?? "");
 			res.status(200).send(digitalTwinGltfFile);
@@ -774,7 +775,7 @@ class DigitalTwinController implements IController {
 	private getDigitalTwinGlbFile = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
 		try {
 			const { digitalTwinId } = req.params;
-			const digitalTwin = await getDigitalTwinByProp("id", parseInt(digitalTwinId, 10));
+			const digitalTwin = await getDigitalTwinByProp("id", digitalTwinId);
 			if (!digitalTwin) throw new ItemNotFoundException(req, res, "The digital twin", "id", digitalTwinId);
 			const response = await getDigitalTwinGlbFile(digitalTwin, scopeOfQuery(req.query.slide) ?? "");
 			if (!response) throw new HttpException(req, res, 500, "The glb file does not exist");
@@ -816,7 +817,7 @@ class DigitalTwinController implements IController {
 		try {
 			const { digitalTwinId } = req.params;
 			const digitalTwin = await getDigitalTwinByProp("id", digitalTwinId);
-			if (!digitalTwin || Number(digitalTwin.groupId) !== Number(req.group.id)) {
+			if (!digitalTwin || digitalTwin.groupId !== req.group.id) {
 				throw new ItemNotFoundException(req, res, "The digital twin", "id", digitalTwinId);
 			}
 			// an Editor: only without expensive resources; anyone: confirming the loss of its stored measurements
@@ -824,11 +825,11 @@ class DigitalTwinController implements IController {
 				req,
 				res,
 				"this digital twin",
-				() => expensiveResourcesOfDigitalTwin(Number(digitalTwinId)),
-				() => topicsOfDigitalTwin(Number(digitalTwinId))
+				() => expensiveResourcesOfDigitalTwin(digitalTwinId),
+				() => topicsOfDigitalTwin(digitalTwinId)
 			);
 			// its calculations queued and running stop: their results would have nowhere to go
-			await cancelFemJobsOfDigitalTwin(Number(digitalTwinId));
+			await cancelFemJobsOfDigitalTwin(digitalTwinId);
 			await deleteDigitalTwinById(digitalTwin);
 			const orgId = digitalTwin.orgId;
 			const groupId = digitalTwin.groupId;
@@ -868,7 +869,7 @@ class DigitalTwinController implements IController {
 			if (digitalTwinData.isGltfFileModified) {
 				await verifyAndCorrectDigitalTwinReferences(group, digitalTwinUpdated);
 			}
-			await updateDigitalTwinById(parseInt(digitalTwinId, 10), digitalTwinUpdated);
+			await updateDigitalTwinById(digitalTwinId, digitalTwinUpdated);
 			const message = { message: "Digital twin updated successfully" };
 			res.status(200).json(message);
 		} catch (error) {
@@ -901,7 +902,7 @@ class DigitalTwinController implements IController {
 				throw new HttpException(req, res, 400, "This asset is a control room: its digital twin is made with Create control room");
 			}
 			// one digital twin per root asset: a subasset has none, its root's pipeline speaks for it
-			const above = await parentOfAsset(Number(asset.id));
+			const above = await parentOfAsset(asset.id);
 			if (above) {
 				throw new HttpException(req, res, 409, "This asset is a subasset: only its root asset has a digital twin");
 			}
@@ -1117,7 +1118,7 @@ class DigitalTwinController implements IController {
 	): Promise<void> => {
 		try {
 			const { digitalTwinId } = req.params;
-			const digitalTwinIdNum = parseInt(digitalTwinId, 10);
+			const digitalTwinIdNum = digitalTwinId;
 			const pipelineData: PipelineDto = req.body;
 			await createDigitalTwinPipeline(digitalTwinIdNum, pipelineData, req.group.id);
 
@@ -1137,7 +1138,7 @@ class DigitalTwinController implements IController {
 	): Promise<void> => {
 		try {
 			const { digitalTwinId } = req.params;
-			const digitalTwinIdNum = parseInt(digitalTwinId, 10);
+			const digitalTwinIdNum = digitalTwinId;
 			const pipelineData: PipelineDto = req.body;
 			await updateDigitalTwinPipeline(digitalTwinIdNum, pipelineData, req.group.id);
 
@@ -1157,7 +1158,7 @@ class DigitalTwinController implements IController {
 	): Promise<void> => {
 		try {
 			const { digitalTwinId } = req.params;
-			const digitalTwinIdNum = parseInt(digitalTwinId, 10);
+			const digitalTwinIdNum = digitalTwinId;
 			await deleteDigitalTwinPipeline(digitalTwinIdNum, req.group.id);
 
 			const response = {

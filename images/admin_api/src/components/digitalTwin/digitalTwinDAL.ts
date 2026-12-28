@@ -1,4 +1,5 @@
-import { nanoid } from "nanoid";
+import { newUid } from "../../utils/uid";
+import type { Id } from "../../types/id";
 import pool, { readQuery } from "../../config/dbconfig";
 import IGroup from "../group/interfaces/Group.interface";
 import CreateDigitalTwinDto from "./digitalTwin.dto";
@@ -8,7 +9,7 @@ import {
 	createTopic,
 	deleteTopicById,
 	getMqttTopicsInfoFromIdArray,
-	markInexistentTopics,
+	getExistentTopics,
 } from "../topic/topicDAL";
 import IMqttTopicInfo from "../topic/mqttTopicInfo.interface";
 import { IDigitalTwinData, IMqttTopicData, IMqttTopicDataShort } from "./digitalTwinGltfData.interface";
@@ -131,16 +132,16 @@ export const getNumDigitalTwins = async (): Promise<number> => {
 	return parseInt(result.rows[0].count, 10);
 };
 
-export const getNumDigitalTwinsByGroupsIdArray = async (groupsIdArray: number[]): Promise<number> => {
+export const getNumDigitalTwinsByGroupsIdArray = async (groupsIdArray: Id[]): Promise<number> => {
 	const result = await readQuery(
 		`SELECT COUNT(*) FROM platform.digital_twin
-		WHERE platform.digital_twin.group_id = ANY($1::bigint[])`,
+		WHERE platform.digital_twin.group_id = ANY($1::uuid[])`,
 		[groupsIdArray]
 	);
 	return parseInt(result.rows[0].count, 10);
 };
 
-export const getNumDigitalTwinsByAssetId = async (assetId: number): Promise<number> => {
+export const getNumDigitalTwinsByAssetId = async (assetId: Id): Promise<number> => {
 	const result = await readQuery(
 		`SELECT COUNT(*) FROM platform.digital_twin
 		WHERE platform.digital_twin.assetId = $1`,
@@ -149,7 +150,7 @@ export const getNumDigitalTwinsByAssetId = async (assetId: number): Promise<numb
 	return parseInt(result.rows[0].count, 10);
 };
 
-export const getDigitalTwinsByOrgId = async (orgId: number): Promise<IDigitalTwin[]> => {
+export const getDigitalTwinsByOrgId = async (orgId: Id): Promise<IDigitalTwin[]> => {
 	const response = await readQuery(
 		`SELECT platform.digital_twin.id, platform.group.org_id AS "orgId",
 		platform.digital_twin.group_id AS "groupId", platform.digital_twin.asset_id AS "assetId",
@@ -185,7 +186,7 @@ export const getDigitalTwinsByOrgId = async (orgId: number): Promise<IDigitalTwi
 	return response.rows as IDigitalTwin[];
 };
 
-export const getDigitalTwinsByGroupId = async (groupId: number): Promise<IDigitalTwin[]> => {
+export const getDigitalTwinsByGroupId = async (groupId: Id): Promise<IDigitalTwin[]> => {
 	const response = await readQuery(
 		`SELECT platform.digital_twin.id, platform.group.org_id AS "orgId",
 		platform.digital_twin.group_id AS "groupId", platform.digital_twin.asset_id AS "assetId",
@@ -221,7 +222,7 @@ export const getDigitalTwinsByGroupId = async (groupId: number): Promise<IDigita
 	return response.rows as IDigitalTwin[];
 };
 
-export const getDigitalTwinsByGroupsIdArray = async (groupsIdArray: number[]): Promise<IDigitalTwin[]> => {
+export const getDigitalTwinsByGroupsIdArray = async (groupsIdArray: Id[]): Promise<IDigitalTwin[]> => {
 	const response = await readQuery(
 		`SELECT platform.digital_twin.id, platform.group.org_id AS "orgId",
 		platform.digital_twin.group_id AS "groupId", platform.digital_twin.asset_id AS "assetId",
@@ -247,7 +248,7 @@ export const getDigitalTwinsByGroupsIdArray = async (groupsIdArray: number[]): P
 		platform.digital_twin.created, platform.digital_twin.updated
 		FROM platform.digital_twin
 		INNER JOIN platform.group ON platform.digital_twin.group_id = platform.group.id
-		WHERE platform.digital_twin.group_id = ANY($1::bigint[])
+		WHERE platform.digital_twin.group_id = ANY($1::uuid[])
 		ORDER BY platform.digital_twin.id ASC,
 			platform.group.org_id ASC,
 			platform.digital_twin.group_id ASC,
@@ -292,7 +293,7 @@ export const getDigitalTwinByProp = async (propName: string, propValue: string |
 };
 
 export const updateDigitalTwinById = async (
-	digitalTwinId: number,
+	digitalTwinId: Id,
 	digitalTwinData: Partial<IDigitalTwin>
 ): Promise<void> => {
 	const query = `UPDATE platform.digital_twin SET digital_twin_uid = $1,
@@ -337,8 +338,8 @@ export const updateDigitalTwinById = async (
 };
 
 export const updateDigitalTwinPipelineFileDataById = async (
-	digitalTwinId: number,
-	groupId: number,
+	digitalTwinId: Id,
+	groupId: Id,
 	digitalTwinFileData: PipelineFileDataDto,
 	isDefault = false
 ): Promise<void> => {
@@ -387,7 +388,7 @@ export const deleteDigitalTwinById = async (digitalTwin: IDigitalTwin): Promise<
 	await deleteDigitalTwin(digitalTwin);
 };
 
-export const deleteTopicsOfDT = async (digitalTwinId: number): Promise<void> => {
+export const deleteTopicsOfDT = async (digitalTwinId: Id): Promise<void> => {
 	const queryString = `DELETE FROM platform.topic USING platform.digital_twin_topic
 						WHERE platform.topic.id = platform.digital_twin_topic.topic_id AND
 						platform.digital_twin_topic.digital_twin_id = $1;`;
@@ -408,14 +409,14 @@ export const getStateOfAllDigitalTwins = async (): Promise<IDigitalTwinState[]> 
 	return response.rows as IDigitalTwinState[];
 };
 
-export const getStateOfDigitalTwinsByGroupsIdArray = async (groupsIdArray: number[]): Promise<IDigitalTwinState[]> => {
+export const getStateOfDigitalTwinsByGroupsIdArray = async (groupsIdArray: Id[]): Promise<IDigitalTwinState[]> => {
 	const response = await readQuery(
 		`SELECT platform.digital_twin.id AS "digitalTwinId", platform.group.org_id AS "orgId",
 		platform.digital_twin.group_id AS "groupId", platform.digital_twin.asset_id AS "assetId",
 		NULL::text AS state
 		FROM platform.digital_twin
 		INNER JOIN platform.group ON platform.digital_twin.group_id = platform.group.id
-		WHERE platform.digital_twin.group_id = ANY($1::bigint[])
+		WHERE platform.digital_twin.group_id = ANY($1::uuid[])
 		ORDER BY platform.group.org_id ASC,
 				platform.digital_twin.group_id ASC,
 				platform.digital_twin.id ASC;`,
@@ -426,8 +427,8 @@ export const getStateOfDigitalTwinsByGroupsIdArray = async (groupsIdArray: numbe
 
 // NOTE: In digital Twin topics topic_ref === topic_type
 export const createDigitalTwinTopic = async (
-	digitalTwinId: number,
-	topicId: number,
+	digitalTwinId: Id,
+	topicId: Id,
 	topicRef: string,
 	isDefault = false
 ): Promise<IDigitalTwinTopic> => {
@@ -459,20 +460,20 @@ export const getAllDTTopics = async (): Promise<IDigitalTwinTopic[]> => {
 	return response.rows as IDigitalTwinTopic[];
 };
 
-export const getDTTopicsByGroupsIdArray = async (groupsIdArray: number[]): Promise<IDigitalTwinTopic[]> => {
+export const getDTTopicsByGroupsIdArray = async (groupsIdArray: Id[]): Promise<IDigitalTwinTopic[]> => {
 	const queryString = `SELECT digital_twin_id AS "digitalTwinId",
 						topic_id AS "topicId", topic_ref AS "topicRef"
 						FROM platform.digital_twin_topic
 						INNER JOIN platform.digital_twin ON
 							platform.digital_twin.id = platform.digital_twin_topic.digital_twin_id
-						WHERE platform.digital_twin.group_id = ANY($1::bigint[])
+						WHERE platform.digital_twin.group_id = ANY($1::uuid[])
 						ORDER BY platform.digital_twin_topic.digital_twin_id ASC,
 						         platform.digital_twin_topic.topic_id ASC;`;
 	const response = await readQuery(queryString, [groupsIdArray]);
 	return response.rows as IDigitalTwinTopic[];
 };
 
-export const getDTTopicsByDigitalTwinId = async (digitalTwinId: number): Promise<IDigitalTwinTopic[]> => {
+export const getDTTopicsByDigitalTwinId = async (digitalTwinId: Id): Promise<IDigitalTwinTopic[]> => {
 	const queryString = `SELECT digital_twin_id AS "digitalTwinId",
 						topic_id AS "topicId", topic_ref AS "topicRef"
 						FROM platform.digital_twin_topic
@@ -484,7 +485,7 @@ export const getDTTopicsByDigitalTwinId = async (digitalTwinId: number): Promise
 };
 
 export const getDigitalTwinMqttTopicsInfoFromByDTIdsArray = async (
-	digitalTwinIdsArray: number[]
+	digitalTwinIdsArray: Id[]
 ): Promise<IMqttDigitalTwinTopicInfo[]> => {
 	const response = await readQuery(
 		`SELECT platform.digital_twin.digital_twin_uid AS "digitalTwinUid",
@@ -498,7 +499,7 @@ export const getDigitalTwinMqttTopicsInfoFromByDTIdsArray = async (
 		INNER JOIN platform.digital_twin_topic ON platform.digital_twin_topic.topic_id = platform.topic.id
 		INNER JOIN platform.digital_twin ON
 			platform.digital_twin.id = platform.digital_twin_topic.digital_twin_id
-		WHERE platform.digital_twin_topic.digital_twin_id = ANY($1::bigint[])
+		WHERE platform.digital_twin_topic.digital_twin_id = ANY($1::uuid[])
 		ORDER BY platform.topic.id ASC;`,
 		[digitalTwinIdsArray]
 	);
@@ -532,7 +533,7 @@ interface IGltfFileData {
 	gltfFileData: string;
 }
 
-export const checkExistentSensorsRef = async (assetId: number, sensorsRef: string[]): Promise<boolean> => {
+export const checkExistentSensorsRef = async (assetId: Id, sensorsRef: string[]): Promise<boolean> => {
 	let isSensorsRefOK = true;
 	if (sensorsRef.length !== 0) {
 		const storedSensors = await getSensorsByAssetId(assetId);
@@ -562,8 +563,8 @@ const isLegacyInjectTopicRef = (topicRef: string): boolean => /^inject_\d+$/.tes
 
 const createDigitalTwinPipelineTopic = async (
 	topicRef: string,
-	groupId: number,
-	digitalTwinId: number,
+	groupId: Id,
+	digitalTwinId: Id,
 	digitalTwinUid: string,
 	isDefault = false
 ): Promise<void> => {
@@ -580,8 +581,8 @@ const createDigitalTwinPipelineTopic = async (
 
 // Makes sure the digital twin has its pipeline topics. Idempotent: it does nothing once the digital twin is up to date.
 export const ensureDigitalTwinPipelineTopics = async (
-	groupId: number,
-	digitalTwinId: number,
+	groupId: Id,
+	digitalTwinId: Id,
 	digitalTwinUid: string
 ): Promise<void> => {
 	const storedDTTopics = await getDTTopicsByDigitalTwinId(digitalTwinId);
@@ -662,7 +663,7 @@ export const verifyAndCorrectDigitalTwinReferences = async (
 				natsAccessControl: "Pub & Sub",
 				messageSchema: "{}",
 			};
-			const dtm2simTopic = await createTopic(0, dtm2simTopicData);
+			const dtm2simTopic = await createTopic(groupId, dtm2simTopicData);
 			await createDigitalTwinTopic(digitalTwinId, dtm2simTopic.id, "dtm2sim");
 		}
 
@@ -673,7 +674,7 @@ export const verifyAndCorrectDigitalTwinReferences = async (
 				natsAccessControl: "Pub & Sub",
 				messageSchema: "{}",
 			};
-			const sim2dtmTopic = await createTopic(0, sim2dtmTopicData);
+			const sim2dtmTopic = await createTopic(groupId, sim2dtmTopicData);
 			await createDigitalTwinTopic(digitalTwinId, sim2dtmTopic.id, "sim2dtm");
 		}
 
@@ -685,7 +686,7 @@ export const verifyAndCorrectDigitalTwinReferences = async (
 				natsAccessControl: "Pub & Sub",
 				messageSchema: "{}",
 			};
-			const dtm2pdbTopic = await createTopic(0, dtm2pdbTopicData);
+			const dtm2pdbTopic = await createTopic(groupId, dtm2pdbTopicData);
 			await createDigitalTwinTopic(digitalTwinId, dtm2pdbTopic.id, "dtm2pdb");
 		}
 
@@ -697,7 +698,7 @@ export const verifyAndCorrectDigitalTwinReferences = async (
 				natsAccessControl: "Pub & Sub",
 				messageSchema: "{}",
 			};
-			const sim2llmTopic = await createTopic(0, sim2llmTopicData);
+			const sim2llmTopic = await createTopic(groupId, sim2llmTopicData);
 			await createDigitalTwinTopic(digitalTwinId, sim2llmTopic.id, "sim2llm");
 		}
 
@@ -709,7 +710,7 @@ export const verifyAndCorrectDigitalTwinReferences = async (
 				natsAccessControl: "Pub & Sub",
 				messageSchema: "{}",
 			};
-			const llm2simTopic = await createTopic(0, llm2simTopicData);
+			const llm2simTopic = await createTopic(groupId, llm2simTopicData);
 			await createDigitalTwinTopic(digitalTwinId, llm2simTopic.id, "llm2sim");
 		}
 
@@ -721,7 +722,7 @@ export const verifyAndCorrectDigitalTwinReferences = async (
 				natsAccessControl: "Pub & Sub",
 				messageSchema: "{}",
 			};
-			const dtmlogTopic = await createTopic(0, dtmlogTopicData);
+			const dtmlogTopic = await createTopic(groupId, dtmlogTopicData);
 			await createDigitalTwinTopic(digitalTwinId, dtmlogTopic.id, "dtmlog");
 		}
 
@@ -733,7 +734,7 @@ export const verifyAndCorrectDigitalTwinReferences = async (
 				natsAccessControl: "Pub & Sub",
 				messageSchema: "{}",
 			};
-			const state2simTopic = await createTopic(0, state2simTopicData);
+			const state2simTopic = await createTopic(groupId, state2simTopicData);
 			await createDigitalTwinTopic(digitalTwinId, state2simTopic.id, "state2sim");
 		}
 
@@ -745,7 +746,7 @@ export const verifyAndCorrectDigitalTwinReferences = async (
 				natsAccessControl: "Pub & Sub",
 				messageSchema: "{}",
 			};
-			const sim2stateTopic = await createTopic(0, sim2stateTopicData);
+			const sim2stateTopic = await createTopic(groupId, sim2stateTopicData);
 			await createDigitalTwinTopic(digitalTwinId, sim2stateTopic.id, "sim2state");
 		}
 
@@ -792,16 +793,16 @@ export const getMqttTopicsDataFromDigitalTwinData = async (
 
 	if (mqttTopicsData.length !== 0) {
 		const topicsId = mqttTopicsData.map((topicData) => topicData.topicId);
-		const markedTopicsId = await markInexistentTopics(topicsId);
-		markedTopicsId.forEach((topicId, index) => {
-			if (topicId < 0) {
+		const existentTopicsId = await getExistentTopics(topicsId);
+		topicsId.forEach((topicId, index) => {
+			if (!existentTopicsId.has(topicId)) {
 				mqttTopicsData[
 					index
 				].mqttTopic = `Warning: Topic with id: ${mqttTopicsData[index].topicId} not exists any more`;
 			}
 		});
 
-		const topicsInfo = await getMqttTopicsInfoFromIdArray(markedTopicsId);
+		const topicsInfo = await getMqttTopicsInfoFromIdArray(topicsId);
 		topicsInfo.forEach((topicInfo) => {
 			const topicDataIndex = mqttTopicsData.findIndex((topicData) => topicData.topicId === topicInfo.topicId);
 			if (topicDataIndex !== -1) {
@@ -834,7 +835,7 @@ export const getMqttTopicsDataFromDigitalTwinData = async (
 };
 
 export const generateDigitalTwinUid = (): string => {
-	const digitalTwinUid = `DT_${nanoid(20).replace(/-/g, "x").replace(/_/g, "X")}`;
+	const digitalTwinUid = `DT_${newUid()}`;
 	return digitalTwinUid;
 };
 
@@ -866,13 +867,13 @@ export const generateDigitalTwinMqttTopics = (
 
 export interface ITopicRef {
 	topicRef: string;
-	topicId: number;
+	topicId: Id;
 }
 
 export interface ISensorRef {
-	sensorId: number;
+	sensorId: Id;
 	sensorRef: string;
-	topicId: number;
+	topicId: Id;
 }
 
 export const createDigitalTwin = async (
@@ -1155,7 +1156,7 @@ export const generateSqlTopic = (mqttTopicInfo: IMqttTopicInfo): string => {
 	return sqlTopic;
 };
 
-export const getSensorsRefInDigitalTwin = async (digitalTwinId: number): Promise<ISensorRef[]> => {
+export const getSensorsRefInDigitalTwin = async (digitalTwinId: Id): Promise<ISensorRef[]> => {
 	const response = await readQuery(
 		`SELECT platform.sensor.id AS "sensorId", 
 		platform.sensor.sensor_ref AS "sensorRef",
@@ -1169,16 +1170,16 @@ export const getSensorsRefInDigitalTwin = async (digitalTwinId: number): Promise
 	return response.rows as ISensorRef[];
 };
 
-export const getTopicIdBySensorRef = async (digitalTwinId: number): Promise<Record<string, number>> => {
+export const getTopicIdBySensorRef = async (digitalTwinId: Id): Promise<Record<string, Id>> => {
 	const sensorsRef = await getSensorsRefInDigitalTwin(digitalTwinId);
-	const topicIdBySensorRef: Record<string, number> = {};
+	const topicIdBySensorRef: Record<string, Id> = {};
 	for (const sensorRef of sensorsRef) {
 		topicIdBySensorRef[sensorRef.sensorRef] = sensorRef.topicId;
 	}
 	return topicIdBySensorRef;
 };
 
-export const createSensorInDigitalTwin = async (digitalTwinId: number, sensorId: number) => {
+export const createSensorInDigitalTwin = async (digitalTwinId: Id, sensorId: Id) => {
 	const queryString = `INSERT INTO platform.digital_twin_sensor(digital_twin_id, sensor_id)
 						VALUES ($1, $2)
 	                    RETURNING  digital_twin_id AS "digitalTwinId", sensor_id AS "sensorId"`;
@@ -1319,7 +1320,7 @@ export const removeFilesFromBucketFolder = async (folderPath: string) => {
 // The digital twin's own viewer settings ({lighting: {...}}): the frontend checks every key, admin_api only
 // keeps them as a JSON object.
 export const updateDigitalTwinViewerSettings = async (
-	digitalTwinId: number,
+	digitalTwinId: Id,
 	viewerSettings: Record<string, unknown>
 ): Promise<void> => {
 	await pool.query(

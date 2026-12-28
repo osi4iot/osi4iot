@@ -29,9 +29,9 @@ const MlModelsContainer: FC<MlModelsContainerProps> = ({
         setMlModelsOptionToShow(mlModelsDispatch, { mlModelsOptionToShow: ML_MODELS_OPTIONS.TABLE });
     }
 
-    const groupNames = useMemo(() => new Map(groupsManaged.map((g) => [Number(g.id), g.name])), [groupsManaged]);
+    const groupNames = useMemo(() => new Map(groupsManaged.map((g) => [g.id, g.name])), [groupsManaged]);
     const filters = useMemo(
-        () => optionFilter("Group", "All the groups", mlModels, (m) => m.groupId, (m) => groupNames.get(Number(m.groupId)) ?? `Group ${m.groupId}`),
+        () => optionFilter("Group", "All the groups", mlModels, (m) => m.groupId, (m) => groupNames.get(m.groupId) ?? `Group ${m.groupId}`),
         [mlModels, groupNames],
     );
     const card = useCallback(
@@ -40,7 +40,7 @@ const MlModelsContainer: FC<MlModelsContainerProps> = ({
             subtitle: m.mlModelUid,
             icon: <BrainCircuit size={22} />,
             color: CARD_COLORS.violet,
-            lines: [{ icon: <Users size={14} />, text: groupNames.get(Number(m.groupId)) }],
+            lines: [{ icon: <Users size={14} />, text: groupNames.get(m.groupId) }],
             actions: (
                 <>
                     <EditModelButton mlModelId={m.id} rowIndex={index} />

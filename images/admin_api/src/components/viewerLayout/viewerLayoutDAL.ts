@@ -1,5 +1,6 @@
 // The layout of the Viewer page of each digital twin (platform.viewer_layout): one row per twin, saved by a
 // group administrator for the whole group. Deleted with the twin or the group (ON DELETE CASCADE).
+import type { Id } from "../../types/id";
 import pool, { readQuery } from "../../config/dbconfig";
 import { IViewerLayout } from "./viewerLayoutValidation";
 
@@ -9,7 +10,7 @@ export interface IViewerLayoutRow {
 	updatedAt: string;
 }
 
-export const getViewerLayout = async (groupId: number, digitalTwinId: number): Promise<IViewerLayoutRow | null> => {
+export const getViewerLayout = async (groupId: Id, digitalTwinId: Id): Promise<IViewerLayoutRow | null> => {
 	const result = await readQuery<IViewerLayoutRow>(
 		`SELECT layout, updated_by AS "updatedBy", updated_at AS "updatedAt"
 		FROM platform.viewer_layout WHERE digital_twin_id = $1 AND group_id = $2`,
@@ -19,8 +20,8 @@ export const getViewerLayout = async (groupId: number, digitalTwinId: number): P
 };
 
 export const saveViewerLayout = async (
-	groupId: number,
-	digitalTwinId: number,
+	groupId: Id,
+	digitalTwinId: Id,
 	layout: IViewerLayout,
 	updatedBy: string
 ): Promise<IViewerLayoutRow> => {
@@ -35,7 +36,7 @@ export const saveViewerLayout = async (
 	return result.rows[0];
 };
 
-export const deleteViewerLayout = async (groupId: number, digitalTwinId: number): Promise<boolean> => {
+export const deleteViewerLayout = async (groupId: Id, digitalTwinId: Id): Promise<boolean> => {
 	const result = await pool.query("DELETE FROM platform.viewer_layout WHERE digital_twin_id = $1 AND group_id = $2", [
 		digitalTwinId,
 		groupId,

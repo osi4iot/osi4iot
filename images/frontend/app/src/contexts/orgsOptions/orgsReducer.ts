@@ -6,7 +6,7 @@ import {
 
 export const initialState = {
     orgsOptionToShow: ORGS_OPTIONS.TABLE,
-    orgIdToEdit: 0,
+    orgIdToEdit: "",
     orgRowIndexToEdit: 0
 };
 

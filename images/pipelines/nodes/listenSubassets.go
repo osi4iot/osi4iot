@@ -45,7 +45,7 @@ const (
 )
 
 // dev2pdbSubjects: the subject of each dev2pdb topic of the subassets
-func dev2pdbSubjects(subassets []common.Subasset, topicsOf func(assetId int) map[string]*common.Topic) map[string]subassetOfSubject {
+func dev2pdbSubjects(subassets []common.Subasset, topicsOf func(assetId string) map[string]*common.Topic) map[string]subassetOfSubject {
 	out := map[string]subassetOfSubject{}
 	for _, s := range subassets {
 		for _, topic := range topicsOf(s.AssetId) {

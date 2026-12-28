@@ -236,11 +236,11 @@ const MapViewMemory: FC = () => {
 // asset shows itself (GeoAsset); leaving it does not move the map.
 const FrameChoice: FC<{
     places: MapPlaces;
-    orgId?: number;
-    siteId?: number;
-    floorId?: number;
-    spaceId?: number;
-    groupId?: number;
+    orgId?: Id;
+    siteId?: Id;
+    floorId?: Id;
+    spaceId?: Id;
+    groupId?: Id;
     withAsset: boolean;
 }> = ({
     places,
@@ -275,8 +275,8 @@ interface MapProps {
     buildingSelected: IBuilding | null;
     floorSelected: IFloor | null;
     selectPlace: (site: IBuilding | null, floor: IFloor | null) => void;
-    spaceSelected: number | null;
-    selectSpace: (spaceId: number | null) => void;
+    spaceSelected: Id | null;
+    selectSpace: (spaceId: Id | null) => void;
     groupSelected: IGroupManaged | null;
     assetSelected: IAsset | null;
     assetMarkerSelected: boolean;

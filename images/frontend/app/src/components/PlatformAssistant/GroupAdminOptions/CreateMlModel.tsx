@@ -3,7 +3,7 @@ import { useMemo, FC, useState, SyntheticEvent, useEffect } from "react";
 import styled from "styled-components";
 import { Formik, Form } from "formik";
 import * as Yup from "yup";
-import { nanoid } from "nanoid";
+import { newUid } from "../../../tools/newUid";
 import { useAuthState, useAuthDispatch } from "../../../contexts/authContext";
 import { axiosAuth, convertArrayToOptions, getDomainName, getProtocol } from "../../../tools/tools";
 import { toast } from "react-toastify";
@@ -238,7 +238,7 @@ const CreateMlModel: FC<CreateMlModelProps> = ({ backToTable, refreshMlModels, g
 
     const validationSchema = Yup.object().shape({
         mlModelUid: Yup.string()
-            .matches(/^MLM_.{20}$/, "String must be 24 characters long and start with 'MLM'")
+            .matches(/^MLM_[0-9a-f]{32}$/, "It must be MLM_ and 32 characters (0-9, a-f)")
             .required("Required"),
         description: Yup.string().required("Required"),
     });
@@ -250,7 +250,7 @@ const CreateMlModel: FC<CreateMlModelProps> = ({ backToTable, refreshMlModels, g
 
     const initialMlModelData: InitialMLModelData = {
         groupAcronym: groupsManaged[0].acronym,
-        mlModelUid: `MLM_${nanoid(20).replace(/-/g, "x").replace(/_/g, "X")}`,
+        mlModelUid: `MLM_${newUid()}`,
         description: "",
     };
 

@@ -7,7 +7,8 @@
 //       One event, with the alarm's settings and the copy of the message that caused it.
 //   GET /alarm_history_export/:groupId?from=...&to=...&digitalTwinId=n&format=csv|json
 //       All the columns of the events of the range, oldest first, as a file (to analyse them or train models).
-import { Router, NextFunction, Response } from "express";
+import { newRouter } from "../../types/id";
+import { NextFunction, Response } from "express";
 import IController from "../../interfaces/controller.interface";
 import groupExists from "../../middleware/groupExists.middleware";
 import { groupViewerAuth } from "../../middleware/auth.middleware";
@@ -27,7 +28,7 @@ import { ALARM_EXPORT_COLUMNS, exportAlarmHistory, getAlarmEvent, getAlarmHistor
 class AlarmHistoryController implements IController {
 	public path = "/alarm_history";
 
-	public router = Router();
+	public router = newRouter();
 
 	constructor() {
 		this.initializeRoutes();
@@ -44,7 +45,7 @@ class AlarmHistoryController implements IController {
 
 	private getHistory = async (req: IRequestWithUserAndGroup, res: Response, next: NextFunction): Promise<void> => {
 		try {
-			const filter = historyFilterOf(Number(req.group.id), req.query);
+			const filter = historyFilterOf(req.group.id, req.query);
 			if (typeof filter === "string") throw new HttpException(req, res, 400, filter);
 			const { rows, truncated } = await getAlarmHistory(filter, historyLimitOf(req.query.limit));
 			res.status(200).send({ events: rows, truncated, retentionDays: HISTORY_RETENTION_DAYS });
@@ -55,7 +56,7 @@ class AlarmHistoryController implements IController {
 
 	private getPanel = async (req: IRequestWithUserAndGroup, res: Response, next: NextFunction): Promise<void> => {
 		try {
-			const filter = panelFilterOf(Number(req.group.id), req.query);
+			const filter = panelFilterOf(req.group.id, req.query);
 			if (typeof filter === "string") throw new HttpException(req, res, 400, filter);
 			const rows = await getActiveAlarms(filter);
 			res.status(200).send({ alarms: rows, days: filter.days });
@@ -68,7 +69,7 @@ class AlarmHistoryController implements IController {
 		try {
 			const { eventId } = req.params;
 			if (!EVENT_ID_PATTERN.test(eventId)) throw new HttpException(req, res, 400, "Invalid event id");
-			const event = await getAlarmEvent(Number(req.group.id), eventId);
+			const event = await getAlarmEvent(req.group.id, eventId);
 			if (!event) throw new HttpException(req, res, 404, "The event was not found (deleted after 2 years?)");
 			res.status(200).send(event);
 		} catch (error) {
@@ -78,7 +79,7 @@ class AlarmHistoryController implements IController {
 
 	private exportHistory = async (req: IRequestWithUserAndGroup, res: Response, next: NextFunction): Promise<void> => {
 		try {
-			const filter = historyFilterOf(Number(req.group.id), req.query);
+			const filter = historyFilterOf(req.group.id, req.query);
 			if (typeof filter === "string") throw new HttpException(req, res, 400, filter);
 			const format = req.query.format === "json" ? "json" : "csv";
 			const rows = await exportAlarmHistory(filter, HISTORY_EXPORT_MAX_ROWS);

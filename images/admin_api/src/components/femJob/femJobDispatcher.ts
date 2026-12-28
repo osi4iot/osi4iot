@@ -152,8 +152,8 @@ const endLostJobs = async (): Promise<void> => {
 
 const toWaiting = (r: Record<string, unknown>): IWaitingJob => ({
 	id: String(r.id),
-	orgId: Number(r.orgId),
-	groupId: Number(r.groupId),
+	orgId: String(r.orgId),
+	groupId: String(r.groupId),
 	pool: String(r.pool),
 	maxRunningOrg: Number(r.maxRunningOrg) || 0,
 	maxRunningGroup: Number(r.maxRunningGroup) || 0,
@@ -252,8 +252,8 @@ const pass = async (): Promise<void> => {
 	const runningGroup = new Map<string, number>();
 	running.rows.forEach((r) => {
 		const n = Number(r.n);
-		const orgKey = runningKey(String(r.pool), Number(r.orgId));
-		const groupKey = runningKey(String(r.pool), Number(r.groupId));
+		const orgKey = runningKey(String(r.pool), r.orgId);
+		const groupKey = runningKey(String(r.pool), r.groupId);
 		runningOrg.set(orgKey, (runningOrg.get(orgKey) ?? 0) + n);
 		runningGroup.set(groupKey, (runningGroup.get(groupKey) ?? 0) + n);
 	});

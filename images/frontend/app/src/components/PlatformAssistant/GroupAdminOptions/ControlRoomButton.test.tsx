@@ -17,14 +17,14 @@ import ControlRoomButton, { controlRoomStatus, isVirtualAsset } from "./ControlR
 describe("Create control room", () => {
     it("knows what exists of a control room", () => {
         const assets = [
-            { id: 1, groupId: 3, context: "asset" },
-            { id: 2, groupId: 3, context: "group" },
-            { id: 3, groupId: 4, context: "organization" },
+            { id: "1", groupId: "3", context: "asset" },
+            { id: "2", groupId: "3", context: "group" },
+            { id: "3", groupId: "4", context: "organization" },
         ];
-        expect(controlRoomStatus(assets, [{ assetId: 2 }], 3, "group")).toBe("ready");
-        expect(controlRoomStatus(assets, [], 3, "group")).toBe("asset");
-        expect(controlRoomStatus(assets, [], 3, "organization")).toBe("none");
-        expect(controlRoomStatus(assets, [{ assetId: 3 }], 4, "organization")).toBe("ready");
+        expect(controlRoomStatus(assets, [{ assetId: "2" }], "3", "group")).toBe("ready");
+        expect(controlRoomStatus(assets, [], "3", "group")).toBe("asset");
+        expect(controlRoomStatus(assets, [], "3", "organization")).toBe("none");
+        expect(controlRoomStatus(assets, [{ assetId: "3" }], "4", "organization")).toBe("ready");
     });
 
     it("tells the assets of the control rooms", () => {
@@ -37,7 +37,7 @@ describe("Create control room", () => {
         tables.assets = [];
         tables.digitalTwins = [];
         post.mockResolvedValue({ data: { message: "The control room of the group has been created" } });
-        render(<ControlRoomButton groupId={3} context="group" />);
+        render(<ControlRoomButton groupId="3" context="group" />);
         fireEvent.click(screen.getByText("Create control room"));
         await waitFor(() => expect(post).toHaveBeenCalled());
         expect(post.mock.calls[0][0]).toMatch(/\/admin_api\/control_room\/3$/);
@@ -47,9 +47,9 @@ describe("Create control room", () => {
     });
 
     it("says when it exists", () => {
-        tables.assets = [{ id: 9, groupId: 5, context: "organization" }];
-        tables.digitalTwins = [{ assetId: 9 }];
-        render(<ControlRoomButton groupId={5} context="organization" />);
+        tables.assets = [{ id: "9", groupId: "5", context: "organization" }];
+        tables.digitalTwins = [{ assetId: "9" }];
+        render(<ControlRoomButton groupId="5" context="organization" />);
         expect(screen.getByText("✓ Overview")).toBeInTheDocument();
     });
 });

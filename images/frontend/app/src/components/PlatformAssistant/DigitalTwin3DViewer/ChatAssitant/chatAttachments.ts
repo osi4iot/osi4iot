@@ -93,8 +93,8 @@ export const sanitizeAttachments = (value: unknown): ChatAttachmentRef[] | undef
 
 // null si no se pudo leer (plataformas anteriores sin este endpoint): sin adjuntos
 export const fetchChatAttachmentsConfig = async (
-    groupId: number,
-    digitalTwinId: number,
+    groupId: Id,
+    digitalTwinId: Id,
     { accessToken, refreshToken, authDispatch }: ApiAuth,
 ): Promise<ChatAttachmentsConfig | null> => {
     try {
@@ -121,8 +121,8 @@ const errorMessage = (error: unknown, fallback: string): string => {
 };
 
 export const uploadChatAttachment = async (
-    groupId: number,
-    digitalTwinId: number,
+    groupId: Id,
+    digitalTwinId: Id,
     file: Blob,
     name: string,
     { accessToken, refreshToken, authDispatch }: ApiAuth,
@@ -150,8 +150,8 @@ export const uploadChatAttachment = async (
 const imageUrlCache = new Map<string, Promise<string>>();
 
 export const chatAttachmentImageUrl = (
-    groupId: number,
-    digitalTwinId: number,
+    groupId: Id,
+    digitalTwinId: Id,
     file: string,
     { accessToken, refreshToken, authDispatch }: ApiAuth,
 ): Promise<string> => {
@@ -223,8 +223,8 @@ export const prepareAttachmentImage = async (file: File): Promise<{ blob: Blob; 
 };
 
 export const makeChatAttachmentService = (
-    groupId: number,
-    digitalTwinId: number,
+    groupId: Id,
+    digitalTwinId: Id,
     config: ChatAttachmentsConfig,
     auth: ApiAuth,
 ): ChatAttachmentService => ({

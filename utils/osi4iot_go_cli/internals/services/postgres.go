@@ -41,7 +41,7 @@ func PostgresService(
 		}
 	}
 
-	image := utils.GetServiceImage(pd, "postgres", "ghcr.io/osi4iot/postgres:14.6-alpine-2")
+	image := utils.GetServiceImage(pd, "postgres", "ghcr.io/osi4iot/postgres:18.4-alpine-1")
 	return NewService("postgres", pd, sd).
 		WithImage(image).
 		WithEnv([]string{
@@ -52,7 +52,8 @@ func PostgresService(
 			{
 				Type:   mount.TypeVolume,
 				Source: sd.Volumes["pgdata"].Name,
-				Target: "/var/lib/postgresql/data",
+				// (from PostgreSQL 18 the data are in a folder of their version, /var/lib/postgresql/18/docker)
+				Target: "/var/lib/postgresql",
 			},
 		}).
 		WithAmounts(svcResources.Amounts).

@@ -28,8 +28,8 @@ const SelectSensor: FC<SelectSensorProps> = ({ backToTable, giveSelectedSensor }
     const sensors = useMemo(() => table.map((s) => ({ ...s, name: `Sensor_${s.sensorUid}` }) as unknown as ISelectSensor), [table]);
     const groups = useTable("groupsManaged");
     const filters = useMemo(() => {
-        const names = new Map(groups.map((g) => [Number(g.id), g.name]));
-        return optionFilter("Group", "All the groups", sensors, (s) => s.groupId, (s) => names.get(Number(s.groupId)) ?? `Group ${s.groupId}`);
+        const names = new Map(groups.map((g) => [g.id, g.name]));
+        return optionFilter("Group", "All the groups", sensors, (s) => s.groupId, (s) => names.get(s.groupId) ?? `Group ${s.groupId}`);
     }, [sensors, groups]);
     const back = (sensor: ISelectSensor | null) => {
         giveSelectedSensor(sensor);

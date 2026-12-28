@@ -1,8 +1,10 @@
+import { IsId } from "../../utils/validators/isId";
+import type { Id } from "../../types/id";
 import { IsBoolean, IsNumber, IsOptional, IsString, MaxLength } from "class-validator";
 
 class CreateFloorDto {
-	@IsNumber()
-	public buildingId: number;
+	@IsId()
+	public buildingId: Id;
 
 	@IsNumber()
 	public floorNumber: number;

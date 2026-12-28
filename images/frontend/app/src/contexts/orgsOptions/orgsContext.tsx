@@ -19,7 +19,7 @@ export const useOrgsOptionToShow = (): string => {
 	return useOrgsStore((state) => state.orgsOptionToShow);
 }
 
-export const useOrgIdToEdit = (): number => {
+export const useOrgIdToEdit = (): Id => {
 	return useOrgsStore((state) => state.orgIdToEdit);
 }
 

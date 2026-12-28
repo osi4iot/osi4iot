@@ -12,19 +12,19 @@ import (
 type AdminMessage struct {
 	Component string         `json:"component"` // org, group, asset, digitalTwin, flow, node
 	Action    string         `json:"action"`    // create, update, delete
-	Id        int            `json:"id"`        // ID of the org, group, asset, digitalTwin, flow, or node
+	Id        string         `json:"id"`        // ID of the org, group, asset, digitalTwin, flow, or node
 	Context   map[string]any `json:"context"`   // Contextual information (e.g., groupId, orgId, assetId, digitalTwinId)
 }
 
 type Org struct {
-	Id                               int                            `json:"id"`
-	AccountId                        int                            `json:"accountId"`
+	Id                               string                         `json:"id"`
+	AccountId                        string                         `json:"accountId"`
 	OrgHash                          string                         `json:"orgHash"`
 	Name                             string                         `json:"name"`
 	Acronym                          string                         `json:"acronym"`
 	Role                             string                         `json:"role"`
 	City                             string                         `json:"city"`
-	BuildingId                       int                            `json:"buildingId"`
+	BuildingId                       string                         `json:"buildingId"`
 	LlmEnabled                       bool                           `json:"llmEnabled"`
 	LlmProviderUrl                   string                         `json:"llmProviderUrl"`
 	LlmProviderType                  string                         `json:"llmProviderType"`
@@ -43,16 +43,16 @@ type Org struct {
 }
 
 type Group struct {
-	Id                            int    `json:"id"`
-	AccountId                     int    `json:"accountId"`
-	OrgId                         int    `json:"orgId"`
+	Id                            string `json:"id"`
+	AccountId                     string `json:"accountId"`
+	OrgId                         string `json:"orgId"`
 	Name                          string `json:"name"`
 	Acronym                       string `json:"acronym"`
 	GroupUID                      string `json:"groupUid"`
 	TelegramInvitationLink        string `json:"telegramInvitationLink"`
 	TelegramChatID                string `json:"telegramChatID"`
-	EmailNotificationChannelId    int    `json:"emailNotificationChannelId"`
-	TelegramNotificationChannelId int    `json:"telegramNotificationChannelId"`
+	EmailNotificationChannelId    string `json:"emailNotificationChannelId"`
+	TelegramNotificationChannelId string `json:"telegramNotificationChannelId"`
 	IsOrgDefaultGroup             bool   `json:"isOrgDefaultGroup"`
 	IsAdminGroup                  bool   `json:"isAdminGroup"`
 	FloorNumber                   int    `json:"floorNumber"`
@@ -93,9 +93,9 @@ func RagAllowed(org *Org, group *Group) bool {
 }
 
 type Asset struct {
-	Id          int     `json:"id"`
-	OrgId       int     `json:"orgId"`
-	GroupId     int     `json:"groupId"`
+	Id          string  `json:"id"`
+	OrgId       string  `json:"orgId"`
+	GroupId     string  `json:"groupId"`
 	AssetUid    string  `json:"assetUid"`
 	Description string  `json:"description"`
 	AssetType   string  `json:"assetType"`
@@ -108,9 +108,9 @@ type Asset struct {
 }
 
 type Topic struct {
-	Id                   int            `json:"id"`
-	OrgId                int            `json:"orgId"`
-	GroupId              int            `json:"groupId"`
+	Id                   string         `json:"id"`
+	OrgId                string         `json:"orgId"`
+	GroupId              string         `json:"groupId"`
 	GroupUid             string         `json:"groupUid"`
 	TopicType            string         `json:"topicType"`
 	TopicName            string         `json:"topicName"`
@@ -124,25 +124,25 @@ type Topic struct {
 }
 
 type AssetTopic struct {
-	AssetId  int    `json:"assetId"`
-	TopicId  int    `json:"topicId"`
+	AssetId  string `json:"assetId"`
+	TopicId  string `json:"topicId"`
 	TopicRef string `json:"topicRef"`
 }
 
 type Sensor struct {
-	Id           int    `json:"id"`
-	OrgId        int    `json:"orgId"`
-	GroupId      int    `json:"groupId"`
-	GroupUid     string `json:"groupUid"`
-	AssetId      int    `json:"assetId"`
-	AssetUid     string `json:"assetUid"`
-	SensorUid    string `json:"sensorUid"`
-	SensorRef    string `json:"sensorRef"`
-	SensorType   string `json:"sensorType"`
-	TopicId      int    `json:"topicId"`
-	TopicUid     string `json:"topicUid"`
-	TopicRef     string `json:"topicRef"` // e.g. "dev2pdb_2"
-	Description  string `json:"description"`
+	Id          string `json:"id"`
+	OrgId       string `json:"orgId"`
+	GroupId     string `json:"groupId"`
+	GroupUid    string `json:"groupUid"`
+	AssetId     string `json:"assetId"`
+	AssetUid    string `json:"assetUid"`
+	SensorUid   string `json:"sensorUid"`
+	SensorRef   string `json:"sensorRef"`
+	SensorType  string `json:"sensorType"`
+	TopicId     string `json:"topicId"`
+	TopicUid    string `json:"topicUid"`
+	TopicRef    string `json:"topicRef"` // e.g. "dev2pdb_2"
+	Description string `json:"description"`
 	// fields of the messages it measures: { "<field>": { "type", "label", "units" } }
 	Measurements map[string]any `json:"measurements"`
 	Created      string         `json:"created"`
@@ -150,10 +150,10 @@ type Sensor struct {
 }
 
 type DigitalTwin struct {
-	Id                    int    `json:"id"`
-	GroupId               int    `json:"groupId"`
-	AssetId               int    `json:"assetId"`
-	OrgId                 int    `json:"orgId"`
+	Id                    string `json:"id"`
+	GroupId               string `json:"groupId"`
+	AssetId               string `json:"assetId"`
+	OrgId                 string `json:"orgId"`
 	Scope                 string `json:"scope"`
 	DigitalTwinUid        string `json:"digitalTwinUid"`
 	Description           string `json:"description"`
@@ -185,20 +185,20 @@ type DigitalTwin struct {
 }
 
 type DigitalTwinTopic struct {
-	DigitalTwinId int    `json:"digitalTwinId"`
-	TopicId       int    `json:"topicId"`
+	DigitalTwinId string `json:"digitalTwinId"`
+	TopicId       string `json:"topicId"`
 	TopicRef      string `json:"topicRef"`
 }
 
 type DigitalTwinSensor struct {
-	DigitalTwinId int `json:"digitalTwinId"`
-	SensorId      int `json:"sensorId"`
+	DigitalTwinId string `json:"digitalTwinId"`
+	SensorId      string `json:"sensorId"`
 }
 
 type MLModel struct {
-	Id          int    `json:"id"`
-	OrgId       int    `json:"orgId"`
-	GroupId     int    `json:"groupId"`
+	Id          string `json:"id"`
+	OrgId       string `json:"orgId"`
+	GroupId     string `json:"groupId"`
 	MLModelUid  string `json:"mlModelUid"`
 	Description string `json:"description"`
 	FileName    string `json:"fileName"` // the model's .onnx file (ONNX Runtime)
@@ -208,14 +208,14 @@ type MLModel struct {
 
 type MlModelFolder struct {
 	Path      string
-	GroupId   int
-	OrgId     int
-	MlModelId int
+	GroupId   string
+	OrgId     string
+	MlModelId string
 }
 
 type NotificationChannel struct {
-	Id                int            `json:"id"`
-	OrgId             int            `json:"orgId"`
+	Id                string         `json:"id"`
+	OrgId             string         `json:"orgId"`
 	Name              string         `json:"name"`
 	Type              string         `json:"type"`
 	Settings          string         `json:"settings"`
@@ -232,7 +232,7 @@ type NotificationChannel struct {
 }
 
 type ParquetSchemaHistory struct {
-	S3FolderRowID int       `json:"s3FolderRowId"`
+	S3FolderRowID string    `json:"s3FolderRowId"`
 	Schema        string    `json:"parquetSchema"`
 	ValidFrom     time.Time `json:"validFrom"`
 	ValidTo       time.Time `json:"validTo"`
@@ -241,11 +241,11 @@ type ParquetSchemaHistory struct {
 }
 
 type AssetS3Folder struct {
-	Id                int                    `json:"id"`
-	OrgId             int                    `json:"orgId"`
-	GroupId           int                    `json:"groupId"`
+	Id                string                 `json:"id"`
+	OrgId             string                 `json:"orgId"`
+	GroupId           string                 `json:"groupId"`
 	GroupUid          string                 `json:"groupUid"`
-	AssetId           int                    `json:"assetId"`
+	AssetId           string                 `json:"assetId"`
 	AssetUid          string                 `json:"assetUid"`
 	FolderName        string                 `json:"folderName"`
 	ParquetSchema     map[string]any         `json:"parquetSchema"`
@@ -340,11 +340,11 @@ type PipelineNode struct {
 }
 
 type PipelineData struct {
-	OrgId                  int    `json:"org_id"`
+	OrgId                  string `json:"org_id"`
 	OrgHash                string `json:"org_hash"`
-	GroupId                int    `json:"group_id"`
-	AssetId                int    `json:"asset_id"`
-	DigitalTwinId          int    `json:"digital_twin_id"`
+	GroupId                string `json:"group_id"`
+	AssetId                string `json:"asset_id"`
+	DigitalTwinId          string `json:"digital_twin_id"`
 	DigitalTwinUid         string `json:"digital_twin_uid"`
 	DigitalTwinDescription string `json:"digital_twin_description"`
 	FileData               string `json:"file_data"`

@@ -3,6 +3,7 @@
 // admin_api only asks for a map: it leaves <name>.job in the folder of the account, and pipelines (basemaps/service.go)
 // cuts it out of the newest build of Protomaps (OpenStreetMap), says in the job how it goes and, once the map is stored,
 // removes the job. A job that failed stays, with its error, until the map is asked for again or deleted.
+import type { Id } from "../../types/id";
 import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
 import { nanoid } from "nanoid";
 import process_env from "../../config/api_config";
@@ -74,7 +75,7 @@ const readJob = async (key: string): Promise<IBaseMapJob | null> => {
 	}
 };
 
-export const getAccountBaseMaps = async (accountId: number): Promise<IAccountBaseMap[]> => {
+export const getAccountBaseMaps = async (accountId: Id): Promise<IAccountBaseMap[]> => {
 	const folder = baseMapsFolder(accountId);
 	// (the jobs first: one that ends meanwhile is already a map)
 	const jobs = await Promise.all((await keysOfFolder(folder, ".job")).map(readJob));
@@ -90,7 +91,7 @@ export const getAccountBaseMaps = async (accountId: number): Promise<IAccountBas
 	return [...found.values()].sort((a, b) => a.name.localeCompare(b.name));
 };
 
-export const askForBaseMap = async (accountId: number, name: string, bounds: Box, maxZoom: number): Promise<void> => {
+export const askForBaseMap = async (accountId: Id, name: string, bounds: Box, maxZoom: number): Promise<void> => {
 	const job: IBaseMapJob = { id: nanoid(), name, bounds, maxZoom, status: "queued", requested: new Date().toISOString() };
 	await s3Client.send(
 		new PutObjectCommand({
@@ -108,7 +109,7 @@ export const askForBaseMap = async (accountId: number, name: string, bounds: Box
 	}
 };
 
-export const deleteBaseMap = async (accountId: number, name: string): Promise<void> => {
+export const deleteBaseMap = async (accountId: Id, name: string): Promise<void> => {
 	// the job first, so that it is not made while it is deleted; then the description: it is no longer listed
 	for (const suffix of [".job", ".json", ".pmtiles"]) {
 		await s3Client.send(

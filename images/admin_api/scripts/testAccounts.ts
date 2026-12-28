@@ -6,7 +6,7 @@
 //
 // Never on a platform in use: it leaves its accounts there.
 import "reflect-metadata";
-import { createHash } from "crypto";
+import { createHash, randomUUID } from "crypto";
 import fs from "fs";
 import path from "path";
 import { Pool } from "pg";
@@ -69,12 +69,12 @@ const makeAccount = async (root: string, mark: string) => {
 	const { id: accountId } = await one("SELECT id FROM platform.account WHERE name = $1", [`${mark} ${run}`]);
 	const { id: buildingId } = await one("SELECT id FROM platform.building WHERE account_id = $1", [accountId]);
 	await must(`${mark}: a floor`, call(token, "POST", "/building_floor", {
-		buildingId: Number(buildingId), floorNumber: 0, floorFileName: `${mark}.geojson`, floorFileLastModifDate: "x", name: `${mark} floor`,
+		buildingId: buildingId, floorNumber: 0, floorFileName: `${mark}.geojson`, floorFileLastModifDate: "x", name: `${mark} floor`,
 		geoJsonData: geoJson(square(2.11, 41.38, 0.01), square(2.112, 41.382, 0.002)),
 	}));
 	const orgAdmin = user(`${mark}org`);
 	const organization = {
-		name: "Production", acronym: "PROD", buildingId: Number(buildingId), natsAccessControl: "Pub & Sub",
+		name: "Production", acronym: "PROD", buildingId: buildingId, natsAccessControl: "Pub & Sub",
 		llmEnabled: true, llmProviderUrl: `http://127.0.0.1:9/${mark}`, llmProviderApiKey: `${mark}key`, gpuUsageEnabled: true, telegramEnabled: false,
 		femPool: "taken", orgAdminArray: [orgAdmin],
 	};
@@ -113,7 +113,7 @@ const bare = (name: string) => ({
 });
 const withoutSites = async (root: string): Promise<void> => {
 	await must("bare: the account", call(root, "POST", "/account", { name: `bare ${run}`, acronym: `bare${run}`, admins: [user("bareadmin")] }));
-	const accountId = Number((await one("SELECT id FROM platform.account WHERE name = $1", [`bare ${run}`])).id);
+	const accountId = (await one("SELECT id FROM platform.account WHERE name = $1", [`bare ${run}`])).id;
 	const token = await login(user("bareadmin").login);
 	await must("bare: an organization without sites", call(token, "POST", "/organization", { ...bare("Ideas"), accountId, buildingId: null, buildingIds: [] }));
 	await refused("bare: another one with its name", call(token, "POST", "/organization", { ...bare("Ideas"), accountId }));
@@ -138,11 +138,11 @@ const withoutSites = async (root: string): Promise<void> => {
 		name: "Late site", longitude: 0, latitude: 0, address: "x", city: "x", zipCode: "1", state: "S", country: "C",
 		geoJsonData: geoJson(square(2.11, 41.38, 0.01)), buildingFileName: "x.geojson", buildingFileLastModifDate: "x",
 	}));
-	const buildingId = Number((await one("SELECT id FROM platform.building WHERE account_id = $1", [accountId])).id);
+	const buildingId = (await one("SELECT id FROM platform.building WHERE account_id = $1", [accountId])).id;
 	await must("bare: its floor", call(token, "POST", "/building_floor", {
 		buildingId, floorNumber: 0, floorFileName: "x.geojson", floorFileLastModifDate: "x", name: "Ground", geoJsonData: geoJson(square(2.11, 41.38, 0.01), square(2.112, 41.382, 0.002)),
 	}));
-	const sites = (buildingIds: number[], mainBuildingId: number | null, confirm = false) =>
+	const sites = (buildingIds: string[], mainBuildingId: string | null, confirm = false) =>
 		call(token, "PUT", `/organization_buildings/${org.id}`, { buildingIds, mainBuildingId, confirm });
 	await refused("bare: sites without the main one", sites([buildingId], null));
 	await must("bare: the site is given to it", sites([buildingId], buildingId));
@@ -236,8 +236,11 @@ const assetFiles = async (a: Account, b: Account): Promise<void> => {
 };
 
 // The path of a route with what is of `other`; `own`: with the organization and the group of the caller, and the rest of
-// `other`; suffix: after the ids of `other` (parseInt reads 12 in "12x")
-const fill = (route: string, other: Account, own?: Account, suffix = ""): string => {
+// `other`; written: how the ids of `other` are written
+// an id as it is, with something behind, or in capitals, which the database takes as the same
+type Written = "" | "x" | "capitals";
+const writeId = (id: string, written: Written): string => (written === "capitals" ? id.toUpperCase() : id + written);
+const fill = (route: string, other: Account, own?: Account, written: Written = ""): string => {
 	const itemOf = (): any => {
 		if (route.startsWith("/asset_s3")) return other.folder;
 		if (route.startsWith("/sensor")) return other.sensor;
@@ -254,24 +257,24 @@ const fill = (route: string, other: Account, own?: Account, suffix = ""): string
 		propValue: itemOf()?.id, assetId: other.asset.id, digitalTwinId: other.twin?.id, nodeUid: other.node?.node_uid, floorId: other.floor.id,
 		buildingId: other.building.id, spaceId: other.space?.id, topicId: other.topic.id, mlModelId: other.model?.id, id: other.channel?.id,
 		login: other.logins.viewer, whoToRemove: "allNotOrgAdminUsers", provider: "aemet", folderName: other.folder?.foldername, fileName: "a.txt",
-		folder: "3dModel", date: "2026-01-01", initDate: "2026-01-01", finalDate: "2026-12-31", skillName: "test", refreshTokenId: 1, telegramUserId: 1, eventId: 1, jobId: 1, token: "x",
+		folder: "3dModel", date: "2026-01-01", initDate: "2026-01-01", finalDate: "2026-12-31", skillName: "test", refreshTokenId: randomUUID(), telegramUserId: 1, eventId: 1, jobId: 1, token: "x",
 	};
 	return route.replace(/:(\w+)/g, (_, name: string) =>
-		encodeURIComponent(String(values[name] ?? 1) + (/^(assetId|digitalTwinId|topicId|mlModelId|propValue|floorId|buildingId|spaceId|userId|id)$/.test(name) ? suffix : ""))
+		encodeURIComponent(writeId(String(values[name] ?? 1), /^(assetId|digitalTwinId|topicId|mlModelId|propValue|floorId|buildingId|spaceId|userId|id)$/.test(name) ? written : ""))
 	);
 };
 
 // A body that most routes accept, with what is of `other` in its references
 const anyBody = (other: Account): object => ({
-	name: "taken", acronym: "TAKEN", description: "taken", text: "taken", role: "Admin", buildingId: Number(other.building.id), buildingIds: [Number(other.building.id)],
-	mainBuildingId: Number(other.building.id), confirm: true, mode: "all", places: [], topicType: "dev2pdb", natsAccessControl: "None",
-	iconRadio: 1, iconSizeFactor: 1, longitude: 1, latitude: 1, sensorRef: "x", topicId: Number(other.topic.id), type: "taken", isPredefined: false,
+	name: "taken", acronym: "TAKEN", description: "taken", text: "taken", role: "Admin", buildingId: other.building.id, buildingIds: [other.building.id],
+	mainBuildingId: other.building.id, confirm: true, mode: "all", places: [], topicType: "dev2pdb", natsAccessControl: "None",
+	iconRadio: 1, iconSizeFactor: 1, longitude: 1, latitude: 1, sensorRef: "x", topicId: other.topic.id, type: "taken", isPredefined: false,
 	users: [], membersArray: [], groupMembersArray: [], limit: 1, monthlyTokenLimit: 1, timezone: "UTC", llmEnabled: false, gpuUsageEnabled: false,
 	telegramEnabled: false, telegramInvitationLink: "x", telegramChatId: "x", geoJsonData: other.site.geoJsonData, groupAdminDataArray: [], key: "x",
 	floorNumber: 0, address: "x", city: "x", zipCode: "x", state: "x", country: "x", buildingFileName: "x", buildingFileLastModifDate: "x",
 });
 
-const snapshot = async (accountId: number): Promise<Record<string, string>> => {
+const snapshot = async (accountId: string): Promise<Record<string, string>> => {
 	const tables = await db.query<{ name: string }>(
 		`SELECT c.table_name AS name FROM information_schema.columns c JOIN information_schema.tables t USING (table_schema, table_name)
 		WHERE c.table_schema = 'platform' AND c.column_name = 'account_id' AND t.table_type = 'BASE TABLE'`
@@ -313,10 +316,10 @@ const main = async (): Promise<void> => {
 	check("the main organization is in the lists without a site", listed.some((org: any) => org.role === "Main" && org.buildingId === null), listed);
 	await must("it is edited without a site", call(root, "PATCH", `/organization/id/${main.id}`, { natsAccessControl: "Pub & Sub", buildingId: null }));
 	const nowhere = { name: "Nowhere", longitude: 0, latitude: 0, address: "x", city: "x", zipCode: "1", state: "S", country: "C", geoJsonData: geoJson(square(2, 41, 0.01)), buildingFileName: "x", buildingFileLastModifDate: "x" };
-	await refused("a site in the main account", call(root, "POST", "/building", { ...nowhere, accountId: Number(main.account_id) }));
+	await refused("a site in the main account", call(root, "POST", "/building", { ...nowhere, accountId: main.account_id }));
 	await refused("a site without its account", call(root, "POST", "/building", nowhere));
 	await refused("another group in the main organization", call(root, "POST", `/group/${main.id}`, { name: "Other", acronym: "OTHER", telegramInvitationLink: "", telegramChatId: "", natsAccessControl: "Pub & Sub", llmEnabled: false, gpuUsageEnabled: false, groupAdminDataArray: [] }));
-	await refused("another organization in the main account", call(root, "POST", "/organization", { ...bare("Another"), accountId: Number(main.account_id) }));
+	await refused("another organization in the main account", call(root, "POST", "/organization", { ...bare("Another"), accountId: main.account_id }));
 	await refused("an organization without site nor account", call(root, "POST", "/organization", bare("Another")));
 	await withoutSites(root);
 	const a = await makeAccount(root, "marka");
@@ -327,8 +330,8 @@ const main = async (): Promise<void> => {
 	const json = async (token: string, url: string): Promise<any> => JSON.parse((await call(token, "GET", url)).text);
 
 	// the organization chosen when signing in: the lists of the pages are only of it
-	const orgA = Number(a.org.id);
-	const orgB = Number(b.org.id);
+	const orgA = a.org.id;
+	const orgB = b.org.id;
 	const choices = async (token: string) => (await json(token, "/auth/session_organizations")).map((o: any) => o.id);
 	const everywhere = await choices(root);
 	check("the platform may work in the organizations of both", everywhere.includes(orgA) && everywhere.includes(orgB), everywhere);
@@ -336,10 +339,10 @@ const main = async (): Promise<void> => {
 	for (const token of [a.token, viewerA]) check("one of A only in its own", (await choices(token)).join() === String(orgA), await choices(token));
 	// each list, with the organization of what it gives (the places say it with their site, and the groups with their id)
 	const lists: [string, (row: any) => unknown, unknown][] = [
-		["groups/user_managed", (r) => r.orgId, orgA], ["groups/user_viewable", (r) => r.orgId, orgA], ["places_of_groups/user_viewable", (r) => r.groupId, Number(a.group.id)],
-		["group_members/user_managed", (r) => r.groupId, Number(a.group.id)], ["organizations/user_groups_managed", (r) => r.id, orgA], ["organizations/user_groups_viewable", (r) => r.id, orgA],
-		["organization_users/user_groups_managed", (r) => r.orgId, orgA], ["buildings/user_groups_managed", (r) => r.id, Number(a.building.id)],
-		["building_floors/user_groups_managed", (r) => r.buildingId, Number(a.building.id)], ["building_spaces/user_groups_managed", (r) => r.buildingId, Number(a.building.id)],
+		["groups/user_managed", (r) => r.orgId, orgA], ["groups/user_viewable", (r) => r.orgId, orgA], ["places_of_groups/user_viewable", (r) => r.groupId, a.group.id],
+		["group_members/user_managed", (r) => r.groupId, a.group.id], ["organizations/user_groups_managed", (r) => r.id, orgA], ["organizations/user_groups_viewable", (r) => r.id, orgA],
+		["organization_users/user_groups_managed", (r) => r.orgId, orgA], ["buildings/user_groups_managed", (r) => r.id, a.building.id],
+		["building_floors/user_groups_managed", (r) => r.buildingId, a.building.id], ["building_spaces/user_groups_managed", (r) => r.buildingId, a.building.id],
 		["assets/user_managed", (r) => r.orgId, orgA], ["asset_topics/user_managed", () => 0, 0], ["sensors/user_managed", (r) => r.orgId, orgA], ["topics/user_managed", (r) => r.orgId, orgA],
 		["digital_twins/user_managed", (r) => r.orgId, orgA], ["digital_twins_state/user_managed", (r) => r.orgId, orgA], ["sensors_state/user_managed", (r) => r.orgId, orgA],
 		["ml_models/user_managed", (r) => r.orgId, orgA], ["asset_s3_folders_with_history/user_managed", (r) => r.orgId, orgA],
@@ -347,7 +350,7 @@ const main = async (): Promise<void> => {
 	for (const [list, of, own] of lists) {
 		const whole = await json(root, `/${list}`);
 		const only = await json(root, `/${list}?orgId=${orgA}`);
-		check(`${list}: the platform asks only for the organization of A`, (whole.length === 0 || (only.length > 0 && only.length < whole.length)) && only.every((r: any) => Number(of(r)) === Number(own)), [only.length, whole.length, only.map(of)]);
+		check(`${list}: the platform asks only for the organization of A`, (whole.length === 0 || (only.length > 0 && only.length < whole.length)) && only.every((r: any) => of(r) === own), [only.length, whole.length, only.map(of)]);
 		const [mine, all] = [await json(a.token, `/${list}?orgId=${orgA}`), await json(a.token, `/${list}`)];
 		check(`${list}: A sees the same with its organization`, mine.length === all.length, [mine.length, all.length]);
 		const others = await json(a.token, `/${list}?orgId=${orgB}`);
@@ -356,7 +359,7 @@ const main = async (): Promise<void> => {
 	check("a malformed organization is refused", (await call(root, "GET", "/assets/user_managed?orgId=1x")).status === 400);
 
 	// what the administrator of an account may and may not do
-	check("A sees only its account", (await json(a.token, "/accounts/user_managed/")).map((one: any) => Number(one.id)).join() === String(a.accountId));
+	check("A sees only its account", (await json(a.token, "/accounts/user_managed/")).map((one: any) => one.id).join() === String(a.accountId));
 	check("A sees its organization", (await json(a.token, "/organizations")).length === 1);
 	check("A sees its site", (await json(a.token, "/buildings")).length === 1);
 	check("A is AccountAdmin", (await json(a.token, "/auth/user_managed_components")).userRole === "AccountAdmin");
@@ -367,20 +370,20 @@ const main = async (): Promise<void> => {
 	await must("and those of its organizations", call(a.token, "GET", "/organization_users/user_orgs_managed/"));
 	await must("the platform sees all the users", call(root, "GET", "/application/global_users/"));
 	const spaces = await json(a.token, "/building_spaces/user_groups_managed/");
-	check("A sees the spaces of its sites", spaces.length === 1 && Number(spaces[0].buildingId) === Number(a.building.id), spaces);
+	check("A sees the spaces of its sites", spaces.length === 1 && spaces[0].buildingId === a.building.id, spaces);
 	// (as the pages compare them: numbers, not texts)
-	const places = (await json(a.token, "/places_of_groups/user_viewable/")).find((g: any) => g.groupId === Number(a.group.id));
-	check("its group has the site of its organization", places?.siteIds?.length === 1 && places.siteIds[0] === Number(a.building.id), places);
-	const given = (await json(a.token, "/organization_buildings")).find((o: any) => o.orgId === Number(a.org.id));
-	check("and its organization", given?.buildingIds?.length === 1 && given.buildingIds[0] === Number(a.building.id), given);
+	const places = (await json(a.token, "/places_of_groups/user_viewable/")).find((g: any) => g.groupId === a.group.id);
+	check("its group has the site of its organization", places?.siteIds?.length === 1 && places.siteIds[0] === a.building.id, places);
+	const given = (await json(a.token, "/organization_buildings")).find((o: any) => o.orgId === a.org.id);
+	check("and its organization", given?.buildingIds?.length === 1 && given.buildingIds[0] === a.building.id, given);
 	await refused("A names an administrator of its account", call(a.token, "POST", `/account/${a.accountId}/users`, { users: [user("markaother")], role: "Admin" }));
-	await refused("A makes a site in B", call(a.token, "POST", "/building", { ...a.site, name: "Another", accountId: Number(b.accountId) }));
-	await refused("A makes an organization in the site of B", call(a.token, "POST", "/organization", { ...a.organization, name: "Other", acronym: "OTH", buildingId: Number(b.building.id) }));
-	await refused("A moves its organization to the site of B", call(a.token, "PATCH", `/organization/id/${a.org.id}`, { buildingId: Number(b.building.id) }));
-	await refused("A gives its organization the site of B", call(a.token, "PUT", `/organization_buildings/${a.org.id}`, { buildingIds: [Number(a.building.id), Number(b.building.id)], mainBuildingId: Number(a.building.id) }));
-	await refused("A moves its floor to the site of B", call(a.token, "PATCH", `/building_floor/${a.floor.id}`, { buildingId: Number(b.building.id) }));
+	await refused("A makes a site in B", call(a.token, "POST", "/building", { ...a.site, name: "Another", accountId: b.accountId }));
+	await refused("A makes an organization in the site of B", call(a.token, "POST", "/organization", { ...a.organization, name: "Other", acronym: "OTH", buildingId: b.building.id }));
+	await refused("A moves its organization to the site of B", call(a.token, "PATCH", `/organization/id/${a.org.id}`, { buildingId: b.building.id }));
+	await refused("A gives its organization the site of B", call(a.token, "PUT", `/organization_buildings/${a.org.id}`, { buildingIds: [a.building.id, b.building.id], mainBuildingId: a.building.id }));
+	await refused("A moves its floor to the site of B", call(a.token, "PATCH", `/building_floor/${a.floor.id}`, { buildingId: b.building.id }));
 	await refused("A makes an organization with a name it has", call(a.token, "POST", "/organization", a.organization));
-	await refused("A tries the key of B in its own address", call(a.token, "POST", "/organization_llm_models_preview", { llmProviderType: "openai", llmProviderUrl: "http://a.invalid", orgId: Number(b.org.id) }));
+	await refused("A tries the key of B in its own address", call(a.token, "POST", "/organization_llm_models_preview", { llmProviderType: "openai", llmProviderUrl: "http://a.invalid", orgId: b.org.id }));
 	await assetFiles(a, b);
 	await must("A changes its organization", call(a.token, "PATCH", `/organization/id/${a.org.id}`, { name: "Production 2", femPool: "taken", gpuUsageEnabled: true }));
 	await refused("nor makes it the main one", call(a.token, "PATCH", `/organization/id/${a.org.id}`, { role: "Main" }));
@@ -415,19 +418,19 @@ const main = async (): Promise<void> => {
 	const broken = new Set<string>();
 	let calls = 0;
 	const tries = Object.keys(tokens).flatMap((role) =>
-		all.flatMap((route) => [undefined, a].filter((own) => !own || /:(orgId|groupId|accountId)/.test(route.path)).flatMap((own) => ["", "x"].map((suffix) => ({ role, route, own, suffix }))))
+		all.flatMap((route) => [undefined, a].filter((own) => !own || /:(orgId|groupId|accountId)/.test(route.path)).flatMap((own) => (["", "x", "capitals"] as const).map((written) => ({ role, route, own, written }))))
 	);
-	const attempt = async ({ role, route, own, suffix }: (typeof tries)[0]): Promise<void> => {
+	const attempt = async ({ role, route, own, written }: (typeof tries)[0]): Promise<void> => {
 		if (skipped.test(route.path) && route.method !== "GET") return;
 		calls++;
-		const url = fill(route.path, b, own, suffix);
+		const url = fill(route.path, b, own, written);
 		const answer = await call(tokens[role], route.method, url, anyBody(b));
-		const name = `${role} ${route.method} ${route.path}${own ? " (in its own)" : ""}${suffix}`;
+		const name = `${role} ${route.method} ${route.path}${own ? " (in its own)" : ""}${written && ` (${written})`}`;
 		// (a refusal may repeat what the request said)
 		const leaked = answer.status < 400 ? secrets.filter((secret) => answer.text.includes(secret)) : [];
 		if (leaked.length) check(name, false, `answers with ${leaked.join(", ")}: ${answer.text.slice(0, 200)}`);
 		if (answer.status === 0) check(name, false, "was not answered");
-		else if (answer.status >= 500) broken.add(`${route.method} ${route.path}${suffix && " (malformed id)"}: ${answer.status} ${answer.text.replace(/\s+/g, " ").slice(0, 160)}`);
+		else if (answer.status >= 500) broken.add(`${route.method} ${route.path}${written && " (malformed id)"}: ${answer.status} ${answer.text.replace(/\s+/g, " ").slice(0, 160)}`);
 	};
 	// (first what only reads: the rest changes what A has)
 	await inParallel(tries.filter((one) => one.route.method === "GET"), attempt);

@@ -36,7 +36,7 @@ func TestPermissionsByAccount(t *testing.T) {
 		}
 		return id
 	}
-	idOf := func(sql string, args ...any) (id int64) {
+	idOf := func(sql string, args ...any) (id string) {
 		t.Helper()
 		if err := m.db.QueryRow(context.Background(), sql+" RETURNING id", args...).Scan(&id); err != nil {
 			t.Fatalf("%s: %v", sql, err)
@@ -46,18 +46,18 @@ func TestPermissionsByAccount(t *testing.T) {
 	if _, err := m.db.Exec(context.Background(), `TRUNCATE platform.account, platform."user" CASCADE`); err != nil {
 		t.Fatal(err)
 	}
-	user := func(login string, admin, service bool) int64 {
+	user := func(login string, admin, service bool) string {
 		return idOf(`INSERT INTO platform."user" (login, email, password_hash, is_platform_admin, is_service_account)
 			VALUES ($1, $2, $3, $4, $5)`, login, login+"@example.org", testHash, admin, service)
 	}
 	// two accounts: A with two organizations of a group each, B with one
-	account := func(n string) int64 {
+	account := func(n string) string {
 		return idOf(`INSERT INTO platform.account (account_uid, name, acronym) VALUES ($1, $1, $1)`, n)
 	}
-	org := func(account int64, n string) int64 {
+	org := func(account string, n string) string {
 		return idOf(`INSERT INTO platform.org (account_id, name, acronym, org_hash, nats_access_control) VALUES ($1, $2, $2, $2, 'Pub & Sub')`, account, n)
 	}
-	group := func(org int64, n string) int64 {
+	group := func(org string, n string) string {
 		return idOf(`INSERT INTO platform."group" (org_id, name, acronym, group_uid, nats_access_control) VALUES ($1, $2, $2, $2, 'Pub & Sub')`, org, n)
 	}
 	a, b := account("A"), account("B")

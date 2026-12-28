@@ -92,7 +92,7 @@ const Row = styled.label`
 interface LlmAllowedModelsPickerProps {
     // The organization being edited (its saved API key is used when
     // apiKey is empty); none when creating one.
-    orgId?: number;
+    orgId?: Id;
     providerType: string;
     providerUrl: string;
     apiKey: string; // typed in the form; empty: the saved one

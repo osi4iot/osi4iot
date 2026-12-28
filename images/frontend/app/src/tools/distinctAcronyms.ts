@@ -1,7 +1,7 @@
 // The acronyms of organizations and groups are of their account: who is of several accounts may see the same one twice. The
 // forms that choose by acronym take their lists from here, where each one is different: "PLANT (Plant of Acme)".
 interface WithAcronym {
-    id: number | string;
+    id: Id | string;
     acronym: string;
     name?: string;
 }

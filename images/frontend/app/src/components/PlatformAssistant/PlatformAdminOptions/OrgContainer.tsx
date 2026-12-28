@@ -28,10 +28,10 @@ export interface IOrgInputData {
     name: string;
     acronym: string;
     // (that of its sites, if it has any)
-    accountId?: number;
+    accountId?: Id;
     // its main site and all of them (null: without sites)
-    buildingId: number | null;
-    buildingIds?: number[];
+    buildingId: Id | null;
+    buildingIds?: Id[];
     // The form's LLM provider fields (see CreateOrganization).
     llmProviderType?: string;
     llmProviderUrl?: string;

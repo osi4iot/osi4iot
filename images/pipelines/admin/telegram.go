@@ -35,8 +35,8 @@ func (a *Admin) LinkTelegramUser(ctx context.Context, code string, telegramUserI
 // GetTelegramApprover is the login of the platform user linked to the
 // Telegram account when it administers the group ("" when it does not, or
 // it is not linked).
-func (a *Admin) GetTelegramApprover(ctx context.Context, groupId int, telegramUserId int64) (string, error) {
-	url := fmt.Sprintf("%s/application/telegram_approver/%d/%d", a.baseUrl, groupId, telegramUserId)
+func (a *Admin) GetTelegramApprover(ctx context.Context, groupId string, telegramUserId int64) (string, error) {
+	url := fmt.Sprintf("%s/application/telegram_approver/%s/%d", a.baseUrl, groupId, telegramUserId)
 	response, err := utils.HttpGetWithJwt(ctx, url, a.accessToken)
 	if err != nil {
 		return "", err
@@ -56,8 +56,8 @@ func (a *Admin) GetTelegramApprover(ctx context.Context, groupId int, telegramUs
 // GetTelegramGroupMember is the login of the platform user linked to the
 // Telegram account when it may use the chat of the group's digital twins
 // ("" when it may not, or it is not linked).
-func (a *Admin) GetTelegramGroupMember(ctx context.Context, groupId int, telegramUserId int64) (string, error) {
-	url := fmt.Sprintf("%s/application/telegram_member/%d/%d", a.baseUrl, groupId, telegramUserId)
+func (a *Admin) GetTelegramGroupMember(ctx context.Context, groupId string, telegramUserId int64) (string, error) {
+	url := fmt.Sprintf("%s/application/telegram_member/%s/%d", a.baseUrl, groupId, telegramUserId)
 	response, err := utils.HttpGetWithJwt(ctx, url, a.accessToken)
 	if err != nil {
 		return "", err
@@ -77,8 +77,8 @@ func (a *Admin) GetTelegramGroupMember(ctx context.Context, groupId int, telegra
 // GetGroupRole is the role of a platform user (its login) in a group:
 // "Admin" (group, organization or platform administrator), "Editor",
 // "Viewer", or "" when it is not a member.
-func (a *Admin) GetGroupRole(ctx context.Context, groupId int, login string) (string, error) {
-	url := fmt.Sprintf("%s/application/group_role/%d/%s", a.baseUrl, groupId, neturl.PathEscape(login))
+func (a *Admin) GetGroupRole(ctx context.Context, groupId string, login string) (string, error) {
+	url := fmt.Sprintf("%s/application/group_role/%s/%s", a.baseUrl, groupId, neturl.PathEscape(login))
 	response, err := utils.HttpGetWithJwt(ctx, url, a.accessToken)
 	if err != nil {
 		return "", err

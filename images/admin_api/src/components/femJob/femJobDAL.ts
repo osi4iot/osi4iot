@@ -11,6 +11,7 @@
 //   the queue has no limit, the jobs running at once do (docs/fem_runner.md, 6.3).
 // - iot_data.fem_runner_usage (metrics database, a hypertable like llm_usage): a row per job when it ends, by
 //   organization, group, digital twin and asset, for the reports.
+import type { Id } from "../../types/id";
 import pool, { readQuery } from "../../config/dbconfig";
 import timescaledb_pool from "../../config/timescaledb_config";
 import { FEM_CFD_POOL } from "./femJobTurns";
@@ -37,7 +38,7 @@ export interface IFemRunnerSettings {
 	pool: string; // "": the shared pool
 }
 
-export const getFemRunnerSettings = async (orgId: number): Promise<IFemRunnerSettings> => {
+export const getFemRunnerSettings = async (orgId: Id): Promise<IFemRunnerSettings> => {
 	const result = await readQuery(
 		`SELECT fem_monthly_cpu_seconds, fem_max_running_org, fem_max_running_group, fem_pool FROM platform.org WHERE id = $1`,
 		[orgId]
@@ -71,7 +72,7 @@ export const femRunnerSettingsProblem = (s: Partial<IFemRunnerSettings>): string
 	return null;
 };
 
-export const updateFemRunnerSettings = async (orgId: number, s: Partial<IFemRunnerSettings>): Promise<void> => {
+export const updateFemRunnerSettings = async (orgId: Id, s: Partial<IFemRunnerSettings>): Promise<void> => {
 	await pool.query(
 		`UPDATE platform.org SET fem_monthly_cpu_seconds = COALESCE($1, fem_monthly_cpu_seconds),
 		fem_max_running_org = COALESCE($2, fem_max_running_org), fem_max_running_group = COALESCE($3, fem_max_running_group),
@@ -82,10 +83,10 @@ export const updateFemRunnerSettings = async (orgId: number, s: Partial<IFemRunn
 
 export interface IFemJobRow {
 	id: string;
-	orgId: number;
-	groupId: number;
-	digitalTwinId: number | null;
-	assetId: number | null;
+	orgId: Id;
+	groupId: Id;
+	digitalTwinId: Id | null;
+	assetId: Id | null;
 	kind: FemJobKind;
 	state: string;
 	attempt: number;
@@ -132,16 +133,16 @@ const JOB_COLUMNS = `id, org_id AS "orgId", group_id AS "groupId", digital_twin_
 const toJob = (row: Record<string, unknown>): IFemJobRow =>
 	({
 		...row,
-		orgId: Number(row.orgId),
-		groupId: Number(row.groupId),
-		digitalTwinId: row.digitalTwinId === null ? null : Number(row.digitalTwinId),
-		assetId: row.assetId === null ? null : Number(row.assetId),
+		orgId: row.orgId,
+		groupId: row.groupId,
+		digitalTwinId: row.digitalTwinId === null ? null : row.digitalTwinId,
+		assetId: row.assetId === null ? null : row.assetId,
 		streamSeq: row.streamSeq === null ? null : Number(row.streamSeq),
 		resultBytes: Number(row.resultBytes),
 	} as IFemJobRow);
 
 // From the write pool: a job is read right after the events change it
-export const getFemJob = async (groupId: number, jobId: string): Promise<IFemJobRow | null> => {
+export const getFemJob = async (groupId: Id, jobId: string): Promise<IFemJobRow | null> => {
 	const result = await pool.query(`SELECT ${JOB_COLUMNS} FROM platform.fem_job WHERE id = $1 AND group_id = $2`, [
 		jobId,
 		groupId,
@@ -155,12 +156,12 @@ export const getFemJobById = async (jobId: string): Promise<IFemJobRow | null> =
 };
 
 export const listFemJobs = async (
-	groupId: number,
-	digitalTwinId: number | null,
+	groupId: Id,
+	digitalTwinId: Id | null,
 	limit: number
 ): Promise<IFemJobRow[]> => {
 	const result = await pool.query(
-		`SELECT ${JOB_COLUMNS} FROM platform.fem_job WHERE group_id = $1 AND ($2::bigint IS NULL OR digital_twin_id = $2)
+		`SELECT ${JOB_COLUMNS} FROM platform.fem_job WHERE group_id = $1 AND ($2::uuid IS NULL OR digital_twin_id = $2)
 		ORDER BY created_at DESC LIMIT $3`,
 		[groupId, digitalTwinId, limit]
 	);
@@ -169,10 +170,10 @@ export const listFemJobs = async (
 
 export interface INewFemJob {
 	id: string;
-	orgId: number;
-	groupId: number;
-	digitalTwinId: number | null;
-	assetId: number | null;
+	orgId: Id;
+	groupId: Id;
+	digitalTwinId: Id | null;
+	assetId: Id | null;
 	kind: FemJobKind;
 	source: FemJobSource;
 	nodeUid: string;
@@ -193,7 +194,7 @@ export const admitFemJob = async (job: INewFemJob): Promise<FemJobAdmission> => 
 	const client = await pool.connect();
 	try {
 		await client.query("BEGIN");
-		await client.query(`SELECT pg_advisory_xact_lock(hashtext('fem_job'), $1::int)`, [job.orgId]);
+		await client.query(`SELECT pg_advisory_xact_lock(hashtext('fem_job'), hashtext($1::text))`, [job.orgId]);
 		const settings = await client.query(
 			`SELECT fem_monthly_cpu_seconds, fem_pool FROM platform.org WHERE id = $1`,
 			[job.orgId]
@@ -487,7 +488,7 @@ export const setFemJobPartialDone = async (jobId: string, done: number): Promise
 
 // The jobs not ended of a digital twin, or (null) of the digital twins that no longer exist (deleted with their asset,
 // group or organization: the table keeps their id)
-export const activeFemJobsOfDigitalTwin = async (digitalTwinId: number | null): Promise<IFemJobRow[]> => {
+export const activeFemJobsOfDigitalTwin = async (digitalTwinId: Id | null): Promise<IFemJobRow[]> => {
 	const result = await pool.query(
 		`SELECT ${JOB_COLUMNS} FROM platform.fem_job j WHERE state IN ('queued', 'running') AND digital_twin_id IS NOT NULL
 		AND ${digitalTwinId === null ? "NOT EXISTS (SELECT 1 FROM platform.digital_twin d WHERE d.id = j.digital_twin_id)" : "digital_twin_id = $1"}
@@ -509,7 +510,7 @@ export const setFemJobSaved = async (jobId: string, saved: boolean, saveError: s
 };
 
 export const insertFemRunnerUsage = async (job: IFemJobRow): Promise<void> => {
-	const account = await pool.query<{ accountId: number }>(
+	const account = await pool.query<{ accountId: Id }>(
 		`SELECT account_id AS "accountId" FROM platform.org WHERE id = $1`,
 		[job.orgId]
 	);
@@ -547,7 +548,7 @@ export const FEM_JOB_LOG_DAYS = 30;
 const LOG_MAX_CHUNKS = 5000;
 
 export interface IFemJobLogChunk {
-	id: number;
+	id: Id;
 	attempt: number;
 	from: number; // the number of its first line in the attempt
 	lines: string[];
@@ -572,7 +573,7 @@ export const getFemJobLog = async (jobId: string, after: number): Promise<IFemJo
 		) AS latest ORDER BY id`,
 		[jobId, after, LOG_MAX_CHUNKS]
 	);
-	return result.rows.map((row) => ({ ...row, id: Number(row.id) } as IFemJobLogChunk));
+	return result.rows.map((row) => ({ ...row, id: row.id } as IFemJobLogChunk));
 };
 
 export const removeOldFemJobLogs = async (): Promise<void> => {

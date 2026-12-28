@@ -1,4 +1,5 @@
-import { nanoid } from "nanoid";
+import { newUid } from "../../utils/uid";
+import type { Id } from "../../types/id";
 import pool from "../../config/dbconfig";
 import natsClient from "../../config/natsConfig";
 import IGroup from "../group/interfaces/Group.interface";
@@ -42,7 +43,7 @@ export interface IAssetTwin {
 }
 
 // The digital twin of an asset (its first one: a root asset has one), or null
-export const twinOfAsset = async (assetId: number): Promise<IDigitalTwin | null> => {
+export const twinOfAsset = async (assetId: Id): Promise<IDigitalTwin | null> => {
 	const result = await pool.query<IDigitalTwin>(
 		`SELECT dt.id, g.org_id AS "orgId", dt.group_id AS "groupId", dt.asset_id AS "assetId",
 			dt.digital_twin_uid AS "digitalTwinUid", dt.description
@@ -54,7 +55,7 @@ export const twinOfAsset = async (assetId: number): Promise<IDigitalTwin | null>
 };
 
 // what the database keeps of a twin
-export const readTwin = async (twinId: number): Promise<IAssetTwin> => {
+export const readTwin = async (twinId: Id): Promise<IAssetTwin> => {
 	const row = await pool.query<Omit<IAssetTwin, "layout" | "slideModels">>(
 		`SELECT description, type, max_num_resfem_files AS "maxNumResFemFiles",
 			pipeline_requires_gpu AS "pipelineRequiresGpu",
@@ -118,11 +119,11 @@ export const twinFromFile = async (
 ): Promise<{ twin: IDigitalTwin; missing: string[] }> => {
 	const sensorsRef = [...new Set(twinData.slideModels.flatMap((s) => s.sensorsRef ?? []))];
 	// the sensors its models point at that the new asset does not have (its asset.json was changed)
-	const missing = await missingSensorsRef(Number(asset.id), sensorsRef);
+	const missing = await missingSensorsRef(asset.id, sensorsRef);
 	const created = await createDigitalTwin(group, asset, {
 		description: `${asset.description || twinData.description}`.slice(0, 190),
 		type: twinData.type || "No 3D model",
-		digitalTwinUid: nanoid(20).replace(/-/g, "x").replace(/_/g, "X"),
+		digitalTwinUid: newUid(),
 		topicSensorTypes: [],
 		maxNumResFemFiles: Number(twinData.maxNumResFemFiles) || 1,
 		chatAssistantEnabled: !!twinData.chatAssistantEnabled,
@@ -141,12 +142,12 @@ export const twinFromFile = async (
 		pipelineFileData: "",
 	} as never);
 	if (!created) throw new Error("The digital twin could not be made");
-	const twin: IDigitalTwin = { ...created, orgId: Number(group.orgId), groupId: Number(group.id), assetId: Number(asset.id) };
+	const twin: IDigitalTwin = { ...created, orgId: group.orgId, groupId: group.id, assetId: asset.id };
 	await pool.query(`UPDATE platform.digital_twin SET viewer_settings = $1::jsonb, updated = NOW() WHERE id = $2`, [
 		JSON.stringify(twinData.viewerSettings ?? {}),
 		twin.id,
 	]);
-	if (twinData.layout) await saveViewerLayout(Number(group.id), twin.id, twinData.layout as IViewerLayout, "asset file");
+	if (twinData.layout) await saveViewerLayout(group.id, twin.id, twinData.layout as IViewerLayout, "asset file");
 	for (const s of twinData.slideModels) await setSlideModelRow(twin.id, s.slideId, s.fileName, s.sensorsRef ?? []);
 	return { twin, missing };
 };
@@ -180,7 +181,7 @@ export const finishTwin = async (twin: IDigitalTwin, twinData: IAssetTwin): Prom
 					nodes,
 					reinitialize: true,
 				} as PipelineDto,
-				Number(twin.groupId)
+				twin.groupId
 			);
 		} catch (error) {
 			pipelineProblem = error instanceof Error ? error.message : String(error);

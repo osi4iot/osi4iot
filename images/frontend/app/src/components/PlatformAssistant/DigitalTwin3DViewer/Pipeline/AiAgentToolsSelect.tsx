@@ -111,10 +111,10 @@ interface IAvailable {
 }
 
 // One list per group while the editor is open.
-const cache = new Map<number, IAvailable>();
+const cache = new Map<Id, IAvailable>();
 
 interface AiAgentToolsSelectProps {
-    groupId: number;
+    groupId: Id;
     mcpServers: string[] | undefined;
     skills: string[];
     onChangeMcpServers: (servers: string[]) => void;

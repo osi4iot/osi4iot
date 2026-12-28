@@ -2,6 +2,7 @@
 // of each bucket. The bucket grows with the range, so a chart never gets more than about `points` points.
 //
 // Pure functions (parsing, bucket, SQL), so they are easy to test.
+import { type Id, isId } from "../../types/id";
 import { Measurements, itemPath } from "../../utils/measurements/measurements";
 
 export const MAX_SERIES = 8;
@@ -24,8 +25,8 @@ export const BUCKET_STEPS = [
 // A series: a field of a sensor (sensorId), or a field of the state of an asset kept in its history (assetId:
 // iot_data.asset_state_history, a dotted path in the state)
 export interface SeriesRequest {
-	sensorId?: number;
-	assetId?: number;
+	sensorId?: Id;
+	assetId?: Id;
 	field: string;
 	// item of an array field (accelerations[1]…)
 	index?: number;
@@ -57,14 +58,13 @@ export const parseSeries = (raw: unknown): SeriesRequest[] | string => {
 		const where = `Series ${i + 1}`;
 		if (!isRecord(item)) return `${where} must be an object`;
 		const { sensorId, assetId, field, index } = item;
-		const positive = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v > 0;
 		let series: SeriesRequest;
 		if (assetId !== undefined) {
-			if (!positive(assetId) || sensorId !== undefined) return `${where}: invalid assetId`;
+			if (!isId(assetId) || sensorId !== undefined) return `${where}: invalid assetId`;
 			if (typeof field !== "string" || field.length > MAX_FIELD_LENGTH || !STATE_PATH.test(field)) return `${where}: invalid field of the state`;
 			series = { assetId, field };
 		} else {
-			if (!positive(sensorId)) return `${where}: invalid sensorId`;
+			if (!isId(sensorId)) return `${where}: invalid sensorId`;
 			if (typeof field !== "string" || field === "" || field.length > MAX_FIELD_LENGTH) return `${where}: invalid field`;
 			series = { sensorId, field };
 		}

@@ -201,7 +201,7 @@ export const TABLE_RESOURCES: { [K in TableName]: TableResource<TableTypes[K]> }
 };
 
 export const INITIAL_USER_PROFILE: IUserProfile = {
-    userId: 0,
+    userId: "",
     name: "",
     firstName: "",
     surname: "",
@@ -212,7 +212,7 @@ export const INITIAL_USER_PROFILE: IUserProfile = {
 export const isOfSessionOrg = (name: TableName, scope: LayerScope) =>
     (scope === "home" || scope === "group") && TABLE_RESOURCES[name].ofOrg === true;
 
-export const tablePath = (name: TableName, scope: LayerScope, orgId: number | null) => {
+export const tablePath = (name: TableName, scope: LayerScope, orgId: Id | null) => {
     const { path } = TABLE_RESOURCES[name];
     const route = typeof path === "function" ? path(scope) : path;
     return isOfSessionOrg(name, scope) ? `${route}?orgId=${orgId}` : route;

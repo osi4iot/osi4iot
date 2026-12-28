@@ -4,7 +4,7 @@ import * as Yup from "yup";
 export type AccountRole = "Admin" | "Member";
 
 export interface IAccount {
-    id: number;
+    id: Id;
     accountUid: string;
     name: string;
     acronym: string;
@@ -17,8 +17,8 @@ export interface IAccount {
 }
 
 export interface IAccountUser {
-    accountId: number;
-    userId: number;
+    accountId: Id;
+    userId: Id;
     firstName: string;
     surname: string;
     login: string;
@@ -82,9 +82,9 @@ export const customerAccounts = (accounts: IAccount[]): IAccount[] => accounts.f
 
 // The account a new site or organization is offered: the only one, or the one chosen in the pages of the layer. With several
 // and none chosen it is asked, never guessed
-export const accountOffered = (accounts: { id: number }[], chosen?: number | null): number | undefined =>
+export const accountOffered = (accounts: { id: Id }[], chosen?: Id | null): Id | undefined =>
     (accounts.length === 1 ? accounts[0] : accounts.find((a) => a.id === chosen))?.id;
 
 // The account an item is of, for its card and for the filter: nothing with a single account
-export const accountNames = (accounts: IAccount[]): Map<number, string> =>
-    new Map(accounts.length > 1 ? accounts.map((a) => [Number(a.id), a.name]) : []);
+export const accountNames = (accounts: IAccount[]): Map<Id, string> =>
+    new Map(accounts.length > 1 ? accounts.map((a) => [a.id, a.name]) : []);

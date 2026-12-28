@@ -372,7 +372,7 @@ const SectionBody = styled.div`
 
 export interface PanelEditorProps {
     panel: WorkspacePanel;
-    groupId: number;
+    groupId: Id;
     chartOptions: ChartSeriesOption[];
     fetchSeries: FetchSeries;
     pageRange: TimeRange;

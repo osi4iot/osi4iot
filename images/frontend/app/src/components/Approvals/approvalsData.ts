@@ -13,9 +13,9 @@ export interface ApprovalNodeRef {
 
 export interface ApprovalTarget {
     key: string; // digital twin uid + node uid
-    groupId: number;
+    groupId: Id;
     groupLabel: string;
-    assetId: number;
+    assetId: Id;
     assetLabel: string;
     digitalTwinUid: string;
     digitalTwinLabel: string;
@@ -25,22 +25,22 @@ export interface ApprovalTarget {
 }
 
 export interface ApprovalsDigitalTwin {
-    id: number;
-    groupId: number;
-    assetId: number;
+    id: Id;
+    groupId: Id;
+    assetId: Id;
     digitalTwinUid: string;
     description: string;
     pipelineFileData: string;
 }
 
 export interface ApprovalsGroup {
-    id: number;
+    id: Id;
     name: string;
     acronym: string;
 }
 
 export interface ApprovalsAsset {
-    id: number;
+    id: Id;
     assetUid: string;
     description: string;
 }
@@ -81,10 +81,10 @@ export const alarmNodesOfPipeline: NodesOfPipeline = (pipelineFileData) =>
             title: String(n.settings?.description || n.name || "Alarm"),
         }));
 
-const assetName = (asset: ApprovalsAsset | undefined, assetId: number) =>
+const assetName = (asset: ApprovalsAsset | undefined, assetId: Id) =>
     asset ? asset.description || `Asset_${asset.assetUid}` : `Asset ${assetId}`;
 
-export const groupLabelOf = (group: ApprovalsGroup | undefined, groupId: number) =>
+export const groupLabelOf = (group: ApprovalsGroup | undefined, groupId: Id) =>
     group ? `${group.acronym}${group.name && group.name !== group.acronym ? ` · ${group.name}` : ""}` : `Group ${groupId}`;
 
 // Everything to ask, sorted by group, asset and digital twin. Digital twins without an approval topic (a
@@ -93,7 +93,7 @@ export const buildApprovalTargets = (
     digitalTwins: ApprovalsDigitalTwin[],
     groups: ApprovalsGroup[],
     assets: ApprovalsAsset[],
-    topicsByGroup: Record<number, DigitalTwinMqttTopics>,
+    topicsByGroup: Record<Id, DigitalTwinMqttTopics>,
     nodesOf: NodesOfPipeline = approvalNodesOfPipeline,
 ): ApprovalTarget[] => {
     const groupById = new Map(groups.map((g) => [g.id, g]));
@@ -133,7 +133,7 @@ export const buildApprovalTargets = (
 export const groupsWithApprovalNodes = (
     digitalTwins: ApprovalsDigitalTwin[],
     nodesOf: NodesOfPipeline | NodesOfPipeline[] = approvalNodesOfPipeline,
-): number[] => {
+): Id[] => {
     const kinds = Array.isArray(nodesOf) ? nodesOf : [nodesOf];
     return Array.from(
         new Set(

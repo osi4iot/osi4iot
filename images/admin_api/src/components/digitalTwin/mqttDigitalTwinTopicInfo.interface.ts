@@ -1,6 +1,7 @@
+import type { Id } from "../../types/id";
 export default interface IMqttDigitalTwinTopicInfo {
 	digitalTwinUid: string;
-	topicId: number;
+	topicId: Id;
 	topicRef: string
 	topicType: string
 	groupHash: string;

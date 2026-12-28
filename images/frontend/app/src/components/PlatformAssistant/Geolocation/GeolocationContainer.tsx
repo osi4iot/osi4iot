@@ -3,18 +3,18 @@ import Map from "./Map";
 import useAssetStates from "./useAssetStates";
 
 export interface IDigitalTwinState {
-    orgId: number;
-    groupId: number;
-    assetId: number;
-    digitalTwinId: number;
+    orgId: Id;
+    groupId: Id;
+    assetId: Id;
+    digitalTwinId: Id;
     state: string;
 }
 
 export interface ISensorState {
-    orgId: number;
-    groupId: number;
-    assetId: number;
-    sensorId: number;
+    orgId: Id;
+    groupId: Id;
+    assetId: Id;
+    sensorId: Id;
     state: string;
 }
 

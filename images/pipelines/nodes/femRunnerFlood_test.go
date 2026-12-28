@@ -142,7 +142,7 @@ func TestFemRunnerFloodBody(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	body, err := cfg.femJobBody(map[string]any{"fem_runner_type": "flood", "flood": map[string]any{"nx": 1}, "geo": map[string]any{"name": "f"}}, 3, "n")
+	body, err := cfg.femJobBody(map[string]any{"fem_runner_type": "flood", "flood": map[string]any{"nx": 1}, "geo": map[string]any{"name": "f"}}, "3", "n")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -41,8 +41,8 @@ func CreateNode(
 		orgId := p.GetOrgId()
 		org := fm.GetOrg(orgId)
 		if org == nil {
-			log.Errorf("Organization with ID %d not found for TelegramListen node %s", orgId, node.NodeUid)
-			return nil, fmt.Errorf("organization with ID %d not found", orgId)
+			log.Errorf("Organization with ID %s not found for TelegramListen node %s", orgId, node.NodeUid)
+			return nil, fmt.Errorf("organization with ID %s not found", orgId)
 		}
 		newNode, err = CreateTelegramListenNode(node, fm, p, org)
 	case "TelegramSend":
@@ -144,7 +144,7 @@ func (n *BaseNode) GetUid() string {
 	return n.NodeUid
 }
 
-func (n *BaseNode) GetDigitalTwinId() int {
+func (n *BaseNode) GetDigitalTwinId() string {
 	return n.Pipeline.GetDigitalTwinId()
 }
 
@@ -152,7 +152,7 @@ func (n *BaseNode) GetDigitalTwinUid() string {
 	return n.Pipeline.GetDigitalTwinUid()
 }
 
-func (n *BaseNode) GetOrgId() int {
+func (n *BaseNode) GetOrgId() string {
 	return n.Pipeline.GetOrgId()
 }
 
@@ -160,11 +160,11 @@ func (n *BaseNode) GetOrgHash() string {
 	return n.Pipeline.GetOrgHash()
 }
 
-func (n *BaseNode) GetGroupId() int {
+func (n *BaseNode) GetGroupId() string {
 	return n.Pipeline.GetGroupId()
 }
 
-func (n *BaseNode) GetAssetId() int {
+func (n *BaseNode) GetAssetId() string {
 	return n.Pipeline.GetAssetId()
 }
 
@@ -355,13 +355,13 @@ func (n *BaseNode) handleInputWires(log *logger.Logger, processor func(common.Me
 		go func(channelIndex int, inputWire *common.Wire) {
 			defer n.wg.Done()
 			defer func() {
-				log.Infof("Node channel %d goroutine terminated for UID: %s", channelIndex, n.NodeUid)
+				log.Infof("Node channel %s goroutine terminated for UID: %s", channelIndex, n.NodeUid)
 			}()
 
 			for {
 				select {
 				case <-n.Ctx.Done():
-					log.Infof("Stopping Node channel %d with UID: %s", channelIndex, n.NodeUid)
+					log.Infof("Stopping Node channel %s with UID: %s", channelIndex, n.NodeUid)
 					return
 				case msg, ok := <-inputWire.Channel:
 					if !ok {
@@ -370,7 +370,7 @@ func (n *BaseNode) handleInputWires(log *logger.Logger, processor func(common.Me
 					}
 
 					if n.GetStatus() != common.NodeStatusRunning {
-						log.Infof("Node %s not running, discarding message on channel %d", n.NodeUid, channelIndex)
+						log.Infof("Node %s not running, discarding message on channel %s", n.NodeUid, channelIndex)
 						continue
 					}
 
@@ -444,18 +444,18 @@ func (n *BaseNode) IsLeader() bool {
 	return n.Pipeline.GetLeaderElector().IsLeader()
 }
 
-func (n *BaseNode) GetDigitalTwinKvStore(digitalTwinId int) (*nats_pkg.KVStore, error) {
+func (n *BaseNode) GetDigitalTwinKvStore(digitalTwinId string) (*nats_pkg.KVStore, error) {
 	kvStore := n.Fm.GetDigitalTwinKvStore(digitalTwinId)
 	if kvStore == nil {
-		return nil, fmt.Errorf("failed to get KV store for digital twin %d", digitalTwinId)
+		return nil, fmt.Errorf("failed to get KV store for digital twin %s", digitalTwinId)
 	}
 	return kvStore, nil
 }
 
-func (n *BaseNode) GetGroupKvStore(groupId int) (*nats_pkg.KVStore, error) {
+func (n *BaseNode) GetGroupKvStore(groupId string) (*nats_pkg.KVStore, error) {
 	kvStore := n.Fm.GetGroupKvStore(groupId)
 	if kvStore == nil {
-		return nil, fmt.Errorf("failed to get KV store for group %d", groupId)
+		return nil, fmt.Errorf("failed to get KV store for group %s", groupId)
 	}
 	return kvStore, nil
 }

@@ -1,3 +1,4 @@
+import type { Id } from "../../types/id";
 import fs from "fs";
 import mkcert from "mkcert";
 import { nanoid } from "nanoid";
@@ -5,7 +6,7 @@ import process_env from "../../config/api_config";
 import ISSLCertificates from "./ISSLCertificates";
 import { updateMqttPasswordOfGroupById } from "./groupDAL";
 
-const sslGroupCerticatesGenerator = async (groupId: number): Promise<ISSLCertificates> => {
+const sslGroupCerticatesGenerator = async (groupId: Id): Promise<ISSLCertificates> => {
 
 	const ca_crt = fs.readFileSync("/run/secrets/ca.crt");
 	const ca_key = fs.readFileSync("/run/secrets/ca.key");

@@ -35,14 +35,14 @@ const GroupsContainer: FC<GroupsContainerProps> = ({ groups, refreshGroups }) =>
         () =>
             storedGroupData.orgAcronym
                 ? storedGroupData
-                : { ...storedGroupData, orgId: orgsWithGroups[0]?.id ?? 0, orgAcronym: orgsWithGroups[0]?.acronym ?? "" },
+                : { ...storedGroupData, orgId: orgsWithGroups[0]?.id ?? "", orgAcronym: orgsWithGroups[0]?.acronym ?? "" },
         [storedGroupData, orgsWithGroups],
     );
     const rows = useMemo(() => {
         const byGroup = new Map(groupPlaces.map((g) => [g.groupId, placesText(g)]));
-        return groups.map((g) => ({ ...g, placesText: byGroup.get(Number(g.id)) ?? "" }));
+        return groups.map((g) => ({ ...g, placesText: byGroup.get(g.id) ?? "" }));
     }, [groups, groupPlaces]);
-    const orgNames = useMemo(() => new Map(orgsManagedTable.map((o) => [Number(o.id), o.name])), [orgsManagedTable]);
+    const orgNames = useMemo(() => new Map(orgsManagedTable.map((o) => [o.id, o.name])), [orgsManagedTable]);
     // of whom administers several organizations
     const filters = useMemo<CardFilter<GroupRow>[]>(
         () =>
@@ -65,7 +65,7 @@ const GroupsContainer: FC<GroupsContainerProps> = ({ groups, refreshGroups }) =>
             icon: <Users size={22} />,
             color: CARD_COLORS.teal,
             lines: [
-                { icon: <Landmark size={14} />, text: orgNames.get(Number(g.orgId)) },
+                { icon: <Landmark size={14} />, text: orgNames.get(g.orgId) },
                 { icon: <MapPin size={14} />, text: g.placesText && (g.placesText === "All" ? "All the places" : g.placesText) },
             ],
             tags: [

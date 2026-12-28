@@ -23,11 +23,11 @@ export const useOrgUsersOptionToShow = (): string => {
 	return useOrgUsersStore((state) => state.orgUsersOptionToShow);
 };
 
-export const useOrgUserOrgIdToEdit = (): number => {
+export const useOrgUserOrgIdToEdit = (): Id => {
 	return useOrgUsersStore((state) => state.orgUserOrgIdToEdit);
 };
 
-export const useOrgUserUserIdToEdit = (): number => {
+export const useOrgUserUserIdToEdit = (): Id => {
 	return useOrgUsersStore((state) => state.orgUserUserIdToEdit);
 };
 

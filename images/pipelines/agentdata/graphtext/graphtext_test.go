@@ -7,15 +7,15 @@ import (
 )
 
 // a taxi company with taxis in folders, a device, a topic and a sensor, and a control room
-const sample = `{"groupId":7,"nodes":[
- {"nodeUid":"nd_company","kind":"asset","name":"Taxi company","props":{},"parentUid":null,"position":0,"assetId":1,"assetUid":"a_company","digitalTwinIds":[3],"longitude":-0.37,"latitude":39.47},
+const sample = `{"groupId": "7","nodes":[
+ {"nodeUid":"nd_company","kind":"asset","name":"Taxi company","props":{},"parentUid":null,"position":0,"assetId": "1","assetUid":"a_company","digitalTwinIds":["3"],"longitude":-0.37,"latitude":39.47},
  {"nodeUid":"nd_north","kind":"folder","name":"North","props":{"color":"#2b8a3e"},"parentUid":"nd_company","position":0},
- {"nodeUid":"nd_t1","kind":"asset","name":"Taxi 0123","props":{},"parentUid":"nd_north","position":0,"assetId":2,"assetUid":"a_t1","isSubasset":true,"longitude":-0.38,"latitude":39.48},
- {"nodeUid":"nd_t2","kind":"asset","name":"Taxi 0789","props":{},"parentUid":"nd_company","position":1,"assetId":3,"assetUid":"a_t2","isSubasset":true},
+ {"nodeUid":"nd_t1","kind":"asset","name":"Taxi 0123","props":{},"parentUid":"nd_north","position":0,"assetId": "2","assetUid":"a_t1","isSubasset":true,"longitude":-0.38,"latitude":39.48},
+ {"nodeUid":"nd_t2","kind":"asset","name":"Taxi 0789","props":{},"parentUid":"nd_company","position":1,"assetId": "3","assetUid":"a_t2","isSubasset":true},
  {"nodeUid":"nd_dev","kind":"device","name":"GPS 0123","props":{},"parentUid":"nd_t1","position":0,"deviceUid":"dv0123"},
  {"nodeUid":"nd_topic","kind":"topic","name":"gps","props":{},"parentUid":"nd_dev","position":0,"topicUid":"tp1","topicType":"dev2pdb_wt","topicRef":"dev2pdb_1"},
  {"nodeUid":"nd_sensor","kind":"sensor","name":"Position","props":{},"parentUid":"nd_topic","position":0,"sensorUid":"sn1","sensorRef":"sensor_1","sensorType":"Mobile geolocation"},
- {"nodeUid":"nd_room","kind":"asset","name":"Control room","props":{},"parentUid":null,"position":1,"assetId":9,"assetUid":"a_room","context":"group"}
+ {"nodeUid":"nd_room","kind":"asset","name":"Control room","props":{},"parentUid":null,"position":1,"assetId": "9","assetUid":"a_room","context":"group"}
 ],"edges":[{"parentUid":"nd_t1","childUid":"nd_sensor","relation":"measures","position":0}]}`
 
 func graph(t *testing.T) *Graph {
@@ -33,7 +33,7 @@ func TestPathsAndUids(t *testing.T) {
 	if strings.Join(p["a_t1"], "/") != "Taxi company/North" || len(p["a_company"]) != 0 || strings.Join(p["a_t2"], "/") != "Taxi company" {
 		t.Fatalf("paths: %v", p)
 	}
-	if AssetUidOf(g, 2) != "a_t1" || AssetUidOf(g, 99) != "" {
+	if AssetUidOf(g, "2") != "a_t1" || AssetUidOf(g, "99") != "" {
 		t.Fatal("AssetUidOf")
 	}
 }
@@ -120,12 +120,12 @@ func TestDevicesTopicsSensors(t *testing.T) {
 }
 
 // a course in folders of the group: its topics are conceptual root assets, each with its digital twin
-const course = `{"groupId":8,"nodes":[
+const course = `{"groupId": "8","nodes":[
  {"nodeUid":"nd_course","kind":"folder","name":"Structures II","props":{},"parentUid":null,"position":0},
  {"nodeUid":"nd_block","kind":"folder","name":"Dynamics","props":{},"parentUid":"nd_course","position":0},
- {"nodeUid":"nd_topic1","kind":"asset","name":"Modal analysis","props":{},"parentUid":"nd_block","position":0,"assetId":11,"assetUid":"a_modal","nature":"conceptual","context":"asset","digitalTwinIds":[5],"longitude":0,"latitude":0},
- {"nodeUid":"nd_case","kind":"asset","name":"Footbridge case","props":{},"parentUid":"nd_topic1","position":0,"assetId":12,"assetUid":"a_case","nature":"conceptual","isSubasset":true},
- {"nodeUid":"nd_room","kind":"asset","name":"Course room","props":{},"parentUid":"nd_course","position":1,"assetId":13,"assetUid":"a_room","context":"group"}
+ {"nodeUid":"nd_topic1","kind":"asset","name":"Modal analysis","props":{},"parentUid":"nd_block","position":0,"assetId": "11","assetUid":"a_modal","nature":"conceptual","context":"asset","digitalTwinIds":["5"],"longitude":0,"latitude":0},
+ {"nodeUid":"nd_case","kind":"asset","name":"Footbridge case","props":{},"parentUid":"nd_topic1","position":0,"assetId": "12","assetUid":"a_case","nature":"conceptual","isSubasset":true},
+ {"nodeUid":"nd_room","kind":"asset","name":"Course room","props":{},"parentUid":"nd_course","position":1,"assetId": "13","assetUid":"a_room","context":"group"}
 ],"edges":[]}`
 
 func TestConceptualAssetsInGroupFolders(t *testing.T) {

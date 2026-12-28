@@ -41,11 +41,11 @@ type Pipeline interface {
 	ClearChatMessagesHistory(ctx context.Context, userName string)
 	CreateTelegramListenNodes(ctx context.Context, org *Org) error
 	DeleteWire(wireUid string) error
-	GetAssetId() int
+	GetAssetId() string
 	GetDigitalTwinDescription() string
-	GetDigitalTwinId() int
+	GetDigitalTwinId() string
 	GetDigitalTwinUid() string
-	GetGroupId() int
+	GetGroupId() string
 	GetLeaderElector() LeaderElector
 	GetNode(nodeUid string) Node
 	GetNodeData(nodeUid string) *NodeData
@@ -55,7 +55,7 @@ type Pipeline interface {
 	GetNodeOutputIndex(nodeUid string, outputIndex int) []*Wire
 	GetNodeOutputWires(nodeUid string) [][]*Wire
 	GetOrgHash() string
-	GetOrgId() int
+	GetOrgId() string
 	GetPipelineWires() []*Wire
 	GetReplicaIndexLeader(ctx context.Context) int
 	GetStatus() PipelineStatus

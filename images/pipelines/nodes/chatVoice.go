@@ -44,7 +44,7 @@ const (
 )
 
 type chatVoiceAccess struct {
-	orgId, groupId int
+	orgId, groupId string
 	apiKey         string
 	providerURL    string
 	llmEnabled     bool
@@ -66,7 +66,7 @@ func (a chatVoiceAccess) canUseOpenAI() bool {
 }
 
 // HandleChatVoiceRequest answers a voice request of a user of the digital twin's chat
-func HandleChatVoiceRequest(ctx context.Context, fm common.Manager, digitalTwinId int, msg *nats.Msg, userName string) {
+func HandleChatVoiceRequest(ctx context.Context, fm common.Manager, digitalTwinId string, msg *nats.Msg, userName string) {
 	log := fm.Log()
 	kind := strings.ToLower(strings.TrimSpace(msg.Header.Get(ChatVoiceRequestHeader)))
 	dt := fm.GetDigitalTwin(digitalTwinId)
@@ -96,11 +96,11 @@ func HandleChatVoiceRequest(ctx context.Context, fm common.Manager, digitalTwinI
 		attribution.Source = llmusage.SourceTranscriptor
 		llmusage.Add(attribution, chatVoiceUsage(counter.Usage(), whisperModel))
 		if err != nil {
-			log.Errorf("Chat voice of digital twin %d: speech to text of %s failed: %v", dt.Id, userName, err)
+			log.Errorf("Chat voice of digital twin %s: speech to text of %s failed: %v", dt.Id, userName, err)
 			respondChatVoiceError(msg, "speech to text failed: "+err.Error())
 			return
 		}
-		log.Infof("Chat voice of digital twin %d: %s transcribed (%d bytes of %s) in %s", dt.Id, userName, len(msg.Data),
+		log.Infof("Chat voice of digital twin %s: %s transcribed (%d bytes of %s) in %s", dt.Id, userName, len(msg.Data),
 			message.MediaType(contentType), time.Since(started).Round(time.Millisecond))
 		body, _ := json.Marshal(map[string]string{"message": strings.TrimSpace(text)})
 		respondChatVoice(msg, "application/json", body)
@@ -120,11 +120,11 @@ func HandleChatVoiceRequest(ctx context.Context, fm common.Manager, digitalTwinI
 		}
 		audio, engine, err := chatVoiceSynthesize(ctx, access, attribution, text, request.VoiceLanguage, request.VoiceGender)
 		if err != nil {
-			log.Errorf("Chat voice of digital twin %d: text to speech for %s failed: %v", dt.Id, userName, err)
+			log.Errorf("Chat voice of digital twin %s: text to speech for %s failed: %v", dt.Id, userName, err)
 			respondChatVoiceError(msg, "text to speech failed: "+err.Error())
 			return
 		}
-		log.Infof("Chat voice of digital twin %d: %d characters read for %s (%s, %s) in %s", dt.Id, len([]rune(text)), userName,
+		log.Infof("Chat voice of digital twin %s: %d characters read for %s (%s, %s) in %s", dt.Id, len([]rune(text)), userName,
 			engine, request.VoiceLanguage, time.Since(started).Round(time.Millisecond))
 		respondChatVoice(msg, "audio/mpeg", audio)
 	case "question":
@@ -135,18 +135,18 @@ func HandleChatVoiceRequest(ctx context.Context, fm common.Manager, digitalTwinI
 		}
 		text, err := TranscribeChatAudio(ctx, fm, dt, userName, msg.Data, msg.Header.Get("Content-Type"), msg.Header.Get("Payload-Language"))
 		if err != nil {
-			log.Errorf("Chat voice of digital twin %d: voice message of %s not transcribed: %v", dt.Id, userName, err)
+			log.Errorf("Chat voice of digital twin %s: voice message of %s not transcribed: %v", dt.Id, userName, err)
 			respondChatVoiceError(msg, "speech to text failed: "+err.Error())
 			return
 		}
 		if text != "" {
 			if err := AskChatAsUser(fm, dt, userName, text, "mobile"); err != nil {
-				log.Errorf("Chat voice of digital twin %d: voice message of %s not sent to the chat: %v", dt.Id, userName, err)
+				log.Errorf("Chat voice of digital twin %s: voice message of %s not sent to the chat: %v", dt.Id, userName, err)
 				respondChatVoiceError(msg, "the question could not be sent to the chat: "+err.Error())
 				return
 			}
 		}
-		log.Infof("Chat voice of digital twin %d: voice message of %s sent to the chat in %s", dt.Id, userName,
+		log.Infof("Chat voice of digital twin %s: voice message of %s sent to the chat in %s", dt.Id, userName,
 			time.Since(started).Round(time.Millisecond))
 		body, _ := json.Marshal(map[string]string{"message": text})
 		respondChatVoice(msg, "application/json", body)

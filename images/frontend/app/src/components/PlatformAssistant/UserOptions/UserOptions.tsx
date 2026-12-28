@@ -61,21 +61,21 @@ const orgCard = (o: IMembershipInOrgs): CardView => ({
     lines: [{ icon: <MapPin size={14} />, text: placeText(o) }],
     tags: o.roleInOrg ? [{ ...roleTag(o.roleInOrg), title: "Your role" }] : [],
     details: [
-        { label: "Id", value: o.id },
+        { label: "Id", value: o.id, copy: true },
         { label: "Address", value: addressText(o) },
     ],
 });
 
 const GROUP_SORTS: CardSort<IMembershipInGroups>[] = [{ label: "By name", compare: byText((g) => g.name) }];
-const groupCard = (g: IMembershipInGroups): CardView => ({
+const groupCard = (g: IMembershipInGroups, orgName?: string): CardView => ({
     title: g.name,
     subtitle: g.acronym,
     icon: <Users size={22} />,
     color: CARD_COLORS.teal,
     tags: g.roleInGroup ? [{ ...roleTag(g.roleInGroup), title: "Your role" }] : [],
     details: [
-        { label: "Id", value: g.groupId },
-        { label: "Organization id", value: g.orgId },
+        { label: "Id", value: g.groupId, copy: true },
+        { label: "Organization", value: orgName },
         { label: "Telegram", value: g.telegramInvitationLink, copy: true },
         { label: "Telegram chat id", value: g.telegramChatId, copy: true },
     ],
@@ -125,7 +125,7 @@ const UserOptions: FC<{}> = () => {
                                 title="My groups"
                                 items={groupsMembershipTable}
                                 keyOf={(g) => g.groupId}
-                                card={groupCard}
+                                card={(g) => groupCard(g, orgsMembershipTable.find((o) => o.id === g.orgId)?.name)}
                                 sorts={GROUP_SORTS}
                                 itemName="group"
                                 reload={refreshGroupsMembership}

@@ -2,6 +2,7 @@
 // or this one: the default pipeline, which stores the asset's measurements, and an empty viewer), removed with it,
 // removed when the asset becomes a subasset (by itself when it was never touched, else after a confirmation) and made
 // again when a subasset becomes a root asset.
+import type { Id } from "../../types/id";
 import pool from "../../config/dbconfig";
 import IGroup from "../group/interfaces/Group.interface";
 import { getGroupByProp } from "../group/groupDAL";
@@ -58,24 +59,24 @@ export const isUntouchedTwin = async (twin: IDigitalTwin): Promise<boolean> => {
 
 // Removes a twin with what it has: its calculations, topics and files
 export const removeTwin = async (twin: IDigitalTwin): Promise<void> => {
-	await cancelFemJobsOfDigitalTwin(Number(twin.id));
+	await cancelFemJobsOfDigitalTwin(twin.id);
 	await deleteDigitalTwinById(twin);
 	await removeFilesFromBucketFolder(twinBucketFolder(twin));
 };
 
-export const twinOfAssetId = async (assetId: number): Promise<IDigitalTwin | null> =>
+export const twinOfAssetId = async (assetId: Id): Promise<IDigitalTwin | null> =>
 	(await getDigitalTwinByProp("asset_id", assetId)) ?? null;
 
 // The root assets without a digital twin (not the control rooms, which have theirs): of a group, or of all; with
 // minutes, only the assets made before them (the twin of one just made may be on its way)
 export const rootAssetsWithoutTwin = async (
-	groupId: number | null = null,
+	groupId: Id | null = null,
 	minutes = 0
-): Promise<{ assetId: number; groupId: number }[]> => {
+): Promise<{ assetId: Id; groupId: Id }[]> => {
 	const result = await pool.query<{ assetId: string; groupId: string }>(
 		`SELECT a.id AS "assetId", a.group_id AS "groupId" FROM platform.asset a
 		JOIN platform.asset_graph_node n ON n.asset_id = a.id
-		WHERE ($1::bigint IS NULL OR a.group_id = $1)
+		WHERE ($1::uuid IS NULL OR a.group_id = $1)
 		AND COALESCE(a.context, 'asset') = 'asset'
 		AND ($2::int = 0 OR a.created IS NULL OR a.created < NOW() - make_interval(mins => $2::int))
 		AND NOT EXISTS (SELECT 1 FROM platform.digital_twin d WHERE d.asset_id = a.id)
@@ -90,7 +91,7 @@ export const rootAssetsWithoutTwin = async (
 		ORDER BY a.id`,
 		[groupId, minutes]
 	);
-	return result.rows.map((r) => ({ assetId: Number(r.assetId), groupId: Number(r.groupId) }));
+	return result.rows.map((r) => ({ assetId: r.assetId, groupId: r.groupId }));
 };
 
 // The default twin of each root asset without one

@@ -16,7 +16,7 @@ const groupExists = async (request: IRequestWithGroup, response: Response, next:
 			return;
 		}
 		request.group = { ...existingGroup };
-		const problem = await groupOwnershipProblem(request, Number(existingGroup.id));
+		const problem = await groupOwnershipProblem(request, existingGroup.id);
 		if (problem) {
 			next(new HttpException(request, response, 404, problem));
 			return;

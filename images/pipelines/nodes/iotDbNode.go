@@ -17,7 +17,7 @@ import (
 
 type IotDbParams struct {
 	Action      string
-	AccountId   int
+	AccountId   string
 	GroupUID    string
 	InsertTopic string
 	ReadQuery   string

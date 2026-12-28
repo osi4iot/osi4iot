@@ -1,4 +1,5 @@
-import { nanoid } from "nanoid";
+import { newUid } from "../../utils/uid";
+import type { Id } from "../../types/id";
 import pointOnFeature from "@turf/point-on-feature";
 import rhumbDestination from "@turf/rhumb-destination";
 import { point, polygon } from "@turf/helpers";
@@ -27,14 +28,14 @@ import { lookOfSensor, measuresPosition, measuresPositionSql } from "../../utils
 // and the spaces around it): assets are chosen by their description.
 // Asked to the primary, not a replica, to see an asset just created.
 export const isAssetDescriptionTaken = async (
-	groupId: number,
+	groupId: Id,
 	description: string,
-	exceptAssetId: number | null = null
+	exceptAssetId: Id | null = null
 ): Promise<boolean> => {
 	const result = await pool.query(
 		`SELECT 1 FROM platform.asset
 		WHERE group_id = $1 AND lower(btrim(description)) = lower(btrim($2))
-		AND ($3::bigint IS NULL OR id <> $3)
+		AND ($3::uuid IS NULL OR id <> $3)
 		LIMIT 1`,
 		[groupId, description, exceptAssetId]
 	);
@@ -77,13 +78,13 @@ export const insertAsset = async (assetData: IAsset): Promise<IAsset> => {
 	]);
 	const newAsset = result.rows[0] as IAsset;
 	// the floor and space its position is in, of those of its group
-	await setAssetPlace(Number(newAsset.groupId), Number(newAsset.id)).catch((error) =>
+	await setAssetPlace(newAsset.groupId, newAsset.id).catch((error) =>
 		logger.log("error", `The place of the asset ${newAsset.id} was not found: %s`, error instanceof Error ? error.message : String(error))
 	);
 	// its row in the IoT DB's asset states, with the default state (OK, no alarms)
 	await createAssetStateRowOfAsset(newAsset.groupId, newAsset.assetUid);
 	// its node of the asset graph: a root asset (docs/grafo_assets.md)
-	await createAssetNode(Number(newAsset.groupId), Number(newAsset.id));
+	await createAssetNode(newAsset.groupId, newAsset.id);
 	// pipelines keeps the assets in memory: without this, a new asset is unknown to it until it restarts
 	await announceAssetToPipelines("create", newAsset);
 	return newAsset;
@@ -106,7 +107,7 @@ export const createNewAsset = async (
 	isDefault = false,
 	context: AssetContext = "asset"
 ): Promise<IAsset> => {
-	const assetUid = nanoid(20).replace(/-/g, "x").replace(/_/g, "X");
+	const assetUid = newUid();
 	const groupId = group.id;
 
 	const assetInput: IAsset = { ...assetData, groupId, assetUid, context };
@@ -131,13 +132,13 @@ export const createNewAsset = async (
 	// its sensors, without Grafana dashboards of their own (docs/grafo_assets.md, G2c)
 	const sensorsRef = assetData.sensorsRef;
 	for (const sensorRef of sensorsRef) {
-		const sensorUid = nanoid(20).replace(/-/g, "x").replace(/_/g, "X");
+		const sensorUid = newUid();
 		sensorRef.topicId = assetTopics.filter((assetTopic) => assetTopic.topicRef === sensorRef.topicRef)[0].topicId;
 		await createNewSensor(newAsset.id, { ...sensorRef, ...lookOfSensor(sensorRef) }, sensorUid);
 	}
 
 	// its devices, topics and sensors in the asset graph (docs/grafo_assets.md, G2)
-	await syncAssetGraph(Number(group.id));
+	await syncAssetGraph(group.id);
 	return newAsset;
 };
 
@@ -146,7 +147,7 @@ export const createSystemMonitoringAsset = async (
 	assetData: CreateAssetDto,
 	isDefault = false
 ): Promise<IAsset> => {
-	const assetUid = nanoid(20).replace(/-/g, "x").replace(/_/g, "X");
+	const assetUid = newUid();
 	const groupId = group.id;
 
 	const assetInput: IAsset = { ...assetData, groupId, assetUid, context: "asset" };
@@ -172,7 +173,7 @@ export const createSystemMonitoringAsset = async (
 	// dashboards (G4d: the System metrics panel of the twin of System monitoring shows them)
 	const sensorsRef = assetData.sensorsRef;
 	for (const sensorRef of sensorsRef) {
-		const sensorUid = nanoid(20).replace(/-/g, "x").replace(/_/g, "X");
+		const sensorUid = newUid();
 		sensorRef.topicId = assetTopics.filter((assetTopic) => assetTopic.topicRef === sensorRef.topicRef)[0].topicId;
 		await createNewSensor(newAsset.id, { ...sensorRef, ...lookOfSensor(sensorRef) }, sensorUid);
 	}
@@ -219,7 +220,7 @@ export const updateAssetByPropName = async (
 
 export const deleteAssetByPropName = async (propName: string, propValue: string | number): Promise<void> => {
 	const before = await pool.query<{ id: string }>(`SELECT id FROM platform.asset WHERE ${propName} = $1`, [propValue]);
-	const folders = before.rows[0] ? await foldersOfAsset(Number(before.rows[0].id)) : [];
+	const folders = before.rows[0] ? await foldersOfAsset(before.rows[0].id) : [];
 	const result = await pool.query(`DELETE FROM platform.asset WHERE ${propName} = $1 RETURNING id, group_id AS "groupId", asset_uid AS "assetUid"`, [propValue]);
 	const context = {
 		groupId: result.rows[0].groupId,
@@ -230,8 +231,8 @@ export const deleteAssetByPropName = async (propName: string, propValue: string 
 	// folders of the group (docs/grafo_assets.md, 4.3 and §18)
 	await removeEmptyFolders(folders);
 	// its devices go with it (their nodes lost their parent)
-	await createMissingGraphNodes(Number(result.rows[0].groupId));
-	await announceAssetGraph(Number(result.rows[0].groupId));
+	await createMissingGraphNodes(result.rows[0].groupId);
+	await announceAssetGraph(result.rows[0].groupId);
 };
 
 export const checkInitialAssetGeolocation = async (group: IGroup, assetData: CreateAssetDto) => {
@@ -306,7 +307,7 @@ export const getNumAssets = async (): Promise<number> => {
 	return parseInt(result.rows[0].count, 10);
 };
 
-export const getAssetsByGroupId = async (groupId: number): Promise<IAsset[]> => {
+export const getAssetsByGroupId = async (groupId: Id): Promise<IAsset[]> => {
 	// This function is used to update Group. For this reason it used pool instead of readPool.
 	const response = await pool.query(
 		`SELECT platform.asset.id, platform.group.org_id AS "orgId",
@@ -335,7 +336,7 @@ export const getAssetsByGroupId = async (groupId: number): Promise<IAsset[]> => 
 	return response.rows as IAsset[];
 };
 
-export const getAssetsByGroupsIdArray = async (groupsIdArray: number[]): Promise<IAsset[]> => {
+export const getAssetsByGroupsIdArray = async (groupsIdArray: Id[]): Promise<IAsset[]> => {
 	const response = await readQuery(
 		`SELECT platform.asset.id, platform.group.org_id AS "orgId",
 		platform.asset.group_id AS "groupId", platform.asset.asset_uid AS "assetUid",
@@ -356,23 +357,23 @@ export const getAssetsByGroupsIdArray = async (groupsIdArray: number[]): Promise
 		FROM platform.asset
 		INNER JOIN platform.group ON platform.asset.group_id = platform.group.id
 		LEFT JOIN platform.asset_graph_parent graph_parent ON graph_parent.asset_id = platform.asset.id
-		WHERE platform.asset.group_id = ANY($1::bigint[])
+		WHERE platform.asset.group_id = ANY($1::uuid[])
 		ORDER BY platform.asset.id  ASC`,
 		[groupsIdArray]
 	);
 	return response.rows as IAsset[];
 };
 
-export const getNumAssetsByGroupsIdArray = async (groupsIdArray: number[]): Promise<number> => {
+export const getNumAssetsByGroupsIdArray = async (groupsIdArray: Id[]): Promise<number> => {
 	const result = await readQuery(
 		`SELECT COUNT(*) FROM platform.asset
-		WHERE platform.asset.group_id = ANY($1::bigint[])`,
+		WHERE platform.asset.group_id = ANY($1::uuid[])`,
 		[groupsIdArray]
 	);
 	return parseInt(result.rows[0].count, 10);
 };
 
-export const getAssetsByOrgId = async (orgId: number): Promise<IAsset[]> => {
+export const getAssetsByOrgId = async (orgId: Id): Promise<IAsset[]> => {
 	const response = await readQuery(
 		`SELECT platform.asset.id, platform.group.org_id AS "orgId",
 		platform.asset.group_id AS "groupId", platform.asset.asset_uid AS "assetUid",
@@ -401,8 +402,8 @@ export const getAssetsByOrgId = async (orgId: number): Promise<IAsset[]> => {
 };
 
 export const createAssetTopic = async (
-	assetId: number,
-	topicId: number,
+	assetId: Id,
+	topicId: Id,
 	topicRef: string,
 	isDefault?: boolean
 ): Promise<IAssetTopic> => {
@@ -433,7 +434,7 @@ export const getAllAssetTopics = async (): Promise<IAssetTopic[]> => {
 	return response.rows as IAssetTopic[];
 };
 
-export const getAssetTopicsUsingAssetId = async (assetId: number): Promise<IAssetTopic[]> => {
+export const getAssetTopicsUsingAssetId = async (assetId: Id): Promise<IAssetTopic[]> => {
 	const queryString = `SELECT asset_id AS "assetId",
 						topic_id AS "topicId", topic_ref AS "topicRef"
 						FROM platform.asset_topic
@@ -444,19 +445,19 @@ export const getAssetTopicsUsingAssetId = async (assetId: number): Promise<IAsse
 	return response.rows as IAssetTopic[];
 };
 
-export const getAssetTopicsByGroupsIdArray = async (groupsIdArray: number[]): Promise<IAssetTopic[]> => {
+export const getAssetTopicsByGroupsIdArray = async (groupsIdArray: Id[]): Promise<IAssetTopic[]> => {
 	const queryString = `SELECT asset_id AS "assetId",
 						topic_id AS "topicId", topic_ref AS "topicRef"
 						FROM platform.asset_topic
 						INNER JOIN platform.asset ON platform.asset.id = platform.asset_topic.asset_id
-						WHERE platform.asset.group_id = ANY($1::bigint[])
+						WHERE platform.asset.group_id = ANY($1::uuid[])
 						ORDER BY platform.asset_topic.asset_id ASC,
 						         platform.asset_topic.topic_id ASC;`;
 	const response = await readQuery(queryString, [groupsIdArray]);
 	return response.rows as IAssetTopic[];
 };
 
-export const getAssetTopicsByAssetId = async (assetId: number): Promise<IAssetTopic[]> => {
+export const getAssetTopicsByAssetId = async (assetId: Id): Promise<IAssetTopic[]> => {
 	const queryString = `SELECT asset_id AS "assetId",
 						topic_id AS "topicId", topic_ref AS "topicRef"
 						FROM platform.asset_topic
@@ -467,7 +468,7 @@ export const getAssetTopicsByAssetId = async (assetId: number): Promise<IAssetTo
 	return response.rows as IAssetTopic[];
 };
 
-export const getAssetTopicByAssetIdAndTopicRef = async (assetId: number, topicRef: string): Promise<IAssetTopic> => {
+export const getAssetTopicByAssetIdAndTopicRef = async (assetId: Id, topicRef: string): Promise<IAssetTopic> => {
 	const queryString = `SELECT asset_id AS "assetId",
 						topic_id AS "topicId", topic_ref AS "topicRef"
 						FROM platform.asset_topic
@@ -479,7 +480,7 @@ export const getAssetTopicByAssetIdAndTopicRef = async (assetId: number, topicRe
 	return response.rows[0] as IAssetTopic;
 };
 
-export const deleteAssetTopics = async (assetId: number): Promise<void> => {
+export const deleteAssetTopics = async (assetId: Id): Promise<void> => {
 	const queryString = `DELETE FROM platform.topic USING platform.asset_topic
 						WHERE platform.asset_topic.topic_id = platform.topic.id AND
 						platform.asset_topic.asset_id = $1;`;
@@ -487,7 +488,7 @@ export const deleteAssetTopics = async (assetId: number): Promise<void> => {
 };
 
 export const getAssetTopicsInfoFromByDTIdsArray = async (
-	digitalTwinIdsArray: number[]
+	digitalTwinIdsArray: Id[]
 ): Promise<IMqttDigitalTwinTopicInfo[]> => {
 	const response = await readQuery(
 		`SELECT platform.digital_twin.digital_twin_uid AS "digitalTwinUid",
@@ -500,7 +501,7 @@ export const getAssetTopicsInfoFromByDTIdsArray = async (
 		INNER JOIN platform.digital_twin ON platform.digital_twin.asset_id = platform.asset_topic.asset_id
 		INNER JOIN platform.topic ON platform.topic.id = platform.asset_topic.topic_id
 		INNER JOIN platform.group ON platform.topic.group_id = platform.group.id
-		WHERE platform.digital_twin.id = ANY($1::bigint[])
+		WHERE platform.digital_twin.id = ANY($1::uuid[])
 		ORDER BY platform.asset_topic.topic_id ASC;`,
 		[digitalTwinIdsArray]
 	);
@@ -508,7 +509,7 @@ export const getAssetTopicsInfoFromByDTIdsArray = async (
 	return response.rows as IMqttDigitalTwinTopicInfo[];
 };
 
-export const getAssetTopicsByDigitalTwinId = async (digitalTwinId: number): Promise<IDigitalTwinTopic[]> => {
+export const getAssetTopicsByDigitalTwinId = async (digitalTwinId: Id): Promise<IDigitalTwinTopic[]> => {
 	const queryString = `SELECT platform.digital_twin.id AS "digitalTwinId",
 						platform.asset_topic.topic_id AS "topicId", 
 						platform.asset_topic.topic_ref AS "topicRef"
@@ -522,13 +523,13 @@ export const getAssetTopicsByDigitalTwinId = async (digitalTwinId: number): Prom
 };
 
 // The sensors of some assets that give a position (a conceptual asset has none; docs/grafo_assets.md §18): "sensor_1 of Taxi 01"
-export const geolocationSensorsOfAssets = async (assetIds: number[]): Promise<string[]> => {
+export const geolocationSensorsOfAssets = async (assetIds: Id[]): Promise<string[]> => {
 	if (assetIds.length === 0) return [];
 	const result = await pool.query<{ sensorRef: string; description: string }>(
 		`SELECT s.sensor_ref AS "sensorRef", a.description
 		FROM platform.sensor s
 		JOIN platform.asset a ON a.id = s.asset_id
-		WHERE s.asset_id = ANY($1::bigint[]) AND ${measuresPositionSql("s")}
+		WHERE s.asset_id = ANY($1::uuid[]) AND ${measuresPositionSql("s")}
 		ORDER BY a.description, s.sensor_ref`,
 		[assetIds]
 	);
@@ -537,7 +538,7 @@ export const geolocationSensorsOfAssets = async (assetIds: number[]): Promise<st
 
 // Why a sensor cannot be on an asset: a conceptual asset (and its subassets, of its nature) has no position, so no sensor
 // that gives it (docs/grafo_assets.md §18). "" when it can.
-export const conceptualAssetSensorProblem = async (assetId: number, measurements: unknown): Promise<string> => {
+export const conceptualAssetSensorProblem = async (assetId: Id, measurements: unknown): Promise<string> => {
 	if (!measuresPosition(measurements)) return "";
 	const result = await pool.query<{ nature: string }>(`SELECT nature FROM platform.asset WHERE id = $1`, [assetId]);
 	if (result.rows[0]?.nature !== "conceptual") return "";
@@ -546,15 +547,15 @@ export const conceptualAssetSensorProblem = async (assetId: number, measurements
 
 // The subassets of a root follow its nature: a conceptual one loses its position, a physical one starts at its root's
 export const setNatureOfSubassets = async (
-	groupId: number,
-	subassetIds: number[],
+	groupId: Id,
+	subassetIds: Id[],
 	nature: "physical" | "conceptual",
 	longitude: number,
 	latitude: number
 ): Promise<void> => {
 	if (subassetIds.length === 0) return;
 	await pool.query(
-		`UPDATE platform.asset SET nature = $2, geolocation = $3, updated = NOW() WHERE id = ANY($1::bigint[])`,
+		`UPDATE platform.asset SET nature = $2, geolocation = $3, updated = NOW() WHERE id = ANY($1::uuid[])`,
 		[subassetIds, nature, nature === "conceptual" ? null : `(${longitude},${latitude})`]
 	);
 	for (const id of subassetIds) await announceAssetToPipelines("update", { id, groupId } as IAsset);

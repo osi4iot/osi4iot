@@ -1,8 +1,9 @@
+import type { Id } from "../../../types/id";
 import { RoleInGroupOption } from "./RoleInGroupOptions";
 
 export default interface IMembershipInGroups {
-	groupId: number;
-	orgId: number;
+	groupId: Id;
+	orgId: Id;
 	name: string;
 	acronym: string;
 	telegramInvitationLink: string;

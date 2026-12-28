@@ -13,7 +13,7 @@ import (
 
 // AssetState represents a row in the iot_data.assetState table
 type AssetState struct {
-	AccountId   int            `json:"-"` // the account of the group
+	AccountId   string         `json:"-"` // the account of the group
 	GroupUid    string         `json:"group_uid"`
 	AssetUid    string         `json:"asset_uid"`
 	State       map[string]any `json:"state"`
@@ -62,7 +62,7 @@ func execWithHistoryRoute(ctx context.Context, pool *pgxpool.Pool, upsert string
 		return err
 	}
 	var (
-		accountId   int64
+		accountId   string
 		stateJSON   []byte
 		changes     bool
 		snapshotDue bool
@@ -250,13 +250,13 @@ func mergedState(base string) string {
 // top level (e.g. status and state_description), and entries into a
 // section (alarms, machines; "" none; an entry nil removes it). The other
 // fields and entries are kept.
-func MergeAssetState(ctx context.Context, pool *pgxpool.Pool, accountId int, groupUid, assetUid string, fields map[string]any, section string, entries map[string]any) error {
+func MergeAssetState(ctx context.Context, pool *pgxpool.Pool, accountId string, groupUid, assetUid string, fields map[string]any, section string, entries map[string]any) error {
 	return MergeAssetStateBy(ctx, pool, accountId, groupUid, assetUid, fields, section, entries, "")
 }
 
 // MergeAssetStateBy is MergeAssetState saying who writes (the history:
 // "<digital twin uid>/<node uid>").
-func MergeAssetStateBy(ctx context.Context, pool *pgxpool.Pool, accountId int, groupUid, assetUid string, fields map[string]any, section string, entries map[string]any, writer string) error {
+func MergeAssetStateBy(ctx context.Context, pool *pgxpool.Pool, accountId string, groupUid, assetUid string, fields map[string]any, section string, entries map[string]any, writer string) error {
 	if fields == nil {
 		fields = map[string]any{}
 	}
@@ -335,7 +335,7 @@ func RemoveAssetStateEntries(ctx context.Context, pool *pgxpool.Pool, groupUid, 
 // section geolocation, replaced; the rest of the state kept).
 // keepRoute: a row of its route too (the root asset of the fleet keeps it:
 // RouteKept)
-func SetAssetGeolocation(ctx context.Context, pool *pgxpool.Pool, accountId int, groupUid, assetUid string, position map[string]any, writer string, keepRoute bool) error {
+func SetAssetGeolocation(ctx context.Context, pool *pgxpool.Pool, accountId string, groupUid, assetUid string, position map[string]any, writer string, keepRoute bool) error {
 	query := `
 		INSERT INTO iot_data.assetState AS a (group_uid, asset_uid, state, last_updated, account_id)
 		VALUES ($1, $2, jsonb_build_object($3::text, $4::jsonb), NOW(), $5)

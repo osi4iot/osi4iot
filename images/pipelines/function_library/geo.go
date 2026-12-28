@@ -716,7 +716,7 @@ func (g *Geo) ReadFromSlide(call goja.FunctionCall, vm *goja.Runtime) goja.Value
 	}
 	ctx, cancel := g.context()
 	defer cancel()
-	base := fmt.Sprintf("org_data/org_%d/group_%d/digitalTwin_%d/slides/%s/geo/%s", g.node.GetOrgId(), g.node.GetGroupId(),
+	base := fmt.Sprintf("org_data/org_%s/group_%s/digitalTwin_%s/slides/%s/geo/%s", g.node.GetOrgId(), g.node.GetGroupId(),
 		g.node.GetDigitalTwinId(), slide, name)
 	data, found, err := g.readObject(ctx, base+"/"+geo.ManifestFile)
 	if err != nil {

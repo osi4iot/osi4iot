@@ -5,9 +5,9 @@ import { setAnimationStatus, subscribeAnimationCommands } from "../Utils/viewerC
 
 const v = "0123456789abcdef";
 const topics = [
-    { topicRef: "dtm2sim", topicId: 1, natsSubject: "dtm2sim.Group_g.Topic_a" },
-    { topicRef: "sim2dtm", topicId: 2, natsSubject: "sim2dtm.Group_g.Topic_b" },
-    { topicRef: "dev2sim", topicId: 3, natsSubject: "dev2sim.Group_g.Topic_c" },
+    { topicRef: "dtm2sim", topicId: "1", natsSubject: "dtm2sim.Group_g.Topic_a" },
+    { topicRef: "sim2dtm", topicId: "2", natsSubject: "sim2dtm.Group_g.Topic_b" },
+    { topicRef: "dev2sim", topicId: "3", natsSubject: "dev2sim.Group_g.Topic_c" },
 ] as any[];
 
 // the messages that the twin's subjects bring, to a Viewer that shows the slide "s"

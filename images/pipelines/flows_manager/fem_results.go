@@ -86,8 +86,8 @@ const (
 // a frame of its canvas ("<slideId>:<frameId>":
 // slides/<slideId>/frames/<frameId>); that of its FEM model fem, or of the
 // FEM objects of its scene ("").
-func femResultsParquetPrefix(orgId, groupId, digitalTwinId int, slideId, fem string) string {
-	base := fmt.Sprintf("org_data/org_%d/group_%d/digitalTwin_%d", orgId, groupId, digitalTwinId)
+func femResultsParquetPrefix(orgId, groupId, digitalTwinId string, slideId, fem string) string {
+	base := fmt.Sprintf("org_data/org_%s/group_%s/digitalTwin_%s", orgId, groupId, digitalTwinId)
 	if slideId != "" {
 		slide, frame, inFrame := strings.Cut(slideId, ":")
 		base += "/slides/" + slide
@@ -156,7 +156,7 @@ func exportMcpS3Env(cfg config.AwsS3Config) {
 // complete set. The AI agents compare the versions to notice results
 // converted, updated or deleted after they started. err: the bucket (or
 // the admin API) could not be asked.
-func (fm *FlowsManager) FemResultsSets(ctx context.Context, orgId, groupId, digitalTwinId int, slideId string) ([]common.FemResultsSet, error) {
+func (fm *FlowsManager) FemResultsSets(ctx context.Context, orgId, groupId, digitalTwinId string, slideId string) ([]common.FemResultsSet, error) {
 	if fm.S3Client == nil || fm.S3BucketName == "" {
 		return nil, nil
 	}
@@ -189,7 +189,7 @@ func (fm *FlowsManager) FemResultsSets(ctx context.Context, orgId, groupId, digi
 // AddFemResultsInDigitalTwin turns the digital twin's FEM results JSON
 // into Parquet in the bucket, unless that is already done. Called on the
 // admin API's femResults "create" message.
-func (fm *FlowsManager) AddFemResultsInDigitalTwin(ctx context.Context, digitalTwinId int, slideId, fem string) error {
+func (fm *FlowsManager) AddFemResultsInDigitalTwin(ctx context.Context, digitalTwinId string, slideId, fem string) error {
 	digitalTwin := fm.GetDigitalTwin(digitalTwinId)
 	if digitalTwin == nil {
 		return common.ErrNotFound
@@ -198,7 +198,7 @@ func (fm *FlowsManager) AddFemResultsInDigitalTwin(ctx context.Context, digitalT
 	go func() {
 		defer common.Survive(fm.log, "FEM results")
 		if err := fm.processFemResults(context.WithoutCancel(ctx), digitalTwin, slideId, fem); err != nil {
-			fm.log.Errorf("FEM results of digital twin %d (slide %q, FEM model %q): %v", digitalTwinId, slideId, fem, err)
+			fm.log.Errorf("FEM results of digital twin %s (slide %q, FEM model %q): %v", digitalTwinId, slideId, fem, err)
 		}
 	}()
 	return nil
@@ -220,13 +220,13 @@ func (fm *FlowsManager) AddFemResultsInDigitalTwins(ctx context.Context) error {
 		for _, dt := range digitalTwins {
 			models, err := fm.Admin.GetSlideModels(bg, dt.GroupId, dt.Id)
 			if err != nil {
-				fm.log.Errorf("FEM results of digital twin %d: the slides with 3D models could not be read: %v", dt.Id, err)
+				fm.log.Errorf("FEM results of digital twin %s: the slides with 3D models could not be read: %v", dt.Id, err)
 				continue
 			}
 			for _, m := range models {
 				for _, fem := range femSources(m) {
 					if err := fm.processFemResults(bg, dt, m.SlideId, fem); err != nil {
-						fm.log.Errorf("FEM results of digital twin %d (slide %q, FEM model %q): %v", dt.Id, m.SlideId, fem, err)
+						fm.log.Errorf("FEM results of digital twin %s (slide %q, FEM model %q): %v", dt.Id, m.SlideId, fem, err)
 					}
 				}
 			}
@@ -237,7 +237,7 @@ func (fm *FlowsManager) AddFemResultsInDigitalTwins(ctx context.Context) error {
 
 // DeleteFemResultsInDigitalTwin removes the digital twin's Parquet FEM
 // results from the bucket. Idempotent: every replica may do it.
-func (fm *FlowsManager) DeleteFemResultsInDigitalTwin(digitalTwinId int, slideId, fem string) error {
+func (fm *FlowsManager) DeleteFemResultsInDigitalTwin(digitalTwinId string, slideId, fem string) error {
 	digitalTwin := fm.GetDigitalTwin(digitalTwinId)
 	if digitalTwin == nil {
 		return common.ErrNotFound
@@ -261,7 +261,7 @@ func (fm *FlowsManager) forgetSlideModel(ctx context.Context, dt *common.Digital
 		return common.ForgetFemSlideVersion(current)
 	})
 	if err != nil {
-		fm.log.Errorf("Error forgetting the 3D model of the slide %s of the digital twin %d: %v", slideId, dt.Id, err)
+		fm.log.Errorf("Error forgetting the 3D model of the slide %s of the digital twin %s: %v", slideId, dt.Id, err)
 	}
 }
 
@@ -304,9 +304,9 @@ func (fm *FlowsManager) processFemResults(ctx context.Context, dt *common.Digita
 	}
 
 	start := time.Now()
-	fm.log.Infof("Converting FEM results %s of digital twin %d (slide %q, FEM model %q) to Parquet", fileName, dt.Id, slideId, fem)
+	fm.log.Infof("Converting FEM results %s of digital twin %s (slide %q, FEM model %q) to Parquet", fileName, dt.Id, slideId, fem)
 
-	tmpDir, err := os.MkdirTemp("", fmt.Sprintf("femres_dt_%d_%s_%s_", dt.Id, strings.ReplaceAll(slideId, ":", "_"), fem))
+	tmpDir, err := os.MkdirTemp("", fmt.Sprintf("femres_dt_%s_%s_%s_", dt.Id, strings.ReplaceAll(slideId, ":", "_"), fem))
 	if err != nil {
 		return fmt.Errorf("error creating a temporary directory: %w", err)
 	}
@@ -358,7 +358,7 @@ func (fm *FlowsManager) processFemResults(ctx context.Context, dt *common.Digita
 		fm.log.Errorf("Error deleting the older Parquet FEM results: %v", err)
 	}
 
-	fm.log.Infof("FEM results of digital twin %d converted and uploaded to s3://%s/%s (took %v)",
+	fm.log.Infof("FEM results of digital twin %s converted and uploaded to s3://%s/%s (took %v)",
 		dt.Id, fm.S3BucketName, prefix, time.Since(start).Round(time.Millisecond))
 	return nil
 }
@@ -466,12 +466,12 @@ func (fm *FlowsManager) femResultsCurrent(ctx context.Context, prefix, fileName,
 // lockFemResults takes the digital twin's conversion lock in the leader
 // KV store. ok is false when another replica holds it. Without a KV store
 // (a single process in local mode) it always succeeds.
-func (fm *FlowsManager) lockFemResults(ctx context.Context, digitalTwinId int, slideId, fem string) (release func(), ok bool) {
+func (fm *FlowsManager) lockFemResults(ctx context.Context, digitalTwinId string, slideId, fem string) (release func(), ok bool) {
 	kv := fm.GetLeaderKvStore()
 	if kv == nil {
 		return func() {}, true
 	}
-	key := "femres_dt_" + strconv.Itoa(digitalTwinId)
+	key := "femres_dt_" + digitalTwinId
 	if slideId != "" {
 		// the keys of a KV store take no ":" (a frame's scope)
 		key += "_" + strings.ReplaceAll(slideId, ":", ".")

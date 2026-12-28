@@ -90,8 +90,8 @@ func validSkillName(name string) bool {
 
 func platformSkillsPrefix() string { return "platform_data/skills/" }
 
-func groupSkillsPrefix(orgId, groupId int) string {
-	return fmt.Sprintf("org_data/org_%d/group_%d/skills/", orgId, groupId)
+func groupSkillsPrefix(orgId, groupId string) string {
+	return fmt.Sprintf("org_data/org_%s/group_%s/skills/", orgId, groupId)
 }
 
 // skillObject is a file of a chosen skill in the bucket.
@@ -106,7 +106,7 @@ type skillObject struct {
 // listChosenSkills lists the files of the chosen skills that are in the
 // bucket, and the version of that set: it changes when a file is added,
 // changed or removed, or a skill appears or goes.
-func listChosenSkills(ctx context.Context, client *s3.Client, bucket string, orgId, groupId int, refs []aiAgentSkillRef) ([]skillObject, string, error) {
+func listChosenSkills(ctx context.Context, client *s3.Client, bucket string, orgId, groupId string, refs []aiAgentSkillRef) ([]skillObject, string, error) {
 	chosen := map[aiAgentSkillRef]bool{}
 	prefixes := map[string]string{} // scope -> prefix, for the scopes chosen
 	for _, r := range refs {

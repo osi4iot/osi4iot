@@ -8,23 +8,23 @@ export interface ContentsNode {
     key: string;
     kind: "group" | "folder" | "asset";
     name: string;
-    assetId?: number;
+    assetId?: Id;
     isSubasset?: boolean;
     children: ContentsNode[];
 }
 
 export interface ContentsGroup {
-    id: number;
+    id: Id;
     name: string;
 }
 
 // a conceptual root asset of a group whose graph could not be read: shown at the top of its group
 export interface ContentsAsset {
-    id: number;
-    groupId: number;
+    id: Id;
+    groupId: Id;
     description: string;
     assetUid: string;
-    parentAssetId?: number | null;
+    parentAssetId?: Id | null;
     nature?: string;
 }
 
@@ -58,7 +58,7 @@ export const contentsOfGraph = (graph: AssetGraph): ContentsNode[] => {
 // The whole tree: a node per group with conceptual assets (its graph when read; else its conceptual root assets)
 export const buildContents = (
     groups: ContentsGroup[],
-    graphs: ReadonlyMap<number, AssetGraph>,
+    graphs: ReadonlyMap<Id, AssetGraph>,
     assets: ContentsAsset[],
 ): ContentsNode[] => {
     const out: ContentsNode[] = [];

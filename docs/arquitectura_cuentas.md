@@ -359,6 +359,13 @@ anteriores.
 - **TimescaleDB:** todas las tablas de `iot_data`, y `rag.documents` y `rag.chunks`. La escriben pipelines y admin_api. Las
   de `observability` son de máquinas y servicios, que comparten todas las cuentas, y no la llevan.
 - **Nombres únicos por cuenta,** no en toda la plataforma: grupos, organizaciones, sitios y modelos.
+- **Ids: uuid v7** (2026-12-28). El `id` de cada tabla, y las columnas que apuntan a él, son `uuid` que da la base de
+  datos (`uuidv7()`, de PostgreSQL 18, también en el servicio único `postgres`): no se repiten entre plataformas ni entre
+  celdas (sección 10) y siguen el orden de creación. En TypeScript son `Id`, en Go `string`. Una ruta con un id mal
+  escrito responde 400. Conservan su contador las líneas del registro de un cálculo (`fem_job_log.id`).
+- **Uids aparte** (`group_uid`, `asset_uid`, `topic_uid`, `digital_twin_uid`…): los que van en los nombres de NATS y del
+  bucket. Son 32 cifras hexadecimales al azar, 128 bits (`utils/uid.ts`, `tools/newUid.ts`), y no uuid v7, que diría
+  cuándo se creó cada cosa.
 - **Contraseñas: argon2id** en formato PHC, que lleva sus parámetros y permite subirlos sin romper los hashes anteriores.
   Las verifican admin_api y auth_callout.
 
@@ -387,7 +394,7 @@ una sola no se pregunta; la última elegida se propone de nuevo; se cambia desde
 ### 14.5 Cómo se prueba
 
 - `utils/test_platform/run.sh`: una plataforma en contenedores, desde cero, y todas las rutas de admin_api con usuarios de
-  una cuenta sobre los datos de otra.
+  una cuenta sobre los datos de otra. En NATS se entra con contraseña y con el token de la sesión, como el navegador.
 - `pnpm test:schema` (admin_api): las reglas del esquema, en un PostgreSQL desechable.
 - **Falta** una plataforma real: pipelines con cuentas, los ficheros del bucket y el despliegue con la CLI.
 

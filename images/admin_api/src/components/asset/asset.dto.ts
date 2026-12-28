@@ -1,3 +1,5 @@
+import { IsId } from "../../utils/validators/isId";
+import type { Id } from "../../types/id";
 import { Type } from "class-transformer";
 import { IsArray, IsIn, IsNumber, IsObject, IsOptional, IsString, MaxLength, ValidateNested } from "class-validator";
 import CreateAssetTopicsRefDto from "./createAssetTopicsRef.dto";
@@ -10,12 +12,12 @@ class CreateAssetDto {
 
 	// The floor and the space it is in, of its group (docs/lugares_y_espacios.md); without them, those its position is in
 	@IsOptional()
-	@IsNumber()
-	public floorId?: number | null;
+	@IsId()
+	public floorId?: Id | null;
 
 	@IsOptional()
-	@IsNumber()
-	public spaceId?: number | null;
+	@IsId()
+	public spaceId?: Id | null;
 
 	// Its icon, and whether it moves (dynamic, with a marker on the map made from the icon) or not
 	@IsOptional()

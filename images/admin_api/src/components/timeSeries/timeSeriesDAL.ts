@@ -1,3 +1,4 @@
+import type { Id } from "../../types/id";
 import { readQuery } from "../../config/dbconfig";
 import { timescaledbReadQuery } from "../../config/timescaledb_config";
 import {
@@ -25,14 +26,14 @@ const STATE_SQL = {
 const keyOf = (series: SeriesRequest, key: string) => (series.assetId !== undefined ? key : `Topic_${key}`);
 
 export interface ISeriesSensor {
-	id: number;
+	id: Id;
 	description: string;
 	topicUid: string;
 	measurements: unknown;
 }
 
 // the sensors of the group among ids (the others are left out)
-export const getSeriesSensors = async (groupId: number, ids: number[]): Promise<ISeriesSensor[]> => {
+export const getSeriesSensors = async (groupId: Id, ids: Id[]): Promise<ISeriesSensor[]> => {
 	const result = await readQuery<ISeriesSensor>(
 		`SELECT platform.sensor.id, platform.sensor.description,
 		platform.topic.topic_uid AS "topicUid",
@@ -40,7 +41,7 @@ export const getSeriesSensors = async (groupId: number, ids: number[]): Promise<
 		FROM platform.sensor
 		INNER JOIN platform.asset ON platform.sensor.asset_id = platform.asset.id
 		INNER JOIN platform.topic ON platform.topic.id = platform.sensor.topic_id
-		WHERE platform.asset.group_id = $1 AND platform.sensor.id = ANY($2::bigint[])`,
+		WHERE platform.asset.group_id = $1 AND platform.sensor.id = ANY($2::uuid[])`,
 		[groupId, ids]
 	);
 	return result.rows;
@@ -124,7 +125,7 @@ export const getSeriesHistogram = async (
 };
 
 export interface ISeriesAsset {
-	id: number;
+	id: Id;
 	assetUid: string;
 	description: string;
 	// the history of its states is kept (status changes or copies)
@@ -132,9 +133,9 @@ export interface ISeriesAsset {
 }
 
 // the assets of the group among ids, with whether their states are kept
-export const getSeriesAssets = async (groupId: number, groupUid: string, ids: number[]): Promise<ISeriesAsset[]> => {
-	const assets = await readQuery<{ id: number; assetUid: string; description: string }>(
-		`SELECT id, asset_uid AS "assetUid", description FROM platform.asset WHERE group_id = $1 AND id = ANY($2::bigint[])`,
+export const getSeriesAssets = async (groupId: Id, groupUid: string, ids: Id[]): Promise<ISeriesAsset[]> => {
+	const assets = await readQuery<{ id: Id; assetUid: string; description: string }>(
+		`SELECT id, asset_uid AS "assetUid", description FROM platform.asset WHERE group_id = $1 AND id = ANY($2::uuid[])`,
 		[groupId, ids]
 	);
 	if (!assets.rows.length) return [];
@@ -144,5 +145,5 @@ export const getSeriesAssets = async (groupId: number, groupUid: string, ids: nu
 		[groupUid, assets.rows.map((a) => a.assetUid)]
 	).catch(() => ({ rows: [] as { assetUid: string; on: boolean }[] }));
 	const on = new Set(settings.rows.filter((r) => r.on).map((r) => r.assetUid as string));
-	return assets.rows.map((a) => ({ id: Number(a.id), assetUid: a.assetUid, description: a.description, historyOn: on.has(a.assetUid) }));
+	return assets.rows.map((a) => ({ id: a.id, assetUid: a.assetUid, description: a.description, historyOn: on.has(a.assetUid) }));
 };

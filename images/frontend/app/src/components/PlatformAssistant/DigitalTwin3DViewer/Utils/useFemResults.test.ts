@@ -54,7 +54,7 @@ const worker = (answer: unknown, url?: string) => {
 };
 
 // the same objects in every render, as the viewer gives them
-const twin = { groupId: 1, id: 2, digitalTwinUid: "dt" } as any;
+const twin = { groupId: "1", id: 2, digitalTwinUid: "dt" } as any;
 const renderer = {} as any;
 const opts = {} as any;
 const hook = (w: Worker) => renderHook(() => useFemResults(twin, renderer, opts, w, "chat", "m1"));

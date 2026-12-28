@@ -11,11 +11,11 @@ import (
 func TestUnderAndAssetPaths(t *testing.T) {
 	s, src := newTestService(t, nil)
 	root, line := "nd_root", "nd_line"
-	src.graph = &graphtext.Graph{GroupId: 7, Nodes: []graphtext.Node{
-		{NodeUid: root, Kind: "asset", Name: "Portal frame", AssetId: 1, AssetUid: "a1"},
+	src.graph = &graphtext.Graph{GroupId: "7", Nodes: []graphtext.Node{
+		{NodeUid: root, Kind: "asset", Name: "Portal frame", AssetId: "1", AssetUid: "a1"},
 		{NodeUid: line, Kind: "folder", Name: "Line 1", ParentUid: &root},
-		{NodeUid: "nd_pump", Kind: "asset", Name: "Pump", AssetId: 2, AssetUid: "a2", ParentUid: &line, IsSubasset: true},
-		{NodeUid: "nd_pump3", Kind: "asset", Name: "Pump", AssetId: 3, AssetUid: "a3", ParentUid: &root, IsSubasset: true},
+		{NodeUid: "nd_pump", Kind: "asset", Name: "Pump", AssetId: "2", AssetUid: "a2", ParentUid: &line, IsSubasset: true},
+		{NodeUid: "nd_pump3", Kind: "asset", Name: "Pump", AssetId: "3", AssetUid: "a3", ParentUid: &root, IsSubasset: true},
 	}}
 	code, out := post(t, s, "sensors", auth(s, map[string]any{"under": "Portal frame/Line 1"}))
 	sensors, _ := out["sensors"].([]any)
@@ -29,7 +29,7 @@ func TestUnderAndAssetPaths(t *testing.T) {
 		t.Fatalf("an unknown folder: %d", code)
 	}
 	// an asset by its path: the repeated name "Pump" is told apart by its folder
-	c := &call{Request: Request{GroupID: 7, DigitalTwinID: 70}, groupUid: "Group_test_7", dtAssetID: 1}
+	c := &call{Request: Request{GroupID: "7", DigitalTwinID: "70"}, groupUid: "Group_test_7", dtAssetID: "1"}
 	assets := s.groupAssets(c)
 	if a, err := resolveAsset(assets, "Line 1/Pump"); err != nil || a.Uid != "a2" {
 		t.Fatalf("by path: %+v %v", a, err)

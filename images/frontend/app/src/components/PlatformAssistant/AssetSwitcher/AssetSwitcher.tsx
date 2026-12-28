@@ -353,7 +353,7 @@ const twinTypeLabel = (type: string): string => {
 export interface AssetSwitcherProps {
     open: boolean;
     entries: SwitcherEntry[];
-    currentDigitalTwinId: number | null;
+    currentDigitalTwinId: Id | null;
     onClose: () => void;
     onOpenTwin: (entry: SwitcherEntry, twin: SwitcherTwin) => void;
     now?: number;
@@ -368,7 +368,7 @@ const FILTERS: { id: SwitcherFilter; label: string }[] = [
 const AssetSwitcher: FC<AssetSwitcherProps> = ({ open, entries, currentDigitalTwinId, onClose, onOpenTwin, now }) => {
     const [query, setQuery] = useState("");
     const [filter, setFilter] = useState<SwitcherFilter>("all");
-    const [activeAssetId, setActiveAssetId] = useState<number | null>(null);
+    const [activeAssetId, setActiveAssetId] = useState<Id | null>(null);
     const [activeTwinIndex, setActiveTwinIndex] = useState(0);
     const [focusTwins, setFocusTwins] = useState(false);
     const inputRef = useRef<HTMLInputElement>(null);

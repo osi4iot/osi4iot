@@ -25,7 +25,7 @@ export interface LoadedViewerImage {
     svg?: string;
 }
 
-const base = (what: string, groupId: number, digitalTwinId: number) => `${PROTOCOL}://${DOMAIN_NAME}/admin_api/digital_twin_${what}/${groupId}/${digitalTwinId}`;
+const base = (what: string, groupId: Id, digitalTwinId: Id) => `${PROTOCOL}://${DOMAIN_NAME}/admin_api/digital_twin_${what}/${groupId}/${digitalTwinId}`;
 
 export const isSvgName = (fileName: string) => /\.svg$/i.test(fileName);
 
@@ -43,7 +43,7 @@ export const viewerImageName = (name: string): string | null => {
     return `${stem || "image"}.${ext}`;
 };
 
-export const listViewerImages = async (groupId: number, digitalTwinId: number, { accessToken, refreshToken, authDispatch }: ApiAuth): Promise<ViewerImageInfo[]> => {
+export const listViewerImages = async (groupId: Id, digitalTwinId: Id, { accessToken, refreshToken, authDispatch }: ApiAuth): Promise<ViewerImageInfo[]> => {
     try {
         const response = await getAxiosInstance(refreshToken, authDispatch).get(`${base("file_list", groupId, digitalTwinId)}/${VIEWER_IMAGES_FOLDER}`, axiosAuth(accessToken) as any);
         return ((response.data ?? []) as ViewerImageInfo[]).map((f) => ({ ...f, fileName: f.fileName.split("/").pop() ?? f.fileName }));
@@ -52,7 +52,7 @@ export const listViewerImages = async (groupId: number, digitalTwinId: number, {
     }
 };
 
-export const uploadViewerImage = async (groupId: number, digitalTwinId: number, file: File, fileName: string, { accessToken, refreshToken, authDispatch }: ApiAuth): Promise<boolean> => {
+export const uploadViewerImage = async (groupId: Id, digitalTwinId: Id, file: File, fileName: string, { accessToken, refreshToken, authDispatch }: ApiAuth): Promise<boolean> => {
     if (file.size > VIEWER_IMAGE_MAX_BYTES) {
         toast.error(`${file.name}: an image must have at most 10 MB`);
         return false;
@@ -75,7 +75,7 @@ export const uploadViewerImage = async (groupId: number, digitalTwinId: number, 
     }
 };
 
-export const deleteViewerImage = async (groupId: number, digitalTwinId: number, fileName: string, { accessToken, refreshToken, authDispatch }: ApiAuth): Promise<boolean> => {
+export const deleteViewerImage = async (groupId: Id, digitalTwinId: Id, fileName: string, { accessToken, refreshToken, authDispatch }: ApiAuth): Promise<boolean> => {
     try {
         await getAxiosInstance(refreshToken, authDispatch).delete(
             `${base("delete_file", groupId, digitalTwinId)}/${VIEWER_IMAGES_FOLDER}/${encodeURIComponent(fileName)}`,
@@ -91,12 +91,12 @@ export const deleteViewerImage = async (groupId: number, digitalTwinId: number, 
 
 // the images read, by twin and name
 const loaded = new Map<string, Promise<LoadedViewerImage | null>>();
-const cacheKey = (groupId: number, digitalTwinId: number, fileName: string) => `${groupId}/${digitalTwinId}/${fileName}`;
+const cacheKey = (groupId: Id, digitalTwinId: Id, fileName: string) => `${groupId}/${digitalTwinId}/${fileName}`;
 
 // An image uploaded again (or removed) under the same name: the panels that show it read it again. Their
 // file name does not change, so without this they would keep what they had (e.g. "could not be read" for
 // the image a configuration names before it is uploaded) until the page is reloaded.
-type ViewerImageListener = (groupId: number, digitalTwinId: number, fileName: string) => void;
+type ViewerImageListener = (groupId: Id, digitalTwinId: Id, fileName: string) => void;
 const listeners = new Set<ViewerImageListener>();
 
 export const onViewerImageChange = (listener: ViewerImageListener): (() => void) => {
@@ -106,7 +106,7 @@ export const onViewerImageChange = (listener: ViewerImageListener): (() => void)
     };
 };
 
-const imageChanged = (groupId: number, digitalTwinId: number, fileName: string) => {
+const imageChanged = (groupId: Id, digitalTwinId: Id, fileName: string) => {
     loaded.delete(cacheKey(groupId, digitalTwinId, fileName));
     listeners.forEach((listener) => listener(groupId, digitalTwinId, fileName));
 };
@@ -117,7 +117,7 @@ const IMAGE_TYPES: Record<string, string> = { png: "image/png", jpg: "image/jpeg
 // they were the twin's, until the layout is saved for the group (they are uploaded then) or the edit is cancelled.
 const pending = new Map<string, LoadedViewerImage>();
 
-function dropPending(groupId: number, digitalTwinId: number, fileName: string) {
+function dropPending(groupId: Id, digitalTwinId: Id, fileName: string) {
     const key = cacheKey(groupId, digitalTwinId, fileName);
     const image = pending.get(key);
     if (!image) return;
@@ -125,7 +125,7 @@ function dropPending(groupId: number, digitalTwinId: number, fileName: string) {
     URL.revokeObjectURL(image.url);
 }
 
-export const isPendingViewerImage = (groupId: number, digitalTwinId: number, fileName: string) =>
+export const isPendingViewerImage = (groupId: Id, digitalTwinId: Id, fileName: string) =>
     pending.has(cacheKey(groupId, digitalTwinId, fileName));
 
 const imageBlob = (fileName: string, data: Uint8Array | Blob) => {
@@ -133,7 +133,7 @@ const imageBlob = (fileName: string, data: Uint8Array | Blob) => {
     return new Blob([data as BlobPart], { type: IMAGE_TYPES[ext] ?? "application/octet-stream" });
 };
 
-export const setPendingViewerImages = async (groupId: number, digitalTwinId: number, images: { fileName: string; data: Uint8Array }[] | null) => {
+export const setPendingViewerImages = async (groupId: Id, digitalTwinId: Id, images: { fileName: string; data: Uint8Array }[] | null) => {
     const prefix = `${groupId}/${digitalTwinId}/`;
     for (const [key, image] of Array.from(pending.entries())) {
         if (!key.startsWith(prefix)) continue;
@@ -153,7 +153,7 @@ export const setPendingViewerImages = async (groupId: number, digitalTwinId: num
 
 // Uploads the images of a configuration .zip to the twin (they replace the twin's with the same name); the names
 // of those that could not be uploaded
-export const uploadViewerImages = async (groupId: number, digitalTwinId: number, images: { fileName: string; data: Uint8Array }[], auth: ApiAuth): Promise<string[]> => {
+export const uploadViewerImages = async (groupId: Id, digitalTwinId: Id, images: { fileName: string; data: Uint8Array }[], auth: ApiAuth): Promise<string[]> => {
     const failed: string[] = [];
     for (const image of images) {
         const file = new File([imageBlob(image.fileName, image.data)], image.fileName);
@@ -163,7 +163,7 @@ export const uploadViewerImages = async (groupId: number, digitalTwinId: number,
 };
 
 // The bytes of an image of the twin (or pending), for the configuration .zip downloaded
-export const viewerImageBytes = async (groupId: number, digitalTwinId: number, fileName: string, auth: ApiAuth): Promise<Uint8Array | null> => {
+export const viewerImageBytes = async (groupId: Id, digitalTwinId: Id, fileName: string, auth: ApiAuth): Promise<Uint8Array | null> => {
     const image = await loadViewerImage(groupId, digitalTwinId, fileName, auth);
     if (!image) return null;
     try {
@@ -173,7 +173,7 @@ export const viewerImageBytes = async (groupId: number, digitalTwinId: number, f
     }
 };
 
-export const loadViewerImage = (groupId: number, digitalTwinId: number, fileName: string, { accessToken, refreshToken, authDispatch }: ApiAuth): Promise<LoadedViewerImage | null> => {
+export const loadViewerImage = (groupId: Id, digitalTwinId: Id, fileName: string, { accessToken, refreshToken, authDispatch }: ApiAuth): Promise<LoadedViewerImage | null> => {
     const key = cacheKey(groupId, digitalTwinId, fileName);
     const waiting = pending.get(key);
     if (waiting) return Promise.resolve(waiting);

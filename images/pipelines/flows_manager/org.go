@@ -6,7 +6,6 @@ import (
 	"pipelines/common"
 	leader_election "pipelines/leader_election"
 	"pipelines/telegram"
-	"strconv"
 	"strings"
 	"time"
 )
@@ -20,8 +19,8 @@ func (fm *FlowsManager) GetOrgs() []*common.Org {
 	return orgs
 }
 
-func (fm *FlowsManager) GetOrg(orgId int) *common.Org {
-	orgIdStr := strconv.Itoa(orgId)
+func (fm *FlowsManager) GetOrg(orgId string) *common.Org {
+	orgIdStr := orgId
 	if org, ok := fm.Orgs.Load(orgIdStr); ok {
 		return org.(*common.Org)
 	}
@@ -29,14 +28,14 @@ func (fm *FlowsManager) GetOrg(orgId int) *common.Org {
 }
 
 func (fm *FlowsManager) AddOrg(ctx context.Context, org *common.Org) {
-	orgIdStr := strconv.Itoa(org.Id)
+	orgIdStr := org.Id
 	if _, ok := fm.Orgs.Load(orgIdStr); !ok {
 		if org.TelegramEnabled && org.TelegramBotToken != "" {
 			orgLeaderElector := fm.CreateOrgLeaderElector(org)
 			telegramBot := fm.StartTelegramBot(ctx, org, orgLeaderElector)
 			if telegramBot != nil {
 				org.TelegramListener = telegramBot
-				orgIdStr := strconv.Itoa(org.Id)
+				orgIdStr := org.Id
 				fm.Orgs.Store(orgIdStr, org)
 			}
 		} else {
@@ -45,7 +44,7 @@ func (fm *FlowsManager) AddOrg(ctx context.Context, org *common.Org) {
 		}
 		fm.Orgs.Store(orgIdStr, org)
 	} else {
-		fm.log.Error("Org with ID %d already exists", org.Id)
+		fm.log.Error("Org with ID %s already exists", org.Id)
 	}
 }
 
@@ -55,8 +54,8 @@ func (fm *FlowsManager) AddOrgs(ctx context.Context, orgs []*common.Org) {
 	}
 }
 
-func (fm *FlowsManager) DeleteOrg(ctx context.Context, orgId int) error {
-	var mlModelsToDelete []int
+func (fm *FlowsManager) DeleteOrg(ctx context.Context, orgId string) error {
+	var mlModelsToDelete []string
 	fm.MLModels.Range(func(key, value interface{}) bool {
 		if mlModel, ok := value.(*common.MLModel); ok {
 			if mlModel.OrgId == orgId {
@@ -66,11 +65,11 @@ func (fm *FlowsManager) DeleteOrg(ctx context.Context, orgId int) error {
 		return true
 	})
 	for _, mlModelId := range mlModelsToDelete {
-		mlModelIdStr := strconv.Itoa(mlModelId)
+		mlModelIdStr := mlModelId
 		fm.MLModels.Delete(mlModelIdStr)
 	}
 
-	var groupsToDelete []int
+	var groupsToDelete []string
 	fm.Groups.Range(func(key, value interface{}) bool {
 		if group, ok := value.(*common.Group); ok {
 			if group.OrgId == orgId {
@@ -80,12 +79,12 @@ func (fm *FlowsManager) DeleteOrg(ctx context.Context, orgId int) error {
 		return true
 	})
 	for _, groupId := range groupsToDelete {
-		groupIdStr := strconv.Itoa(groupId)
+		groupIdStr := groupId
 		fm.Groups.Delete(groupIdStr)
 		fm.DeleteGroup(ctx, groupId)
 	}
 
-	var digitalTwinsToDelete []int
+	var digitalTwinsToDelete []string
 	fm.DigitalTwins.Range(func(key, value interface{}) bool {
 		if digitalTwin, ok := value.(*common.DigitalTwin); ok {
 			if digitalTwin.OrgId == orgId {
@@ -98,16 +97,16 @@ func (fm *FlowsManager) DeleteOrg(ctx context.Context, orgId int) error {
 		fm.DeleteDigitalTwin(ctx, digitalTwinId)
 	}
 
-	orgIdStr := strconv.Itoa(orgId)
+	orgIdStr := orgId
 	if value, ok := fm.Orgs.Load(orgIdStr); ok {
 		org := value.(*common.Org)
 		if org.TelegramListener != nil {
 			org.TelegramListener.Stop()
-			fm.log.Infof("Stopped Telegram bot for Org %d", org.Id)
+			fm.log.Infof("Stopped Telegram bot for Org %s", org.Id)
 		}
 		if org.LeaderElector != nil {
 			org.LeaderElector.Stop(ctx)
-			fm.log.Infof("Stopped Leader Elector for Org %d", org.Id)
+			fm.log.Infof("Stopped Leader Elector for Org %s", org.Id)
 		}
 		fm.Orgs.Delete(orgIdStr)
 	}
@@ -116,7 +115,7 @@ func (fm *FlowsManager) DeleteOrg(ctx context.Context, orgId int) error {
 }
 
 func (fm *FlowsManager) UpdateOrg(ctx context.Context, org *common.Org) error {
-	orgIdStr := strconv.Itoa(org.Id)
+	orgIdStr := org.Id
 	value, ok := fm.Orgs.Load(orgIdStr)
 	if !ok {
 		return common.ErrNotFound
@@ -154,17 +153,17 @@ func (fm *FlowsManager) UpdateOrg(ctx context.Context, org *common.Org) error {
 					if dt.Pipeline != nil && dt.Pipeline.HasTelegramListenNodesData() {
 						err := dt.Pipeline.CreateTelegramListenNodes(ctx, org)
 						if err != nil {
-							fm.log.Errorf("Failed to create Telegram listen nodes for Digital Twin %d: %v", dt.Id, err)
+							fm.log.Errorf("Failed to create Telegram listen nodes for Digital Twin %s: %v", dt.Id, err)
 						}
 						dt.Pipeline.Start(ctx, false)
 					}
 				}
-				fm.log.Infof("Started Telegram bot for Org %d", org.Id)
+				fm.log.Infof("Started Telegram bot for Org %s", org.Id)
 			} else {
 				orgLeaderElector.Stop(ctx)
 				org.LeaderElector = nil
 				org.TelegramListener = nil
-				fm.log.Errorf("Failed to start Telegram bot for Org %d", org.Id)
+				fm.log.Errorf("Failed to start Telegram bot for Org %s", org.Id)
 			}
 		} else {
 			org.TelegramListener = nil
@@ -198,7 +197,7 @@ func (fm *FlowsManager) CreateOrgLeaderElector(org *common.Org) *leader_election
 		fm.log,
 	)
 	if err != nil {
-		fm.log.Error("Error creating leader elector for Org %d: %v", org.Id, err)
+		fm.log.Error("Error creating leader elector for Org %s: %v", org.Id, err)
 		return nil
 	}
 
@@ -261,11 +260,11 @@ func (fm *FlowsManager) StopTelegramBots(ctx context.Context) {
 		org := value.(*common.Org)
 		if org.TelegramListener != nil {
 			org.TelegramListener.Stop()
-			fm.log.Infof("Stopped Telegram bot for Org %d", org.Id)
+			fm.log.Infof("Stopped Telegram bot for Org %s", org.Id)
 		}
 		if org.LeaderElector != nil {
 			org.LeaderElector.Stop(ctx)
-			fm.log.Infof("Stopped Leader Elector for Org %d", org.Id)
+			fm.log.Infof("Stopped Leader Elector for Org %s", org.Id)
 		}
 		return true
 	})
@@ -274,17 +273,17 @@ func (fm *FlowsManager) StopTelegramBots(ctx context.Context) {
 func (fm *FlowsManager) StartTelegramBot(ctx context.Context, org *common.Org, orgLeaderElector *leader_election.LeaderElector) *telegram.OrgListener {
 	err := orgLeaderElector.Start(ctx)
 	if err != nil {
-		fm.log.Errorf("Failed to start leader elector for Org %d: %v", org.Id, err)
+		fm.log.Errorf("Failed to start leader elector for Org %s: %v", org.Id, err)
 		return nil
 	}
 
 	telegramBot := fm.CreateOrgTelegramListerner(org, orgLeaderElector)
 	if telegramBot != nil {
 		telegramBot.Start(ctx)
-		fm.log.Infof("Started Telegram bot for Org %d", org.Id)
+		fm.log.Infof("Started Telegram bot for Org %s", org.Id)
 	} else {
 		orgLeaderElector.Stop(ctx)
-		fm.log.Errorf("Failed to create Telegram bot for Org %d", org.Id)
+		fm.log.Errorf("Failed to create Telegram bot for Org %s", org.Id)
 		return nil
 	}
 

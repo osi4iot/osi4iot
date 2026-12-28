@@ -18,7 +18,7 @@ interface GeoAssetMarkerProps {
     openAsset: (asset: IAsset) => boolean;
     own: OrgPlaces | undefined;
     // its site: that of the floor it starts in, or the main one of its organization
-    siteId: number | null;
+    siteId: Id | null;
     selectPlace: (site: IBuilding | null, floor: IFloor | null) => void;
     groups: IGroupManaged[];
     digitalTwinsState: IDigitalTwinState[];

@@ -424,7 +424,7 @@ const EditOrganization: FC<EditOrganizationProps> = ({ organizations, refreshOrg
                                 </FormSection>
                                 <DetailsSection
                                     details={[
-                                        { label: "Id", value: orgId },
+                                        { label: "Id", value: orgId, copy: true },
                                         { label: "Org hash", value: organizations[orgRowIndex].orgHash, copy: true },
                                         { label: "Address", value: addressText(organizations[orgRowIndex]) },
                                     ]}

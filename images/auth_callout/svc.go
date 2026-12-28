@@ -9,9 +9,9 @@ import (
 )
 
 type Service struct {
-	ID          int64     `json:"id"`
+	ID          string    `json:"id"`
 	SvcHash     string    `json:"svc_hash"`
-	GroupId     int64     `json:"group_id"`
+	GroupId     string    `json:"group_id"`
 	Name        string    `json:"name"`
 	Description string    `json:"description"`
 	Created     time.Time `json:"created"`
@@ -20,7 +20,7 @@ type Service struct {
 
 func (m *AuthModel) GetServiceByHash(svcHash string) (*Service, error) {
 	svc := &Service{}
-	queryString := `SELECT id, COALESCE(svc_hash, ''), COALESCE(group_id, 0), COALESCE(name, ''), COALESCE(description, ''),
+	queryString := `SELECT id, COALESCE(svc_hash, ''), COALESCE(group_id::text, ''), COALESCE(name, ''), COALESCE(description, ''),
 	COALESCE(created, to_timestamp(0)), COALESCE(updated, to_timestamp(0))
 	FROM platform.nats_service 
 	WHERE svc_hash = $1`
@@ -40,9 +40,9 @@ func (m *AuthModel) GetServiceByHash(svcHash string) (*Service, error) {
 	return svc, nil
 }
 
-func (m *AuthModel) GetServicesByGroupID(groupId int64) ([]*Service, error) {
+func (m *AuthModel) GetServicesByGroupID(groupId string) ([]*Service, error) {
 	svcs := []*Service{}
-	queryString := `SELECT id, COALESCE(svc_hash, ''), COALESCE(group_id, 0), COALESCE(name, ''), COALESCE(description, ''),
+	queryString := `SELECT id, COALESCE(svc_hash, ''), COALESCE(group_id::text, ''), COALESCE(name, ''), COALESCE(description, ''),
 	COALESCE(created, to_timestamp(0)), COALESCE(updated, to_timestamp(0))
 	FROM platform.nats_service 
 	WHERE group_id = $1`

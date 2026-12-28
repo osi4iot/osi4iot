@@ -16,9 +16,9 @@ import (
 // ParquetFile represents a .parquet file found in S3.
 type ParquetFile struct {
 	Key        string
-	OrgID      int64
-	GroupID    int64
-	AssetID    int64
+	OrgID      string
+	GroupID    string
+	AssetID    string
 	FolderName string
 	Version    int
 	Date       time.Time
@@ -27,9 +27,9 @@ type ParquetFile struct {
 }
 
 // parquetPattern validates and extracts groups from the full path.
-// Example: org_data/org_1/group_2/asset_5/folder=telemetry/version=2/year=2024/month=03/day=15/1710504000.parquet
+// Example: org_data/org_<id>/group_<id>/asset_<id>/folder=telemetry/version=2/year=2024/month=03/day=15/1710504000.parquet
 var parquetPattern = regexp.MustCompile(
-	`^org_data/org_(\d+)/group_(\d+)/asset_(\d+)/folder=([^/]+)/version=(\d+)/year=(\d{4})/month=(\d{2})/day=(\d{2})/(\d+)\.parquet$`,
+	`^org_data/org_([0-9a-f-]{36})/group_([0-9a-f-]{36})/asset_([0-9a-f-]{36})/folder=([^/]+)/version=(\d+)/year=(\d{4})/month=(\d{2})/day=(\d{2})/(\d+)\.parquet$`,
 )
 
 // ListParquetFiles returns all .parquet files that match
@@ -39,7 +39,7 @@ func ListParquetFiles(
 	log *logger.Logger,
 	client *s3.Client,
 	bucket string,
-	orgID, groupID, assetID int64,
+	orgID, groupID, assetID string,
 	folderName string,
 	version int,
 ) ([]ParquetFile, error) {
@@ -88,9 +88,9 @@ func ListParquetFiles(
 // buildPrefix builds the S3 search prefix.
 // If version == 0, the prefix ends after folderName
 // to retrieve all versions.
-func buildPrefix(orgID, groupID, assetID int64, folderName string, version int) string {
+func buildPrefix(orgID, groupID, assetID string, folderName string, version int) string {
 	base := fmt.Sprintf(
-		"org_data/org_%d/group_%d/asset_%d/folder=%s/",
+		"org_data/org_%s/group_%s/asset_%s/folder=%s/",
 		orgID, groupID, assetID, folderName,
 	)
 	if version == 0 {
@@ -123,23 +123,8 @@ func parseParquetKey(key string) (ParquetFile, error) {
 		dst  *int64
 	}{}
 
-	var orgID, groupID, assetID, version, year, month, day, unixTS int64
+	var version, year, month, day, unixTS int64
 	fields = append(fields,
-		struct {
-			raw  string
-			name string
-			dst  *int64
-		}{m[1], "org", &orgID},
-		struct {
-			raw  string
-			name string
-			dst  *int64
-		}{m[2], "group", &groupID},
-		struct {
-			raw  string
-			name string
-			dst  *int64
-		}{m[3], "asset", &assetID},
 		struct {
 			raw  string
 			name string
@@ -186,9 +171,9 @@ func parseParquetKey(key string) (ParquetFile, error) {
 
 	return ParquetFile{
 		Key:        key,
-		OrgID:      orgID,
-		GroupID:    groupID,
-		AssetID:    assetID,
+		OrgID:      m[1],
+		GroupID:    m[2],
+		AssetID:    m[3],
 		FolderName: m[4],
 		Version:    int(version),
 		Date:       date,
@@ -202,7 +187,7 @@ func AggregateParquetFiles(
 	log *logger.Logger,
 	client *s3.Client,
 	bucket string,
-	orgID, groupID, assetID int64,
+	orgID, groupID, assetID string,
 	folderName string,
 	version int,
 ) (common.S3FolderStats, error) {
@@ -232,12 +217,12 @@ func SyncS3Stats(
 	log *logger.Logger,
 	s3Client *s3.Client,
 	bucket string,
-	rowID int, // id of the active row in s3_folder
-	orgID, groupID, assetID int64,
+	rowID string, // id of the active row in s3_folder
+	orgID, groupID, assetID string,
 	folderName string,
 	version int,
 	parquetSchema []byte, // current schema jsonb
-	updateAssetS3FolderStats func(ctx context.Context, groupId int, assetId int, folderName string, stats common.S3FolderStats) error,
+	updateAssetS3FolderStats func(ctx context.Context, groupId string, assetId string, folderName string, stats common.S3FolderStats) error,
 ) error {
 
 	agg, err := AggregateParquetFiles(
@@ -255,9 +240,9 @@ func SyncS3Stats(
 	}
 
 	// Update stats in Postgres (SCD2 update that may create a new version).
-	err = updateAssetS3FolderStats(ctx, int(groupID), int(assetID), folderName, agg)
+	err = updateAssetS3FolderStats(ctx, groupID, assetID, folderName, agg)
 	if err != nil {
-		return fmt.Errorf("updating s3_folder (id=%d): %w", rowID, err)
+		return fmt.Errorf("updating s3_folder (id=%s): %w", rowID, err)
 	}
 
 	return nil

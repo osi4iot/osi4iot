@@ -23,11 +23,11 @@ export const useOrgsManagedOptionToShow = (): string => {
 	return useOrgsManagedStore((state) => state.orgsManagedOptionToShow);
 };
 
-export const useOrgManagedIdToCreateOrgUsers = (): number => {
+export const useOrgManagedIdToCreateOrgUsers = (): Id => {
 	return useOrgsManagedStore((state) => state.orgManagedIdToCreateOrgUsers);
 };
 
-export const useOrgManagedIdToRemoveAllOrgUsers = (): number => {
+export const useOrgManagedIdToRemoveAllOrgUsers = (): Id => {
 	return useOrgsManagedStore((state) => state.orgManagedIdToRemoveAllOrgUsers);
 };
 

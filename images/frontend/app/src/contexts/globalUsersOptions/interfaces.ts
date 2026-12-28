@@ -4,13 +4,13 @@ export interface GlobalUsersDispatch {
 
 export interface GlobalUsersContextProps {
 	globalUsersOptionToShow: string;
-	globalUserIdToEdit: number;
+	globalUserIdToEdit: Id;
 	globalUserRowIndexToEdit: number;
 }
 
 export interface GlobalUsersActionPayload {
 	globalUsersOptionToShow: string;
-	globalUserIdToEdit: number;
+	globalUserIdToEdit: Id;
 	globalUserRowIndexToEdit: number;
 }
 
@@ -25,7 +25,7 @@ export interface IGlobalUsersOptionToShow {
 }
 
 export interface IGlobalUserIdToEdit {
-	globalUserIdToEdit: number;
+	globalUserIdToEdit: Id;
 }
 
 export interface IGlobalUserRowIndexToEdit {

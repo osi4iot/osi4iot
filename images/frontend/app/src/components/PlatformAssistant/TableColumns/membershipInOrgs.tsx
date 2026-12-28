@@ -1,5 +1,5 @@
 export interface IMembershipInOrgs {
-	id: number;
+	id: Id;
 	name: string;
 	acronym: string;
 	address: string;

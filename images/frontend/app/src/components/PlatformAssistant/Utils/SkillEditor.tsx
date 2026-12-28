@@ -160,7 +160,7 @@ const AddFileRow = styled.div`
 
 interface SkillEditorProps {
     scope: SkillScope;
-    groupId?: number;
+    groupId?: Id;
     // Absent: a new skill (suggestedName: its starting name, e.g. a duplicate's).
     name?: string;
     suggestedName?: string;

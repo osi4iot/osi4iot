@@ -35,7 +35,7 @@ export interface Http {
     config: (type?: string) => object;
 }
 
-export const downloadAsset = (groupId: number, asset: { id: number; name: string }, { http, config }: Http): Promise<void> =>
+export const downloadAsset = (groupId: Id, asset: { id: Id; name: string }, { http, config }: Http): Promise<void> =>
     withToast(
         `Preparing the file of ${asset.name}…`,
         async (step) => {
@@ -58,7 +58,7 @@ export const downloadAsset = (groupId: number, asset: { id: number; name: string
         (reason) => `${asset.name} could not be downloaded: ${reason}`,
     );
 
-export const uploadTwinOfFile = (groupId: number, asset: { id: number; name: string }, read: ReadAssetFile, { http, config }: Http): Promise<void> =>
+export const uploadTwinOfFile = (groupId: Id, asset: { id: Id; name: string }, read: ReadAssetFile, { http, config }: Http): Promise<void> =>
     withToast(
         `Loading the digital twin of ${asset.name}…`,
         async (step) => {

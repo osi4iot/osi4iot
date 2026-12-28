@@ -20,20 +20,20 @@ export const isVirtualAsset = (asset: { context?: string } | undefined): boolean
     asset?.context === "group" || asset?.context === "organization";
 
 interface AssetLike {
-    id: number;
-    groupId: number;
+    id: Id;
+    groupId: Id;
     context?: string;
 }
 
 interface DigitalTwinLike {
-    assetId: number;
+    assetId: Id;
 }
 
 // What exists of the control room of a kind in a group: nothing, its asset without its digital twin, or both
 export const controlRoomStatus = (
     assets: AssetLike[],
     digitalTwins: DigitalTwinLike[],
-    groupId: number,
+    groupId: Id,
     context: ControlRoomContext,
 ): "none" | "asset" | "ready" => {
     const asset = assets.find((a) => a.groupId === groupId && a.context === context);
@@ -47,7 +47,7 @@ const Ready = styled.span`
     white-space: nowrap;
 `;
 
-const ControlRoomButton: FC<{ groupId: number; context: ControlRoomContext }> = ({ groupId, context }) => {
+const ControlRoomButton: FC<{ groupId: Id; context: ControlRoomContext }> = ({ groupId, context }) => {
     const { accessToken, refreshToken } = useAuthState();
     const authDispatch = useAuthDispatch();
     const assets = useTable("assets") as unknown as AssetLike[];
@@ -81,10 +81,10 @@ const ControlRoomButton: FC<{ groupId: number; context: ControlRoomContext }> = 
 };
 
 // The overview of an organization (Organization admin → Orgs managed): the button of its default group
-export const OrgOverviewButton: FC<{ orgId: number }> = ({ orgId }) => {
-    const groups = useTable("groups") as unknown as { id: number; orgId: number; isOrgDefaultGroup: unknown }[];
+export const OrgOverviewButton: FC<{ orgId: Id }> = ({ orgId }) => {
+    const groups = useTable("groups") as unknown as { id: Id; orgId: Id; isOrgDefaultGroup: unknown }[];
     const defaultGroup = groups.find(
-        (g) => Number(g.orgId) === Number(orgId) && (g.isOrgDefaultGroup === true || g.isOrgDefaultGroup === "Default"),
+        (g) => g.orgId === orgId && (g.isOrgDefaultGroup === true || g.isOrgDefaultGroup === "Default"),
     );
     if (!defaultGroup) return <span style={{ color: "#9aa1aa" }}>…</span>;
     return <ControlRoomButton groupId={defaultGroup.id} context="organization" />;

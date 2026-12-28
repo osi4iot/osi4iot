@@ -231,8 +231,8 @@ const stateTone = (state: string) =>
 const State: FC<{ state: string }> = ({ state }) => <b style={{ color: stateTone(state).fg }}>{femJobStateText(state)}</b>;
 
 interface Twin {
-    groupId: number;
-    digitalTwinId: number;
+    groupId: Id;
+    digitalTwinId: Id;
     auth: ApiAuth;
     paused: boolean;
 }
@@ -269,7 +269,7 @@ const useFemJobs = ({ groupId, digitalTwinId, auth, paused }: Twin) => {
 };
 
 // the log of a job, which follows its end while it is at the end. Mounted once per job (key).
-export const FemJobLog: FC<{ job: FemJob; groupId: number; auth: ApiAuth; paused?: boolean; fill?: boolean }> = ({
+export const FemJobLog: FC<{ job: FemJob; groupId: Id; auth: ApiAuth; paused?: boolean; fill?: boolean }> = ({
     job,
     groupId,
     auth,
@@ -362,8 +362,8 @@ export const FemJobLog: FC<{ job: FemJob; groupId: number; auth: ApiAuth; paused
 };
 
 export interface FemRunnerPanelProps {
-    groupId: number;
-    digitalTwinId: number;
+    groupId: Id;
+    digitalTwinId: Id;
     auth: ApiAuth;
     // an Editor of the group
     canCancel: boolean;

@@ -10,24 +10,24 @@ vi.mock("../../../contexts/authContext", () => ({ useAuthState: () => auth, useA
 const plan = { type: "FeatureCollection", features: [{}] };
 const tables: Record<string, unknown[]> = {
     buildings: [
-        { id: 1, name: "Main hall", kind: "building" },
-        { id: 2, name: "Yard", kind: "land" },
-        { id: 3, name: "Of others", kind: "building" },
+        { id: "1", name: "Main hall", kind: "building" },
+        { id: "2", name: "Yard", kind: "land" },
+        { id: "3", name: "Of others", kind: "building" },
     ],
     floors: [
-        { id: 10, buildingId: 1, floorNumber: 0, name: "Ground", geoJsonData: plan },
-        { id: 20, buildingId: 2, floorNumber: 0, name: null, geoJsonData: plan },
+        { id: "10", buildingId: "1", floorNumber: 0, name: "Ground", geoJsonData: plan },
+        { id: "20", buildingId: "2", floorNumber: 0, name: null, geoJsonData: plan },
     ],
     spaces: [
-        { id: 100, floorId: 10, buildingId: 1, name: "Lab", featureIndex: 1 },
-        { id: 101, floorId: 10, buildingId: 1, name: "Store", featureIndex: 2 },
+        { id: "100", floorId: "10", buildingId: "1", name: "Lab", featureIndex: 1 },
+        { id: "101", floorId: "10", buildingId: "1", name: "Store", featureIndex: 2 },
     ],
 };
-const groups = [{ id: 7, orgId: 1, name: "G", acronym: "G" }];
+const groups = [{ id: "7", orgId: "1", name: "G", acronym: "G" }];
 vi.mock("../../../state", () => ({ useTable: (name: string) => tables[name] ?? [], reloadTable: vi.fn() }));
 vi.mock("react-toastify", () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() } }));
 vi.mock("../Utils/FloorPlan", () => ({
-    default: (p: { spaces: { id: number; name: string }[]; selected: Set<number>; onSelect?: (id: number) => void }) => (
+    default: (p: { spaces: { id: Id; name: string }[]; selected: Set<Id>; onSelect?: (id: Id) => void }) => (
         <>
             {p.spaces.map((s) => (
                 <button type="button" key={s.id} onClick={() => p.onSelect?.(s.id)}>{`${s.name} ${p.selected.has(s.id) ? "in" : "out"}`}</button>
@@ -55,7 +55,7 @@ const urlOf = (call: unknown[]) => String(call[0]).split("/admin_api/")[1];
 beforeEach(() => {
     Object.values(http).forEach((f) => f.mockReset());
     http.get.mockImplementation(async (url: string) =>
-        String(url).includes("group_places") ? { data: { mode: "restricted", places: [{ spaceId: 100 }] } } : { data: { buildingIds: [1, 2], mainBuildingId: 1 } },
+        String(url).includes("group_places") ? { data: { mode: "restricted", places: [{ spaceId: "100" }] } } : { data: { buildingIds: ["1", "2"], mainBuildingId: "1" } },
     );
 });
 
@@ -65,7 +65,7 @@ describe("the Places field", () => {
         const Form = () => {
             const [value, setValue] = useState<GroupPlaces>({ mode: "all", places: [] });
             seen(value);
-            return <GroupPlacesField orgId={1} value={value} onChange={setValue} />;
+            return <GroupPlacesField orgId="1" value={value} onChange={setValue} />;
         };
         await act(async () => void render(<Form />));
         // with all of them the plan is only seen
@@ -75,19 +75,19 @@ describe("the Places field", () => {
         expect(screen.queryByText("Of others")).toBeNull();
         expect(screen.getByText("Choose at least one site, floor or space")).toBeTruthy();
         fireEvent.click(screen.getByText("Lab out"));
-        expect(seen).toHaveBeenLastCalledWith({ mode: "restricted", places: [{ spaceId: 100 }] });
+        expect(seen).toHaveBeenLastCalledWith({ mode: "restricted", places: [{ spaceId: "100" }] });
         expect((screen.getByLabelText("Main hall") as HTMLInputElement).indeterminate).toBe(true);
         fireEvent.click(screen.getByLabelText("Yard"));
-        expect(seen).toHaveBeenLastCalledWith({ mode: "restricted", places: [{ spaceId: 100 }, { buildingId: 2 }] });
+        expect(seen).toHaveBeenLastCalledWith({ mode: "restricted", places: [{ spaceId: "100" }, { buildingId: "2" }] });
         // the plan of a land without spaces does not hide the other
         fireEvent.click(screen.getByText("Lab in"));
-        expect(seen).toHaveBeenLastCalledWith({ mode: "restricted", places: [{ buildingId: 2 }] });
+        expect(seen).toHaveBeenLastCalledWith({ mode: "restricted", places: [{ buildingId: "2" }] });
     });
 });
 
 describe("the form of a group", () => {
     const open = async () => {
-        await act(async () => void render(<EditGroup groups={groups as never} orgsManagedTable={[{ id: 1, acronym: "O" }] as never} backToTable={vi.fn()} refreshGroups={vi.fn()} />));
+        await act(async () => void render(<EditGroup groups={groups as never} orgsManagedTable={[{ id: "1", acronym: "O" }] as never} backToTable={vi.fn()} refreshGroups={vi.fn()} />));
     };
     const submit = () => act(async () => void fireEvent.submit(document.querySelector("form")!));
 
@@ -104,7 +104,7 @@ describe("the form of a group", () => {
         http.patch.mockResolvedValue({ data: { message: "ok" } });
         await submit();
         expect(urlOf(http.put.mock.calls[1])).toBe("group_places/1/7");
-        expect(http.put.mock.calls[1][1]).toEqual({ mode: "restricted", places: [{ spaceId: 101 }], confirm: true });
+        expect(http.put.mock.calls[1][1]).toEqual({ mode: "restricted", places: [{ spaceId: "101" }], confirm: true });
         expect(urlOf(http.patch.mock.calls[0])).toBe("group/1/id/7");
         expect(http.patch.mock.calls[0][1]).not.toHaveProperty("floorNumber");
     });

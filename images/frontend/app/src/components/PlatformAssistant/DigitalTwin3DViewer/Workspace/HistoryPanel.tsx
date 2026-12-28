@@ -326,8 +326,8 @@ const ActionButton = styled.button<{ $tone?: "primary" | "danger" | "plain" }>`
 
 export interface HistoryPanelProps {
     kind: HistoryPanelKind;
-    groupId: number;
-    digitalTwinId: number;
+    groupId: Id;
+    digitalTwinId: Id;
     api: HistoryPanelApi;
     // the page is not shown (the Pipeline view): no requests
     paused?: boolean;

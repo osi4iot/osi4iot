@@ -4,7 +4,7 @@ import { IBuilding } from "../TableColumns/buildingsColumns";
 import { IFloor } from "../TableColumns/floorsColumns";
 import { ISpace } from "../TableColumns/spaces";
 
-export type GroupPlace = { buildingId: number } | { floorId: number } | { spaceId: number };
+export type GroupPlace = { buildingId: Id } | { floorId: Id } | { spaceId: Id };
 
 export interface GroupPlaces {
     mode: "all" | "restricted";
@@ -12,9 +12,9 @@ export interface GroupPlaces {
 }
 
 export interface GroupPlacesRow extends GroupPlaces {
-    groupId: number;
+    groupId: Id;
     // those of its organization
-    siteIds: number[];
+    siteIds: Id[];
 }
 
 export interface PlaceTree {
@@ -44,11 +44,11 @@ export const markOfSite = (tree: PlaceTree, places: GroupPlace[], site: IBuildin
     return tree.floors.some((f) => f.buildingId === site.id && markOfFloor(tree, places, f) !== "none") ? "some" : "none";
 };
 
-const floorsOf = (tree: PlaceTree, siteId: number) => tree.floors.filter((f) => f.buildingId === siteId);
-const spacesOf = (tree: PlaceTree, floorId: number) => tree.spaces.filter((s) => s.floorId === floorId);
+const floorsOf = (tree: PlaceTree, siteId: Id) => tree.floors.filter((f) => f.buildingId === siteId);
+const spacesOf = (tree: PlaceTree, floorId: Id) => tree.spaces.filter((s) => s.floorId === floorId);
 
 // without a site and what is in it
-const withoutSite = (tree: PlaceTree, places: GroupPlace[], siteId: number): GroupPlace[] => {
+const withoutSite = (tree: PlaceTree, places: GroupPlace[], siteId: Id): GroupPlace[] => {
     const inside: GroupPlace[] = [
         { buildingId: siteId },
         ...floorsOf(tree, siteId).map((f) => ({ floorId: f.id })),

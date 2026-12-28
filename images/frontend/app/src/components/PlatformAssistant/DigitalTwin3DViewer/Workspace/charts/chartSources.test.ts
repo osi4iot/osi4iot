@@ -65,31 +65,31 @@ describe("live series of the Time series charts", () => {
             bucketSeconds: 1,
             series: query.series.map((s: any) => ({ ...s, label: s.field, units: "-", sensor: "x", points: [[10_000, 1, 1, 1, 1, 1, 1, 1]] })),
         }));
-        const fetch = combineFetchSeries(server, { assetId: 7, buffer, slideId: () => "s1" });
+        const fetch = combineFetchSeries(server, { assetId: "7", buffer, slideId: () => "s1" });
         const result = await fetch(
             {
-                groupId: 1,
+                groupId: "1",
                 from: 0,
                 to: 20_000,
                 points: 100,
                 series: [
-                    { sensorId: 0, field: "load", sensor: "@live:dtm2sim" },
-                    { sensorId: 3, field: "temp" },
-                    { sensorId: 0, field: "kpi.oee", sensor: "@assetState" },
+                    { sensorId: "", field: "load", sensor: "@live:dtm2sim" },
+                    { sensorId: "3", field: "temp" },
+                    { sensorId: "", field: "kpi.oee", sensor: "@assetState" },
                 ],
             },
             new AbortController().signal,
         );
         expect(server.mock.calls[0][0].series).toEqual([
-            { sensorId: 3, field: "temp" },
-            { sensorId: 0, assetId: 7, field: "kpi.oee" },
+            { sensorId: "3", field: "temp" },
+            { sensorId: "", assetId: "7", field: "kpi.oee" },
         ]);
         expect(result.series.map((s) => s.field)).toEqual(["load", "temp", "kpi.oee"]);
         expect(result.series[0]).toMatchObject({ live: true, sensor: "Live · dtm2sim", points: [[10_000, 5, 4, 6, 2, 10, 6, 4]] });
         // only live series: admin_api is not asked; a histogram of their own
         server.mockClear();
         const bins = await fetch(
-            { groupId: 1, from: 0, to: 20_000, points: 100, histogram: { bins: 2 }, series: [{ sensorId: 0, field: "load", sensor: "@live:dtm2sim" }] },
+            { groupId: "1", from: 0, to: 20_000, points: 100, histogram: { bins: 2 }, series: [{ sensorId: "", field: "load", sensor: "@live:dtm2sim" }] },
             new AbortController().signal,
         );
         expect(server).not.toHaveBeenCalled();
@@ -100,7 +100,7 @@ describe("live series of the Time series charts", () => {
         ]);
         // a twin without an asset: no history
         const noAsset = await combineFetchSeries(server, { slideId: () => null })(
-            { groupId: 1, from: 0, to: 1, points: 10, series: [{ sensorId: 0, field: "kpi.oee", sensor: "@assetState" }] },
+            { groupId: "1", from: 0, to: 1, points: 10, series: [{ sensorId: "", field: "kpi.oee", sensor: "@assetState" }] },
             new AbortController().signal,
         );
         expect(noAsset.series[0]).toMatchObject({ historyOff: true, points: [] });

@@ -6,13 +6,13 @@ import (
 )
 
 type Org struct {
-	ID                int64     `json:"id"`
+	ID                string    `json:"id"`
 	Name              string    `json:"name"`
 	City              string    `json:"city"`
 	Country           string    `json:"country"`
 	Acronym           string    `json:"acronym"`
 	Role              string    `json:"role"`
-	BuildingID        int64     `json:"building_id"`
+	BuildingID        string    `json:"building_id"`
 	OrgHash           string    `json:"org_hash"`
 	NATSAccessControl string    `json:"nats_access_control"`
 	Created           time.Time `json:"created"`
@@ -21,7 +21,7 @@ type Org struct {
 
 // GetOrgsManagedByUserId are the organizations the user administers: as their administrator or as that of their account
 // (the view org_admin)
-func (m *AuthModel) GetOrgsManagedByUserId(userId int) ([]Org, error) {
+func (m *AuthModel) GetOrgsManagedByUserId(userId string) ([]Org, error) {
 	var orgs []Org
 	// city and country are those of the organization's building (as admin_api reads them); without them the
 	// query returned 7 columns for the 9 destinations of the Scan, and every organization administrator got no
@@ -30,7 +30,7 @@ func (m *AuthModel) GetOrgsManagedByUserId(userId int) ([]Org, error) {
 	COALESCE(platform.org.acronym, ''), COALESCE(platform.org.role, ''),
 	COALESCE(platform.building.city, '') AS city,
 	COALESCE(platform.building.country, '') AS country,
-	COALESCE(platform.org.building_id, 0) AS "buildingId", COALESCE(platform.org.org_hash, '') AS "orgHash",
+	COALESCE(platform.org.building_id::text, '') AS "buildingId", COALESCE(platform.org.org_hash, '') AS "orgHash",
 	COALESCE(platform.org.nats_access_control, 'None') AS "natsAccessControl"
 	FROM platform.org
 	INNER JOIN platform.org_admin ON platform.org.id = platform.org_admin.org_id

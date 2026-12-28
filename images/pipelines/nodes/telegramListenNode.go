@@ -49,13 +49,13 @@ var TelegramCommands = []TelegramCommand{
 func CreateTelegramListenNode(node common.NodeData, fm common.Manager, p common.Pipeline, org *common.Org) (*TelegramListenNode, error) {
 	telegramEnabled := org.TelegramEnabled
 	if !telegramEnabled {
-		return nil, fmt.Errorf("Telegram integration is not enabled for organization %d", org.Id)
+		return nil, fmt.Errorf("Telegram integration is not enabled for organization %s", org.Id)
 	}
 
 	telegramListener := org.TelegramListener
 	botToken := org.TelegramBotToken
 	if telegramListener == nil || botToken == "" {
-		return nil, fmt.Errorf("Telegram listener or bot token not configured for organization %d", org.Id)
+		return nil, fmt.Errorf("Telegram listener or bot token not configured for organization %s", org.Id)
 	}
 
 	chatIDStr, ok := node.Settings["chatId"].(string)
@@ -364,7 +364,7 @@ func (n *TelegramListenNode) CreateAssetStatesTableImage(log *logger.Logger) []b
 	groupId := n.Pipeline.GetGroupId()
 	group := n.Fm.GetGroup(groupId)
 	if group == nil {
-		log.Errorf("Group with ID %d not found for TelegramListenNode %s", groupId, n.NodeUid)
+		log.Errorf("Group with ID %s not found for TelegramListenNode %s", groupId, n.NodeUid)
 		return nil
 	}
 
@@ -406,13 +406,13 @@ func (n *TelegramListenNode) CreateAssetCardImage(asset *common.Asset, log *logg
 
 	group := n.Fm.GetGroup(n.Pipeline.GetGroupId())
 	if group == nil {
-		log.Errorf("Group with ID %d not found for TelegramListenNode %s", n.Pipeline.GetGroupId(), n.NodeUid)
+		log.Errorf("Group with ID %s not found for TelegramListenNode %s", n.Pipeline.GetGroupId(), n.NodeUid)
 		return nil
 	}
 
 	org := n.Fm.GetOrg(group.OrgId)
 	if org == nil {
-		log.Errorf("Organization with ID %d not found for TelegramListenNode %s", group.OrgId, n.NodeUid)
+		log.Errorf("Organization with ID %s not found for TelegramListenNode %s", group.OrgId, n.NodeUid)
 		return nil
 	}
 
@@ -422,7 +422,7 @@ func (n *TelegramListenNode) CreateAssetCardImage(asset *common.Asset, log *logg
 			{Label: "Status", Value: assetStatus},
 			{Label: "Asset UID", Value: asset.AssetUid},
 			{Label: "Type", Value: asset.AssetType},
-			{Label: "Building Id", Value: fmt.Sprintf("%d", org.BuildingId)},
+			{Label: "Building Id", Value: fmt.Sprintf("%s", org.BuildingId)},
 			{Label: "Floor", Value: fmt.Sprintf("%d", group.FloorNumber)},
 			{Label: "Latitude", Value: fmt.Sprintf("%.16f", asset.Latitude)},
 			{Label: "Longitude", Value: fmt.Sprintf("%.16f", asset.Longitude)},

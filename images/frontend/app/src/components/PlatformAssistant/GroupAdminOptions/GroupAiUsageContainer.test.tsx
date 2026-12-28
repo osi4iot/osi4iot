@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { GroupUsage, GroupUsageCard, usedPercent } from "./GroupAiUsageContainer";
 
 const usage = (over: Partial<GroupUsage>): GroupUsage => ({
-    groupId: 2,
+    groupId: "2",
     name: "Demo",
     acronym: "DEMO",
     month: "2026-11",

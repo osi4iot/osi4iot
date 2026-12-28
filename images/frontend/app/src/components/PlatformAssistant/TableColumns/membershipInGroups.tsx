@@ -1,6 +1,6 @@
 export interface IMembershipInGroups {
-	groupId: number;
-	orgId: number;
+	groupId: Id;
+	orgId: Id;
 	name: string;
 	acronym: string;
 	telegramInvitationLink: string;

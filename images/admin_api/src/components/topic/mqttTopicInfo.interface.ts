@@ -1,5 +1,6 @@
+import type { Id } from "../../types/id";
 export default interface IMqttTopicInfo {
-	topicId: number;
+	topicId: Id;
 	topicType: string;
 	groupHash: string;
 	topicHash: string;

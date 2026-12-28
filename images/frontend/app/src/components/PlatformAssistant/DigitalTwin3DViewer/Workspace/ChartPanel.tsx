@@ -86,7 +86,7 @@ const formatWindow = (seconds: number) => (seconds % 60 === 0 ? `${seconds / 60}
 export const useChartData = (
     panel: WorkspacePanel,
     options: ChartSeriesOption[],
-    groupId: number,
+    groupId: Id,
     pageRange: TimeRange,
     refreshTick: number,
     fetchSeries: FetchSeries,
@@ -123,7 +123,7 @@ export const useChartData = (
     const auto = Math.min(MAX_POINTS, Math.max(MIN_POINTS, Math.round(width / (settings.viz === "barchart" ? 24 : 2))));
     const points = panel.maxDataPoints ?? (Math.round(auto / 20) * 20 || 300);
     const query = useMemo(
-        () => found.map(({ sensorId, field, index, sensor }) => ({ sensorId, field, index, ...(sensorId === 0 ? { sensor } : {}) })),
+        () => found.map(({ sensorId, field, index, sensor }) => ({ sensorId, field, index, ...(sensorId === "" ? { sensor } : {}) })),
         [found],
     );
     const queryKey = JSON.stringify(query);
@@ -212,7 +212,7 @@ export const useChartData = (
 
 export interface ChartPanelProps {
     panel: WorkspacePanel;
-    groupId: number;
+    groupId: Id;
     options: ChartSeriesOption[];
     fetchSeries: FetchSeries;
     // the range of the page and its refresh tick (a new number: ask again)

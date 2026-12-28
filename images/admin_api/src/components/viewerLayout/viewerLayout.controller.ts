@@ -9,8 +9,9 @@
 // or whose 3D Model panel it no longer has (slideModels.ts): the answer names them (removedSlideModels).
 //
 // The viewer itself (digital_twin_data) is opened by group administrators, so reading needs the same rights.
+import { newRouter } from "../../types/id";
 import { removeGeoOfSlides, removedGeoSlides } from "../digitalTwin/geoSets";
-import { Router, NextFunction, Response } from "express";
+import { NextFunction, Response } from "express";
 import IController from "../../interfaces/controller.interface";
 import digitalTwinAndGroupExist from "../../middleware/digitalTwinAndGroupExist.middleware";
 import { groupViewerAuth, groupEditorAuth } from "../../middleware/auth.middleware";
@@ -30,7 +31,7 @@ type Req = IRequestWithDigitalTwinAndGroup & { user?: { login?: string; name?: s
 class ViewerLayoutController implements IController {
 	public path = "/viewer_layout";
 
-	public router = Router();
+	public router = newRouter();
 
 	constructor() {
 		this.initializeRoutes();
@@ -45,7 +46,7 @@ class ViewerLayoutController implements IController {
 
 	// the twin must belong to the group of the URL
 	private checkTwinOfGroup = (req: Req, res: Response): void => {
-		if (Number(req.digitalTwin.groupId) !== Number(req.group.id)) {
+		if (req.digitalTwin.groupId !== req.group.id) {
 			throw new HttpException(req, res, 404, "The digital twin does not belong to this group");
 		}
 	};
@@ -82,7 +83,7 @@ class ViewerLayoutController implements IController {
 	private getLayout = async (req: Req, res: Response, next: NextFunction): Promise<void> => {
 		try {
 			this.checkTwinOfGroup(req, res);
-			const row = await getViewerLayout(Number(req.group.id), Number(req.digitalTwin.id));
+			const row = await getViewerLayout(req.group.id, req.digitalTwin.id);
 			res.status(200).send(row ?? { layout: null });
 		} catch (error) {
 			next(error);
@@ -95,16 +96,16 @@ class ViewerLayoutController implements IController {
 			const layout = validateViewerLayout(req.body?.layout);
 			if (typeof layout === "string") throw new HttpException(req, res, 400, layout);
 			const user: { login?: string; name?: string; email?: string } = req.user ?? {};
-			const previous = (await getViewerLayout(Number(req.group.id), Number(req.digitalTwin.id)))?.layout ?? null;
+			const previous = (await getViewerLayout(req.group.id, req.digitalTwin.id))?.layout ?? null;
 			const row = await saveViewerLayout(
-				Number(req.group.id),
-				Number(req.digitalTwin.id),
+				req.group.id,
+				req.digitalTwin.id,
 				layout,
 				user.login || user.name || user.email || ""
 			);
 			const removedSlideModels = await this.removeModelsOfLayout(req, previous, layout);
 			// the simulators of the slides may have their own formats: the schemas of sim2dtm and dtm2sim follow them
-			await refreshTopicsMessageSchema(await topicIdsOfDigitalTwin(Number(req.digitalTwin.id)));
+			await refreshTopicsMessageSchema(await topicIdsOfDigitalTwin(req.digitalTwin.id));
 			res.status(200).send({
 				...row,
 				removedSlideModels,
@@ -118,10 +119,10 @@ class ViewerLayoutController implements IController {
 	private deleteLayout = async (req: Req, res: Response, next: NextFunction): Promise<void> => {
 		try {
 			this.checkTwinOfGroup(req, res);
-			const previous = (await getViewerLayout(Number(req.group.id), Number(req.digitalTwin.id)))?.layout ?? null;
-			await deleteViewerLayout(Number(req.group.id), Number(req.digitalTwin.id));
+			const previous = (await getViewerLayout(req.group.id, req.digitalTwin.id))?.layout ?? null;
+			await deleteViewerLayout(req.group.id, req.digitalTwin.id);
 			const removedSlideModels = await this.removeModelsOfLayout(req, previous, null);
-			await refreshTopicsMessageSchema(await topicIdsOfDigitalTwin(Number(req.digitalTwin.id)));
+			await refreshTopicsMessageSchema(await topicIdsOfDigitalTwin(req.digitalTwin.id));
 			res.status(200).send({ layout: null, removedSlideModels, message: "The viewer is back to the automatic layout" });
 		} catch (error) {
 			next(error);

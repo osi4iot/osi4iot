@@ -1,5 +1,7 @@
+import type { Id } from "../../types/id";
+import { newRouter } from "../../types/id";
 import { accountsAdministeredBy, getAccounts } from "../account/accountDAL";
-import { Router, NextFunction, Request, Response } from "express";
+import { NextFunction, Request, Response } from "express";
 import passport from "passport";
 import jwt from "jsonwebtoken";
 import HttpException from "../../exceptions/HttpException";
@@ -69,7 +71,7 @@ interface ILoginOutput {
 class AuthenticationController implements IController {
 	public path = "/auth";
 
-	public router = Router();
+	public router = newRouter();
 
 	constructor() {
 		this.initializeRoutes();
@@ -363,7 +365,7 @@ class AuthenticationController implements IController {
 	};
 
 	private disableRefreshTokenById = async (req: IRequestWithUser, res: Response, next: NextFunction): Promise<void> => {
-		const refreshTokenId = parseInt(req.params.refreshTokenId, 10);
+		const refreshTokenId = req.params.refreshTokenId;
 		try {
 			const message = await deleteRefreshTokenById(refreshTokenId);
 			const logInfoMessage = `The access token for username=${req.user.login} has been deleted.`
@@ -408,7 +410,7 @@ class AuthenticationController implements IController {
 				const groupsManagedByUser = await getGroupsManagedByUserId(req.user.id);
 				const allGroupsManagedByUser = [...groupsManagedByUser];
 				const groupsIdArray = [];
-				let orgIdsArray: number[] = [];
+				let orgIdsArray: Id[] = [];
 				if (organizationsManagedByUser.length) {
 					componentsManaged.userRole = "OrgAdmin";
 					componentsManaged.numOrganizationsManaged = organizationsManagedByUser.length;
@@ -446,7 +448,7 @@ class AuthenticationController implements IController {
 
 
 	private disableUsersRefreshToken = async (req: IRequestWithUser, res: Response, next: NextFunction): Promise<void> => {
-		const userId = parseInt(req.params.userId, 10);
+		const userId = req.params.userId;
 		try {
 			const message = await deleteUserRefreshTokens(userId);
 			res.status(200).json({ message });

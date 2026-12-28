@@ -5,7 +5,7 @@ import ReadMobileGeolocation from "./ReadingMobileGeolocation";
 import { IMobileTopic } from "../components/PlatformAssistant/TableColumns/topicsColumns";
 
 const topic = (assetUid: string, sensorType: string, sensorDescription: string): IMobileTopic => ({
-    id: 1,
+    id: "1",
     orgAcronym: "ORG",
     groupAcronym: "G1",
     assetDescription: "Pump with phone",

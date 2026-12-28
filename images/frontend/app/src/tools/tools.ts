@@ -238,7 +238,7 @@ export interface IMeshNode {
         clipMaxValue: number;
         clipMinValue: number;
         sensorRef: string;
-        sensorId: number;
+        sensorId: Id;
         topicRef: string;
         description: string;
         payloadKey: string;
@@ -247,7 +247,7 @@ export interface IMeshNode {
         units: string;
         dashboardRefresh: string;
         dashboardTimeWindow: string;
-        topicId: number;
+        topicId: Id;
     };
 }
 

@@ -10,7 +10,7 @@ import { EventHistoryView, formatEventTime, formatEventValue, viewColumn } from 
 export interface IAlarmHistoryEvent {
     time: string;
     eventId: string;
-    digitalTwinId: number | null;
+    digitalTwinId: Id | null;
     digitalTwinUid: string;
     digitalTwinDescription: string;
     assetUid: string;

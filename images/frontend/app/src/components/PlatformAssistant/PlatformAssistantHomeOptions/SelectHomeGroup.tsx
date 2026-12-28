@@ -10,9 +10,9 @@ import { CardSort, CardView } from "../Utils/CardList";
 import { CARD_COLORS, roleTag } from "../Utils/cardModel";
 import SelectCards from "../Utils/SelectCards";
 
-const ALL = 0;
+const ALL = "";
 interface Item {
-    id: number;
+    id: Id;
     group: IGroupManaged | null;
 }
 
@@ -36,7 +36,7 @@ const SelectHomeGroup: FC<SelectHomeGroupProps> = ({ groups, selected, onAccept,
     useAssetStates(states);
     const items: Item[] = [{ id: ALL, group: null }, ...groups.map((group) => ({ id: group.id, group }))];
     const card = ({ group }: Item): CardView => {
-        const of = <T extends { groupId: number }>(rows: T[]) => (group ? rows.filter((row) => row.groupId === group.id) : rows);
+        const of = <T extends { groupId: Id }>(rows: T[]) => (group ? rows.filter((row) => row.groupId === group.id) : rows);
         const state = statusTag(findOutStatus(of(states.digitalTwinsState), of(states.sensorsState)));
         return {
             title: group?.name ?? "All the groups",

@@ -298,7 +298,7 @@ func sensorFields(s *common.Sensor) []Field {
 	return fields
 }
 
-func newSensorInfo(s *common.Sensor, assets map[int]*common.Asset, dtAssetID int) SensorInfo {
+func newSensorInfo(s *common.Sensor, assets map[string]*common.Asset, dtAssetID string) SensorInfo {
 	info := SensorInfo{
 		Uid:           s.SensorUid,
 		Ref:           s.SensorRef,

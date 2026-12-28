@@ -23,10 +23,10 @@ const GroupMembersContainer: FC<GroupMembersContainerProps> = ({ groupMembers, r
     }, [groupMembersDispatch])
 
     const groupsManaged = useTable("groupsManaged");
-    const groupNames = useMemo(() => new Map(groupsManaged.map((g) => [Number(g.id), g.name])), [groupsManaged]);
+    const groupNames = useMemo(() => new Map(groupsManaged.map((g) => [g.id, g.name])), [groupsManaged]);
     const filters = useMemo(
         () => [
-            ...optionFilter("Group", "All the groups", groupMembers, (m) => m.groupId, (m) => groupNames.get(Number(m.groupId)) ?? `Group ${m.groupId}`),
+            ...optionFilter("Group", "All the groups", groupMembers, (m) => m.groupId, (m) => groupNames.get(m.groupId) ?? `Group ${m.groupId}`),
             ...optionFilter("Role", "All the roles", groupMembers, (m) => m.roleInGroup),
         ],
         [groupMembers, groupNames],
@@ -36,7 +36,7 @@ const GroupMembersContainer: FC<GroupMembersContainerProps> = ({ groupMembers, r
             const person = personCard(m);
             return {
                 ...person,
-                lines: [...(person.lines ?? []), { icon: <Users size={14} />, text: groupNames.get(Number(m.groupId)) }],
+                lines: [...(person.lines ?? []), { icon: <Users size={14} />, text: groupNames.get(m.groupId) }],
                 tags: m.roleInGroup ? [roleTag(m.roleInGroup)] : [],
                 actions: (
                     <>

@@ -358,9 +358,9 @@ const EditMlModel: FC<EditMlModelProps> = ({ mlModels, backToTable, refreshMlMod
                                             </FormSection>
                                             <DetailsSection
                                                 details={[
-                                                    { label: "Id", value: mLModelId },
-                                                    { label: "Group id", value: groupId },
-                                                    { label: "Organization id", value: mlModels[mlModelRowIndex].orgId },
+                                                    { label: "Id", value: mLModelId, copy: true },
+                                                    { label: "Group", value: group.name },
+                                                    { label: "Organization", value: organization.name },
                                                 ]}
                                             />
                                         </ControlsContainer>

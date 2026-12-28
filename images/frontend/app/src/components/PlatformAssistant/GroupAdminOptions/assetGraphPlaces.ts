@@ -13,13 +13,13 @@ import { AssetGraph, GraphEdge, GraphNode, byPosition, isConceptualNode, isContr
 // one level of the place of an asset, from the site down
 export interface PlaceLevel {
     place: "site" | "land" | "floor" | "space";
-    id: number;
+    id: Id;
     name: string;
     // among its siblings: the number of a floor
     order: number;
 }
 
-export type AssetPlaces = ReadonlyMap<number, PlaceLevel[]>;
+export type AssetPlaces = ReadonlyMap<Id, PlaceLevel[]>;
 
 export interface PlaceTables {
     assets: IAsset[];
@@ -39,11 +39,11 @@ export const placesOfAssets = ({ assets, sites, floors, spaces }: PlaceTables): 
     const siteById = new Map(sites.map((s) => [s.id, s]));
     const floorById = new Map(floors.map((f) => [f.id, f]));
     const spaceById = new Map(spaces.map((s) => [s.id, s]));
-    const out = new Map<number, PlaceLevel[]>();
+    const out = new Map<Id, PlaceLevel[]>();
     for (const a of assets) {
         if (a.nature === "conceptual" || (a.context && a.context !== "asset")) continue;
         let space = a.spaceId ? spaceById.get(a.spaceId) : undefined;
-        let floor = floorById.get(a.floorId ?? space?.floorId ?? -1);
+        let floor = floorById.get(a.floorId ?? space?.floorId ?? "");
         let site = floor && siteById.get(floor.buildingId);
         if (!site && a.geolocationMode !== "dynamic" && (a.latitude || a.longitude)) {
             const point = [a.longitude, a.latitude];
@@ -73,7 +73,7 @@ const hasPlace = (n: GraphNode): boolean => n.kind === "asset" && !n.isSubasset 
 
 export const withPlaces = (graph: AssetGraph, places: AssetPlaces): AssetGraph => {
     if (places.size === 0) return graph;
-    const levelsOf = (n: GraphNode) => (n.assetId === undefined ? undefined : places.get(Number(n.assetId)));
+    const levelsOf = (n: GraphNode) => (n.assetId === undefined ? undefined : places.get(n.assetId));
     // the folders (null: the top) that hold an asset with a place: there, those without one are together
     const placed = new Set(graph.nodes.filter((n) => hasPlace(n) && levelsOf(n)).map((n) => n.parentUid));
     if (placed.size === 0) return graph;

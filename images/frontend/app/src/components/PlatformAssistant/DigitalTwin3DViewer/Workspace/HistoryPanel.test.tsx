@@ -22,9 +22,9 @@ const api = (over: Partial<HistoryPanelApi> = {}): HistoryPanelApi => ({
 describe("History panel", () => {
     it("shows the active alarms of the twin with their state", async () => {
         const a = api();
-        render(<HistoryPanel kind="alarms" groupId={3} digitalTwinId={9} api={a} now={() => NOW} />);
+        render(<HistoryPanel kind="alarms" groupId="3" digitalTwinId="9" api={a} now={() => NOW} />);
         expect(await screen.findByText("Tower acceleration")).toBeInTheDocument();
-        expect(a.load).toHaveBeenCalledWith("alarms", 3, 9, expect.anything());
+        expect(a.load).toHaveBeenCalledWith("alarms", "3", "9", expect.anything());
         expect(screen.getByRole("tab", { name: /Active/ })).toHaveTextContent("2");
         expect(screen.getByText("1 unacknowledged · 1 acknowledged")).toBeInTheDocument();
         expect(screen.getByText("Unacknowledged")).toBeInTheDocument();
@@ -33,7 +33,7 @@ describe("History panel", () => {
 
     it("opens the detail of an event with the message that caused it", async () => {
         const a = api();
-        render(<HistoryPanel kind="alarms" groupId={3} digitalTwinId={9} api={a} now={() => NOW} />);
+        render(<HistoryPanel kind="alarms" groupId="3" digitalTwinId="9" api={a} now={() => NOW} />);
         await screen.findByText("Tower acceleration");
         fireEvent.click(screen.getByRole("tab", { name: "Events" }));
         const list = screen.getByRole("list", { name: "Events" });
@@ -42,7 +42,7 @@ describe("History panel", () => {
         await act(async () => {
             fireEvent.click(within(list).getAllByRole("button")[0]);
         });
-        expect(a.detail).toHaveBeenCalledWith("alarms", 3, "e3");
+        expect(a.detail).toHaveBeenCalledWith("alarms", "3", "e3");
         expect(await screen.findByText("Too high")).toBeInTheDocument();
         expect(screen.getByLabelText("Message that caused the event")).toHaveTextContent('"acc": 2.5');
     });
@@ -54,7 +54,7 @@ describe("History panel", () => {
                 events: [],
             }),
         });
-        render(<HistoryPanel kind="approvals" groupId={3} digitalTwinId={9} api={a} now={() => NOW} />);
+        render(<HistoryPanel kind="approvals" groupId="3" digitalTwinId="9" api={a} now={() => NOW} />);
         expect(await screen.findByText("Stop the turbine?")).toBeInTheDocument();
         expect(screen.getByText("Asked by telegram · Expires in 2 min")).toBeInTheDocument();
         fireEvent.click(screen.getByRole("tab", { name: "Decisions" }));
@@ -63,11 +63,11 @@ describe("History panel", () => {
 
     it("asks for nothing while paused and shows errors", async () => {
         const paused = api();
-        const { unmount } = render(<HistoryPanel kind="alarms" groupId={3} digitalTwinId={9} api={paused} paused />);
+        const { unmount } = render(<HistoryPanel kind="alarms" groupId="3" digitalTwinId="9" api={paused} paused />);
         expect(paused.load).not.toHaveBeenCalled();
         unmount();
         const failing = api({ load: vi.fn().mockRejectedValue({ response: { data: { message: "You are not a group administrator" } } }) });
-        render(<HistoryPanel kind="alarms" groupId={3} digitalTwinId={9} api={failing} />);
+        render(<HistoryPanel kind="alarms" groupId="3" digitalTwinId="9" api={failing} />);
         await waitFor(() => expect(screen.getByText("You are not a group administrator")).toBeInTheDocument());
     });
 
@@ -87,7 +87,7 @@ describe("History panel", () => {
                 }),
             });
             const act$ = actions();
-            render(<HistoryPanel kind="alarms" groupId={3} digitalTwinId={9} api={a} now={() => NOW} actions={act$} />);
+            render(<HistoryPanel kind="alarms" groupId="3" digitalTwinId="9" api={a} now={() => NOW} actions={act$} />);
             await screen.findByText("Tower acceleration");
             fireEvent.click(screen.getByText("Tower acceleration"));
             const bar = screen.getByLabelText("Manage the alarm Tower acceleration");
@@ -113,7 +113,7 @@ describe("History panel", () => {
 
         it("acknowledges all the alarms of the twin", async () => {
             const act$ = actions();
-            render(<HistoryPanel kind="alarms" groupId={3} digitalTwinId={9} api={api()} now={() => NOW} actions={act$} />);
+            render(<HistoryPanel kind="alarms" groupId="3" digitalTwinId="9" api={api()} now={() => NOW} actions={act$} />);
             await screen.findByText("Tower acceleration");
             await act(async () => {
                 fireEvent.click(screen.getByRole("button", { name: "Acknowledge all" }));
@@ -130,7 +130,7 @@ describe("History panel", () => {
                 }),
             });
             const act$ = actions();
-            render(<HistoryPanel kind="approvals" groupId={3} digitalTwinId={9} api={a} now={() => NOW} actions={act$} />);
+            render(<HistoryPanel kind="approvals" groupId="3" digitalTwinId="9" api={a} now={() => NOW} actions={act$} />);
             fireEvent.click(await screen.findByText("Stop the turbine?"));
             const bar = screen.getByLabelText("Decide the request Stop the turbine?");
             fireEvent.change(within(bar).getByRole("textbox", { name: "Comment" }), { target: { value: "Wind above 25 m/s" } });
@@ -141,7 +141,7 @@ describe("History panel", () => {
         });
 
         it("shows no actions to those who are not administrators, nor in the events", async () => {
-            render(<HistoryPanel kind="alarms" groupId={3} digitalTwinId={9} api={api()} now={() => NOW} />);
+            render(<HistoryPanel kind="alarms" groupId="3" digitalTwinId="9" api={api()} now={() => NOW} />);
             fireEvent.click(await screen.findByText("Tower acceleration"));
             expect(screen.queryByRole("button", { name: "Acknowledge" })).not.toBeInTheDocument();
             expect(screen.queryByRole("button", { name: "Acknowledge all" })).not.toBeInTheDocument();

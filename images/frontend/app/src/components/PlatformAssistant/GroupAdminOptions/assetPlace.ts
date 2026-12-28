@@ -22,8 +22,8 @@ export interface GroupFloor {
 
 // spaceId null: in the floor, out of its spaces (a corridor, a yard)
 export interface AssetPlace {
-    floorId: number;
-    spaceId: number | null;
+    floorId: Id;
+    spaceId: Id | null;
 }
 
 // the floors a group has, by site and with the lowest from the ground up first
@@ -58,7 +58,7 @@ export const placeIn = (f: GroupFloor, p: Position): AssetPlace | null => {
     return f.whole && contains(outlineOf(f), point) ? { floorId: f.floor.id, spaceId: null } : null;
 };
 
-export const centreOf = (f: GroupFloor, spaceId: number | null): Position => {
+export const centreOf = (f: GroupFloor, spaceId: Id | null): Position => {
     const space = f.spaces.find((s) => s.id === spaceId);
     return at(pointIn(space ? space.geometry : outlineOf(f)));
 };
@@ -92,7 +92,7 @@ export const movedTo = (f: GroupFloor, p: Position | null): { place: AssetPlace;
 
 // Where a new asset starts: the floor and the space the group has as its first ones (admin_api keeps them in its floor
 // number and feature index, of the main site of the organization)
-export const firstPlace = (floors: GroupFloor[], first: { siteId?: number; floorNumber?: number; featureIndex?: number }): AssetPlace | null => {
+export const firstPlace = (floors: GroupFloor[], first: { siteId?: Id; floorNumber?: number; featureIndex?: number }): AssetPlace | null => {
     const f = floors.find((x) => x.site.id === first.siteId && x.floor.floorNumber === first.floorNumber) ?? floors[0];
     if (!f) return null;
     const space = f.spaces.find((s) => s.featureIndex === first.featureIndex) ?? (f.whole ? undefined : f.spaces[0]);
@@ -106,7 +106,7 @@ export type AssetsAtPoint = IAsset[];
 // The assets already in a floor (or, without floors, in a building: floorId null), those that share a position together:
 // a subasset without one of its own has that of its root asset, which goes first. One without a floor is seen if its
 // position is in the outline.
-export const assetsOnPlan = (assets: IAsset[], orgId: number | undefined, floorId: number | null, outline: PlaceShape, exceptId?: number): AssetsAtPoint[] => {
+export const assetsOnPlan = (assets: IAsset[], orgId: Id | undefined, floorId: Id | null, outline: PlaceShape, exceptId?: Id): AssetsAtPoint[] => {
     const points = new Map<string, IAsset[]>();
     for (const a of assets) {
         if (a.orgId !== orgId || a.id === exceptId || a.nature === "conceptual" || (a.context && a.context !== "asset")) continue;
@@ -115,5 +115,5 @@ export const assetsOnPlan = (assets: IAsset[], orgId: number | undefined, floorI
         const key = `${a.latitude.toFixed(7)} ${a.longitude.toFixed(7)}`;
         points.set(key, [...(points.get(key) ?? []), a]);
     }
-    return [...points.values()].map((list) => list.sort((a, b) => Number(!!a.parentAssetId) - Number(!!b.parentAssetId) || a.id - b.id));
+    return [...points.values()].map((list) => list.sort((a, b) => Number(!!a.parentAssetId) - Number(!!b.parentAssetId) || a.id.localeCompare(b.id)));
 };

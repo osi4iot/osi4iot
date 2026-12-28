@@ -1,8 +1,9 @@
 // The first start of a platform: its main account, only with the main organization, its default group and its administrator.
 // It has no site: those are of the accounts of the customers, and are made by their administrators. Replica 1 does it, once: what a start that was interrupted left is completed by the next one.
+import { newUid } from "../utils/uid";
+import type { Id } from "../types/id";
 import needle from "needle";
 import { CreateBucketCommand, ListBucketsCommand } from "@aws-sdk/client-s3";
-import { nanoid } from "nanoid";
 import process_env from "../config/api_config";
 import pool from "../config/dbconfig";
 import s3Client from "../config/s3Config";
@@ -13,7 +14,6 @@ import { insertOrganization } from "../components/organization/organizationDAL";
 import { createUser } from "../components/user/userDAL";
 import { createSystemMonitoring } from "./defaultContents";
 
-const newUid = (): string => nanoid(20).replace(/-/g, "x").replace(/_/g, "X");
 
 const mainAcronym = (): string => process_env.MAIN_ORGANIZATION_ACRONYM.replace(/ /g, "_").toUpperCase();
 
@@ -37,11 +37,11 @@ const ensureBucket = async (): Promise<void> => {
 	logger.log("info", `The S3 bucket ${name} was created`);
 };
 
-const idOf = async (sql: string, values: unknown[] = []): Promise<number | undefined> =>
-	(await pool.query<{ id: number }>(sql, values)).rows[0]?.id;
+const idOf = async (sql: string, values: unknown[] = []): Promise<Id | undefined> =>
+	(await pool.query<{ id: Id }>(sql, values)).rows[0]?.id;
 
 // The account of the platform: its administrator may rename it
-const ensureMainAccount = async (): Promise<number> => {
+const ensureMainAccount = async (): Promise<Id> => {
 	const found = await idOf("SELECT id FROM platform.account ORDER BY id LIMIT 1");
 	return (
 		found ??
@@ -53,7 +53,7 @@ const ensureMainAccount = async (): Promise<number> => {
 	);
 };
 
-const ensureMainOrganization = async (accountId: number): Promise<number> =>
+const ensureMainOrganization = async (accountId: Id): Promise<Id> =>
 	(await idOf("SELECT id FROM platform.org WHERE role = 'Main'")) ??
 	(await insertOrganization(accountId, {
 		name: process_env.MAIN_ORGANIZATION_NAME,
@@ -63,7 +63,7 @@ const ensureMainOrganization = async (accountId: number): Promise<number> =>
 		buildingId: null,
 	}));
 
-const ensurePlatformAdmin = async (orgId: number): Promise<number> => {
+const ensurePlatformAdmin = async (orgId: Id): Promise<Id> => {
 	const found = await idOf("SELECT id FROM platform.user WHERE is_platform_admin ORDER BY id LIMIT 1");
 	if (found !== undefined) return found;
 	const user = await createUser(
@@ -82,7 +82,7 @@ const ensurePlatformAdmin = async (orgId: number): Promise<number> => {
 	return user.id;
 };
 
-const ensureContents = async (accountId: number, orgId: number, adminId: number): Promise<void> => {
+const ensureContents = async (accountId: Id, orgId: Id, adminId: Id): Promise<void> => {
 	await pool.query(
 		`INSERT INTO platform.account_member (account_id, user_id, role) VALUES ($1, $2, 'Admin')
 		ON CONFLICT (account_id, user_id) DO UPDATE SET role = 'Admin'`,

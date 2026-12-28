@@ -1,3 +1,4 @@
+import type { Id } from "../types/id";
 import {
 	connect,
 	NatsConnection,
@@ -16,10 +17,10 @@ import process_env from "./api_config";
 import { logger } from "./winston";
 
 export interface AdminMsgContext {
-	groupId?: number;
-	digitalTwinId?: number;
-	assetId?: number;
-	topicId?: number;
+	groupId?: Id;
+	digitalTwinId?: Id;
+	assetId?: Id;
+	topicId?: Id;
 	topicRef?: string;
 	fileName?: string;
 	updatedField?: string;
@@ -170,7 +171,7 @@ class NATSClient {
 		return this.stringCodec as Codec<string>;
 	}
 
-	async jsPublish(component: string, action: string, id: number, context?: AdminMsgContext | null): Promise<PubAck> {
+	async jsPublish(component: string, action: string, id: Id, context?: AdminMsgContext | null): Promise<PubAck> {
 		const js = this.getJetStream();
 		const adminMsg = {
 			component,

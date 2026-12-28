@@ -3,12 +3,12 @@ import { isAdminOfSomeGroup } from "./groupRoles";
 
 describe("roles en los grupos", () => {
     const groups = [
-        { id: 1, roleInGroup: "Admin" },
-        { id: 2, roleInGroup: "Editor" },
-        { id: 3 },
+        { id: "1", roleInGroup: "Admin" },
+        { id: "2", roleInGroup: "Editor" },
+        { id: "3" },
     ];
     it("sabe si administra algún grupo", () => {
-        expect(isAdminOfSomeGroup([{ id: 2, roleInGroup: "Editor" }])).toBe(false);
+        expect(isAdminOfSomeGroup([{ id: "2", roleInGroup: "Editor" }])).toBe(false);
         expect(isAdminOfSomeGroup(groups)).toBe(true);
         expect(isAdminOfSomeGroup([])).toBe(true); // cargando
     });
@@ -17,10 +17,10 @@ describe("roles en los grupos", () => {
 describe("canAdministerGroup", () => {
     it("is false for an Editor or a Viewer, true for an Admin or a group without a role", async () => {
         const { canAdministerGroup } = await import("./groupRoles");
-        expect(canAdministerGroup({ id: 1, roleInGroup: "Admin" })).toBe(true);
-        expect(canAdministerGroup({ id: 1 })).toBe(true);
-        expect(canAdministerGroup({ id: 1, roleInGroup: "Editor" })).toBe(false);
-        expect(canAdministerGroup({ id: 1, roleInGroup: "Viewer" })).toBe(false);
+        expect(canAdministerGroup({ id: "1", roleInGroup: "Admin" })).toBe(true);
+        expect(canAdministerGroup({ id: "1" })).toBe(true);
+        expect(canAdministerGroup({ id: "1", roleInGroup: "Editor" })).toBe(false);
+        expect(canAdministerGroup({ id: "1", roleInGroup: "Viewer" })).toBe(false);
         expect(canAdministerGroup(null)).toBe(false);
     });
 });

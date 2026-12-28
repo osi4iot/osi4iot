@@ -298,20 +298,20 @@ func TestSaveToSlideArguments(t *testing.T) {
 
 type slideNode struct{ femNode }
 
-func (slideNode) GetAssetId() int       { return 3 }
-func (slideNode) GetDigitalTwinId() int { return 7 }
-func (slideNode) GetGroupId() int       { return 2 }
+func (slideNode) GetAssetId() string       { return "3" }
+func (slideNode) GetDigitalTwinId() string { return "7" }
+func (slideNode) GetGroupId() string       { return "2" }
 
 type slideManager struct {
 	common.Manager
 	subject, msg string
-	ids          []int
+	ids          []string
 	slide, fem   string
 }
 
 func (*slideManager) GetFunctionsTimeout() int { return 5000 }
-func (m *slideManager) GetTopicByTopicRef(asset, twin int, ref string) *common.Topic {
-	if asset != 3 || twin != 7 || ref != "dtm2sim" {
+func (m *slideManager) GetTopicByTopicRef(asset, twin string, ref string) *common.Topic {
+	if asset != "3" || twin != "7" || ref != "dtm2sim" {
 		return nil
 	}
 	return &common.Topic{TopicType: "dtm2sim", GroupUid: "g", TopicUid: "t"}
@@ -320,8 +320,8 @@ func (m *slideManager) NatsPublish(subject string, msg []byte) error {
 	m.subject, m.msg = subject, string(msg)
 	return nil
 }
-func (m *slideManager) SaveSlideFemModel(_ context.Context, group, twin int, slide, fem string, _ common.SlideFemFiles) (bool, error) {
-	m.ids, m.slide, m.fem = []int{group, twin}, slide, fem
+func (m *slideManager) SaveSlideFemModel(_ context.Context, group, twin string, slide, fem string, _ common.SlideFemFiles) (bool, error) {
+	m.ids, m.slide, m.fem = []string{group, twin}, slide, fem
 	return true, nil
 }
 
@@ -335,7 +335,7 @@ func TestSaveToSlideTwin(t *testing.T) {
 	if m.subject != "dtm2sim.Group_g.Topic_t" || m.msg != `{"newSlideModel":{"fem":"portico","slide":"a:b","version":"v"}}` {
 		t.Errorf("%s %s", m.subject, m.msg)
 	}
-	if ok, err := f.putSlide(context.Background(), slideTarget{"a:b", "portico"}, common.SlideFemFiles{}); !ok || err != nil || m.ids[0] != 2 || m.ids[1] != 7 || m.slide != "a:b" || m.fem != "portico" {
+	if ok, err := f.putSlide(context.Background(), slideTarget{"a:b", "portico"}, common.SlideFemFiles{}); !ok || err != nil || m.ids[0] != "2" || m.ids[1] != "7" || m.slide != "a:b" || m.fem != "portico" {
 		t.Errorf("%v %v %v", ok, err, m)
 	}
 }

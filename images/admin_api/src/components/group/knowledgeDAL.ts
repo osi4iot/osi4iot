@@ -1,3 +1,4 @@
+import type { Id } from "../../types/id";
 import pool from "../../config/dbconfig";
 import IGroup from "./interfaces/Group.interface";
 import { getOrganizationByProp } from "../organization/organizationDAL";
@@ -20,7 +21,7 @@ export const normalizeKnowledgeTitle = (title: unknown): string =>
 
 // An uploaded document: its row, with its title when one is given (a file
 // uploaded again keeps its title unless a new one is given).
-export const upsertKnowledgeDocument = async (groupId: number, fileName: string, title?: string): Promise<void> => {
+export const upsertKnowledgeDocument = async (groupId: Id, fileName: string, title?: string): Promise<void> => {
 	await pool.query(
 		`INSERT INTO platform.knowledge_document (group_id, file_name, title)
 		VALUES ($1, $2, COALESCE($3, ''))
@@ -30,7 +31,7 @@ export const upsertKnowledgeDocument = async (groupId: number, fileName: string,
 	);
 };
 
-export const updateKnowledgeDocumentTitle = async (groupId: number, fileName: string, title: string): Promise<boolean> => {
+export const updateKnowledgeDocumentTitle = async (groupId: Id, fileName: string, title: string): Promise<boolean> => {
 	const result = await pool.query(
 		`UPDATE platform.knowledge_document SET title = $3, updated = NOW()
 		WHERE group_id = $1 AND file_name = $2`,
@@ -40,7 +41,7 @@ export const updateKnowledgeDocumentTitle = async (groupId: number, fileName: st
 };
 
 // Deleting the row removes the document from the digital twins that had it.
-export const deleteKnowledgeDocument = async (groupId: number, fileName: string): Promise<void> => {
+export const deleteKnowledgeDocument = async (groupId: Id, fileName: string): Promise<void> => {
 	await pool.query("DELETE FROM platform.knowledge_document WHERE group_id = $1 AND file_name = $2", [
 		groupId,
 		fileName,
@@ -50,7 +51,7 @@ export const deleteKnowledgeDocument = async (groupId: number, fileName: string)
 // The rows follow the files in the bucket, which are the truth: a file
 // without a row (uploaded before the titles existed) gets one with no
 // title, a row without a file goes.
-export const syncKnowledgeDocuments = async (groupId: number, fileNames: string[]): Promise<Map<string, string>> => {
+export const syncKnowledgeDocuments = async (groupId: Id, fileNames: string[]): Promise<Map<string, string>> => {
 	await pool.query(
 		`INSERT INTO platform.knowledge_document (group_id, file_name)
 		SELECT $1, f FROM unnest($2::text[]) AS f
@@ -71,7 +72,7 @@ export const syncKnowledgeDocuments = async (groupId: number, fileNames: string[
 
 // The documents a digital twin's AI agents may read. Names that are not
 // documents of its group are ignored.
-export const setDigitalTwinKnowledgeDocuments = async (digitalTwinId: number, fileNames: string[]): Promise<void> => {
+export const setDigitalTwinKnowledgeDocuments = async (digitalTwinId: Id, fileNames: string[]): Promise<void> => {
 	const client = await pool.connect();
 	try {
 		await client.query("BEGIN");

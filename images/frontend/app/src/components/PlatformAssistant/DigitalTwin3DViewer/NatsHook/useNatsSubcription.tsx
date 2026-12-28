@@ -30,7 +30,7 @@ const useNatsSubscription = (
     natsClient: NatsConnection | null,
     natsSubjects: string | string[],
     natsSubjectsData: INatsSubjectData[],
-    topicIdBySensorRef: Record<string, number>,
+    topicIdBySensorRef: Record<string, Id>,
     sensorsState: Record<string, SensorState>,
     assetsState: Record<string, AssetState>,
     genericObjectsState: Record<string, GenericObjectState>,
@@ -297,7 +297,7 @@ const useNatsSubscription = (
 const updateObjectsState = (
     recievedMessage: IMessage,
     natsSubjectsData: INatsSubjectData[],
-    topicIdBySensorRef: Record<string, number>,
+    topicIdBySensorRef: Record<string, Id>,
     sensorsState: Record<string, SensorState>,
     assetsState: Record<string, AssetState>,
     genericObjectsState: Record<string, GenericObjectState>,

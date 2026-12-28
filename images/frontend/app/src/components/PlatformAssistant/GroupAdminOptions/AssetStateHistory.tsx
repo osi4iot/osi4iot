@@ -86,7 +86,7 @@ const Container = styled.div`
 `;
 
 // conceptual: an asset without position (docs/grafo_assets.md §18), without route
-const AssetStateHistory: FC<{ groupId: number; assetId: number; subasset?: boolean; conceptual?: boolean }> = ({
+const AssetStateHistory: FC<{ groupId: Id; assetId: Id; subasset?: boolean; conceptual?: boolean }> = ({
     groupId,
     assetId,
     subasset = false,

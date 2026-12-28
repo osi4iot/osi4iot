@@ -9,7 +9,7 @@ import { DOMAIN_NAME, PROTOCOL } from "./constants";
 import { LightingOptions } from "./lighting";
 import { IDigitalTwin } from "../../TableColumns/digitalTwinsColumns";
 
-export const viewerSettingsUrl = (groupId: number, digitalTwinId: number) =>
+export const viewerSettingsUrl = (groupId: Id, digitalTwinId: Id) =>
     `${PROTOCOL}://${DOMAIN_NAME}/admin_api/digital_twin_viewer_settings/${groupId}/${digitalTwinId}`;
 
 // Saves the lighting as the twin's own; resolves to true when saved. The twin object is updated too, so that

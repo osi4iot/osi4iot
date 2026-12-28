@@ -12,10 +12,10 @@ export interface SiteNode {
 }
 
 export interface OrgSites {
-    orgId: number;
+    orgId: Id;
     orgName: string;
-    buildingIds: number[];
-    mainBuildingId: number;
+    buildingIds: Id[];
+    mainBuildingId: Id;
 }
 
 // what a file would change in a floor (admin_api, building_geojson/:id/check)

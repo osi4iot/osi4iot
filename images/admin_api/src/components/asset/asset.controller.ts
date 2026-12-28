@@ -1,3 +1,4 @@
+import { type Id, isId, newRouter } from "../../types/id";
 import { createDefaultTwin, removeTwin, rootAssetsWithoutTwin } from "../digitalTwin/defaultTwin";
 import { getSystemMetrics, isSystemMetricsView, SYSTEM_METRICS_VIEWS, SYSTEM_MONITORING_ASSET, systemMetricsQueryOf } from "./systemMetrics";
 import { AssetGraphRefused, moveNode, newAssetPlace, nodeUidOfAsset } from "../assetGraph/assetGraphDAL";
@@ -7,7 +8,7 @@ import { applyDevices, applySubtree, parseStructure, structureProblems } from ".
 import { readAssetFile } from "../assetFile/assetFile";
 import { twinFromFile } from "../assetFile/assetTwin";
 import { lookOfSensor, measuresPosition } from "../../utils/sensorLook";
-import { Router, NextFunction, Request, Response } from "express";
+import { NextFunction, Request, Response } from "express";
 import IController from "../../interfaces/controller.interface";
 import validationMiddleware from "../../middleware/validation.middleware";
 import {
@@ -77,7 +78,7 @@ import { getSubassets, parentOfAsset } from "../assetGraph/assetGraphDAL";
 class AssetController implements IController {
 	public path = "/asset";
 
-	public router = Router();
+	public router = newRouter();
 
 	constructor() {
 		this.initializeRoutes();
@@ -161,9 +162,9 @@ class AssetController implements IController {
 
 	// the digital twin of the request must be the group's control room (its asset, the virtual asset of context "group")
 	private checkControlRoomTwin = async (req: IRequestWithGroup, res: Response): Promise<void> => {
-		const digitalTwinId = parseInt(req.params.digitalTwinId, 10);
-		const digitalTwin = Number.isInteger(digitalTwinId) ? await getDigitalTwinByProp("id", digitalTwinId) : null;
-		if (!digitalTwin || Number(digitalTwin.groupId) !== Number(req.group.id)) {
+		const digitalTwinId = req.params.digitalTwinId;
+		const digitalTwin = isId(digitalTwinId) ? await getDigitalTwinByProp("id", digitalTwinId) : null;
+		if (!digitalTwin || digitalTwin.groupId !== req.group.id) {
 			throw new ItemNotFoundException(req, res, "The digital twin", "id", req.params.digitalTwinId);
 		}
 		const asset = await getAssetByPropName("id", digitalTwin.assetId);
@@ -181,7 +182,7 @@ class AssetController implements IController {
 			await this.checkControlRoomTwin(req, res);
 			// the pipeline logs only for the editors and administrators (README, "Permissions")
 			const canSeeLogs = groupRoleRank(req.groupRole) >= groupRoleRank("Editor");
-			res.status(200).json(await getControlRoomData(Number(req.group.id), req.group.groupUid, canSeeLogs));
+			res.status(200).json(await getControlRoomData(req.group.id, req.group.groupUid, canSeeLogs));
 		} catch (error) {
 			next(error);
 		}
@@ -192,7 +193,7 @@ class AssetController implements IController {
 			await this.checkControlRoomTwin(req, res);
 			const levels = pipelineLogLevelsOf(req.query.levels);
 			const limit = req.query.limit === undefined ? MAX_PIPELINE_LOGS : Number(req.query.limit);
-			res.status(200).json(await getControlRoomLogs(Number(req.group.id), req.group.groupUid, levels, limit));
+			res.status(200).json(await getControlRoomLogs(req.group.id, req.group.groupUid, levels, limit));
 		} catch (error) {
 			next(error);
 		}
@@ -200,15 +201,15 @@ class AssetController implements IController {
 
 	private getOrganizationOverview = async (req: IRequestWithGroupRole, res: Response, next: NextFunction): Promise<void> => {
 		try {
-			const user = req.user as { id: number; isPlatformAdmin?: boolean };
-			const orgId = Number(req.group.orgId);
+			const user = req.user as { id: Id; isPlatformAdmin?: boolean };
+			const orgId = req.group.orgId;
 			if (user.isPlatformAdmin !== true && !(await isThisUserOrgAdmin(user.id, orgId))) {
 				// 403 (not 401): a 401 makes the browser renew its session and retry
 				throw new HttpException(req, res, 403, "The organization overview is only for the organization's administrators");
 			}
-			const digitalTwinId = parseInt(req.params.digitalTwinId, 10);
-			const digitalTwin = Number.isInteger(digitalTwinId) ? await getDigitalTwinByProp("id", digitalTwinId) : null;
-			if (!digitalTwin || Number(digitalTwin.groupId) !== Number(req.group.id)) {
+			const digitalTwinId = req.params.digitalTwinId;
+			const digitalTwin = isId(digitalTwinId) ? await getDigitalTwinByProp("id", digitalTwinId) : null;
+			if (!digitalTwin || digitalTwin.groupId !== req.group.id) {
 				throw new ItemNotFoundException(req, res, "The digital twin", "id", req.params.digitalTwinId);
 			}
 			const asset = await getAssetByPropName("id", digitalTwin.assetId);
@@ -232,9 +233,9 @@ class AssetController implements IController {
 			if (!req.group.isAdminGroup) {
 				throw new HttpException(req, res, 403, "The system metrics are only for the platform's group");
 			}
-			const digitalTwinId = parseInt(req.params.digitalTwinId, 10);
-			const digitalTwin = Number.isInteger(digitalTwinId) ? await getDigitalTwinByProp("id", digitalTwinId) : null;
-			if (!digitalTwin || Number(digitalTwin.groupId) !== Number(req.group.id)) {
+			const digitalTwinId = req.params.digitalTwinId;
+			const digitalTwin = isId(digitalTwinId) ? await getDigitalTwinByProp("id", digitalTwinId) : null;
+			if (!digitalTwin || digitalTwin.groupId !== req.group.id) {
 				throw new ItemNotFoundException(req, res, "The digital twin", "id", req.params.digitalTwinId);
 			}
 			const asset = await getAssetByPropName("id", digitalTwin.assetId);
@@ -253,9 +254,9 @@ class AssetController implements IController {
 
 	// the asset of the route (groupExists has checked that it is of the group)
 	private assetOfRoute = async (req: IRequestWithGroup, res: Response) => {
-		const assetId = parseInt(req.params.assetId, 10);
-		const asset = Number.isInteger(assetId) ? await getAssetByPropName("id", assetId) : null;
-		if (!asset || Number(asset.groupId) !== Number(req.group.id)) {
+		const assetId = req.params.assetId;
+		const asset = isId(assetId) ? await getAssetByPropName("id", assetId) : null;
+		if (!asset || asset.groupId !== req.group.id) {
 			throw new ItemNotFoundException(req, res, "The asset", "id", req.params.assetId);
 		}
 		return asset;
@@ -281,7 +282,7 @@ class AssetController implements IController {
 			if (body.geolocation === true && asset.nature === "conceptual") {
 				throw new HttpException(req, res, 409, "A conceptual asset has no position: it keeps no route");
 			}
-			if (body.geolocation === true && (await parentOfAsset(Number(asset.id)))) {
+			if (body.geolocation === true && (await parentOfAsset(asset.id))) {
 				throw new HttpException(req, res, 409, "This asset is a subasset: keep the route on its root asset, for its whole fleet");
 			}
 			const minutes = body.snapshotMinutes ?? 0;
@@ -316,13 +317,13 @@ class AssetController implements IController {
 
 	private getAssetStateOfDigitalTwin = async (req: IRequestWithGroup, res: Response, next: NextFunction): Promise<void> => {
 		try {
-			const digitalTwinId = parseInt(req.params.digitalTwinId, 10);
-			const digitalTwin = Number.isInteger(digitalTwinId) ? await getDigitalTwinByProp("id", digitalTwinId) : null;
-			if (!digitalTwin || Number(digitalTwin.groupId) !== Number(req.group.id)) {
+			const digitalTwinId = req.params.digitalTwinId;
+			const digitalTwin = isId(digitalTwinId) ? await getDigitalTwinByProp("id", digitalTwinId) : null;
+			if (!digitalTwin || digitalTwin.groupId !== req.group.id) {
 				throw new ItemNotFoundException(req, res, "The digital twin", "id", req.params.digitalTwinId);
 			}
 			const asset = await getAssetByPropName("id", digitalTwin.assetId);
-			if (!asset || Number(asset.groupId) !== Number(req.group.id)) {
+			if (!asset || asset.groupId !== req.group.id) {
 				throw new ItemNotFoundException(req, res, "The asset of the digital twin", "id", String(digitalTwin.assetId));
 			}
 			const view = await getAssetStateView(req.group.groupUid, asset.assetUid, asset.description);
@@ -336,9 +337,9 @@ class AssetController implements IController {
 	// IoT database (IoTDB node, Insert). Devices do not publish there (MQTT: none).
 	private createComputedTopic = async (req: IRequestWithGroup, res: Response, next: NextFunction): Promise<void> => {
 		try {
-			const assetId = parseInt(req.params.assetId, 10);
-			const asset = Number.isInteger(assetId) ? await getAssetByPropName("id", assetId) : null;
-			if (!asset || Number(asset.groupId) !== Number(req.group.id)) {
+			const assetId = req.params.assetId;
+			const asset = isId(assetId) ? await getAssetByPropName("id", assetId) : null;
+			if (!asset || asset.groupId !== req.group.id) {
 				throw new ItemNotFoundException(req, res, "The asset", "id", req.params.assetId);
 			}
 			const refs = new Set((await getAssetTopicsUsingAssetId(assetId)).map((t) => t.topicRef));
@@ -400,7 +401,7 @@ class AssetController implements IController {
 			if (!this.isValidAssetPropName(propName)) throw new InvalidPropNameExeception(req, res, propName);
 			const asset = await getAssetByPropName(propName, propValue);
 			// only an asset of the route's group (the group checked by groupViewerAuth)
-			if (!asset || Number(asset.groupId) !== Number(req.group.id)) {
+			if (!asset || asset.groupId !== req.group.id) {
 				throw new ItemNotFoundException(req, res, "The asset", propName, propValue);
 			}
 			res.status(200).json(asset);
@@ -414,7 +415,7 @@ class AssetController implements IController {
 			const { propName, propValue } = req.params;
 			if (!this.isValidAssetPropName(propName)) throw new InvalidPropNameExeception(req, res, propName);
 			const asset = await getAssetByPropName(propName, propValue);
-			if (!asset || Number(asset.groupId) !== Number(req.group.id)) {
+			if (!asset || asset.groupId !== req.group.id) {
 				throw new ItemNotFoundException(req, res, "The asset", propName, propValue);
 			}
 			// an Editor: only without expensive resources; anyone: confirming the loss of its stored measurements
@@ -431,7 +432,7 @@ class AssetController implements IController {
 			await deleteAssetTopics(asset.id);
 			await deleteAssetByPropName(propName, propValue);
 			// its subassets are root assets now: each one gets its digital twin (stage G4b)
-			for (const root of await rootAssetsWithoutTwin(Number(req.group.id))) {
+			for (const root of await rootAssetsWithoutTwin(req.group.id)) {
 				const sub = await getAssetByPropName("id", root.assetId);
 				if (sub) await createDefaultTwin(req.group, sub).catch((): null => null);
 			}
@@ -448,7 +449,7 @@ class AssetController implements IController {
 			const assetData = req.body;
 			if (!this.isValidAssetPropName(propName)) throw new InvalidPropNameExeception(req, res, propName);
 			let asset = await getAssetByPropName(propName, propValue);
-			if (!asset || Number(asset.groupId) !== Number(req.group.id)) {
+			if (!asset || asset.groupId !== req.group.id) {
 				throw new ItemNotFoundException(req, res, "The asset", propName, propValue);
 			}
 			if (typeof assetData.description === "string") {
@@ -464,10 +465,10 @@ class AssetController implements IController {
 			asset = { ...asset, ...assetData };
 			await updateAssetByPropName(propName, propValue, asset, look);
 			const moved = Number(asset.longitude) !== before.longitude || Number(asset.latitude) !== before.latitude;
-			if (asset.nature === "conceptual") await setAssetPlace(Number(asset.groupId), Number(asset.id), null);
-			else if (place !== undefined || moved) await setAssetPlace(Number(asset.groupId), Number(asset.id), place);
+			if (asset.nature === "conceptual") await setAssetPlace(asset.groupId, asset.id, null);
+			else if (place !== undefined || moved) await setAssetPlace(asset.groupId, asset.id, place);
 			if (nature) {
-				await setNatureOfSubassets(Number(asset.groupId), nature.subassetIds, nature.to, asset.longitude, asset.latitude);
+				await setNatureOfSubassets(asset.groupId, nature.subassetIds, nature.to, asset.longitude, asset.latitude);
 			}
 			const message = { message: "Asset updated successfully" };
 			res.status(200).json(message);
@@ -482,13 +483,13 @@ class AssetController implements IController {
 		req: IRequestWithGroup,
 		res: Response,
 		assetData: Partial<CreateAssetDto>
-	): Promise<{ floorId: number; spaceId: number | null } | null | undefined> => {
+	): Promise<{ floorId: Id; spaceId: Id | null } | null | undefined> => {
 		const { floorId, spaceId } = assetData;
 		delete assetData.floorId;
 		delete assetData.spaceId;
 		if (floorId === undefined && spaceId === undefined) return undefined;
 		try {
-			const place = await checkedAssetPlace(Number(req.group.id), { floorId, spaceId });
+			const place = await checkedAssetPlace(req.group.id, { floorId, spaceId });
 			if (place?.point && assetData.longitude === 0 && assetData.latitude === 0) {
 				[assetData.longitude, assetData.latitude] = place.point;
 				if (place.spaceId === null) place.spaceId = place.spaceOfPoint ?? null;
@@ -536,7 +537,7 @@ class AssetController implements IController {
 		res: Response,
 		asset: IAsset,
 		assetData: Partial<CreateAssetDto>
-	): Promise<{ to: "physical" | "conceptual"; subassetIds: number[] } | null> => {
+	): Promise<{ to: "physical" | "conceptual"; subassetIds: Id[] } | null> => {
 		const from = asset.nature ?? "physical";
 		const to = assetData.nature;
 		if (to === undefined || to === from) {
@@ -551,9 +552,9 @@ class AssetController implements IController {
 		if (asset.parentAssetId != null) {
 			throw new HttpException(req, res, 409, "A subasset is of the nature of its root asset: change the nature of the root");
 		}
-		const subassetIds = (await getSubassets(Number(asset.id))).map((s) => s.assetId);
+		const subassetIds = (await getSubassets(asset.id)).map((s) => s.assetId);
 		if (to === "conceptual") {
-			const sensors = await geolocationSensorsOfAssets([Number(asset.id), ...subassetIds]);
+			const sensors = await geolocationSensorsOfAssets([asset.id, ...subassetIds]);
 			if (sensors.length > 0) {
 				throw new HttpException(req, res, 409, `A conceptual asset has no position: delete first its geolocation sensors (${sensors.join(", ")})`);
 			}
@@ -580,9 +581,9 @@ class AssetController implements IController {
 	private checkAssetDescription = async (
 		req: Request,
 		res: Response,
-		groupId: number,
+		groupId: Id,
 		description: string,
-		exceptAssetId: number | null = null
+		exceptAssetId: Id | null = null
 	): Promise<void> => {
 		if (description === "") {
 			throw new HttpException(req, res, 400, "The asset description is required");
@@ -617,7 +618,7 @@ class AssetController implements IController {
 			// without a digital twin nor subassets of its own
 			const parentNodeUid = assetData.parentNodeUid ?? null;
 			delete assetData.parentNodeUid;
-			const place = await newAssetPlace(Number(req.group.id), parentNodeUid, assetData.nature === "conceptual" ? "conceptual" : "physical").catch(
+			const place = await newAssetPlace(req.group.id, parentNodeUid, assetData.nature === "conceptual" ? "conceptual" : "physical").catch(
 				(e) => {
 					if (e instanceof AssetGraphRefused) throw new HttpException(req, res, e.status, e.message);
 					throw e;
@@ -649,7 +650,7 @@ class AssetController implements IController {
 				// a subasset without position: that of its root asset
 				if (isSubasset && assetData.longitude === 0 && assetData.latitude === 0) {
 					atRoot = true;
-					const root = await getAssetByPropName("id", Number(place.rootAssetId));
+					const root = await getAssetByPropName("id", place.rootAssetId);
 					if (root) {
 						assetData.longitude = Number(root.longitude);
 						assetData.latitude = Number(root.latitude);
@@ -682,23 +683,23 @@ class AssetController implements IController {
 			delete assetData.devices;
 			const newAsset = await createNewAsset(req.group, { ...assetData, ...look, assetType: file?.type } as CreateAssetDto);
 			if (sitePlace !== undefined && assetData.nature !== "conceptual") {
-				await setAssetPlace(Number(req.group.id), Number(newAsset.id), sitePlace);
-			} else if (atRoot) await copyAssetPlace(Number(place.rootAssetId), Number(newAsset.id));
-			const warnings = await applyDevices(Number(req.group.id), Number(newAsset.id), devices.devices);
+				await setAssetPlace(req.group.id, newAsset.id, sitePlace);
+			} else if (atRoot) await copyAssetPlace(place.rootAssetId, newAsset.id);
+			const warnings = await applyDevices(req.group.id, newAsset.id, devices.devices);
 			// in its place of the asset graph
-			const nodeUid = await nodeUidOfAsset(Number(newAsset.id));
+			const nodeUid = await nodeUidOfAsset(newAsset.id);
 			if (place.parentUid && nodeUid) {
-				await moveNode(Number(req.group.id), nodeUid, place.parentUid, null).catch((e) =>
+				await moveNode(req.group.id, nodeUid, place.parentUid, null).catch((e) =>
 					warnings.push(`It is at the top of the asset graph: ${e instanceof Error ? e.message : String(e)}`)
 				);
 			}
-			let digitalTwinId: number | null = null;
+			let digitalTwinId: Id | null = null;
 			if (file) {
 				warnings.push(...(await applySubtree(req.group, newAsset, file.structure)));
 				if (file.twin) {
 					try {
 						const made = await twinFromFile(req.group, newAsset, file.twin);
-						digitalTwinId = Number(made.twin.id);
+						digitalTwinId = made.twin.id;
 						if (made.missing.length) {
 							warnings.push(`The 3D models of the twin point at sensors the asset does not have: ${made.missing.join(", ")}`);
 						}
@@ -714,7 +715,7 @@ class AssetController implements IController {
 			if (!isSubasset && digitalTwinId === null) {
 				try {
 					const twin = await createDefaultTwin(req.group, newAsset);
-					digitalTwinId = twin ? Number(twin.id) : null;
+					digitalTwinId = twin ? twin.id : null;
 				} catch (error) {
 					warnings.push(`Its digital twin could not be made: ${error instanceof Error ? error.message : String(error)}`);
 				}
@@ -752,9 +753,9 @@ class AssetController implements IController {
 	private getAssetTopicsByAssetId = async (req: IRequestWithGroup, res: Response, next: NextFunction): Promise<void> => {
 		try {
 			const { assetId } = req.params;
-			const id = parseInt(assetId, 10);
-			const asset = Number.isInteger(id) ? await getAssetByPropName("id", id) : null;
-			if (!asset || Number(asset.groupId) !== Number(req.group.id)) {
+			const id = assetId;
+			const asset = isId(id) ? await getAssetByPropName("id", id) : null;
+			if (!asset || asset.groupId !== req.group.id) {
 				throw new ItemNotFoundException(req, res, "The asset", "id", assetId);
 			}
 			const assetTopics = await getAssetTopicsUsingAssetId(id);

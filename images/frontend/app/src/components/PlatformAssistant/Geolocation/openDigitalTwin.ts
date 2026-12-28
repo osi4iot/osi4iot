@@ -11,7 +11,7 @@ import { axiosAuth, getDomainName, getProtocol } from "../../../tools/tools";
 const CAMERA_SENSOR_TYPES = ["Mobile photo", "Mobile video", "Photo camera", "Video camera"];
 
 // True when one of the asset's sensors is a camera, so the Viewer shows the Image panel.
-export const assetHasCamera = (assetId: number, sensors: ISensor[]): boolean =>
+export const assetHasCamera = (assetId: Id, sensors: ISensor[]): boolean =>
     sensors.some((sensor) => sensor.assetId === assetId && CAMERA_SENSOR_TYPES.includes(sensor.sensorType));
 
 export interface OpenDigitalTwinDeps {

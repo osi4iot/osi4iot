@@ -33,7 +33,7 @@ export interface GraphNode {
     props: Record<string, unknown>;
     parentUid: string | null;
     position: number;
-    assetId?: number;
+    assetId?: Id;
     assetUid?: string;
     assetType?: string;
     // asset: a real one; group / organization: a control room
@@ -42,7 +42,7 @@ export interface GraphNode {
     nature?: string;
     longitude?: number;
     latitude?: number;
-    digitalTwinIds?: number[];
+    digitalTwinIds?: Id[];
     isSubasset?: boolean;
     // a device, topic or sensor (stage G2: made from the topics and sensors of each asset; they go with it)
     deviceUid?: string;
@@ -70,7 +70,7 @@ export interface GraphEdge {
 }
 
 export interface AssetGraph {
-    groupId: number;
+    groupId: Id;
     nodes: GraphNode[];
     edges: GraphEdge[];
 }

@@ -76,8 +76,8 @@ func CreateListenNode(node common.NodeData, fm common.Manager, p common.Pipeline
 		} else {
 			group := fm.GetGroup(p.GetGroupId())
 			if group == nil {
-				fm.Log().Errorf("ListenNode %s: group with ID %d not found", node.NodeUid, p.GetGroupId())
-				return nil, fmt.Errorf("group with ID %d not found", p.GetGroupId())
+				fm.Log().Errorf("ListenNode %s: group with ID %s not found", node.NodeUid, p.GetGroupId())
+				return nil, fmt.Errorf("group with ID %s not found", p.GetGroupId())
 			}
 
 			if group.IsAdminGroup && strings.HasPrefix(topicRef, "system_") {

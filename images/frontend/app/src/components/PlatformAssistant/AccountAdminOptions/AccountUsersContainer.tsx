@@ -102,11 +102,11 @@ const AddUsers: FC<{ account: IAccount; onDone: () => void; onCancel: () => void
 const AccountUsersContainer: FC<{ accounts: IAccount[] }> = ({ accounts }) => {
     const { send } = useAdminApi();
     const isPlatformAdmin = useIsPlatformAdmin();
-    const [chosen, setChosen] = usePersistentState<number | null>(ACCOUNT_CHOSEN, null);
+    const [chosen, setChosen] = usePersistentState<Id | null>(ACCOUNT_CHOSEN, null);
     const account = accounts.find((a) => a.id === chosen) ?? accounts[0];
     const accountId = account?.id;
     // (with its account: the answer of one chosen before is not shown as that of another)
-    const [loaded, setLoaded] = useState<{ accountId: number; users: IAccountUser[] } | null>(null);
+    const [loaded, setLoaded] = useState<{ accountId: Id; users: IAccountUser[] } | null>(null);
     const [adding, setAdding] = useState(false);
     const [version, setVersion] = useState(0);
 
@@ -174,7 +174,7 @@ const AccountUsersContainer: FC<{ accounts: IAccount[] }> = ({ accounts }) => {
     const chooser = useMemo(
         () =>
             accounts.length > 1 && (
-                <select aria-label="Account" value={accountId} onChange={(e) => setChosen(Number(e.target.value))}>
+                <select aria-label="Account" value={accountId} onChange={(e) => setChosen(e.target.value)}>
                     {accounts.map((a) => (
                         <option key={a.id} value={a.id}>
                             {a.name}

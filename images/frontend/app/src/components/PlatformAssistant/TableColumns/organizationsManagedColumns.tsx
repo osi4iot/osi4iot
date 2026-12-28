@@ -18,7 +18,7 @@ import { CardButton } from "../Utils/cardActions";
 
 interface AddOrgUsersProps {
     rowIndex: number;
-    orgManagedId: number;
+    orgManagedId: Id;
 }
 
 
@@ -44,7 +44,7 @@ export const AddOrgUsers: FC<AddOrgUsersProps> = ({ rowIndex, orgManagedId }) =>
 }
 
 interface RemoveAllOrgUsersModalProps {
-    orgId: number;
+    orgId: Id;
     refreshOrgUsers: () => void;
 }
 
@@ -117,13 +117,13 @@ export const RemoveAllOrgUsersModal: FC<RemoveAllOrgUsersModalProps> = ({ orgId,
 }
 
 export interface IOrgManaged {
-    id: number;
+    id: Id;
     name: string;
     acronym: string;
     role: string;
     city: string;
     country: string;
-    buildingId: number | null;
+    buildingId: Id | null;
     orgHash: string;
     natsAccessControl: string;
     llmEnabled: boolean;

@@ -47,7 +47,7 @@ const domainName = getDomainName();
 const protocol = getProtocol();
 
 interface EditMeasurementProps {
-    groupId: number;
+    groupId: Id;
     measurements: IMeasurement[];
     backToTable: () => void;
     updateMeasurementsTable: (measurementsTable: IMeasurement[]) => void;

@@ -1,14 +1,15 @@
+import type { Id } from "../../../types/id";
 import { OrgRoleOption } from "./orgRoleOptions";
 
 export default interface IOrganization {
-	id: number;
-	accountId: number;
+	id: Id;
+	accountId: Id;
 	name: string;
 	acronym: string;
 	role: OrgRoleOption;
 	city: string;
 	country: string;
-	buildingId: number | null; // (null: it has no site)
+	buildingId: Id | null; // (null: it has no site)
 	orgHash: string;
 	natsAccessControl: string;
 	llmEnabled: boolean;
@@ -28,12 +29,12 @@ export default interface IOrganization {
 }
 
 export interface IOrganizationWichTheLoggedUserIsUser {
-	id: number;
+	id: Id;
 	name: string;
 	acronym: string;
 	role: OrgRoleOption;
 	city: string;
 	country: string;
-	buildingId: number | null; // (null: it has no site)
+	buildingId: Id | null; // (null: it has no site)
 	roleInOrg: string;
 }

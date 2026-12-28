@@ -6,10 +6,10 @@ import { DOMAIN_NAME, PROTOCOL } from "../Utils/constants";
 import { ApiAuth } from "./viewerLayoutApi";
 import { AssetStateView } from "./assetStatePanel";
 
-export const assetStateUrl = (groupId: number, digitalTwinId: number) =>
+export const assetStateUrl = (groupId: Id, digitalTwinId: Id) =>
     `${PROTOCOL}://${DOMAIN_NAME}/admin_api/asset_state/${groupId}/${digitalTwinId}`;
 
-export type AssetStateLoader = (groupId: number, digitalTwinId: number, signal?: AbortSignal) => Promise<AssetStateView>;
+export type AssetStateLoader = (groupId: Id, digitalTwinId: Id, signal?: AbortSignal) => Promise<AssetStateView>;
 
 export const assetStateApi = (auth: ApiAuth): AssetStateLoader => async (groupId, digitalTwinId, signal) => {
     const config = { ...(axiosAuth(auth.accessToken) as object), signal };

@@ -4,6 +4,7 @@
 // also writes its usage, removes its input and, when it was asked to, saves its results in the slide and tells the
 // viewers that show it. A parametric model shown in a slide sends the points done so far as partial sets, which go to
 // the slide too, with their status in its manifest.json. The frontend and the FEM job nodes follow the same subjects live.
+import type { Id } from "../../types/id";
 import { AckPolicy, DeliverPolicy, JsMsg, nanos, RetentionPolicy, StorageType } from "nats";
 import { getDigitalTwinByProp, deleteBucketFile } from "../digitalTwin/digitalTwinDAL";
 import { getGroupByProp } from "../group/groupDAL";
@@ -105,7 +106,7 @@ const notifyGeoSet = async (job: IFemJobRow, name: string, version: string): Pro
 // Saves the geo sets of a flood or a wind (out/geo/<name>/) in its slide; the reason when it could not
 const saveGeoSetsToSlide = async (
 	job: IFemJobRow,
-	digitalTwin: { orgId: number; groupId: number; id: number }
+	digitalTwin: { orgId: Id; groupId: Id; id: Id }
 ): Promise<string> => {
 	const layout = (await getViewerLayout(job.groupId, digitalTwin.id))?.layout ?? null;
 	const refused = geoSlideProblem(layout, job.slide);
@@ -134,13 +135,13 @@ const saveGeoSetsToSlide = async (
 // how the job ended); the reason when it could not
 const saveToSlide = async (job: IFemJobRow, part?: IFemJobPartial, ended?: string): Promise<string> => {
 	const digitalTwin = await getDigitalTwinByProp("id", job.digitalTwinId);
-	if (!digitalTwin || Number(digitalTwin.groupId) !== job.groupId)
+	if (!digitalTwin || digitalTwin.groupId !== job.groupId)
 		return "The digital twin of the job no longer exists";
 	if (isGeoJob(job.kind))
 		return saveGeoSetsToSlide(job, {
-			orgId: Number(digitalTwin.orgId),
-			groupId: Number(digitalTwin.groupId),
-			id: Number(digitalTwin.id),
+			orgId: digitalTwin.orgId,
+			groupId: digitalTwin.groupId,
+			id: digitalTwin.id,
 		});
 	const group = await getGroupByProp("id", job.groupId);
 	const layout = (await getViewerLayout(job.groupId, digitalTwin.id))?.layout ?? null;
@@ -244,7 +245,7 @@ const noticeFemJobEnd = async (jobId: string): Promise<void> => {
 
 // Cancels the jobs not ended of a digital twin (deleted, or whose viewer data are loaded again), or (null) of the
 // digital twins that no longer exist; how many were asked to stop. A job that fails to cancel is logged, not thrown.
-export const cancelFemJobsOfDigitalTwin = async (digitalTwinId: number | null): Promise<number> => {
+export const cancelFemJobsOfDigitalTwin = async (digitalTwinId: Id | null): Promise<number> => {
 	let n = 0;
 	for (const job of await activeFemJobsOfDigitalTwin(digitalTwinId)) {
 		if (job.cancelRequested && digitalTwinId === null) continue; // already asked: its replica ends it

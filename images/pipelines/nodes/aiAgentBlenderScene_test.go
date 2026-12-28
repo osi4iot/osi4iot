@@ -24,27 +24,27 @@ type sceneManager struct {
 	removed   []string
 }
 
-func (m *sceneManager) SlideScene(_ context.Context, _, _ int, slide string) (string, []byte, error) {
+func (m *sceneManager) SlideScene(_ context.Context, _, _ string, slide string) (string, []byte, error) {
 	f := m.files[slide]
 	return f[0], []byte(f[1]), nil
 }
 
-func (m *sceneManager) RemoveSlideScene(_ context.Context, _, _ int, slide string) (bool, error) {
+func (m *sceneManager) RemoveSlideScene(_ context.Context, _, _ string, slide string) (bool, error) {
 	m.removed = append(m.removed, slide)
 	return true, nil
 }
 
-func (m *sceneManager) CanOperateGroup(_ context.Context, _ int, login string) (bool, error) {
+func (m *sceneManager) CanOperateGroup(_ context.Context, _ string, login string) (bool, error) {
 	return m.editors[login], nil
 }
 
-func (m *sceneManager) SaveSlideScene(_ context.Context, _, _ int, slide string, body map[string]any) (bool, error) {
+func (m *sceneManager) SaveSlideScene(_ context.Context, _, _ string, slide string, body map[string]any) (bool, error) {
 	glb, _ := base64.StdEncoding.DecodeString(body["glb"].(string))
 	m.saved = append(m.saved, slide+"|"+body["version"].(string)+"|"+string(glb))
 	return true, nil
 }
 
-func (m *sceneManager) GetTopicByTopicRef(int, int, string) *common.Topic {
+func (m *sceneManager) GetTopicByTopicRef(string, string, string) *common.Topic {
 	return &common.Topic{TopicType: "dtm2sim", GroupUid: "g", TopicUid: "t"}
 }
 
@@ -55,9 +55,9 @@ func (m *sceneManager) NatsPublish(subject string, data []byte) error {
 
 type scenePipeline struct{ common.Pipeline }
 
-func (scenePipeline) GetGroupId() int       { return 3 }
-func (scenePipeline) GetDigitalTwinId() int { return 7 }
-func (scenePipeline) GetAssetId() int       { return 5 }
+func (scenePipeline) GetGroupId() string       { return "3" }
+func (scenePipeline) GetDigitalTwinId() string { return "7" }
+func (scenePipeline) GetAssetId() string       { return "5" }
 
 func TestBlenderSaveSceneToSlide(t *testing.T) {
 	f := newFakeBlender(t)
@@ -117,7 +117,7 @@ func blenderTool(t *testing.T, n *AiAgentNode, name string) interfaces.Tool {
 	return nil
 }
 
-func (m *sceneManager) KeepAgentImage(_ int, image common.ChatChart) (string, error) {
+func (m *sceneManager) KeepAgentImage(_ string, image common.ChatChart) (string, error) {
 	m.images = append(m.images, image)
 	return "chart_0123456789abcdef01234567", nil
 }

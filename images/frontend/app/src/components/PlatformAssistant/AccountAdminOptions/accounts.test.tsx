@@ -21,12 +21,12 @@ import AccountsContainer from "./AccountsContainer";
 import AccountUsersContainer from "./AccountUsersContainer";
 import { accountSchema, accountUsersSchema, EMPTY_PERSON, IAccount, withChosen } from "./accountModel";
 
-const account = (id: number, name: string, isMain = false): IAccount => ({
+const account = (id: Id, name: string, isMain = false): IAccount => ({
     id, accountUid: `u${id}`, name, acronym: name.toUpperCase(), isMain, numOrganizations: 1, numSites: 2, numUsers: 3, created: "",
 });
-const accounts = [account(1, "Main", true), account(2, "Acme")];
-const user = (userId: number, firstName: string, more = {}) => ({
-    accountId: 1, userId, firstName, surname: "S", login: `login${userId}`, email: `u${userId}@x.org`, roleInAccount: "Member", isPlatformAdmin: false, numOrganizations: 1, lastSeenAtAge: "2d", ...more,
+const accounts = [account("1", "Main", true), account("2", "Acme")];
+const user = (userId: Id, firstName: string, more = {}) => ({
+    accountId: "1", userId, firstName, surname: "S", login: `login${userId}`, email: `u${userId}@x.org`, roleInAccount: "Member", isPlatformAdmin: false, numOrganizations: 1, lastSeenAtAge: "2d", ...more,
 });
 const urlOf = (f: ReturnType<typeof vi.fn>) => String(f.mock.calls.at(-1)?.[0]).split("/admin_api/")[1];
 
@@ -34,7 +34,7 @@ beforeEach(() => {
     role.platformAdmin = true;
     useUiStore.getState().reset();
     Object.values(http).forEach((f) => f.mockReset().mockResolvedValue({ data: { message: "ok" } }));
-    http.get.mockResolvedValue({ data: [user(7, "Ana", { roleInAccount: "Admin" }), user(8, "Bo")] });
+    http.get.mockResolvedValue({ data: [user("7", "Ana", { roleInAccount: "Admin" }), user("8", "Bo")] });
 });
 
 describe("the accounts", () => {
@@ -59,7 +59,7 @@ describe("the accounts", () => {
         expect(screen.queryByRole("button", { name: "New account" })).toBeNull();
         expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
         fireEvent.click(screen.getAllByRole("button", { name: "Users" })[0]); // (by name: Acme)
-        expect(useUiStore.getState().values).toMatchObject({ "account.chosen": 2, "account.optionToShow": "Account users" });
+        expect(useUiStore.getState().values).toMatchObject({ "account.chosen": "2", "account.optionToShow": "Account users" });
         expect(navigate).not.toHaveBeenCalled();
     });
     it("have the names and acronyms admin_api admits", () => {

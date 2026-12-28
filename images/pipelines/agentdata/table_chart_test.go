@@ -41,7 +41,7 @@ func TestTableChart(t *testing.T) {
 	}
 	// another digital twin's token
 	body := auth(s, cases["table_scatter"])
-	body["digital_twin_id"] = 71
+	body["digital_twin_id"] = "71"
 	if code, _ := post(t, s, "table_chart", body); code != http.StatusForbidden {
 		t.Errorf("token of another digital twin: %d", code)
 	}

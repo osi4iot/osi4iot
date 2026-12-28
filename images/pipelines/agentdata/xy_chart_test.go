@@ -21,15 +21,15 @@ func TestDrawXY(t *testing.T) {
 		"log":      {LogY: true, Series: []common.XYSeries{{Lines: [][][2]float64{{{0, 0}, {1, 1e-3}, {2, 10}}}}}},
 		"zeros":    {LogY: true, Series: []common.XYSeries{{Lines: [][][2]float64{{{0, 0}, {1, 0}}}}}},
 	} {
-		id, err := s.DrawXY(7, c)
+		id, err := s.DrawXY("7", c)
 		if err != nil {
 			t.Errorf("%s: %v", name, err)
 			continue
 		}
-		if _, ok := s.TakeChart(8, id); ok {
+		if _, ok := s.TakeChart("8", id); ok {
 			t.Errorf("%s: another digital twin took it", name)
 		}
-		chart, ok := s.TakeChart(7, id)
+		chart, ok := s.TakeChart("7", id)
 		if !ok || chart.Title != c.Title {
 			t.Errorf("%s: not kept", name)
 			continue
@@ -40,7 +40,7 @@ func TestDrawXY(t *testing.T) {
 		}
 	}
 	for _, c := range []common.XYChart{{}, {Series: []common.XYSeries{{Lines: [][][2]float64{{{math.NaN(), 1}}}}}}} {
-		if _, err := s.DrawXY(7, c); err == nil {
+		if _, err := s.DrawXY("7", c); err == nil {
 			t.Error("there was nothing to draw")
 		}
 	}

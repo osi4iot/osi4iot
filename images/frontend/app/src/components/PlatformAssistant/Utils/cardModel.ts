@@ -34,7 +34,7 @@ export const byText =
     (a: T, b: T): number =>
         (text(a) ?? "").localeCompare(text(b) ?? "", undefined, { sensitivity: "base", numeric: true });
 
-export const newestFirst = <T extends { id: number }>(): CardSort<T> => ({ label: "Newest first", compare: (a, b) => Number(b.id) - Number(a.id) });
+export const newestFirst = <T extends { id: Id }>(): CardSort<T> => ({ label: "Newest first", compare: (a, b) => b.id.localeCompare(a.id) });
 
 const ROLE_COLORS: Record<string, string> = { Admin: CARD_COLORS.amber, Editor: CARD_COLORS.teal, Viewer: CARD_COLORS.grey };
 export const roleTag = (role: string): CardTag => ({ label: role, color: ROLE_COLORS[role] ?? CARD_COLORS.grey, title: "Role" });

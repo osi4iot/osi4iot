@@ -31,7 +31,7 @@ func CreateTelegramSendNode(node common.NodeData, fm common.Manager, p common.Pi
 	orgId := p.GetOrgId()
 	org := fm.GetOrg(orgId)
 	if org == nil {
-		return nil, fmt.Errorf("organization with ID %d not found for TelegramNode", orgId)
+		return nil, fmt.Errorf("organization with ID %s not found for TelegramNode", orgId)
 	}
 	botToken := org.TelegramBotToken
 	isCustomMessage := false

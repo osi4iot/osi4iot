@@ -23,10 +23,10 @@ const TICK_MS = 60 * 1000;
 const STATES_MS = 3000;
 
 export interface FleetTarget {
-    groupId: number;
+    groupId: Id;
     groupUid: string;
     // the digital twin's asset (the root of the fleet)
-    assetId: number;
+    assetId: Id;
     // the hours of trail (0: none)
     trailHours: number;
 }
@@ -137,8 +137,8 @@ export const useFleet = (target: FleetTarget | null, auth: ApiAuth | undefined, 
     }, [natsClient, groupUid]);
 
     // the positions that the pipelines write in the states of the subassets
-    const assetId = target?.assetId ?? 0;
-    const groupId = target?.groupId ?? 0;
+    const assetId = target?.assetId ?? "";
+    const groupId = target?.groupId ?? "";
     const fleetUids = fleet.assets
         .map((a) => a.assetUid)
         .sort()

@@ -58,8 +58,8 @@ export interface ControlRoomLive {
 // The data of the control room, the pipelines' status and logs
 export const useControlRoom = (
     load: ControlRoomLoader | undefined,
-    groupId: number,
-    digitalTwinId: number,
+    groupId: Id,
+    digitalTwinId: Id,
     paused = false,
     live?: ControlRoomLive,
     { statuses = false, logs = false }: { statuses?: boolean; logs?: boolean } = {},
@@ -67,7 +67,7 @@ export const useControlRoom = (
     const [data, setData] = useState<ControlRoomData | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [changes, setChanges] = useState(0);
-    const [statusMap, setStatusMap] = useState<Record<number, PipelineStatusSeen>>({});
+    const [statusMap, setStatusMap] = useState<Record<Id, PipelineStatusSeen>>({});
     const [events, setEvents] = useState<PipelineLogEvent[]>([]);
     const since = useRef(Date.now());
     const nextId = useRef(1);
@@ -264,7 +264,7 @@ export const GroupAssetStateTable: FC<{ data: ControlRoomData; settings: AssetSt
     now,
     error,
 }) => {
-    const [open, setOpen] = useState<number | null>(null);
+    const [open, setOpen] = useState<Id | null>(null);
     const fields = settings.stateFields ?? [];
     const assets = sortByAttention(data.assets);
     if (assets.length === 0) return <Wrap><Muted>The group has no assets yet.</Muted></Wrap>;
@@ -349,8 +349,8 @@ export const GroupAssetStateTable: FC<{ data: ControlRoomData; settings: AssetSt
 };
 
 export interface ControlRoomPanelProps {
-    groupId: number;
-    digitalTwinId: number;
+    groupId: Id;
+    digitalTwinId: Id;
     load: ControlRoomLoader;
     paused?: boolean;
     live?: ControlRoomLive;
@@ -390,7 +390,7 @@ export const GroupAssetStateEditor: FC<
 
 export const HealthTable: FC<{
     data: ControlRoomData;
-    statuses: Record<number, PipelineStatusSeen>;
+    statuses: Record<Id, PipelineStatusSeen>;
     now: number;
     since: number;
     error?: string | null;
@@ -512,8 +512,8 @@ const LEVEL_TONE: Record<string, keyof typeof TONE_COLORS> = { error: "danger", 
 // asks for others; the new ones come live
 export const usePipelineLogHistory = (
     loadLogs: ControlRoomLogsLoader | undefined,
-    groupId: number,
-    digitalTwinId: number,
+    groupId: Id,
+    digitalTwinId: Id,
     levels: "important" | "all",
     enabled: boolean,
 ) => {
@@ -546,14 +546,14 @@ export const usePipelineLogHistory = (
 export const PipelineLogsList: FC<{
     events: PipelineLogEvent[];
     now: number;
-    twins: { id: number; description: string }[];
+    twins: { id: Id; description: string }[];
     level: LogLevelFilter;
     onLevel: (level: LogLevelFilter) => void;
     // what the list holds: "since the page opened" or "in the last 7 days"
     span: string;
     note?: string | null;
 }> = ({ events, now, twins, level, onLevel, span, note }) => {
-    const [twin, setTwin] = useState(0);
+    const [twin, setTwin] = useState<Id>("");
     const shown = events.filter((e) => passesLevel(e, level) && (!twin || e.digitalTwinId === twin));
     return (
         <Wrap>
@@ -568,8 +568,8 @@ export const PipelineLogsList: FC<{
                 </label>
                 <label>
                     Digital twin{" "}
-                    <select aria-label="Digital twin" value={twin} onChange={(e) => setTwin(Number(e.target.value))}>
-                        <option value={0}>All</option>
+                    <select aria-label="Digital twin" value={twin} onChange={(e) => setTwin(e.target.value)}>
+                        <option value="">All</option>
                         {twins.map((t) => (
                             <option key={t.id} value={t.id}>
                                 {t.description}

@@ -9,10 +9,10 @@ import (
 
 type cpuPipeline struct{ common.Pipeline }
 
-func (cpuPipeline) GetDigitalTwinId() int     { return 7 }
+func (cpuPipeline) GetDigitalTwinId() string  { return "7" }
 func (cpuPipeline) GetDigitalTwinUid() string { return "dt7" }
-func (cpuPipeline) GetOrgId() int             { return 1 }
-func (cpuPipeline) GetGroupId() int           { return 3 }
+func (cpuPipeline) GetOrgId() string          { return "1" }
+func (cpuPipeline) GetGroupId() string        { return "3" }
 
 func TestMeasuredCountsCPUNotWaiting(t *testing.T) {
 	if _, ok := threadCPU(); !ok {
@@ -43,8 +43,8 @@ func TestMeasuredCountsCPUNotWaiting(t *testing.T) {
 	_ = x
 
 	cpuUsage.mu.Lock()
-	tw := cpuUsage.twins[7]
-	cpuUsage.twins = map[int]*twinCPU{}
+	tw := cpuUsage.twins["7"]
+	cpuUsage.twins = map[string]*twinCPU{}
 	cpuUsage.mu.Unlock()
 	if tw == nil || tw.messages != 2 || tw.groupUid != "g3" || tw.digitalTwinUid != "dt7" {
 		t.Fatalf("twin: %+v", tw)
@@ -58,11 +58,11 @@ func TestMeasuredCountsCPUNotWaiting(t *testing.T) {
 func TestCPUReports(t *testing.T) {
 	a := &BaseNode{NodeUid: "a", Name: "Losa", Type: "Function"}
 	b := &BaseNode{NodeUid: "b", Name: "Listen", Type: "Listen"}
-	twins := map[int]*twinCPU{
-		1: {digitalTwinId: 1, digitalTwinUid: "busy", groupUid: "g", seconds: 75, messages: 300,
+	twins := map[string]*twinCPU{
+		"1": {digitalTwinId: "1", digitalTwinUid: "busy", groupUid: "g", seconds: 75, messages: 300,
 			nodes: map[string]*nodeCPU{"a": {node: a, seconds: 70, messages: 150}, "b": {node: b, seconds: 5, messages: 150}}},
-		2: {digitalTwinId: 2, digitalTwinUid: "calm", seconds: 6, messages: 10, nodes: map[string]*nodeCPU{"b": {node: b, seconds: 6, messages: 10}}},
-		3: {digitalTwinId: 3, digitalTwinUid: "none", nodes: map[string]*nodeCPU{}},
+		"2": {digitalTwinId: "2", digitalTwinUid: "calm", seconds: 6, messages: 10, nodes: map[string]*nodeCPU{"b": {node: b, seconds: 6, messages: 10}}},
+		"3": {digitalTwinId: "3", digitalTwinUid: "none", nodes: map[string]*nodeCPU{}},
 	}
 	reports := cpuReports(twins, 60, 2)
 	if len(reports) != 2 {

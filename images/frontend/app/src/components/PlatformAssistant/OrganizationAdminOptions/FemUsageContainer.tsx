@@ -57,9 +57,9 @@ export interface FemUsageSummary {
     from: string;
     to: string;
     totals: FemUsageTotals;
-    byGroup: (FemUsageTotals & { groupId: number; groupName: string })[];
-    byAsset: (FemUsageTotals & { assetId: number; assetName: string; groupName: string })[];
-    byDigitalTwin: (FemUsageTotals & { digitalTwinId: number; digitalTwinName: string; groupName: string })[];
+    byGroup: (FemUsageTotals & { groupId: Id; groupName: string })[];
+    byAsset: (FemUsageTotals & { assetId: Id; assetName: string; groupName: string })[];
+    byDigitalTwin: (FemUsageTotals & { digitalTwinId: Id; digitalTwinName: string; groupName: string })[];
     byUser: (FemUsageTotals & { userName: string })[];
     byKind: (FemUsageTotals & { kind: string })[];
     bySource: (FemUsageTotals & { source: string })[];
@@ -427,7 +427,7 @@ const FemUsageContainer: FC<FemUsageContainerProps> = ({ orgsManaged }) => {
     const { accessToken, refreshToken } = useAuthState();
     const isPlatformAdmin = useIsPlatformAdmin();
     const authDispatch = useAuthDispatch();
-    const [orgId, setOrgId] = usePersistentState<number | null>("org.femUsage.orgId", null);
+    const [orgId, setOrgId] = usePersistentState<Id | null>("org.femUsage.orgId", null);
     const [month, setMonth] = usePersistentState<string>("org.femUsage.month", currentMonth());
     const [summary, setSummary] = useState<FemUsageSummary | null>(null);
     const [settings, setSettings] = useState<FemRunnerSettings | null>(null);
@@ -492,7 +492,7 @@ const FemUsageContainer: FC<FemUsageContainerProps> = ({ orgsManaged }) => {
             <Toolbar>
                 <h1>FEM usage</h1>
                 {orgsManaged.length > 1 && (
-                    <Select aria-label="Organization" value={selectedOrgId ?? ""} onChange={(e) => setOrgId(Number(e.target.value))}>
+                    <Select aria-label="Organization" value={selectedOrgId ?? ""} onChange={(e) => setOrgId(e.target.value)}>
                         {orgsManaged.map((o) => (
                             <option key={o.id} value={o.id}>
                                 {o.name}

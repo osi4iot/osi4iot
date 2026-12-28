@@ -1,3 +1,4 @@
+import type { Id } from "../../types/id";
 // The GeoJSON of a site, a building or a land with its floors and spaces (docs/lugares_y_espacios.md §4). Pure: no
 // database.
 //
@@ -300,17 +301,17 @@ export const spaceNames = (wanted: (string | null)[]): string[] => {
 };
 
 export interface IPlaceFloor {
-	floorId: number;
+	floorId: Id;
 	// the whole floor, or only these spaces of it
 	whole: boolean;
 	outline: IGeometry | null;
-	spaces: { id: number; geometry: IGeometry }[];
+	spaces: { id: Id; geometry: IGeometry }[];
 }
 
 // Where a point is among the floors and spaces a group has: in the smallest space that contains it (a hall may surround
 // rooms) or, in a floor it has whole, in the floor. The floors of a building are one above another: the preferred one
 // first, and any other only when it is the only one.
-export const locate = (floors: IPlaceFloor[], p: Point, preferredFloorId: number | null): { floorId: number; spaceId: number | null } | null => {
+export const locate = (floors: IPlaceFloor[], p: Point, preferredFloorId: Id | null): { floorId: Id; spaceId: Id | null } | null => {
 	const inFloor = (f: IPlaceFloor) => {
 		const spaces = f.spaces.filter((s) => contains(s.geometry, p)).sort((a, b) => areaOf(a.geometry) - areaOf(b.geometry));
 		if (spaces.length) return { floorId: f.floorId, spaceId: spaces[0].id };

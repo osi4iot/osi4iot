@@ -27,10 +27,10 @@ const OrgUsersContainer: FC<OrgUsersContainerProps> = ({ orgUsers, refreshOrgUse
     }, [orgUsersDispatch])
 
     const orgsManaged = useTable("orgsManaged");
-    const orgNames = useMemo(() => new Map(orgsManaged.map((o) => [Number(o.id), o.name])), [orgsManaged]);
+    const orgNames = useMemo(() => new Map(orgsManaged.map((o) => [o.id, o.name])), [orgsManaged]);
     const filters = useMemo(
         () => [
-            ...optionFilter("Organization", "All the organizations", orgUsers, (u) => u.orgId, (u) => orgNames.get(Number(u.orgId)) ?? `Organization ${u.orgId}`),
+            ...optionFilter("Organization", "All the organizations", orgUsers, (u) => u.orgId, (u) => orgNames.get(u.orgId) ?? `Organization ${u.orgId}`),
             ...optionFilter("Role", "All the roles", orgUsers, (u) => u.roleInOrg),
         ],
         [orgUsers, orgNames],
@@ -40,7 +40,7 @@ const OrgUsersContainer: FC<OrgUsersContainerProps> = ({ orgUsers, refreshOrgUse
             const person = personCard(u);
             return {
                 ...person,
-                lines: [...(person.lines ?? []), { icon: <Landmark size={14} />, text: orgNames.get(Number(u.orgId)) }],
+                lines: [...(person.lines ?? []), { icon: <Landmark size={14} />, text: orgNames.get(u.orgId) }],
                 tags: u.roleInOrg ? [roleTag(u.roleInOrg)] : [],
                 actions: (
                     <>

@@ -1,7 +1,8 @@
+import type { Id } from "../../types/id";
 import { IsOptional, IsString } from "class-validator";
 
 class CreateAssetSensorsRefDto {
-	topicId?: number;
+	topicId?: Id;
 
 	@IsString()
 	public sensorRef: string;

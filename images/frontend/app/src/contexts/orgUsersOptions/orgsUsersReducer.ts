@@ -7,8 +7,8 @@ import {
 
 export const initialState = {
     orgUsersOptionToShow: ORG_USERS_OPTIONS.TABLE,
-    orgUserOrgIdToEdit: 0,
-    orgUserUserIdToEdit: 0,
+    orgUserOrgIdToEdit: "",
+    orgUserUserIdToEdit: "",
     orgUserRowIndexToEdit: 0,
 };
 

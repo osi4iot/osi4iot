@@ -26,9 +26,9 @@ describe("live values of the NATS messages", () => {
     it("lists the fields of a message and the topics a panel can name", () => {
         expect(fieldPaths({ rotorRpm: 1, camera: { position: [1, 2] }, "bad key": 3 })).toEqual(["rotorRpm", "camera.position.0", "camera.position.1"]);
         const data = [
-            { topicId: 1, topicRef: "dtm2sim", natsSubject: "dtm2sim/a", lastMeasurement: null },
-            { topicId: 2, topicRef: "llm2sim", natsSubject: "llm2sim/a", lastMeasurement: null },
-            { topicId: 3, topicRef: "dev2pdb_1", natsSubject: "", lastMeasurement: null },
+            { topicId: "1", topicRef: "dtm2sim", natsSubject: "dtm2sim/a", lastMeasurement: null },
+            { topicId: "2", topicRef: "llm2sim", natsSubject: "llm2sim/a", lastMeasurement: null },
+            { topicId: "3", topicRef: "dev2pdb_1", natsSubject: "", lastMeasurement: null },
         ];
         expect(liveTopicRefs(data as any)).toEqual(["dtm2sim"]);
     });

@@ -18,8 +18,8 @@ import axiosErrorHandler from '../../../tools/axiosErrorHandler';
 import { AxiosResponse, AxiosError } from 'axios';
 
 export interface IOrgUser {
-    orgId: number;
-    userId: number;
+    orgId: Id;
+    userId: Id;
     firstName: string;
     surname: string;
     login: string;
@@ -32,8 +32,8 @@ export interface IOrgUser {
 
 interface DeleteOrgUserModalProps {
     rowIndex: number;
-    orgId: number;
-    userId: number;
+    orgId: Id;
+    userId: Id;
     refreshOrgUsers: () => void;
 }
 
@@ -87,8 +87,8 @@ export const DeleteOrgUserModal: FC<DeleteOrgUserModalProps> = ({ rowIndex, orgI
 
 interface EditOrgUserProps {
     rowIndex: number;
-    orgId: number;
-    userId: number;
+    orgId: Id;
+    userId: Id;
 }
 
 export const EditOrgUser: FC<EditOrgUserProps> = ({ rowIndex, orgId, userId }) => {

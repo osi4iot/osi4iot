@@ -1,5 +1,5 @@
 export interface ISelectGlobalUser {
-    id: number;
+    id: Id;
     firstName: string;
     surname: string;
     email: string;

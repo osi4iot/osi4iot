@@ -262,6 +262,6 @@ cd "$R/admin_api"
 ADMIN_API_URL=http://$(ip admin):3200 ADMIN_LOGIN=padmin ADMIN_PASSWORD=Admin-pass-1 TEST_DATABASE_URL=$DSN pnpm -s test:accounts
 # (the account A is still there when that test ends)
 q() { docker exec e2e_pgadmin psql -h /tmp -U patroni_admin -d iot_platform_db -Atc "$1"; }
-CERT=$W/cert.pem node "$HERE/nats.js" "$(ip nats)" "$(q "SELECT login FROM platform.\"user\" WHERE login LIKE 'markaadmin%'")" \
+CERT=$W/cert.pem ADMIN_API_URL=http://$(ip admin):3200 node "$HERE/nats.js" "$(ip nats)" "$(q "SELECT login FROM platform.\"user\" WHERE login LIKE 'markaadmin%'")" \
     "$(q "SELECT g.group_uid FROM platform.\"group\" g JOIN platform.account a ON a.id = g.account_id WHERE a.name LIKE 'marka%'")" \
     "$(q "SELECT group_uid FROM platform.\"group\" ORDER BY id LIMIT 1")"

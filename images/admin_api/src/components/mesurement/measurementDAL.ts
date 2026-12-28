@@ -1,3 +1,4 @@
+import type { Id } from "../../types/id";
 import timescaledb_pool, { timescaledbReadQuery } from "../../config/timescaledb_config";
 import IGroup from "../group/interfaces/Group.interface";
 import ISensor from "../sensor/sensor.interface";
@@ -328,7 +329,7 @@ export const deleteSensorMeasurementsBeforeSomeDate = async (
 }
 // The measurements of the sensors of a topic of a group, to find where a
 // field is in its messages
-export const topicSensorsMeasurements = async (groupId: number, topic: string): Promise<Measurements> => {
+export const topicSensorsMeasurements = async (groupId: Id, topic: string): Promise<Measurements> => {
 	const topicUid = topic.replace(/^Topic_/, "");
 	const result = await readQuery(
 		`SELECT platform.sensor.measurements
@@ -347,5 +348,5 @@ export const topicSensorsMeasurements = async (groupId: number, topic: string): 
 };
 
 // Where the measurements table of the sensors of a topic finds a field (as the measurements say; else a dotted key)
-export const topicFieldPath = async (groupId: number, topic: string, payloadKey: string): Promise<string[]> =>
+export const topicFieldPath = async (groupId: Id, topic: string, payloadKey: string): Promise<string[]> =>
 	tablePath(payloadKey, (await topicSensorsMeasurements(groupId, topic))[payloadKey]);

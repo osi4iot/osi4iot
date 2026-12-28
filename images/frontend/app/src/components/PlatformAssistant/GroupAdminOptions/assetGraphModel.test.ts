@@ -13,9 +13,9 @@ const node = (nodeUid: string, kind: GraphNode["kind"], name: string, parentUid:
 
 // a taxi company with two taxis in folders, a device, a topic and a sensor, and a control room
 const graph: AssetGraph = {
-    groupId: 1,
+    groupId: "1",
     nodes: [
-        node("nd_company", "asset", "Taxi company", null, { digitalTwinIds: [3] }),
+        node("nd_company", "asset", "Taxi company", null, { digitalTwinIds: ["3"] }),
         node("nd_north", "folder", "North", "nd_company"),
         node("nd_electric", "folder", "Electric", "nd_north"),
         node("nd_t1", "asset", "Taxi 0123", "nd_electric", { isSubasset: true }),
@@ -159,13 +159,13 @@ describe("the asset graph of a group", () => {
 
     it("keeps folders of the group above root assets and subassets of the nature of their root", () => {
         const course: AssetGraph = {
-            groupId: 2,
+            groupId: "2",
             nodes: [
                 node("nd_course", "folder", "Structures II", null),
                 node("nd_block", "folder", "Dynamics", "nd_course"),
-                node("nd_modal", "asset", "Modal analysis", "nd_block", { nature: "conceptual", digitalTwinIds: [5] }),
+                node("nd_modal", "asset", "Modal analysis", "nd_block", { nature: "conceptual", digitalTwinIds: ["5"] }),
                 node("nd_case", "asset", "Footbridge case", "nd_modal", { nature: "conceptual", isSubasset: true }),
-                node("nd_energy", "asset", "Potential energy", null, { nature: "conceptual", digitalTwinIds: [6], position: 1 }),
+                node("nd_energy", "asset", "Potential energy", null, { nature: "conceptual", digitalTwinIds: ["6"], position: 1 }),
                 node("nd_lab", "asset", "Shaking table", null, { position: 2 }),
                 node("nd_room", "asset", "Course room", null, { context: "group", position: 3 }),
             ],
@@ -212,7 +212,7 @@ describe("what can be made in a node (stage G4a)", () => {
     const n = (nodeUid: string, kind: GraphNode["kind"], parentUid: string | null, extra: Partial<GraphNode> = {}): GraphNode =>
         ({ nodeUid, kind, name: nodeUid, props: {}, parentUid, position: 0, ...extra }) as GraphNode;
     const g: AssetGraph = {
-        groupId: 1,
+        groupId: "1",
         nodes: [
             n("course", "folder", null),
             n("root", "asset", "course"),

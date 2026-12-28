@@ -14,7 +14,7 @@ vi.hoisted(() => {
     localStorage.setItem("iot_platform_auth", JSON.stringify({ userName: "u", accessToken: "a.b.c", refreshToken: "r" }));
 });
 
-const org = (id: number, accountId: number): SessionOrg => ({
+const org = (id: Id, accountId: Id): SessionOrg => ({
     id,
     name: `Org ${id}`,
     acronym: `O${id}`,
@@ -50,7 +50,7 @@ describe("the organization of the session", () => {
         vi.spyOn(axios, "get").mockImplementation(async (url) => ({
             data: url.endsWith("session_organizations") ? orgs : { userRole: "AccountAdmin" },
         }));
-        orgs = [org(1, 1), org(2, 1), org(3, 2)];
+        orgs = [org("1", "1"), org("2", "1"), org("3", "2")];
     });
     afterEach(() => {
         vi.restoreAllMocks();
@@ -69,15 +69,15 @@ describe("the organization of the session", () => {
         expect(options()).toEqual(["Org 3"]);
         fireEvent.click(screen.getByRole("button", { name: "Enter" }));
         expect(await screen.findByText("the groups")).toBeInTheDocument();
-        expect(sessionOrgId()).toBe(3);
+        expect(sessionOrgId()).toBe("3");
         expect(screen.getByRole("button", { name: "Account 2 · Org 3" })).toBeEnabled();
     });
 
     it("is not asked when there is only one, nor by the pages that are of all of them", async () => {
-        orgs = [org(5, 1)];
+        orgs = [org("5", "1")];
         const first = at("/platform_assistant/group");
         expect(await screen.findByText("the groups")).toBeInTheDocument();
-        expect(sessionOrgId()).toBe(5);
+        expect(sessionOrgId()).toBe("5");
         expect(screen.getByRole("button", { name: "Account 1 · Org 5" })).toBeDisabled();
         first.unmount();
         act(closeSessionOrg);
@@ -107,7 +107,7 @@ describe("the organization of the session", () => {
     });
 
     it("one that is of the user no longer has to be chosen again", async () => {
-        openSessionOrg(org(9, 1), "u");
+        openSessionOrg(org("9", "1"), "u");
         useSessionOrgStore.setState({ choices: null });
         at("/platform_assistant/group");
         expect(await screen.findByRole("combobox", { name: "Account" })).toBeInTheDocument();

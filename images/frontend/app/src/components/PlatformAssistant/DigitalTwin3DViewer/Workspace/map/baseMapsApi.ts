@@ -24,7 +24,7 @@ export interface BaseMaps {
     status: "ready" | "unreachable";
 }
 
-export const fetchBaseMaps = async (groupId: number, auth: ApiAuth): Promise<BaseMaps> => {
+export const fetchBaseMaps = async (groupId: Id, auth: ApiAuth): Promise<BaseMaps> => {
     const response = await getAxiosInstance(auth.refreshToken, auth.authDispatch).get(
         `${PROTOCOL}://${DOMAIN_NAME}/admin_api/base_maps/${groupId}`,
         axiosAuth(auth.accessToken) as any,
@@ -37,9 +37,9 @@ const RENEW_BEFORE_MS = 5 * 60 * 1000;
 const RENEW_MIN_MS = 60 * 1000;
 
 // the base maps, kept fresh; one read for all the Map panels of a group
-const shared = new Map<number, { value: BaseMaps | null; error: string | null; listeners: Set<() => void>; timer?: ReturnType<typeof setTimeout> }>();
+const shared = new Map<Id, { value: BaseMaps | null; error: string | null; listeners: Set<() => void>; timer?: ReturnType<typeof setTimeout> }>();
 
-const load = (groupId: number, auth: ApiAuth) => {
+const load = (groupId: Id, auth: ApiAuth) => {
     const entry = shared.get(groupId);
     if (!entry) return;
     clearTimeout(entry.timer);
@@ -58,7 +58,7 @@ const load = (groupId: number, auth: ApiAuth) => {
         .finally(() => entry.listeners.forEach((l) => l()));
 };
 
-export const useBaseMaps = (groupId: number | undefined, auth: ApiAuth | undefined): { maps: BaseMap[]; loaded: boolean; error: string | null; unreachable: boolean } => {
+export const useBaseMaps = (groupId: Id | undefined, auth: ApiAuth | undefined): { maps: BaseMap[]; loaded: boolean; error: string | null; unreachable: boolean } => {
     const [, setTick] = useState(0);
     useEffect(() => {
         if (groupId === undefined || !auth) return;

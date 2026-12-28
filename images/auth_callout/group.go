@@ -9,15 +9,15 @@ import (
 )
 
 type Group struct {
-	ID                            int64       `json:"id"`
-	OrgID                         int64       `json:"org_id"`
+	ID                            string      `json:"id"`
+	OrgID                         string      `json:"org_id"`
 	Name                          string      `json:"name"`
 	Acronym                       string      `json:"acronym"`
 	GroupUID                      string      `json:"group_uid"`
 	TelegramInvitationLink        string      `json:"telegram_invitation_link"`
 	TelegramChatID                string      `json:"telegram_chatid"`
-	EmailNotificationChannelID    int64       `json:"email_notification_channel_id"`
-	TelegramNotificationChannelID int64       `json:"telegram_notification_channel_id"`
+	EmailNotificationChannelID    string      `json:"email_notification_channel_id"`
+	TelegramNotificationChannelID string      `json:"telegram_notification_channel_id"`
 	IsOrgDefaultGroup             bool        `json:"is_org_default_group"`
 	FloorNumber                   int         `json:"floor_number"`
 	FeatureIndex                  int         `json:"feature_index"`
@@ -30,14 +30,14 @@ type Group struct {
 
 // groupSelectColumns are the columns of a group, in the order of the Scans of this file. Most columns of
 // platform.group may be NULL (the Telegram fields and notification channels, the access control,
-// the dates...), and pgx cannot scan NULL into a string, an int64, a bool or a time.Time: one group with a NULL
+// the dates...), and pgx cannot scan NULL into a string, a bool or a time.Time: one group with a NULL
 // made the whole query fail, and the user got no permissions. COALESCE gives the zero value instead.
 const groupSelectColumns = `platform.group.id,
-	COALESCE(platform.group.org_id, 0), COALESCE(platform.group.name, ''), COALESCE(platform.group.acronym, ''),
+	COALESCE(platform.group.org_id::text, ''), COALESCE(platform.group.name, ''), COALESCE(platform.group.acronym, ''),
 	COALESCE(platform.group.group_uid, ''),
 	COALESCE(platform.group.telegram_invitation_link, ''), COALESCE(platform.group.telegram_chatid, ''),
-	COALESCE(platform.group.email_notification_channel_id, 0),
-	COALESCE(platform.group.telegram_notification_channel_id, 0),
+	COALESCE(platform.group.email_notification_channel_id::text, ''),
+	COALESCE(platform.group.telegram_notification_channel_id::text, ''),
 	COALESCE(platform.group.is_org_default_group, false),
 	COALESCE(platform.group.floor_number, 0), COALESCE(platform.group.feature_index, 0),
 	platform.group.outer_bounds,
@@ -119,7 +119,7 @@ func (g *Group) GroupPermissions(authModel *AuthModel) jwt.Permissions {
 
 	denyPub := []string{}
 	denySub := []string{}
-	groupTopics, err := authModel.GetDenyTopicsByGroupId([]int64{g.ID})
+	groupTopics, err := authModel.GetDenyTopicsByGroupId([]string{g.ID})
 	if err != nil {
 		slog.Error("Error getting group topics", "error", err)
 	}
@@ -150,7 +150,7 @@ func (g *Group) GroupPermissions(authModel *AuthModel) jwt.Permissions {
 	return permissions
 }
 
-func (m *AuthModel) GetGroupByID(id int64) (*Group, error) {
+func (m *AuthModel) GetGroupByID(id string) (*Group, error) {
 	var group Group
 	queryString := `SELECT ` + groupSelectColumns + `
 	FROM platform.group
@@ -253,7 +253,7 @@ func (m *AuthModel) GetAllGroups() ([]Group, error) {
 	return groups, nil
 }
 
-func (m *AuthModel) GetGroupsByOrgId(orgId int64) ([]Group, error) {
+func (m *AuthModel) GetGroupsByOrgId(orgId string) ([]Group, error) {
 	var groups []Group
 	queryString := `SELECT ` + groupSelectColumns + `
 	FROM platform.group
@@ -382,7 +382,7 @@ func (m *AuthModel) GetGroupsManagedByUser(user *User) ([]Group, error) {
 // uniqueGroups drops the repeated groups (a user can administer a group and its organization): the same
 // subjects twice only make the user JWT bigger.
 func uniqueGroups(groups []Group) []Group {
-	seen := make(map[int64]bool, len(groups))
+	seen := make(map[string]bool, len(groups))
 	out := groups[:0]
 	for _, g := range groups {
 		if seen[g.ID] {

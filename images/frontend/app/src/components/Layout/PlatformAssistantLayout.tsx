@@ -454,7 +454,7 @@ const PlatformAssistantLayout: FC<PlatformAssistantLayoutProps> = ({ layer: acti
     const groupsManaged = useTable("groupsManaged");
     const groupAdmin = isAdminOfSomeGroup(groupsManaged);
     // the group that Home shows; none: all those of the organization
-    const homeGroupId = useUiStore((state) => state.values[HOME_GROUP_KEY] as number | null | undefined);
+    const homeGroupId = useUiStore((state) => state.values[HOME_GROUP_KEY] as Id | null | undefined);
     const homeGroup = useTable("groupsViewable").find((group) => group.id === homeGroupId);
     const layers = useMemo(
         () =>

@@ -23,21 +23,21 @@ import (
 func (n *BaseNode) assetOfPipeline() (groupUid, assetUid string, err error) {
 	group := n.Fm.GetGroup(n.Pipeline.GetGroupId())
 	if group == nil {
-		return "", "", fmt.Errorf("the digital twin's group (%d) was not found", n.Pipeline.GetGroupId())
+		return "", "", fmt.Errorf("the digital twin's group (%s) was not found", n.Pipeline.GetGroupId())
 	}
 	asset := n.Fm.GetOrLoadAsset(n.GetNodeContext(), n.Pipeline.GetGroupId(), n.Pipeline.GetAssetId())
 	if asset == nil {
-		return "", "", fmt.Errorf("the digital twin's asset (%d) was not found", n.Pipeline.GetAssetId())
+		return "", "", fmt.Errorf("the digital twin's asset (%s) was not found", n.Pipeline.GetAssetId())
 	}
 	return group.GroupUID, asset.AssetUid, nil
 }
 
 // accountId is the account of the digital twin's group: the rows of the IoT DB say it
-func (n *BaseNode) accountId() int {
+func (n *BaseNode) accountId() string {
 	if group := n.Fm.GetGroup(n.Pipeline.GetGroupId()); group != nil {
 		return group.AccountId
 	}
-	return 0
+	return ""
 }
 
 // setAssetStatus writes the status of the digital twin's asset (status and

@@ -133,13 +133,13 @@ const Panel = styled.div`
 const COLOR_OF_STATUS: Record<string, string> = { pending: "#f79520", alerting: "#ff4040" };
 
 interface Choice {
-    id: number;
+    id: Id;
     label: string;
     status: string;
 }
 
 // Each option with its state
-const Field: FC<{ label: string; none: string; choices: Choice[]; value: number | null; onChange: (id: number | null) => void }> = ({
+const Field: FC<{ label: string; none: string; choices: Choice[]; value: Id | null; onChange: (id: Id | null) => void }> = ({
     label,
     none,
     choices,
@@ -153,7 +153,7 @@ const Field: FC<{ label: string; none: string; choices: Choice[]; value: number 
             <select
                 value={chosen?.id ?? ""}
                 style={{ color: COLOR_OF_STATUS[chosen?.status ?? ""] }}
-                onChange={(e) => onChange(e.target.value === "" ? null : Number(e.target.value))}
+                onChange={(e) => onChange(e.target.value === "" ? null : e.target.value)}
             >
                 <option value="" style={{ color: "white" }}>
                     {none}
@@ -178,10 +178,10 @@ interface PlaceBoxProps {
     statusOf: (test: (asset: IAsset) => boolean) => string;
     site: IBuilding | null;
     floor: IFloor | null;
-    spaceId: number | null;
+    spaceId: Id | null;
     asset: IAsset | null;
     selectPlace: (site: IBuilding | null, floor: IFloor | null) => void;
-    selectSpace: (spaceId: number | null) => void;
+    selectSpace: (spaceId: Id | null) => void;
     selectAsset: (asset: IAsset | null) => void;
 }
 

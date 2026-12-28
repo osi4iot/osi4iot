@@ -1,5 +1,6 @@
+import type { Id } from "../../types/id";
 export default interface IAssetTopic {
-	assetId: number;
-	topicId: number;
+	assetId: Id;
+	topicId: Id;
 	topicRef: string;
 }

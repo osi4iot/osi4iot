@@ -101,7 +101,7 @@ type PanelForm =
     | ({ type: "name" } & NameFormProps)
     | { type: "confirm"; confirmation: Confirmation; onDone: () => void }
     | { type: "asset"; mode: AssetFormMode }
-    | { type: "twin"; digitalTwinId: number }
+    | { type: "twin"; digitalTwinId: Id }
     | { type: "topic"; mode: TopicFormMode }
     | { type: "sensor"; mode: SensorFormMode }
     | { type: "measurements"; sensorUid: string };
@@ -111,7 +111,7 @@ const MAKES: ReadonlySet<AddKind> = new Set<AddKind>(["folder", "device", "asset
 
 const domainName = getDomainName();
 const protocol = getProtocol();
-const api = (groupId: number) => `${protocol}://${domainName}/admin_api/asset_graph/${groupId}`;
+const api = (groupId: Id) => `${protocol}://${domainName}/admin_api/asset_graph/${groupId}`;
 
 const Side = styled.aside<{ $wide?: boolean }>`
     flex: 0 0 ${(p) => (p.$wide ? "min(760px, 55%)" : "clamp(340px, 30%, 620px)")};
@@ -175,7 +175,7 @@ const AssetGraphContainer: FC = () => {
     const floorsTable = useTable("floors");
     const spacesTable = useTable("spaces");
     const { natsClient } = useNatsConnection();
-    const [groupId, setGroupId] = useState<number | null>(null);
+    const [groupId, setGroupId] = useState<Id | null>(null);
     const group = groupsManaged.find((g) => g.id === groupId) ?? null;
     const role = group?.roleInGroup ?? "Admin";
     const isAdmin = role === "Admin";
@@ -470,11 +470,11 @@ const AssetGraphContainer: FC = () => {
     // the asset with all it has, as a .zip that makes it again in another group or platform (docs/grafo_assets.md §26)
     const download = () => {
         if (!groupId || !selected || selected.kind !== "asset" || !selected.assetId) return;
-        void downloadAsset(groupId, { id: Number(selected.assetId), name: selected.name }, { http, config: (type) => axiosAuth(accessToken, type) });
+        void downloadAsset(groupId, { id: selected.assetId, name: selected.name }, { http, config: (type) => axiosAuth(accessToken, type) });
     };
 
     // the devices (stage G2b): a new one under an asset, rename, disable, a new password, delete one without topics
-    const deviceUrl = (n: GraphNode) => `${api(groupId as number)}/device/${n.nodeUid}`;
+    const deviceUrl = (n: GraphNode) => `${api(groupId as Id)}/device/${n.nodeUid}`;
     const deviceActions: DeviceActions = {
         create: (asset?: GraphNode) => {
             const parent = asset ?? selected;
@@ -741,7 +741,7 @@ const AssetGraphContainer: FC = () => {
     const openTwin = (node: GraphNode) => {
         const twinId = node.digitalTwinIds?.[0];
         if (!twinId || !node.assetId) return;
-        requestOpenTwin(Number(node.assetId), twinId);
+        requestOpenTwin(node.assetId, twinId);
         navigate("/platform_assistant");
     };
     const twinSettings = (node: GraphNode) => {
@@ -782,7 +782,7 @@ const AssetGraphContainer: FC = () => {
                 <h1>Assets management</h1>
                 <select aria-label="Group" value={groupId ?? ""}
                     onChange={(e) => {
-                        setGroupId(Number(e.target.value));
+                        setGroupId(e.target.value);
                         setRootUid(null);
                     }}
                 >
@@ -1058,7 +1058,7 @@ const AssetGraphContainer: FC = () => {
                         <NodeDetails
                             node={selected}
                             graph={graph}
-                            place={selected.assetId === undefined ? "" : placeText(places.get(Number(selected.assetId)))}
+                            place={selected.assetId === undefined ? "" : placeText(places.get(selected.assetId))}
                             parent={selected.parentUid ? (byUid.get(selected.parentUid) ?? null) : null}
                             isAdmin={isAdmin}
                             isEditor={isEditor}

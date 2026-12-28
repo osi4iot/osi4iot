@@ -33,7 +33,7 @@ describe("fast refresh", () => {
     });
 
     it("does not cancel a request on its way at a refresh: it skips the refresh", async () => {
-        const options = chartSeriesOptions([{ id: 1, assetId: 7, sensorRef: "sensor_1", description: "Rotor", measurements: { rpm: { type: "number", label: "Rotor speed", units: "rpm" } } }] as any, 7);
+        const options = chartSeriesOptions([{ id: 1, assetId: "7", sensorRef: "sensor_1", description: "Rotor", measurements: { rpm: { type: "number", label: "Rotor speed", units: "rpm" } } }] as any, "7");
         const NOW = Date.parse("2026-11-09T12:00:00Z");
         const answers: ((v: any) => void)[] = [];
         const signals: AbortSignal[] = [];
@@ -43,7 +43,7 @@ describe("fast refresh", () => {
         });
         const panel: any = { id: "c", type: "chart", series: [{ sensor: "sensor_1", field: "rpm" }], x: 0, y: 0, w: 6, h: 5 };
         const view = (tick: number, from = NOW - 3600_000) => (
-            <ChartPanel panel={panel} groupId={3} options={options} fetchSeries={fetchSeries} pageRange={{ from: from + tick * 200, to: NOW + tick * 200 }} refreshTick={tick} now={() => NOW} />
+            <ChartPanel panel={panel} groupId="3" options={options} fetchSeries={fetchSeries} pageRange={{ from: from + tick * 200, to: NOW + tick * 200 }} refreshTick={tick} now={() => NOW} />
         );
         const { rerender } = render(view(0));
         await waitFor(() => expect(fetchSeries).toHaveBeenCalledTimes(1));

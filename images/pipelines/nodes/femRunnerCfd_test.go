@@ -103,7 +103,7 @@ func TestCfdJobFromForecast(t *testing.T) {
 		t.Fatal("the hash of the jobs")
 	}
 	// the body for admin_api
-	body, err := (&femRunnerConfig{Kind: "cfd_wind", Slide: "map"}).femJobBody(map[string]any{"cfd": model, "geo": geoSet}, 7, "n1")
+	body, err := (&femRunnerConfig{Kind: "cfd_wind", Slide: "map"}).femJobBody(map[string]any{"cfd": model, "geo": geoSet}, "7", "n1")
 	if err != nil || body["kind"] != "cfd_wind" || body["slide"] != "map" || body["cfd"] == nil || body["fem"] != nil {
 		t.Fatalf("%v %v", err, body)
 	}

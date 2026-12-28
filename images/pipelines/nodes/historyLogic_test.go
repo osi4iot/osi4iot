@@ -12,7 +12,7 @@ func TestAlarmHistoryRecordsEveryEventWithItsContext(t *testing.T) {
 		"property": "payload.temperature", "condition": "high", "warning": 70, "alarm": 85,
 		"hysteresis": 2, "units": "°C", "description": "Motor winding",
 	})
-	hc := iotdb.HistoryContext{OrgId: 1, GroupId: 3, DigitalTwinId: 7, NodeUid: "n1", NodeName: "Motor temperature"}
+	hc := iotdb.HistoryContext{OrgId: "1", GroupId: "3", DigitalTwinId: "7", NodeUid: "n1", NodeName: "Motor temperature"}
 	t0 := time.UnixMilli(1_700_000_000_000)
 	payload := map[string]any{"temperature": 90.0, "timestamp": 1_700_000_000_000.0}
 
@@ -61,7 +61,7 @@ func TestApprovalHistoryRecords(t *testing.T) {
 	}
 	t0 := time.UnixMilli(1_700_000_000_000)
 	req := cfg.newRequest("sim2dtm.G.T", map[string]any{"setpoint": 42.0}, nil, t0)
-	hc := iotdb.HistoryContext{GroupId: 3, NodeUid: "ap"}
+	hc := iotdb.HistoryContext{GroupId: "3", NodeUid: "ap"}
 
 	rec := approvalHistoryRecord(hc, "viewer", req, "requested", "", "", "", t0)
 	if rec.Event != "requested" || rec.RequestId != req.Id || rec.Title != "Change the setpoint" || rec.Detail != "42" {

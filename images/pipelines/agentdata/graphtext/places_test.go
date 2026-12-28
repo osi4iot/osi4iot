@@ -7,10 +7,10 @@ import (
 )
 
 const samplePlaces = `{"floors":[
- {"floorId":10,"siteId":1,"site":"Building C","siteKind":"building","floorNumber":0,"name":"Ground floor","whole":false,"spaces":[{"id":100,"name":"Sala 2.14"},{"id":101,"name":"Almacén"}]},
- {"floorId":11,"siteId":1,"site":"Building C","siteKind":"building","floorNumber":1,"name":"","whole":true,"spaces":[{"id":110,"name":"Almacén"},{"id":111,"name":"Lab"}]},
- {"floorId":20,"siteId":2,"site":"Riverside field","siteKind":"land","floorNumber":0,"name":"","whole":true,"spaces":[{"id":200,"name":"Plot 3"}]}
-],"assets":[{"assetId":1,"floorId":11,"spaceId":null},{"assetId":2,"floorId":10,"spaceId":100}]}`
+ {"floorId": "10","siteId": "1","site":"Building C","siteKind":"building","floorNumber":0,"name":"Ground floor","whole":false,"spaces":[{"id": "100","name":"Sala 2.14"},{"id": "101","name":"Almacén"}]},
+ {"floorId": "11","siteId": "1","site":"Building C","siteKind":"building","floorNumber":1,"name":"","whole":true,"spaces":[{"id": "110","name":"Almacén"},{"id": "111","name":"Lab"}]},
+ {"floorId": "20","siteId": "2","site":"Riverside field","siteKind":"land","floorNumber":0,"name":"","whole":true,"spaces":[{"id": "200","name":"Plot 3"}]}
+],"assets":[{"assetId": "1","floorId": "11","spaceId":null},{"assetId": "2","floorId": "10","spaceId": "100"}]}`
 
 func withPlaces(t *testing.T) *Graph {
 	t.Helper()

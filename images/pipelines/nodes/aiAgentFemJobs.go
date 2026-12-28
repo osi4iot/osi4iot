@@ -124,7 +124,7 @@ func (n *AiAgentNode) submitFemJob(ctx context.Context, model map[string]any, ki
 			body["slide"], body["fem"] = slide, fem
 		}
 	}
-	status, answer, err := n.Fm.FemJobRequest(ctx, http.MethodPost, fmt.Sprintf("/fem_job/%d", n.GetGroupId()), body)
+	status, answer, err := n.Fm.FemJobRequest(ctx, http.MethodPost, fmt.Sprintf("/fem_job/%s", n.GetGroupId()), body)
 	if err != nil {
 		return nil, fmt.Errorf("the job could not be sent: %w", err)
 	}
@@ -146,7 +146,7 @@ func (n *AiAgentNode) submitFemJob(ctx context.Context, model map[string]any, ki
 
 // femJob is a job of the group as admin_api keeps it, with the summary of the result of a job solve that is done.
 func (n *AiAgentNode) femJob(ctx context.Context, jobId string) (map[string]any, error) {
-	status, answer, err := n.Fm.FemJobRequest(ctx, http.MethodGet, fmt.Sprintf("/fem_job/%d/%s", n.GetGroupId(), jobId), nil)
+	status, answer, err := n.Fm.FemJobRequest(ctx, http.MethodGet, fmt.Sprintf("/fem_job/%s/%s", n.GetGroupId(), jobId), nil)
 	if err != nil {
 		return nil, err
 	}

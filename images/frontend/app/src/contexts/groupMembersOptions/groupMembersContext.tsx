@@ -23,11 +23,11 @@ export const useGroupMembersOptionToShow = (): string => {
 	return useGroupMembersStore((state) => state.groupMembersOptionToShow);
 };
 
-export const useGroupMemberGroupIdToEdit = (): number => {
+export const useGroupMemberGroupIdToEdit = (): Id => {
 	return useGroupMembersStore((state) => state.groupMemberGroupIdToEdit);
 };
 
-export const useGroupMemberUserIdToEdit = (): number => {
+export const useGroupMemberUserIdToEdit = (): Id => {
 	return useGroupMembersStore((state) => state.groupMemberUserIdToEdit);
 }
 

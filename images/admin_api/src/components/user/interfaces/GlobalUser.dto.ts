@@ -1,7 +1,8 @@
+import type { Id } from "../../../types/id";
 import { IsString, IsEmail, ValidateIf, Matches } from "class-validator";
 
 class CreateGlobalUserDto {
-	public id?: number;
+	public id?: Id;
 
 	public name?: string;
 

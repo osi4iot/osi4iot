@@ -60,7 +60,7 @@ const HomeAssetsGraph: FC<HomeAssetsGraphProps> = ({ groups, assets, sites, floo
     const [view, setView] = usePersistentState<GraphViewKind>("home.assetsGraphView", "graph");
     const [opened, setOpened] = usePersistentState<ReadonlySet<string>>("home.assetsGraphOpened", NONE);
     const [query, setQuery] = usePersistentState<string>("home.assetsGraphQuery", "");
-    const [graphs, setGraphs] = usePersistentState<ReadonlyMap<number, AssetGraph> | null>("home.assetsGraphs", null);
+    const [graphs, setGraphs] = usePersistentState<ReadonlyMap<Id, AssetGraph> | null>("home.assetsGraphs", null);
     const [failed, setFailed] = useState<string[]>([]);
     const [reloads, setReloads] = useState(0);
     const [menu, setMenu] = useState<{ x: number; y: number; uid: string } | null>(null);
@@ -99,7 +99,7 @@ const HomeAssetsGraph: FC<HomeAssetsGraphProps> = ({ groups, assets, sites, floo
         [whole, states.digitalTwinsState, states.sensorsState],
     );
     const icons = useMemo(() => new Map(assets.flatMap((a) => (a.iconSvgString ? [[`asset ${a.id}`, a.iconSvgString] as const] : []))), [assets]);
-    const assetById = useMemo(() => new Map(assets.map((a) => [Number(a.id), a])), [assets]);
+    const assetById = useMemo(() => new Map(assets.map((a) => [a.id, a])), [assets]);
     const nodeByUid = useMemo(() => new Map((whole?.nodes ?? []).map((n) => [n.nodeUid, n])), [whole]);
 
     // an asset, in the colour of its state; what holds assets, only when one of them is not well
@@ -125,7 +125,7 @@ const HomeAssetsGraph: FC<HomeAssetsGraphProps> = ({ groups, assets, sites, floo
             return;
         }
         const root = rootAssetOf(whole, uid);
-        const asset = root && assetById.get(Number(root.assetId));
+        const asset = root && assetById.get(root.assetId ?? "");
         if (!asset || !onOpen(asset)) toast.info(`The digital twin of ${root?.name ?? node.name} is not ready yet: try again in a few minutes`);
     };
     const openMenu = (e: ReactMouseEvent, uid: string) => {

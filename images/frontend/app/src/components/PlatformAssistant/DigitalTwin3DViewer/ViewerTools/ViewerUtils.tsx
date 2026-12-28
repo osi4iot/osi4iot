@@ -91,7 +91,7 @@ export interface DigitalTwinSimulationParameter {
 	step: number;
 	label: string;
 	units: string;
-	topicId: number;
+	topicId: Id;
 }
 
 export interface IBucketFileInfoList {
@@ -100,12 +100,12 @@ export interface IBucketFileInfoList {
 }
 
 export interface IDigitalTwinGltfData {
-	id: number;
+	id: Id;
 	gltfFile: any;
 	digitalTwinGltfUrl: string | null;
 	femResFileInfoList: IBucketFileInfoList[];
 	natsSubjectsData: INatsSubjectData[];
-	topicIdBySensorRef: Record<string, number>;
+	topicIdBySensorRef: Record<string, Id>;
 	digitalTwinSimulationFormat: Record<string, DigitalTwinSimulationParameter>;
 	isGroupDTDemo: boolean;
 	// the context of its asset (admin_api digital_twin_data): "group", a group's control room; "organization", the
@@ -144,7 +144,7 @@ export interface SlideModelInfo {
 }
 
 
-const findLastMeasurement = (topicId: number, digitalTwinGltfData: IDigitalTwinGltfData): (IMeasurement | null) => {
+const findLastMeasurement = (topicId: Id, digitalTwinGltfData: IDigitalTwinGltfData): (IMeasurement | null) => {
 	let lastMeasurement = null;
 	const natsSubjectDataFiltered = digitalTwinGltfData.natsSubjectsData.filter(subjectData => subjectData.topicId === topicId);
 	if (natsSubjectDataFiltered.length !== 0) {

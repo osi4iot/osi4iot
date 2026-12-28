@@ -1,5 +1,5 @@
 import { FC, SyntheticEvent, useState } from 'react';
-import { reloadTable } from "../../../state";
+import { reloadTable, useTable } from "../../../state";
 import styled from "styled-components";
 import { Formik, Form } from 'formik';
 import * as Yup from 'yup';
@@ -82,6 +82,7 @@ const EditOrgUser: FC<EditOrgUserProps> = ({ orgUsers, backToTable, refreshOrgUs
     const authDispatch = useAuthDispatch();
     const orgsUsersDispatch = useOrgUsersDispatch();
     const orgId = useOrgUserOrgIdToEdit()
+    const organization = useTable("orgsManaged").find((o) => o.id === orgId);
     const userId = useOrgUserUserIdToEdit();
     const orgsUsersRowIndex = useOrgUserRowIndexToEdit()
 
@@ -159,8 +160,8 @@ const EditOrgUser: FC<EditOrgUserProps> = ({ orgUsers, backToTable, refreshOrgUs
                                     />
                                     <DetailsSection
                                         details={[
-                                            { label: "User id", value: userId },
-                                            { label: "Organization id", value: orgId },
+                                            { label: "User id", value: userId, copy: true },
+                                            { label: "Organization", value: organization?.name },
                                             { label: "Last seen", value: orgUsers[orgsUsersRowIndex].lastSeenAtAge },
                                         ]}
                                     />

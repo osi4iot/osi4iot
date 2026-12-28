@@ -2,7 +2,7 @@
 import styled from "styled-components";
 import { useMlModelsInGroup } from "../../../../state";
 import { getViewerMemory, rememberViewer } from "../../../../state/viewerMemoryStore";
-import { nanoid } from "nanoid";
+import { newUid } from "../../../../tools/newUid";
 import {
     Background,
     Controls,
@@ -465,8 +465,8 @@ export default function Flow({
                     toast.error("No ML Models available.");
                     return;
                 } else {
-                    if (settings && settings.mlModelId === 0) {
-                        settings.mlModelId = parseInt(mlModelsTable[0].id);
+                    if (settings && !settings.mlModelId) {
+                        settings.mlModelId = mlModelsTable[0].id;
                     }
                 }
             } else if (nodeType === "AiAgent") {
@@ -493,7 +493,7 @@ export default function Flow({
                 y: event.clientY - nodeHeight / 2,
             });
 
-            const nodeUid = nanoid(20).replace(/-/g, "x").replace(/_/g, "X");
+            const nodeUid = newUid();
 
             const nodeNumber = nodeCounters[nodeType] + 1;
             // an AI Tool gets a tool name that is free in the pipeline

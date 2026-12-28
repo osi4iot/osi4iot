@@ -18,8 +18,8 @@ import axiosErrorHandler from "../../../tools/axiosErrorHandler";
 import { AxiosResponse, AxiosError } from "axios";
 
 export interface IOrganization {
-    id: number;
-    accountId: number;
+    id: Id;
+    accountId: Id;
     name: string;
     acronym: string;
     role: string;
@@ -45,7 +45,7 @@ export interface IOrganization {
 
 interface DeleteOrgModalProps {
     rowIndex: number;
-    orgId: number;
+    orgId: Id;
     refreshOrgs: () => void;
 }
 
@@ -109,7 +109,7 @@ export const DeleteOrgModal: FC<DeleteOrgModalProps> = ({ rowIndex, orgId, refre
 
 interface EditOrgProps {
     rowIndex: number;
-    orgId: number;
+    orgId: Id;
 }
 
 export const EditOrg: FC<EditOrgProps> = ({ rowIndex, orgId }) => {

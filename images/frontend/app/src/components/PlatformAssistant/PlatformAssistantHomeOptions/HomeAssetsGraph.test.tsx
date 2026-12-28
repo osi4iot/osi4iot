@@ -28,24 +28,24 @@ import HomeAssetsGraph from "./HomeAssetsGraph";
 const node = (nodeUid: string, kind: string, name: string, more: object = {}) => ({ nodeUid, kind, name, props: {}, parentUid: null, position: 0, ...more });
 const graphs: Record<number, unknown> = {
     7: {
-        groupId: 7,
+        groupId: "7",
         nodes: [
             node("f1", "folder", "Cooling"),
             node("f2", "folder", "Empty folder", { position: 1 }),
-            node("a1", "asset", "Chiller", { assetId: 1, parentUid: "f1", digitalTwinIds: [5] }),
-            node("a2", "asset", "Pump", { assetId: 2, parentUid: "a1", isSubasset: true }),
+            node("a1", "asset", "Chiller", { assetId: "1", parentUid: "f1", digitalTwinIds: ["5"] }),
+            node("a2", "asset", "Pump", { assetId: "2", parentUid: "a1", isSubasset: true }),
             node("d1", "device", "PLC", { parentUid: "a1", position: 1 }),
             node("t1", "topic", "dev2pdb_1", { parentUid: "d1" }),
             node("s1", "sensor", "Flow rate", { parentUid: "t1" }),
         ],
         edges: [],
     },
-    8: { groupId: 8, nodes: [node("b1", "asset", "Course topic", { assetId: 3, nature: "conceptual" })], edges: [] },
+    8: { groupId: "8", nodes: [node("b1", "asset", "Course topic", { assetId: "3", nature: "conceptual" })], edges: [] },
 };
 const assets = [
-    { id: 1, groupId: 7, description: "Chiller", nature: "physical", floorId: 10, spaceId: 100, geolocationMode: "static" },
-    { id: 2, groupId: 7, description: "Pump", nature: "physical", parentAssetId: 1 },
-    { id: 3, groupId: 8, description: "Course topic", nature: "conceptual" },
+    { id: "1", groupId: "7", description: "Chiller", nature: "physical", floorId: "10", spaceId: "100", geolocationMode: "static" },
+    { id: "2", groupId: "7", description: "Pump", nature: "physical", parentAssetId: "1" },
+    { id: "3", groupId: "8", description: "Course topic", nature: "conceptual" },
 ];
 const onOpen = vi.fn();
 const show = (groups: object[], more: object = {}) =>
@@ -54,12 +54,12 @@ const show = (groups: object[], more: object = {}) =>
             {...({
                 groups,
                 assets,
-                sites: [{ id: 1, kind: "building", name: "Building C1" }],
-                floors: [{ id: 10, buildingId: 1, floorNumber: 0, name: null }],
-                spaces: [{ id: 100, floorId: 10, name: "Space 29" }],
+                sites: [{ id: "1", kind: "building", name: "Building C1" }],
+                floors: [{ id: "10", buildingId: "1", floorNumber: 0, name: null }],
+                spaces: [{ id: "100", floorId: "10", name: "Space 29" }],
                 onOpen,
                 digitalTwinsState: [],
-                sensorsState: [{ orgId: 1, groupId: 7, assetId: 2, sensorId: 9, state: "alerting" }],
+                sensorsState: [{ orgId: "1", groupId: "7", assetId: "2", sensorId: "9", state: "alerting" }],
                 setDigitalTwinsState: vi.fn(),
                 setSensorsState: vi.fn(),
                 ...more,
@@ -67,8 +67,8 @@ const show = (groups: object[], more: object = {}) =>
         />,
     );
 const both = [
-    { id: 7, name: "Building" },
-    { id: 8, name: "Classes" },
+    { id: "7", name: "Building" },
+    { id: "8", name: "Classes" },
 ];
 
 describe("Home → Assets graph", () => {

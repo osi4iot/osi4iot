@@ -2,17 +2,17 @@ import { describe, expect, it } from "vitest";
 import { buildChartOption, chartSeriesOptions, defaultChartTitle, formatBucket, lineData, resolveSeries, TimeSeriesResponse } from "./chartSeries";
 
 const sensors = [
-    { id: 1, assetId: 7, sensorRef: "sensor_1", description: "Thermometer", measurements: { temperature: { type: "number", label: "Temperature", units: "°C" } } },
-    { id: 2, assetId: 7, sensorRef: "sensor_2", description: "Accelerometer", measurements: { acc: { type: "array", label: "Ax, Ay,Az", units: "m/s^2" } } },
-    { id: 3, assetId: 8, sensorRef: "sensor_1", description: "Other asset", measurements: { temperature: { type: "number", label: "T", units: "°C" } } },
+    { id: "1", assetId: "7", sensorRef: "sensor_1", description: "Thermometer", measurements: { temperature: { type: "number", label: "Temperature", units: "°C" } } },
+    { id: "2", assetId: "7", sensorRef: "sensor_2", description: "Accelerometer", measurements: { acc: { type: "array", label: "Ax, Ay,Az", units: "m/s^2" } } },
+    { id: "3", assetId: "8", sensorRef: "sensor_1", description: "Other asset", measurements: { temperature: { type: "number", label: "T", units: "°C" } } },
 ];
 
 describe("chart series", () => {
     it("ofrece los campos anidados y los elementos con *, sin los textos", () => {
         const sensors = [
             {
-                id: 3,
-                assetId: 7,
+                id: "3",
+                assetId: "7",
                 sensorRef: "sensor_9",
                 description: "Batería",
                 measurements: {
@@ -23,7 +23,7 @@ describe("chart series", () => {
                 },
             },
         ];
-        const options = chartSeriesOptions(sensors, 7);
+        const options = chartSeriesOptions(sensors, "7");
         expect(options.map((o) => `${o.field}${o.index === undefined ? "" : `[${o.index}]`}=${o.label}`)).toEqual([
             "battery.voltage=V",
             "sensors.*.t[0]=Norte",
@@ -33,17 +33,17 @@ describe("chart series", () => {
     });
 
     it("lists the fields of the asset's sensors, one per item of an array", () => {
-        const options = chartSeriesOptions(sensors, 7);
+        const options = chartSeriesOptions(sensors, "7");
         expect(options.map((o) => [o.key, o.label, o.units, o.sensorId])).toEqual([
-            ["sensor_1|temperature|", "Temperature", "°C", 1],
-            ["sensor_2|acc|0", "Ax", "m/s^2", 2],
-            ["sensor_2|acc|1", "Ay", "m/s^2", 2],
-            ["sensor_2|acc|2", "Az", "m/s^2", 2],
+            ["sensor_1|temperature|", "Temperature", "°C", "1"],
+            ["sensor_2|acc|0", "Ax", "m/s^2", "2"],
+            ["sensor_2|acc|1", "Ay", "m/s^2", "2"],
+            ["sensor_2|acc|2", "Az", "m/s^2", "2"],
         ]);
     });
 
     it("finds the series of a panel and the ones that no longer exist", () => {
-        const options = chartSeriesOptions(sensors, 7);
+        const options = chartSeriesOptions(sensors, "7");
         const { found, missing } = resolveSeries(
             [{ sensor: "sensor_2", field: "acc", index: 1 }, { sensor: "sensor_9", field: "x" }],
             options,
@@ -69,9 +69,9 @@ describe("chart series", () => {
             to: "2026-11-09T11:00:00Z",
             bucketSeconds: 10,
             series: [
-                { sensorId: 1, field: "temperature", label: "Temperature", units: "°C", sensor: "Thermo A", points: [[Date.parse("2026-11-09T10:00:00Z"), 21.5, 20, 23, 10]] },
-                { sensorId: 4, field: "temperature", label: "Temperature", units: "°C", sensor: "Thermo B", points: [] },
-                { sensorId: 2, field: "acc", index: 0, label: "<Ax>", units: "m/s^2", sensor: "Acc", points: [] },
+                { sensorId: "1", field: "temperature", label: "Temperature", units: "°C", sensor: "Thermo A", points: [[Date.parse("2026-11-09T10:00:00Z"), 21.5, 20, 23, 10]] },
+                { sensorId: "4", field: "temperature", label: "Temperature", units: "°C", sensor: "Thermo B", points: [] },
+                { sensorId: "2", field: "acc", index: 0, label: "<Ax>", units: "m/s^2", sensor: "Acc", points: [] },
             ],
         };
         const option = buildChartOption(data, Date.parse("2026-11-09T12:00:00Z"));

@@ -1,8 +1,8 @@
 export interface ISelectSensor {
-    id: number;
-    orgId: number;
-    groupId: number;
-    assetId: number;
+    id: Id;
+    orgId: Id;
+    groupId: Id;
+    assetId: Id;
     name: string;
     type: string;
     description: string;

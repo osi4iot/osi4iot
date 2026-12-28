@@ -114,25 +114,25 @@ func (a *Admin) GetOrgs(ctx context.Context, secretEncryptionKey string) []*comm
 	return orgs
 }
 
-func (a *Admin) GetOrg(ctx context.Context, orgId int, secretEncryptionKey string) *common.Org {
-	url := fmt.Sprintf("%s/organization_full_info/id/%d", a.baseUrl, orgId)
+func (a *Admin) GetOrg(ctx context.Context, orgId string, secretEncryptionKey string) *common.Org {
+	url := fmt.Sprintf("%s/organization_full_info/id/%s", a.baseUrl, orgId)
 	response, err := utils.HttpGetWithJwt(ctx, url, a.accessToken)
 	if err != nil {
-		a.log.Errorf("failed to get org %d: %v", orgId, err)
+		a.log.Errorf("failed to get org %s: %v", orgId, err)
 		return nil
 	}
 
 	var org common.Org
 	err = utils.UnmarshalData(response, &org)
 	if err != nil {
-		a.log.Errorf("failed to unmarshal org %d: %v", orgId, err)
+		a.log.Errorf("failed to unmarshal org %s: %v", orgId, err)
 		return nil
 	}
 	if org.LlmEnabled && org.LlmProviderUrl != "" {
 		hashedApiKey := org.HashedLlmProviderApiKey
 		llmProviderApiKey, err := utils.Decrypt(hashedApiKey, secretEncryptionKey)
 		if err != nil {
-			a.log.Errorf("failed to decrypt LLM provider API key for org %d: %v", orgId, err)
+			a.log.Errorf("failed to decrypt LLM provider API key for org %s: %v", orgId, err)
 			return nil
 		}
 		org.LlmProviderApiKey = llmProviderApiKey
@@ -142,7 +142,7 @@ func (a *Admin) GetOrg(ctx context.Context, orgId int, secretEncryptionKey strin
 		hashedTelegramBotToken := org.HashedTelegramBotToken
 		telegramBotToken, err := utils.Decrypt(hashedTelegramBotToken, secretEncryptionKey)
 		if err != nil {
-			a.log.Errorf("failed to decrypt Telegram bot token for org %d: %v", orgId, err)
+			a.log.Errorf("failed to decrypt Telegram bot token for org %s: %v", orgId, err)
 			return nil
 		}
 		org.TelegramBotToken = telegramBotToken
@@ -152,7 +152,7 @@ func (a *Admin) GetOrg(ctx context.Context, orgId int, secretEncryptionKey strin
 		hashedTelegramWebhookSecretToken := org.HashedTelegramWebhookSecretToken
 		telegramWebhookSecretToken, err := utils.Decrypt(hashedTelegramWebhookSecretToken, secretEncryptionKey)
 		if err != nil {
-			a.log.Errorf("failed to decrypt Telegram webhook secret token for org %d: %v", orgId, err)
+			a.log.Errorf("failed to decrypt Telegram webhook secret token for org %s: %v", orgId, err)
 			return nil
 		}
 		org.TelegramWebhookSecretToken = telegramWebhookSecretToken
@@ -179,18 +179,18 @@ func (a *Admin) GetGroups(ctx context.Context) []*common.Group {
 	return groups
 }
 
-func (a *Admin) GetGroup(ctx context.Context, groupId int) *common.Group {
-	url := fmt.Sprintf("%s/group_user_managed/%d", a.baseUrl, groupId)
+func (a *Admin) GetGroup(ctx context.Context, groupId string) *common.Group {
+	url := fmt.Sprintf("%s/group_user_managed/%s", a.baseUrl, groupId)
 	response, err := utils.HttpGetWithJwt(ctx, url, a.accessToken)
 	if err != nil {
-		a.log.Errorf("failed to get group %d: %v", groupId, err)
+		a.log.Errorf("failed to get group %s: %v", groupId, err)
 		return nil
 	}
 
 	var group common.Group
 	err = utils.UnmarshalData(response, &group)
 	if err != nil {
-		a.log.Errorf("failed to unmarshal group %d: %v", groupId, err)
+		a.log.Errorf("failed to unmarshal group %s: %v", groupId, err)
 		return nil
 	}
 
@@ -215,18 +215,18 @@ func (a *Admin) GetNotificationChannels(ctx context.Context) []*common.Notificat
 	return channels
 }
 
-func (a *Admin) GetNotificationChannel(ctx context.Context, channelId int) *common.NotificationChannel {
-	url := fmt.Sprintf("%s/notification_channel/%d", a.baseUrl, channelId)
+func (a *Admin) GetNotificationChannel(ctx context.Context, channelId string) *common.NotificationChannel {
+	url := fmt.Sprintf("%s/notification_channel/%s", a.baseUrl, channelId)
 	response, err := utils.HttpGetWithJwt(ctx, url, a.accessToken)
 	if err != nil {
-		a.log.Errorf("failed to get notification channel %d: %v", channelId, err)
+		a.log.Errorf("failed to get notification channel %s: %v", channelId, err)
 		return nil
 	}
 
 	var channel common.NotificationChannel
 	err = utils.UnmarshalData(response, &channel)
 	if err != nil {
-		a.log.Errorf("failed to unmarshal notification channel %d: %v", channelId, err)
+		a.log.Errorf("failed to unmarshal notification channel %s: %v", channelId, err)
 		return nil
 	}
 
@@ -251,18 +251,18 @@ func (a *Admin) GetAssets(ctx context.Context) []*common.Asset {
 	return assets
 }
 
-func (a *Admin) GetSensor(ctx context.Context, groupId int, sensorId int) *common.Sensor {
-	url := fmt.Sprintf("%s/sensor/%d/id/%d", a.baseUrl, groupId, sensorId)
+func (a *Admin) GetSensor(ctx context.Context, groupId string, sensorId string) *common.Sensor {
+	url := fmt.Sprintf("%s/sensor/%s/id/%s", a.baseUrl, groupId, sensorId)
 	response, err := utils.HttpGetWithJwt(ctx, url, a.accessToken)
 	if err != nil {
-		a.log.Errorf("failed to get sensor %d: %v", sensorId, err)
+		a.log.Errorf("failed to get sensor %s: %v", sensorId, err)
 		return nil
 	}
 
 	var sensor common.Sensor
 	err = utils.UnmarshalData(response, &sensor)
 	if err != nil {
-		a.log.Errorf("failed to unmarshal sensor %d: %v", sensorId, err)
+		a.log.Errorf("failed to unmarshal sensor %s: %v", sensorId, err)
 		return nil
 	}
 
@@ -289,45 +289,45 @@ func (a *Admin) GetSensors(ctx context.Context) []*common.Sensor {
 // GetSubassets returns the subassets of an asset in the asset graph of its
 // group (docs/grafo_assets.md), with their path of folders and the subjects
 // of their geolocation sensors.
-func (a *Admin) GetSubassets(ctx context.Context, groupId, assetId int) ([]common.Subasset, error) {
+func (a *Admin) GetSubassets(ctx context.Context, groupId, assetId string) ([]common.Subasset, error) {
 	var subassets []common.Subasset
-	url := fmt.Sprintf("%s/asset_graph/%d/subassets/%d", a.baseUrl, groupId, assetId)
+	url := fmt.Sprintf("%s/asset_graph/%s/subassets/%s", a.baseUrl, groupId, assetId)
 	response, err := utils.HttpGetWithJwt(ctx, url, a.accessToken)
 	if err != nil {
-		return nil, fmt.Errorf("failed to get the subassets of asset %d: %w", assetId, err)
+		return nil, fmt.Errorf("failed to get the subassets of asset %s: %w", assetId, err)
 	}
 	if err := utils.UnmarshalData(response, &subassets); err != nil {
-		return nil, fmt.Errorf("failed to unmarshal the subassets of asset %d: %w", assetId, err)
+		return nil, fmt.Errorf("failed to unmarshal the subassets of asset %s: %w", assetId, err)
 	}
 	return subassets, nil
 }
 
 // GetAssetGraph returns the asset graph of a group (docs/grafo_assets.md):
 // its folders, assets, devices, topics and sensors and their edges.
-func (a *Admin) GetAssetGraph(ctx context.Context, groupId int) (*graphtext.Graph, error) {
+func (a *Admin) GetAssetGraph(ctx context.Context, groupId string) (*graphtext.Graph, error) {
 	var graph graphtext.Graph
-	url := fmt.Sprintf("%s/asset_graph/%d", a.baseUrl, groupId)
+	url := fmt.Sprintf("%s/asset_graph/%s", a.baseUrl, groupId)
 	response, err := utils.HttpGetWithJwt(ctx, url, a.accessToken)
 	if err != nil {
-		return nil, fmt.Errorf("failed to get the asset graph of group %d: %w", groupId, err)
+		return nil, fmt.Errorf("failed to get the asset graph of group %s: %w", groupId, err)
 	}
 	if err := utils.UnmarshalData(response, &graph); err != nil {
-		return nil, fmt.Errorf("failed to unmarshal the asset graph of group %d: %w", groupId, err)
+		return nil, fmt.Errorf("failed to unmarshal the asset graph of group %s: %w", groupId, err)
 	}
 	return &graph, nil
 }
 
 // GetSensorsInGroup returns the sensors of a group, with their
 // measurements (the agents' sensor_history MCP server lists them).
-func (a *Admin) GetSensorsInGroup(ctx context.Context, groupId int) ([]*common.Sensor, error) {
+func (a *Admin) GetSensorsInGroup(ctx context.Context, groupId string) ([]*common.Sensor, error) {
 	var sensors []*common.Sensor
-	url := fmt.Sprintf("%s/sensors_in_group/%d", a.baseUrl, groupId)
+	url := fmt.Sprintf("%s/sensors_in_group/%s", a.baseUrl, groupId)
 	response, err := utils.HttpGetWithJwt(ctx, url, a.accessToken)
 	if err != nil {
-		return nil, fmt.Errorf("failed to get the sensors of group %d: %w", groupId, err)
+		return nil, fmt.Errorf("failed to get the sensors of group %s: %w", groupId, err)
 	}
 	if err := utils.UnmarshalData(response, &sensors); err != nil {
-		return nil, fmt.Errorf("failed to unmarshal the sensors of group %d: %w", groupId, err)
+		return nil, fmt.Errorf("failed to unmarshal the sensors of group %s: %w", groupId, err)
 	}
 	return sensors, nil
 }
@@ -350,17 +350,17 @@ func (a *Admin) GetTopics(ctx context.Context) []*common.Topic {
 	return topics
 }
 
-func (a *Admin) GetTopic(ctx context.Context, groupId int, topicId int) *common.Topic {
-	url := fmt.Sprintf("%s/topic/%d/id/%d", a.baseUrl, groupId, topicId)
+func (a *Admin) GetTopic(ctx context.Context, groupId string, topicId string) *common.Topic {
+	url := fmt.Sprintf("%s/topic/%s/id/%s", a.baseUrl, groupId, topicId)
 	response, err := utils.HttpGetWithJwt(ctx, url, a.accessToken)
 	if err != nil {
-		a.log.Errorf("failed to get topic %d: %v", topicId, err)
+		a.log.Errorf("failed to get topic %s: %v", topicId, err)
 		return nil
 	}
 	var topic common.Topic
 	err = utils.UnmarshalData(response, &topic)
 	if err != nil {
-		a.log.Errorf("failed to unmarshal topic %d: %v", topicId, err)
+		a.log.Errorf("failed to unmarshal topic %s: %v", topicId, err)
 		return nil
 	}
 	return &topic
@@ -382,34 +382,34 @@ func (a *Admin) GetMlModels(ctx context.Context) []*common.MLModel {
 	return mlModels
 }
 
-func (a *Admin) GetMlModel(ctx context.Context, groupId int, mlModelId int) *common.MLModel {
-	url := fmt.Sprintf("%s/ml_model/%d/id/%d", a.baseUrl, groupId, mlModelId)
+func (a *Admin) GetMlModel(ctx context.Context, groupId string, mlModelId string) *common.MLModel {
+	url := fmt.Sprintf("%s/ml_model/%s/id/%s", a.baseUrl, groupId, mlModelId)
 	response, err := utils.HttpGetWithJwt(ctx, url, a.accessToken)
 	if err != nil {
-		a.log.Errorf("failed to get ML model %d: %v", mlModelId, err)
+		a.log.Errorf("failed to get ML model %s: %v", mlModelId, err)
 		return nil
 	}
 	var mlModel common.MLModel
 	err = utils.UnmarshalData(response, &mlModel)
 	if err != nil {
-		a.log.Errorf("failed to unmarshal ML model %d: %v", mlModelId, err)
+		a.log.Errorf("failed to unmarshal ML model %s: %v", mlModelId, err)
 		return nil
 	}
 	return &mlModel
 }
 
-func (a *Admin) GetAsset(ctx context.Context, groupId int, assetId int) *common.Asset {
-	url := fmt.Sprintf("%s/asset/%d/id/%d", a.baseUrl, groupId, assetId)
+func (a *Admin) GetAsset(ctx context.Context, groupId string, assetId string) *common.Asset {
+	url := fmt.Sprintf("%s/asset/%s/id/%s", a.baseUrl, groupId, assetId)
 	response, err := utils.HttpGetWithJwt(ctx, url, a.accessToken)
 	if err != nil {
-		a.log.Errorf("failed to get asset %d: %v", assetId, err)
+		a.log.Errorf("failed to get asset %s: %v", assetId, err)
 		return nil
 	}
 
 	var asset common.Asset
 	err = utils.UnmarshalData(response, &asset)
 	if err != nil {
-		a.log.Errorf("failed to unmarshal asset %d: %v", assetId, err)
+		a.log.Errorf("failed to unmarshal asset %s: %v", assetId, err)
 		return nil
 	}
 
@@ -432,18 +432,18 @@ func (a *Admin) GetAssetTopics(ctx context.Context) []*common.AssetTopic {
 	return assetTopics
 }
 
-func (a *Admin) GetAssetTopicsByAssetId(ctx context.Context, groupId int, assetId int) []*common.AssetTopic {
-	url := fmt.Sprintf("%s/asset_topic/%d/%d", a.baseUrl, groupId, assetId)
+func (a *Admin) GetAssetTopicsByAssetId(ctx context.Context, groupId string, assetId string) []*common.AssetTopic {
+	url := fmt.Sprintf("%s/asset_topic/%s/%s", a.baseUrl, groupId, assetId)
 	response, err := utils.HttpGetWithJwt(ctx, url, a.accessToken)
 	if err != nil {
-		a.log.Errorf("failed to get asset topic %d: %v", assetId, err)
+		a.log.Errorf("failed to get asset topic %s: %v", assetId, err)
 		return nil
 	}
 
 	var assetTopics []*common.AssetTopic
 	err = utils.UnmarshalData(response, &assetTopics)
 	if err != nil {
-		a.log.Errorf("failed to unmarshal asset topic %d: %v", assetId, err)
+		a.log.Errorf("failed to unmarshal asset topic %s: %v", assetId, err)
 		return nil
 	}
 
@@ -468,18 +468,18 @@ func (a *Admin) GetDigitalTwins(ctx context.Context) []*common.DigitalTwin {
 	return digitalTwins
 }
 
-func (a *Admin) GetDigitalTwin(ctx context.Context, groupId int, digitalTwinId int) *common.DigitalTwin {
-	url := fmt.Sprintf("%s/digital_twin/%d/id/%d", a.baseUrl, groupId, digitalTwinId)
+func (a *Admin) GetDigitalTwin(ctx context.Context, groupId string, digitalTwinId string) *common.DigitalTwin {
+	url := fmt.Sprintf("%s/digital_twin/%s/id/%s", a.baseUrl, groupId, digitalTwinId)
 	response, err := utils.HttpGetWithJwt(ctx, url, a.accessToken)
 	if err != nil {
-		a.log.Errorf("failed to get digital twin %d: %v", digitalTwinId, err)
+		a.log.Errorf("failed to get digital twin %s: %v", digitalTwinId, err)
 		return nil
 	}
 
 	var digitalTwin common.DigitalTwin
 	err = utils.UnmarshalData(response, &digitalTwin)
 	if err != nil {
-		a.log.Errorf("failed to unmarshal digital twin %d: %v", digitalTwinId, err)
+		a.log.Errorf("failed to unmarshal digital twin %s: %v", digitalTwinId, err)
 		return nil
 	}
 
@@ -502,18 +502,18 @@ func (a *Admin) GetDigitalTwinTopics(ctx context.Context) []*common.DigitalTwinT
 	return digitalTwinTopics
 }
 
-func (a *Admin) GetDigitalTwinTopicsByDTid(ctx context.Context, groupId int, digitalTwinId int) []*common.DigitalTwinTopic {
-	url := fmt.Sprintf("%s/digital_twin_topic/%d/%d", a.baseUrl, groupId, digitalTwinId)
+func (a *Admin) GetDigitalTwinTopicsByDTid(ctx context.Context, groupId string, digitalTwinId string) []*common.DigitalTwinTopic {
+	url := fmt.Sprintf("%s/digital_twin_topic/%s/%s", a.baseUrl, groupId, digitalTwinId)
 	response, err := utils.HttpGetWithJwt(ctx, url, a.accessToken)
 	if err != nil {
-		a.log.Errorf("failed to get digital twin topic %d: %v", digitalTwinId, err)
+		a.log.Errorf("failed to get digital twin topic %s: %v", digitalTwinId, err)
 		return nil
 	}
 
 	var digitalTwinTopics []*common.DigitalTwinTopic
 	err = utils.UnmarshalData(response, &digitalTwinTopics)
 	if err != nil {
-		a.log.Errorf("failed to unmarshal digital twin topic %d: %v", digitalTwinId, err)
+		a.log.Errorf("failed to unmarshal digital twin topic %s: %v", digitalTwinId, err)
 		return nil
 	}
 
@@ -538,18 +538,18 @@ func (a *Admin) GetNodes(ctx context.Context) []*common.NodeData {
 	return nodes
 }
 
-func (a *Admin) GetNode(ctx context.Context, groupId int, nodeId int) *common.NodeData {
-	url := fmt.Sprintf("%s/node/%d/id/%d", a.baseUrl, groupId, nodeId)
+func (a *Admin) GetNode(ctx context.Context, groupId string, nodeId string) *common.NodeData {
+	url := fmt.Sprintf("%s/node/%s/id/%s", a.baseUrl, groupId, nodeId)
 	response, err := utils.HttpGetWithJwt(ctx, url, a.accessToken)
 	if err != nil {
-		a.log.Errorf("failed to get node %d: %v", nodeId, err)
+		a.log.Errorf("failed to get node %s: %v", nodeId, err)
 		return nil
 	}
 
 	var node common.NodeData
 	err = utils.UnmarshalData(response, &node)
 	if err != nil {
-		a.log.Errorf("failed to unmarshal node %d: %v", nodeId, err)
+		a.log.Errorf("failed to unmarshal node %s: %v", nodeId, err)
 		return nil
 	}
 
@@ -574,18 +574,18 @@ func (a *Admin) GetWires(ctx context.Context) []*common.Wire {
 	return wires
 }
 
-func (a *Admin) GetWire(ctx context.Context, groupId int, wireId int) *common.Wire {
-	url := fmt.Sprintf("%s/wire/%d/id/%d", a.baseUrl, groupId, wireId)
+func (a *Admin) GetWire(ctx context.Context, groupId string, wireId string) *common.Wire {
+	url := fmt.Sprintf("%s/wire/%s/id/%s", a.baseUrl, groupId, wireId)
 	response, err := utils.HttpGetWithJwt(ctx, url, a.accessToken)
 	if err != nil {
-		a.log.Errorf("failed to get wire %d: %v", wireId, err)
+		a.log.Errorf("failed to get wire %s: %v", wireId, err)
 		return nil
 	}
 
 	var wire common.Wire
 	err = utils.UnmarshalData(response, &wire)
 	if err != nil {
-		a.log.Errorf("failed to unmarshal wire %d: %v", wireId, err)
+		a.log.Errorf("failed to unmarshal wire %s: %v", wireId, err)
 		return nil
 	}
 
@@ -617,9 +617,9 @@ func slideSuffix(slideId, fem string) string {
 // GetS3DigitalTwinFolderInfo lists a folder of a digital twin; slideId:
 // the slide whose 3D model the folder is (gltfFile, femResJson), fem its
 // FEM model ("": the scene's).
-func (a *Admin) GetS3DigitalTwinFolderInfo(ctx context.Context, groupId int, digitalTwinId int, folder string, slideId, fem string) []*common.S3FolderFileInfo {
+func (a *Admin) GetS3DigitalTwinFolderInfo(ctx context.Context, groupId string, digitalTwinId string, folder string, slideId, fem string) []*common.S3FolderFileInfo {
 	var folderInfo []*common.S3FolderFileInfo
-	url := fmt.Sprintf("%s/digital_twin_file_list/%d/%d/%s%s", a.baseUrl, groupId, digitalTwinId, folder, slideSuffix(slideId, fem))
+	url := fmt.Sprintf("%s/digital_twin_file_list/%s/%s/%s%s", a.baseUrl, groupId, digitalTwinId, folder, slideSuffix(slideId, fem))
 	response, err := utils.HttpGetWithJwt(ctx, url, a.accessToken)
 	if err != nil {
 		a.log.Errorf("failed to get s3 folder info: %v", err)
@@ -635,9 +635,9 @@ func (a *Admin) GetS3DigitalTwinFolderInfo(ctx context.Context, groupId int, dig
 	return folderInfo
 }
 
-func (a *Admin) GetS3MlModelFolderInfo(ctx context.Context, groupId int, mlModelId int) []*common.S3FolderFileInfo {
+func (a *Admin) GetS3MlModelFolderInfo(ctx context.Context, groupId string, mlModelId string) []*common.S3FolderFileInfo {
 	var folderInfo []*common.S3FolderFileInfo
-	url := fmt.Sprintf("%s/ml_model_file_list/%d/%d", a.baseUrl, groupId, mlModelId)
+	url := fmt.Sprintf("%s/ml_model_file_list/%s/%s", a.baseUrl, groupId, mlModelId)
 	response, err := utils.HttpGetWithJwt(ctx, url, a.accessToken)
 	if err != nil {
 		a.log.Errorf("failed to get s3 folder info: %v", err)
@@ -656,20 +656,20 @@ func (a *Admin) GetS3MlModelFolderInfo(ctx context.Context, groupId int, mlModel
 // DownloadDigitalTwinFile downloads one file of a digital twin's S3
 // folder (gltfFile, femResJson of a slide's 3D model) through the admin
 // API.
-func (a *Admin) DownloadDigitalTwinFile(ctx context.Context, groupId int, digitalTwinId int, folder string, fileName string, slideId, fem string) ([]byte, error) {
-	url := fmt.Sprintf("%s/digital_twin_download_file/%d/%d/%s/%s%s", a.baseUrl, groupId, digitalTwinId, folder,
+func (a *Admin) DownloadDigitalTwinFile(ctx context.Context, groupId string, digitalTwinId string, folder string, fileName string, slideId, fem string) ([]byte, error) {
+	url := fmt.Sprintf("%s/digital_twin_download_file/%s/%s/%s/%s%s", a.baseUrl, groupId, digitalTwinId, folder,
 		neturl.PathEscape(fileName), slideSuffix(slideId, fem))
 	return utils.HttpGetWithJwt(ctx, url, a.accessToken)
 }
 
 // SaveSlideFemModel replaces a FEM model of a slide and its FEM results with the files that are in the folder incoming of
 // the digital twin in the bucket (admin_api slideFemModel.ts); false: it already had that version.
-func (a *Admin) SaveSlideFemModel(ctx context.Context, groupId int, digitalTwinId int, slideId, fem, version, incoming string) (bool, error) {
+func (a *Admin) SaveSlideFemModel(ctx context.Context, groupId string, digitalTwinId string, slideId, fem, version, incoming string) (bool, error) {
 	body := map[string]any{"version": version, "incoming": incoming}
 	a.mutex.RLock()
 	token := a.accessToken
 	a.mutex.RUnlock()
-	url := fmt.Sprintf("%s/digital_twin_slide_fem_model/%d/%d%s", a.baseUrl, groupId, digitalTwinId, slideSuffix(slideId, fem)+byEditorSuffix(ctx))
+	url := fmt.Sprintf("%s/digital_twin_slide_fem_model/%s/%s%s", a.baseUrl, groupId, digitalTwinId, slideSuffix(slideId, fem)+byEditorSuffix(ctx))
 	response, err := utils.HttpPutWithJwt(ctx, url, body, token)
 	if err != nil {
 		return false, err
@@ -684,11 +684,11 @@ func (a *Admin) SaveSlideFemModel(ctx context.Context, groupId int, digitalTwinI
 }
 
 // SaveSlideScene replaces the scene of a slide (admin_api slideScene.ts); false: it already had it.
-func (a *Admin) SaveSlideScene(ctx context.Context, groupId int, digitalTwinId int, slideId string, body map[string]any) (bool, error) {
+func (a *Admin) SaveSlideScene(ctx context.Context, groupId string, digitalTwinId string, slideId string, body map[string]any) (bool, error) {
 	a.mutex.RLock()
 	token := a.accessToken
 	a.mutex.RUnlock()
-	url := fmt.Sprintf("%s/digital_twin_slide_scene/%d/%d%s", a.baseUrl, groupId, digitalTwinId, slideSuffix(slideId, ""))
+	url := fmt.Sprintf("%s/digital_twin_slide_scene/%s/%s%s", a.baseUrl, groupId, digitalTwinId, slideSuffix(slideId, ""))
 	response, err := utils.HttpPutWithJwt(ctx, url, body, token)
 	if err != nil {
 		return false, err
@@ -703,11 +703,11 @@ func (a *Admin) SaveSlideScene(ctx context.Context, groupId int, digitalTwinId i
 }
 
 // SlideScene is the file of the scene of a slide (admin_api slideScene.ts); fileName "": it has none.
-func (a *Admin) SlideScene(ctx context.Context, groupId int, digitalTwinId int, slideId string) (string, []byte, error) {
+func (a *Admin) SlideScene(ctx context.Context, groupId string, digitalTwinId string, slideId string) (string, []byte, error) {
 	a.mutex.RLock()
 	token := a.accessToken
 	a.mutex.RUnlock()
-	url := fmt.Sprintf("%s/digital_twin_slide_scene/%d/%d%s", a.baseUrl, groupId, digitalTwinId, slideSuffix(slideId, ""))
+	url := fmt.Sprintf("%s/digital_twin_slide_scene/%s/%s%s", a.baseUrl, groupId, digitalTwinId, slideSuffix(slideId, ""))
 	// a scene of up to 50 MB: more than the 10 s of a request
 	response, err := utils.HttpGetWithJwtTimeout(ctx, url, token, 2*time.Minute)
 	if err != nil {
@@ -724,11 +724,11 @@ func (a *Admin) SlideScene(ctx context.Context, groupId int, digitalTwinId int, 
 }
 
 // RemoveSlideScene leaves a slide without its scene (admin_api slideScene.ts); false: it had none.
-func (a *Admin) RemoveSlideScene(ctx context.Context, groupId int, digitalTwinId int, slideId string) (bool, error) {
+func (a *Admin) RemoveSlideScene(ctx context.Context, groupId string, digitalTwinId string, slideId string) (bool, error) {
 	a.mutex.RLock()
 	token := a.accessToken
 	a.mutex.RUnlock()
-	url := fmt.Sprintf("%s/digital_twin_slide_scene/%d/%d%s", a.baseUrl, groupId, digitalTwinId, slideSuffix(slideId, ""))
+	url := fmt.Sprintf("%s/digital_twin_slide_scene/%s/%s%s", a.baseUrl, groupId, digitalTwinId, slideSuffix(slideId, ""))
 	response, err := utils.HttpDeleteWithJwt(ctx, url, token)
 	if err != nil {
 		return false, err
@@ -744,11 +744,11 @@ func (a *Admin) RemoveSlideScene(ctx context.Context, groupId int, digitalTwinId
 
 // RemoveSlideFemModel removes a FEM model of a slide and its FEM results (admin_api, the same permission as to save
 // it); false: there was none of that name.
-func (a *Admin) RemoveSlideFemModel(ctx context.Context, groupId int, digitalTwinId int, slideId, fem string) (bool, error) {
+func (a *Admin) RemoveSlideFemModel(ctx context.Context, groupId string, digitalTwinId string, slideId, fem string) (bool, error) {
 	a.mutex.RLock()
 	token := a.accessToken
 	a.mutex.RUnlock()
-	url := fmt.Sprintf("%s/digital_twin_slide_fem_model/%d/%d%s", a.baseUrl, groupId, digitalTwinId, slideSuffix(slideId, fem)+byEditorSuffix(ctx))
+	url := fmt.Sprintf("%s/digital_twin_slide_fem_model/%s/%s%s", a.baseUrl, groupId, digitalTwinId, slideSuffix(slideId, fem)+byEditorSuffix(ctx))
 	response, err := utils.HttpDeleteWithJwt(ctx, url, token)
 	if err != nil {
 		return false, err
@@ -764,11 +764,11 @@ func (a *Admin) RemoveSlideFemModel(ctx context.Context, groupId int, digitalTwi
 
 // SaveSlideGeoSet saves the geo set that waits in the folder incoming of the digital twin in the bucket in a slide
 // (admin_api geoSets.ts); false: it already had that version.
-func (a *Admin) SaveSlideGeoSet(ctx context.Context, groupId, digitalTwinId int, slideId, name, version, incoming string) (bool, error) {
+func (a *Admin) SaveSlideGeoSet(ctx context.Context, groupId, digitalTwinId string, slideId, name, version, incoming string) (bool, error) {
 	a.mutex.RLock()
 	token := a.accessToken
 	a.mutex.RUnlock()
-	url := fmt.Sprintf("%s/digital_twin_slide_geo/%d/%d?slide=%s&geo=%s", a.baseUrl, groupId, digitalTwinId, neturl.QueryEscape(slideId), neturl.QueryEscape(name))
+	url := fmt.Sprintf("%s/digital_twin_slide_geo/%s/%s?slide=%s&geo=%s", a.baseUrl, groupId, digitalTwinId, neturl.QueryEscape(slideId), neturl.QueryEscape(name))
 	response, err := utils.HttpPutWithJwt(ctx, url, map[string]any{"version": version, "incoming": incoming}, token)
 	if err != nil {
 		return false, err
@@ -783,11 +783,11 @@ func (a *Admin) SaveSlideGeoSet(ctx context.Context, groupId, digitalTwinId int,
 }
 
 // RemoveSlideGeoSet removes a geo set of a slide; false: there was none of that name.
-func (a *Admin) RemoveSlideGeoSet(ctx context.Context, groupId, digitalTwinId int, slideId, name string) (bool, error) {
+func (a *Admin) RemoveSlideGeoSet(ctx context.Context, groupId, digitalTwinId string, slideId, name string) (bool, error) {
 	a.mutex.RLock()
 	token := a.accessToken
 	a.mutex.RUnlock()
-	url := fmt.Sprintf("%s/digital_twin_slide_geo/%d/%d?slide=%s&geo=%s", a.baseUrl, groupId, digitalTwinId, neturl.QueryEscape(slideId), neturl.QueryEscape(name))
+	url := fmt.Sprintf("%s/digital_twin_slide_geo/%s/%s?slide=%s&geo=%s", a.baseUrl, groupId, digitalTwinId, neturl.QueryEscape(slideId), neturl.QueryEscape(name))
 	response, err := utils.HttpDeleteWithJwt(ctx, url, token)
 	if err != nil {
 		return false, err
@@ -803,8 +803,8 @@ func (a *Admin) RemoveSlideGeoSet(ctx context.Context, groupId, digitalTwinId in
 
 // GetSlideModels lists the slides of a digital twin's Viewer that have a
 // 3D model or FEM results, in the order of its layout.
-func (a *Admin) GetSlideModels(ctx context.Context, groupId int, digitalTwinId int) ([]common.SlideModel, error) {
-	url := fmt.Sprintf("%s/digital_twin_slide_models/%d/%d", a.baseUrl, groupId, digitalTwinId)
+func (a *Admin) GetSlideModels(ctx context.Context, groupId string, digitalTwinId string) ([]common.SlideModel, error) {
+	url := fmt.Sprintf("%s/digital_twin_slide_models/%s/%s", a.baseUrl, groupId, digitalTwinId)
 	response, err := utils.HttpGetWithJwt(ctx, url, a.accessToken)
 	if err != nil {
 		return nil, err
@@ -833,33 +833,34 @@ func (a *Admin) GetAssetS3Folders(ctx context.Context) []*common.AssetS3Folder {
 	return assetS3Folders
 }
 
-func (a *Admin) GetAssetS3Folder(ctx context.Context, groupId int, assetId int, assetS3FolderId int) *common.AssetS3Folder {
-	url := fmt.Sprintf("%s/asset_s3_folder/%d/%d/id/%d", a.baseUrl, groupId, assetId, assetS3FolderId)
+func (a *Admin) GetAssetS3Folder(ctx context.Context, groupId string, assetId string, assetS3FolderId string) *common.AssetS3Folder {
+	url := fmt.Sprintf("%s/asset_s3_folder/%s/%s/id/%s", a.baseUrl, groupId, assetId, assetS3FolderId)
 	response, err := utils.HttpGetWithJwt(ctx, url, a.accessToken)
 	if err != nil {
-		a.log.Errorf("failed to get asset s3 folder %d: %v", assetS3FolderId, err)
+		a.log.Errorf("failed to get asset s3 folder %s: %v", assetS3FolderId, err)
 		return nil
 	}
 
 	var assetS3Folder common.AssetS3Folder
 	err = utils.UnmarshalData(response, &assetS3Folder)
 	if err != nil {
-		a.log.Errorf("failed to unmarshal asset s3 folder %d: %v", assetS3FolderId, err)
+		a.log.Errorf("failed to unmarshal asset s3 folder %s: %v", assetS3FolderId, err)
 		return nil
 	}
 
 	return &assetS3Folder
 }
 
-func (a *Admin) UpdateAssetS3FolderStatsById(ctx context.Context, groupId int, assetId int, folderName string, stats common.S3FolderStats) error {
-	url := fmt.Sprintf("%s/asset_s3_folder_parquet_stats/%d/%d/%s", a.baseUrl, groupId, assetId, folderName)
+func (a *Admin) UpdateAssetS3FolderStatsById(ctx context.Context, groupId string, assetId string, folderName string, stats common.S3FolderStats) error {
+	url := fmt.Sprintf("%s/asset_s3_folder_parquet_stats/%s/%s/%s", a.baseUrl, groupId, assetId, folderName)
 	_, err := utils.HttpPatchWithJwt(ctx, url, stats, a.accessToken)
 	if err != nil {
-		a.log.Errorf("failed to update asset s3 folder stats for asset %d: %v", assetId, err)
+		a.log.Errorf("failed to update asset s3 folder stats for asset %s: %v", assetId, err)
 		return err
 	}
 	return nil
 }
+
 // femJobClient takes the input of a FEM job, which may be large (admin_api takes up to 256 MB of it)
 var femJobClient = &http.Client{Timeout: 3 * time.Minute}
 
@@ -896,11 +897,11 @@ func (a *Admin) FemJobRequest(ctx context.Context, method, path string, body any
 
 // GetGeoProviderKey is the encrypted key of a data provider of the maps of an organization (admin_api
 // geoProviderKey.ts); "" when it has none.
-func (a *Admin) GetGeoProviderKey(ctx context.Context, orgId int, provider string) (string, error) {
+func (a *Admin) GetGeoProviderKey(ctx context.Context, orgId string, provider string) (string, error) {
 	a.mutex.RLock()
 	token := a.accessToken
 	a.mutex.RUnlock()
-	url := fmt.Sprintf("%s/geo_provider_key_secret/%d/%s", a.baseUrl, orgId, neturl.PathEscape(provider))
+	url := fmt.Sprintf("%s/geo_provider_key_secret/%s/%s", a.baseUrl, orgId, neturl.PathEscape(provider))
 	response, err := utils.HttpGetWithJwt(ctx, url, token)
 	if err != nil {
 		if strings.Contains(err.Error(), "status code: 404") {

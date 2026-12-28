@@ -64,7 +64,7 @@ const enableDisableOptions = [
 ];
 
 export const initialCreateGroupInputData = {
-    orgId: 0, // (GroupsContainer: the first one of those managed)
+    orgId: "", // (GroupsContainer: the first one of those managed)
     name: "",
     acronym: "",
     telegramInvitationLink: "",
@@ -100,7 +100,7 @@ const CreateGroup: FC<CreateGroupProps> = ({
     backToTable,
     refreshGroups,
 }) => {
-    const [selectedOrgId, setSelectedOrgId] = useState(initialGroupData.orgId as number);
+    const [selectedOrgId, setSelectedOrgId] = useState(initialGroupData.orgId as Id);
     const [showCreateGroup, setShowCreateGroup] = useState(true);
     const [isSubmitting, setIsSubmitting] = useState(false);
     const { accessToken, refreshToken } = useAuthState();

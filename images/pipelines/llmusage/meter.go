@@ -19,9 +19,9 @@ const (
 
 // Attribution says whose usage it is.
 type Attribution struct {
-	OrgID          int
-	GroupID        int
-	DigitalTwinID  int
+	OrgID          string
+	GroupID        string
+	DigitalTwinID  string
 	DigitalTwinUID string
 	NodeUID        string
 	NodeName       string
@@ -36,9 +36,9 @@ type Attribution struct {
 // Record is one operation, as admin_api stores it.
 type Record struct {
 	Time           time.Time `json:"time"`
-	OrgID          int       `json:"orgId"`
-	GroupID        int       `json:"groupId,omitempty"`
-	DigitalTwinID  int       `json:"digitalTwinId,omitempty"`
+	OrgID          string    `json:"orgId"`
+	GroupID        string    `json:"groupId,omitempty"`
+	DigitalTwinID  string    `json:"digitalTwinId,omitempty"`
 	DigitalTwinUID string    `json:"digitalTwinUid,omitempty"`
 	NodeUID        string    `json:"nodeUid,omitempty"`
 	NodeName       string    `json:"nodeName,omitempty"`
@@ -52,7 +52,7 @@ type Record struct {
 
 // OrgStatus is admin_api's answer for each organization of a batch.
 type OrgStatus struct {
-	OrgID             int    `json:"orgId"`
+	OrgID             string `json:"orgId"`
 	Month             string `json:"month"`
 	MonthTokens       int64  `json:"monthTokens"`
 	MonthlyTokenLimit int64  `json:"monthlyTokenLimit"`
@@ -119,7 +119,7 @@ func Add(a Attribution, u Usage) {
 
 // Add keeps an operation until the next flush.
 func (m *Meter) Add(a Attribution, u Usage) {
-	if u.Empty() || a.OrgID <= 0 {
+	if u.Empty() || a.OrgID == "" {
 		return
 	}
 	r := Record{

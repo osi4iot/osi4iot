@@ -14,7 +14,7 @@ import (
 )
 
 type UserClaims struct {
-	Id    int    `json:"id"`
+	Id    string `json:"id"`
 	Email string `json:"email"`
 	Action string `json:"action"`
 	jwt.RegisteredClaims

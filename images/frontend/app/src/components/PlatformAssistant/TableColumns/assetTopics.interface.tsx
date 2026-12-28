@@ -1,5 +1,5 @@
 export default interface IAssetTopic {
-	assetId: number;
-	topicId: number;
+	assetId: Id;
+	topicId: Id;
 	topicRef: string;
 }

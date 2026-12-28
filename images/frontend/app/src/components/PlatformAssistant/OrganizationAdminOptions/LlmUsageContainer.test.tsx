@@ -38,7 +38,7 @@ const summary = {
     totals: totals(900, 100, { operations: 3, requests: 5, audioSeconds: 90, characters: 120 }),
     byProviderModel: [{ ...totals(900, 100), providerType: "openai", providerHost: "api.openai.com", model: "gpt-4o" }],
     bySource: [{ ...totals(800, 100), source: "ai_agent" }, { ...totals(100, 0, { characters: 120 }), source: "text2speech" }],
-    byGroup: [{ ...totals(900, 100), groupId: 1, groupName: "Eolic" }],
+    byGroup: [{ ...totals(900, 100), groupId: "1", groupName: "Eolic" }],
     byDigitalTwin: [{ ...totals(900, 100), digitalTwinUid: "dt1", digitalTwinName: "Eolic tower yellow", groupName: "Eolic" }],
     byNode: [{ ...totals(900, 100), nodeUid: "n1", nodeName: "AI Agent", nodeType: "AiAgent", digitalTwinUid: "dt1" }],
     byUser: [{ ...totals(900, 100), userName: "dicapua" }],

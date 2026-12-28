@@ -35,7 +35,7 @@ import { applyViewerData, loadModel } from "./viewerDataApi";
 import { readViewerDataFiles } from "./viewerData";
 
 const auth = { accessToken: "a", refreshToken: "r", authDispatch: vi.fn() } as any;
-const ref = { groupId: 3, digitalTwinId: 9 };
+const ref = { groupId: "3", digitalTwinId: "9" };
 const gltf = {
     asset: { version: "2.0" },
     meshes: [{ primitives: [] }],

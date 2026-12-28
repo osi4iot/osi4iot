@@ -241,7 +241,7 @@ func chartLocation(name string) (*time.Location, error) {
 // ---- The charts waiting for their answer ----
 
 type storedChart struct {
-	digitalTwinID int
+	digitalTwinID string
 	chart         common.ChatChart
 	created       time.Time
 }
@@ -259,7 +259,7 @@ func newChartID() (string, error) {
 	return "chart_" + hex.EncodeToString(b), nil
 }
 
-func (cs *chartStore) put(now time.Time, digitalTwinID int, chart common.ChatChart) (string, error) {
+func (cs *chartStore) put(now time.Time, digitalTwinID string, chart common.ChatChart) (string, error) {
 	id, err := newChartID()
 	if err != nil {
 		return "", err
@@ -289,7 +289,7 @@ func (cs *chartStore) put(now time.Time, digitalTwinID int, chart common.ChatCha
 }
 
 // peek returns a chart of the digital twin, keeping it.
-func (cs *chartStore) peek(now time.Time, digitalTwinID int, id string) (common.ChatChart, bool) {
+func (cs *chartStore) peek(now time.Time, digitalTwinID string, id string) (common.ChatChart, bool) {
 	cs.mu.Lock()
 	defer cs.mu.Unlock()
 	c, ok := cs.items[id]
@@ -300,7 +300,7 @@ func (cs *chartStore) peek(now time.Time, digitalTwinID int, id string) (common.
 }
 
 // take returns a chart of the digital twin and forgets it.
-func (cs *chartStore) take(now time.Time, digitalTwinID int, id string) (common.ChatChart, bool) {
+func (cs *chartStore) take(now time.Time, digitalTwinID string, id string) (common.ChatChart, bool) {
 	cs.mu.Lock()
 	defer cs.mu.Unlock()
 	c, ok := cs.items[id]
@@ -316,13 +316,13 @@ func (cs *chartStore) take(now time.Time, digitalTwinID int, id string) (common.
 
 // PeekChart gives a chart made for the digital twin without forgetting it:
 // the node keeps it with the conversation before sending it (TakeChart).
-func (s *Service) PeekChart(digitalTwinID int, id string) (common.ChatChart, bool) {
+func (s *Service) PeekChart(digitalTwinID string, id string) (common.ChatChart, bool) {
 	return s.charts.peek(s.now(), digitalTwinID, id)
 }
 
 // TakeChart gives the AiAgent node a chart made for its digital twin (by
 // the id the tool returned), once.
-func (s *Service) TakeChart(digitalTwinID int, id string) (common.ChatChart, bool) {
+func (s *Service) TakeChart(digitalTwinID string, id string) (common.ChatChart, bool) {
 	return s.charts.take(s.now(), digitalTwinID, id)
 }
 

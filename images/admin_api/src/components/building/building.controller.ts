@@ -1,4 +1,5 @@
-import { Router, NextFunction, Request, Response } from "express";
+import { type Id, newRouter } from "../../types/id";
+import { NextFunction, Request, Response } from "express";
 import IController from "../../interfaces/controller.interface";
 import validationMiddleware from "../../middleware/validation.middleware";
 import { userAuth } from "../../middleware/auth.middleware";
@@ -22,7 +23,7 @@ import { checkSpacesOfFloor, orgsWithMainBuilding, PlaceRefused, saveSiteFloors,
 class BuildingController implements IController {
 	public path = "/building";
 
-	public router = Router();
+	public router = newRouter();
 
 	constructor() {
 		this.initializeRoutes();
@@ -145,7 +146,7 @@ class BuildingController implements IController {
 	};
 
 	// the account of a new site: the one it says, or the only one the user administers
-	private accountOfNew = async (req: IRequestWithUser, res: Response, asked?: number): Promise<number> => {
+	private accountOfNew = async (req: IRequestWithUser, res: Response, asked?: Id): Promise<Id> => {
 		if (asked !== undefined && asked !== null) {
 			if ((await accountWithId(asked)) === null || !(await administersAccount(req.user, asked))) {
 				throw new HttpException(req, res, 404, "The account does not exist, or you do not administer it");
@@ -238,7 +239,7 @@ class BuildingController implements IController {
 
 
 	// a site or floor with groups or assets in it is deleted only when it is confirmed (?confirm=true)
-	private checkUnused = async (req: Request, res: Response, what: { buildingId?: number; floorId?: number }): Promise<void> => {
+	private checkUnused = async (req: Request, res: Response, what: { buildingId?: Id; floorId?: Id }): Promise<void> => {
 		if (req.query.confirm === "true") return;
 		const uses = await usesOfSite(what);
 		if (uses) throw new HttpException(req, res, 409, uses);
@@ -251,15 +252,12 @@ class BuildingController implements IController {
 	): Promise<void> => {
 		try {
 			const { floorId } = req.params;
-			const existFloor = await getFloorById(parseInt(floorId, 10));
+			const existFloor = await getFloorById(floorId);
 			if (!existFloor) {
 				throw new ItemNotFoundException(req, res, "The building floor", "id", floorId);
 			}
-			if (existFloor.id === 1) {
-				throw new HttpException(req, res, 500, "The platform default floor can not be deleted.");
-			}
 			await this.checkUnused(req, res, { floorId: existFloor.id });
-			const response = await deleteFloorById(parseInt(floorId, 10));
+			const response = await deleteFloorById(floorId);
 			if (!response) throw new HttpException(req, res, 500, "The building floor could not be deleted");
 			const message = { message: `Building floor deleted succesfully` }
 			res.status(200).json(message);
@@ -276,12 +274,12 @@ class BuildingController implements IController {
 		try {
 			const { floorId } = req.params;
 			const FloorData: CreateFloorDto = req.body;
-			const existFloor = await getFloorById(parseInt(floorId, 10));
+			const existFloor = await getFloorById(floorId);
 			if (!existFloor) {
 				throw new ItemNotFoundException(req, res, "The building floor", "id", floorId);
 			}
 			const updatedFloor = { ...existFloor, ...FloorData };
-			if (Number(updatedFloor.buildingId) !== Number(existFloor.buildingId)) {
+			if (updatedFloor.buildingId !== existFloor.buildingId) {
 				throw new HttpException(req, res, 400, "A floor does not change its building");
 			}
 			const existUpdatedFloor = await getFloorByBuildingIdAndFloorNumber(updatedFloor.buildingId, updatedFloor.floorNumber);
@@ -302,7 +300,7 @@ class BuildingController implements IController {
 				updatedFloor.outerBounds = findFloorBounds(updatedFloor.geoJsonData);
 				await checkSpacesOfFloor(existFloor.id, features, FloorData.confirm === true);
 			}
-			const response = await updateFloorById(parseInt(floorId, 10), updatedFloor);
+			const response = await updateFloorById(floorId, updatedFloor);
 			if (!response) throw new HttpException(req, res, 500, "The building floor could not be updated");
 			if (features) await saveSpacesOfFloor(existFloor.id, features, FloorData.confirm === true);
 			const message = { message: `Building floor updated succesfully.` }
@@ -320,7 +318,7 @@ class BuildingController implements IController {
 	): Promise<void> => {
 		try {
 			const { floorId } = req.params;
-			const floor = await getFloorById(parseInt(floorId, 10));
+			const floor = await getFloorById(floorId);
 			if (!floor) throw new ItemNotFoundException(req, res, "The building floor", "id", floorId);
 			floor.createdAtAge = generateLastSeenAtAgeString(floor.createdAtAge);
 			floor.updatedAtAge = generateLastSeenAtAgeString(floor.updatedAtAge);
@@ -374,12 +372,12 @@ class BuildingController implements IController {
 		try {
 			const { buildingId } = req.params;
 			const buildingData: CreateBuildingDto = req.body;
-			const existBuilding = await getBuildingByProp("id", parseInt(buildingId, 10));
+			const existBuilding = await getBuildingByProp("id", buildingId);
 			if (!existBuilding) {
 				throw new ItemNotFoundException(req, res, "The building", "id", buildingId);
 			}
 
-			if (buildingData.accountId && Number(buildingData.accountId) !== Number(existBuilding.accountId)) {
+			if (buildingData.accountId && buildingData.accountId !== existBuilding.accountId) {
 				throw new HttpException(req, res, 400, "A site does not change its account");
 			}
 			if (buildingData.name && (await existsBuildingWithName(buildingData.name, existBuilding.accountId, existBuilding.id))) {
@@ -399,7 +397,7 @@ class BuildingController implements IController {
 				const file = { name: updatedBuilding.buildingFileName, date: updatedBuilding.buildingFileLastModifDate };
 				await saveSiteFloors(existBuilding.id, site, file, { confirm: buildingData.confirm === true });
 			}
-			const response = await updateBuildingById(parseInt(buildingId, 10), updatedBuilding);
+			const response = await updateBuildingById(buildingId, updatedBuilding);
 			if (!response) throw new HttpException(req, res, 500, "The building could not be updated");
 			const message = { message: `Building updated succesfully.` }
 			infoLogger(req, res, 200, message.message);
@@ -416,13 +414,10 @@ class BuildingController implements IController {
 			if (!existBuilding) {
 				throw new ItemNotFoundException(req, res, "The building", "id", buildingId);
 			}
-			if (existBuilding.id === 1) {
-				throw new HttpException(req, res, 500, "The plattorm default building can not be deleted");
-			}
 			const orgs = await orgsWithMainBuilding(existBuilding.id);
 			if (orgs.length) throw new HttpException(req, res, 400, `It is the main site of: ${orgs.join(", ")}`);
 			await this.checkUnused(req, res, { buildingId: existBuilding.id });
-			const response = await deleteBuildingById(parseInt(buildingId, 10));
+			const response = await deleteBuildingById(buildingId);
 			if (!response) throw new HttpException(req, res, 500, "The building could not be deleted");
 			const message = { message: `Building deleted succesfully` }
 			res.status(200).json(message);

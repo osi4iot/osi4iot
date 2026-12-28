@@ -17,11 +17,11 @@ let role = "Admin";
 const tables: Record<string, unknown[]> = {
     assets: [],
     digitalTwins: [],
-    sensors: [{ id: 55, sensorUid: "sn1", assetId: 42, sensorRef: "sensor_1", description: "Speed", groupId: 7 }],
-    topics: [{ id: 31, topicUid: "tp1", topicType: "dev2pdb", description: "Speed", natsAccessControl: "Pub & Sub", messageSchema: "{}" }],
+    sensors: [{ id: "55", sensorUid: "sn1", assetId: "42", sensorRef: "sensor_1", description: "Speed", groupId: "7" }],
+    topics: [{ id: "31", topicUid: "tp1", topicType: "dev2pdb", description: "Speed", natsAccessControl: "Pub & Sub", messageSchema: "{}" }],
 };
 vi.mock("../../../state", () => ({
-    useTable: (name: string) => (name === "groupsManaged" ? [{ id: 7, orgId: 1, name: "Taxis", acronym: "TX", groupUid: "g7", roleInGroup: role }] : (tables[name] ?? [])),
+    useTable: (name: string) => (name === "groupsManaged" ? [{ id: "7", orgId: "1", name: "Taxis", acronym: "TX", groupUid: "g7", roleInGroup: role }] : (tables[name] ?? [])),
     reloadTable: vi.fn(),
 }));
 const navigate = vi.fn();
@@ -57,9 +57,9 @@ const expandAll = async () => {
 };
 
 const graph = {
-    groupId: 7,
+    groupId: "7",
     nodes: [
-        { nodeUid: "nd_company01", kind: "asset", name: "Taxi company", props: {}, parentUid: null, position: 0, digitalTwinIds: [1] },
+        { nodeUid: "nd_company01", kind: "asset", name: "Taxi company", props: {}, parentUid: null, position: 0, digitalTwinIds: ["1"] },
         { nodeUid: "nd_north0001", kind: "folder", name: "North", props: {}, parentUid: "nd_company01", position: 0 },
         { nodeUid: "nd_taxi00001", kind: "asset", name: "Taxi 0123", props: {}, parentUid: "nd_north0001", position: 0, isSubasset: true },
         {
@@ -148,16 +148,16 @@ describe("Group admin → Assets management", () => {
 
     describe("with places", () => {
         beforeEach(() => {
-            tables.assets = [{ id: 41, floorId: 10, spaceId: 100, nature: "physical", context: "asset", geolocationMode: "static" }];
-            tables.buildings = [{ id: 1, kind: "building", name: "Building C1" }];
-            tables.floors = [{ id: 10, buildingId: 1, floorNumber: 0, name: null }];
-            tables.spaces = [{ id: 100, floorId: 10, name: "Space 29" }];
+            tables.assets = [{ id: "41", floorId: "10", spaceId: "100", nature: "physical", context: "asset", geolocationMode: "static" }];
+            tables.buildings = [{ id: "1", kind: "building", name: "Building C1" }];
+            tables.floors = [{ id: "10", buildingId: "1", floorNumber: 0, name: null }];
+            tables.spaces = [{ id: "100", floorId: "10", name: "Space 29" }];
             const nodes = [
                 { nodeUid: "nd_folder001", kind: "folder", name: "Labs", props: {}, parentUid: null, position: 0 },
-                { nodeUid: "nd_table0001", kind: "asset", name: "Shaking table", props: {}, parentUid: "nd_folder001", position: 0, assetId: 41, nature: "physical" },
+                { nodeUid: "nd_table0001", kind: "asset", name: "Shaking table", props: {}, parentUid: "nd_folder001", position: 0, assetId: "41", nature: "physical" },
                 { nodeUid: "nd_other0001", kind: "folder", name: "Workshop", props: {}, parentUid: null, position: 1 },
             ];
-            get.mockResolvedValue({ data: { groupId: 7, nodes, edges: [] } });
+            get.mockResolvedValue({ data: { groupId: "7", nodes, edges: [] } });
         });
         afterEach(() => {
             tables.assets = [];
@@ -195,7 +195,7 @@ describe("Group admin → Assets management", () => {
             expect(screen.getByRole("alert")).toHaveTextContent(/changed in its form/);
             expect(post).not.toHaveBeenCalled();
             const { nodes } = (await get.mock.results[0].value).data;
-            const moved = { data: { groupId: 7, edges: [], nodes: nodes.map((n: { kind: string }) => (n.kind === "asset" ? { ...n, parentUid: "nd_other0001" } : n)) } };
+            const moved = { data: { groupId: "7", edges: [], nodes: nodes.map((n: { kind: string }) => (n.kind === "asset" ? { ...n, parentUid: "nd_other0001" } : n)) } };
             post.mockResolvedValue(moved);
             // (the graph is read again at each render: the mocked session is another one)
             get.mockResolvedValue(moved);
@@ -356,7 +356,7 @@ describe("Group admin → Assets management", () => {
     });
 
     it("downloads a root asset with all it has", async () => {
-        const withIds = { ...graph, nodes: graph.nodes.map((n) => (n.nodeUid === "nd_company01" ? { ...n, assetId: 42 } : n)) };
+        const withIds = { ...graph, nodes: graph.nodes.map((n) => (n.nodeUid === "nd_company01" ? { ...n, assetId: "42" } : n)) };
         get.mockResolvedValue({ data: withIds });
         render(<AssetGraphContainer />);
         await expandAll();
@@ -364,7 +364,7 @@ describe("Group admin → Assets management", () => {
         expect(screen.queryByText("Download (.zip)")).toBeNull();
         fireEvent.click(screen.getByText("Taxi company"));
         fireEvent.click(screen.getByText("Download (.zip)"));
-        expect(downloadAsset).toHaveBeenCalledWith(7, { id: 42, name: "Taxi company" }, expect.anything());
+        expect(downloadAsset).toHaveBeenCalledWith("7", { id: "42", name: "Taxi company" }, expect.anything());
     });
 
     it("creates a device under an asset", async () => {
@@ -412,7 +412,7 @@ describe("Group admin → Assets management", () => {
     });
 
     it("creates a subasset of an asset in the panel, without topic files", async () => {
-        post.mockResolvedValue({ data: { message: "A new asset has been created", assetId: 9, nodeUid: "nd_taxi00002", digitalTwinId: null } });
+        post.mockResolvedValue({ data: { message: "A new asset has been created", assetId: "9", nodeUid: "nd_taxi00002", digitalTwinId: null } });
         render(<AssetGraphContainer />);
         await screen.findByText("Taxi company");
         fireEvent.click(screen.getByRole("button", { name: "Make or do in Taxi company" }));
@@ -435,7 +435,7 @@ describe("Group admin → Assets management", () => {
     });
 
     it("creates a custom asset with an icon of the library or of a file", async () => {
-        post.mockResolvedValue({ data: { message: "A new asset has been created", assetId: 9, nodeUid: "nd_crane0001", digitalTwinId: 4 } });
+        post.mockResolvedValue({ data: { message: "A new asset has been created", assetId: "9", nodeUid: "nd_crane0001", digitalTwinId: "4" } });
         render(<AssetGraphContainer />);
         await screen.findByText("Taxi company");
         fireEvent.click(screen.getByRole("button", { name: "New" }));
@@ -459,7 +459,7 @@ describe("Group admin → Assets management", () => {
     it("creates a custom sensor with its icon and measurements", async () => {
         post.mockResolvedValue({ data: { message: "A new sensor has been created" } });
         const topic = { nodeUid: "nd_topic0001", kind: "topic", name: "Speed topic", props: {}, parentUid: "nd_device001", position: 0, topicUid: "tp1", topicType: "dev2pdb", topicRef: "dev2pdb_1" };
-        get.mockResolvedValue({ data: { ...graph, nodes: [...graph.nodes.map((n) => (n.nodeUid === "nd_company01" ? { ...n, assetId: 42 } : n)), topic] } });
+        get.mockResolvedValue({ data: { ...graph, nodes: [...graph.nodes.map((n) => (n.nodeUid === "nd_company01" ? { ...n, assetId: "42" } : n)), topic] } });
         render(<AssetGraphContainer />);
         await expandAll();
         await screen.findByText("Taxi company");
@@ -510,12 +510,12 @@ describe("Group admin → Assets management", () => {
     });
 
     it("opens the digital twin of an asset in the viewer", async () => {
-        const withIds = { ...graph, nodes: graph.nodes.map((n) => (n.nodeUid === "nd_company01" ? { ...n, assetId: 42 } : n)) };
+        const withIds = { ...graph, nodes: graph.nodes.map((n) => (n.nodeUid === "nd_company01" ? { ...n, assetId: "42" } : n)) };
         get.mockResolvedValue({ data: withIds });
         render(<AssetGraphContainer />);
         fireEvent.click(await screen.findByText("Taxi company"));
         fireEvent.click(screen.getByRole("button", { name: /Open the digital twin/ }));
-        expect(requestOpenTwin).toHaveBeenCalledWith(42, 1);
+        expect(requestOpenTwin).toHaveBeenCalledWith("42", "1");
         expect(navigate).toHaveBeenCalledWith("/platform_assistant");
     });
 

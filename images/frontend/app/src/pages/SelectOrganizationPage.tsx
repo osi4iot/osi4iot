@@ -79,7 +79,7 @@ const Button = styled.button<{ $main?: boolean }>`
 `;
 
 // (two accounts may have the same name, and one two organizations: then, with their ids)
-const nameIn = (all: { id: number; name: string }[], one: { id: number; name: string }) =>
+const nameIn = (all: { id: Id; name: string }[], one: { id: Id; name: string }) =>
     all.some((other) => other.id !== one.id && other.name === one.name) ? `${one.name} (${one.id})` : one.name;
 
 const Choice: FC<{ orgs: SessionOrg[]; first: SessionOrg; onAccept: (org: SessionOrg) => void; onCancel?: () => void }> = ({
@@ -102,7 +102,7 @@ const Choice: FC<{ orgs: SessionOrg[]; first: SessionOrg; onAccept: (org: Sessio
             <h1>Where do you want to work?</h1>
             <label>
                 Account
-                <select value={org.accountId} onChange={(e) => choose(orgs.find((o) => o.accountId === Number(e.target.value)))}>
+                <select value={org.accountId} onChange={(e) => choose(orgs.find((o) => o.accountId === e.target.value))}>
                     {accounts.map((a) => (
                         <option key={a.id} value={a.id}>
                             {nameIn(accounts, a)}
@@ -112,7 +112,7 @@ const Choice: FC<{ orgs: SessionOrg[]; first: SessionOrg; onAccept: (org: Sessio
             </label>
             <label>
                 Organization
-                <select value={org.id} onChange={(e) => choose(orgs.find((o) => o.id === Number(e.target.value)))}>
+                <select value={org.id} onChange={(e) => choose(orgs.find((o) => o.id === e.target.value))}>
                     {ofAccount.map((o) => (
                         <option key={o.id} value={o.id}>
                             {nameIn(ofAccount, o)}

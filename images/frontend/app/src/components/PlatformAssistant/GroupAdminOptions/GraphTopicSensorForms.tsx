@@ -83,7 +83,7 @@ const Buttons: FC<{ busy: boolean; label: string; onCancel: () => void; error: s
     </>
 );
 
-export type TopicFormMode = { type: "create"; groupId: number; parent: GraphNode } | { type: "edit"; groupId: number; node: GraphNode };
+export type TopicFormMode = { type: "create"; groupId: Id; parent: GraphNode } | { type: "edit"; groupId: Id; node: GraphNode };
 
 export const GraphTopicForm: FC<{ mode: TopicFormMode; onDone: (nodeUid?: string | null) => void; onCancel: () => void }> = ({
     mode,
@@ -236,7 +236,7 @@ export const GraphTopicForm: FC<{ mode: TopicFormMode; onDone: (nodeUid?: string
 // what a custom sensor starts with, to be changed
 const MEASUREMENTS_EXAMPLE = measurementsText({ value: { type: "number", label: "Value", units: "-" } });
 
-export type SensorFormMode = { type: "create"; groupId: number; topic: GraphNode } | { type: "edit"; groupId: number; node: GraphNode };
+export type SensorFormMode = { type: "create"; groupId: Id; topic: GraphNode } | { type: "edit"; groupId: Id; node: GraphNode };
 
 export const GraphSensorForm: FC<{
     mode: SensorFormMode;
@@ -264,7 +264,7 @@ export const GraphSensorForm: FC<{
     );
     const [description, setDescription] = useState(sensor?.description ?? "");
     const proposedRef = useMemo(
-        () => nextSensorRef(sensors.filter((s) => s.assetId === Number(asset?.assetId)).map((s) => s.sensorRef)),
+        () => nextSensorRef(sensors.filter((s) => s.assetId === asset?.assetId).map((s) => s.sensorRef)),
         [sensors, asset],
     );
     const [sensorRef, setSensorRef] = useState(proposedRef);

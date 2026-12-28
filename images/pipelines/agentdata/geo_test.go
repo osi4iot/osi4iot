@@ -54,7 +54,7 @@ func writeGeoSets(t *testing.T) string {
 	}
 	start := time.Date(2026, 12, 23, 6, 0, 0, 0, time.UTC)
 	write := func(slide string, s *geo.Set) {
-		base := filepath.Join(dir, "org_data/org_0/group_7/digitalTwin_70/slides", slide, "geo", s.Name)
+		base := filepath.Join(dir, "org_data/org_1/group_7/digitalTwin_70/slides", slide, "geo", s.Name)
 		m, err := s.Write(base)
 		if err != nil {
 			t.Fatal(err)
@@ -169,7 +169,7 @@ func TestGeoData(t *testing.T) {
 // a conceptual asset (the frame of a content) has no position: geo_data says so
 func TestGeoDataConceptualAsset(t *testing.T) {
 	s, src := newTestService(t, nil)
-	src.extra = []*common.Asset{{Id: 4, GroupId: 7, AssetUid: "a4", Description: "Modal analysis", Nature: "conceptual"}}
+	src.extra = []*common.Asset{{Id: "4", GroupId: "7", AssetUid: "a4", Description: "Modal analysis", Nature: "conceptual"}}
 	s.SetGeoStore(dirStore{writeGeoSets(t)})
 	s.now = func() time.Time { return time.Date(2026, 12, 23, 8, 10, 0, 0, time.UTC) }
 	code, out := post(t, s, "geo_point", auth(s, map[string]any{"set": "forecast", "asset": "a4"}))

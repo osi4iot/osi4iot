@@ -1,5 +1,7 @@
+import { newGroupUid } from "../../utils/uid";
+import type { Id } from "../../types/id";
 import notify from "../../utils/sendEmail/notify";
-import { v4 as uuidv4 } from "uuid";
+import { randomUUID } from "crypto";
 import { deleteAssetStatesOfGroup, moveAssetStatesOfGroup } from "../asset/assetStateDAL";
 import { deleteHistoryOfGroup } from "../../utils/eventHistory/eventHistory";
 import { canonicalTimeZone } from "../../utils/validators/isTimeZone";
@@ -41,13 +43,13 @@ export const defaultOrgGroupName = (orgName: string, orgAcronym: string): string
 };
 
 export const createGroup = async (
-	orgId: number,
+	orgId: Id,
 	groupInput: CreateGroupDto,
 	orgName: string,
 	isOrgDefaultGroup = false,
 	isMainOrgDefaultGroup = false
 ): Promise<IGroup> => {
-	const groupUid = uuidv4().replace(/-/g, "_");
+	const groupUid = newGroupUid();
 	if (!groupInput.telegramInvitationLink) groupInput.telegramInvitationLink = "";
 	if (!groupInput.telegramChatId) groupInput.telegramChatId = "";
 	if (!groupInput.email) groupInput.email = `${groupInput.acronym}@test.com`;
@@ -135,9 +137,9 @@ export const createGroup = async (
 	}
 	// its places, or the one of its floor and feature
 	if (groupInput.groupPlaces) {
-		await setGroupPlaces(Number(group.id), groupInput.groupPlaces, true);
-		Object.assign(group, await locationOfGroup(Number(group.id)));
-	} else await derivePlaces(Number(group.id));
+		await setGroupPlaces(group.id, groupInput.groupPlaces, true);
+		Object.assign(group, await locationOfGroup(group.id));
+	} else await derivePlaces(group.id);
 	notify("The administrators of the group were not told", sendGroupAdminInvitationEmail(orgName, group, groupInput.groupAdminDataArray));
 	return group;
 };
@@ -158,7 +160,7 @@ export const updateGroup = async (newGroupData: UpdateGroupDto, existentGroup: I
 	// (with the floor and feature of a group: its places, PUT /group_places, do not move its assets)
 	if (geoJsonDataString !== "{}") {
 		await updateGroupAssetsLocation(geoJsonDataString, groupData);
-		await derivePlaces(Number(existentGroup.id));
+		await derivePlaces(existentGroup.id);
 	}
 	let hasGroupChange = false;
 	if (groupData.name && groupData.name !== existentGroup.name) hasGroupChange = true;
@@ -217,14 +219,14 @@ export const getNumGroups = async (): Promise<number> => {
 };
 
 // The groups the user administers or edits, with its role in each (roleInGroup: "Admin" or "Editor")
-export const getGroupsManagedByUserId = (userId: number): Promise<IGroup[]> => groupsOfUserWithRole(userId, ["Editor", "Admin"]);
+export const getGroupsManagedByUserId = (userId: Id): Promise<IGroup[]> => groupsOfUserWithRole(userId, ["Editor", "Admin"]);
 
 // The groups the user is a member of, whatever its role (roleInGroup: "Admin", "Editor" or "Viewer"): what the map
 // and the viewer show it; what it may change is checked route by route (groupRoleAuth)
-export const getGroupsOfMemberByUserId = (userId: number): Promise<IGroup[]> =>
+export const getGroupsOfMemberByUserId = (userId: Id): Promise<IGroup[]> =>
 	groupsOfUserWithRole(userId, ["Viewer", "Editor", "Admin"]);
 
-const groupsOfUserWithRole = async (userId: number, roles: RoleInGroupOption[]): Promise<IGroup[]> => {
+const groupsOfUserWithRole = async (userId: Id, roles: RoleInGroupOption[]): Promise<IGroup[]> => {
 	const result = await readQuery(
 		`SELECT ${GROUP_COLUMNS}, platform.group_member.role AS "roleInGroup"
 		FROM platform.group INNER JOIN platform.group_member ON platform.group_member.group_id = platform.group.id
@@ -235,7 +237,7 @@ const groupsOfUserWithRole = async (userId: number, roles: RoleInGroupOption[]):
 	return result.rows as IGroup[];
 };
 
-export const getOrgsIdArrayForGroupsManagedByUserId = async (userId: number): Promise<{ orgId: number }[]> => {
+export const getOrgsIdArrayForGroupsManagedByUserId = async (userId: Id): Promise<{ orgId: Id }[]> => {
 	const result = await readQuery(
 		`SELECT DISTINCT platform.group.org_id AS "orgId"
 		FROM platform.group INNER JOIN platform.group_member ON platform.group_member.group_id = platform.group.id
@@ -243,10 +245,10 @@ export const getOrgsIdArrayForGroupsManagedByUserId = async (userId: number): Pr
 		ORDER BY platform.group.org_id ASC`,
 		[userId]
 	);
-	return result.rows as { orgId: number }[];
+	return result.rows as { orgId: Id }[];
 };
 
-export const groupsWhichTheLoggedUserIsMember = async (userId: number): Promise<IMembershipInGroups[]> => {
+export const groupsWhichTheLoggedUserIsMember = async (userId: Id): Promise<IMembershipInGroups[]> => {
 	const result = await readQuery(
 		`SELECT platform.group.id AS "groupId", platform.group.org_id AS "orgId", name, acronym,
 			telegram_invitation_link AS "telegramInvitationLink", telegram_chatid AS "telegramChatId",
@@ -259,37 +261,37 @@ export const groupsWhichTheLoggedUserIsMember = async (userId: number): Promise<
 	return result.rows as IMembershipInGroups[];
 };
 
-export const getGroupsOfOrgIdWhereUserIdIsMember = (orgId: number, userId: number): Promise<IGroup[]> =>
+export const getGroupsOfOrgIdWhereUserIdIsMember = (orgId: Id, userId: Id): Promise<IGroup[]> =>
 	selectGroups("WHERE org_id = $1 AND id IN (SELECT group_id FROM platform.group_member WHERE user_id = $2)", [orgId, userId]);
 
-export const getGroupsWhereUserIdIsMember = (userId: number): Promise<IGroup[]> =>
+export const getGroupsWhereUserIdIsMember = (userId: Id): Promise<IGroup[]> =>
 	selectGroups("WHERE id IN (SELECT group_id FROM platform.group_member WHERE user_id = $1)", [userId]);
 
-export const getAccountGroupsOfUser = (accountId: number, userId: number): Promise<IGroup[]> =>
+export const getAccountGroupsOfUser = (accountId: Id, userId: Id): Promise<IGroup[]> =>
 	selectGroups("WHERE account_id = $1 AND id IN (SELECT group_id FROM platform.group_member WHERE user_id = $2)", [accountId, userId]);
 
-export const getNumGroupsManagedByUserId = async (userId: number): Promise<number> => {
+export const getNumGroupsManagedByUserId = async (userId: Id): Promise<number> => {
 	const result = await readQuery("SELECT COUNT(*) FROM platform.group_member WHERE user_id = $1 AND role = 'Admin'", [userId]);
 	return parseInt(result.rows[0].count, 10);
 };
 
-export const getAllGroupsInOrganization = (orgId: number): Promise<IGroup[]> => selectGroups("WHERE org_id = $1", [orgId]);
+export const getAllGroupsInOrganization = (orgId: Id): Promise<IGroup[]> => selectGroups("WHERE org_id = $1", [orgId]);
 
-export const getAllGroupsInOrgArray = (orgIdsArray: number[]): Promise<IGroup[]> =>
-	selectGroups("WHERE org_id = ANY($1::bigint[])", [orgIdsArray]);
+export const getAllGroupsInOrgArray = (orgIdsArray: Id[]): Promise<IGroup[]> =>
+	selectGroups("WHERE org_id = ANY($1::uuid[])", [orgIdsArray]);
 
 export const getGroupByProp = async (propName: string, propValue: string | number): Promise<IGroup> =>
 	(await selectGroups(`WHERE platform.group.${propName} = $1`, [propValue]))[0];
 
 // (the names of the groups are of their account)
-export const existsGroupWithName = async (name: string, accountId: number): Promise<boolean> =>
+export const existsGroupWithName = async (name: string, accountId: Id): Promise<boolean> =>
 	(await pool.query("SELECT 1 FROM platform.group WHERE name = $1 AND account_id = $2", [name, accountId])).rows.length !== 0;
 
 // (of that organization: its administrator may name any other group in the path. The names are only unique in an account)
-export const getGroupOfOrgByProp = async (orgId: number, propName: string, propValue: string | number): Promise<IGroup> =>
+export const getGroupOfOrgByProp = async (orgId: Id, propName: string, propValue: string | number): Promise<IGroup> =>
 	(await selectGroups(`WHERE platform.group.org_id = $1 AND platform.group.${propName} = $2`, [orgId, propValue]))[0];
 
-export const getFullGroupDataById = async (groupId: number): Promise<IGroup> => {
+export const getFullGroupDataById = async (groupId: Id): Promise<IGroup> => {
 	const result = await readQuery(
 		`SELECT ${GROUP_COLUMNS}, mqtt_password AS "mqttPassword", mqtt_salt AS "mqttSalt" FROM platform.group WHERE id = $1`,
 		[groupId]
@@ -298,7 +300,7 @@ export const getFullGroupDataById = async (groupId: number): Promise<IGroup> => 
 };
 
 // (in the primary: it is asked for just after it is made, with a new organization)
-export const getDefaultOrgGroup = async (orgId: number): Promise<IGroup> => {
+export const getDefaultOrgGroup = async (orgId: Id): Promise<IGroup> => {
 	const result = await pool.query(`SELECT ${GROUP_COLUMNS} FROM platform.group WHERE org_id = $1 AND is_org_default_group`, [
 		orgId,
 	]);
@@ -391,12 +393,12 @@ export const deleteView = async (groupUid: string): Promise<void> => {
 
 export const changeGroupUidByUid = async (group: IGroup): Promise<string> => {
 	const oldGroupUid = group.groupUid;
-	const newGroupUid = uuidv4().replace(/-/g, "_");
-	await pool.query("UPDATE platform.group SET group_uid = $1 WHERE group_uid = $2", [newGroupUid, oldGroupUid]);
-	await moveAssetStatesOfGroup(oldGroupUid, newGroupUid);
+	const uid = newGroupUid();
+	await pool.query("UPDATE platform.group SET group_uid = $1 WHERE group_uid = $2", [uid, oldGroupUid]);
+	await moveAssetStatesOfGroup(oldGroupUid, uid);
 	await deleteView(oldGroupUid);
-	await createView(newGroupUid);
-	return newGroupUid;
+	await createView(uid);
+	return uid;
 };
 
 export const deleteGroup = async (group: IGroup): Promise<string> => {
@@ -422,7 +424,7 @@ export const deleteGroup = async (group: IGroup): Promise<string> => {
 
 // The email and Telegram notification channels of a group: where pipelines sends its alarms (addresses, chat id)
 export const insertNotificationChannel = async (
-	orgId: number,
+	orgId: Id,
 	name: string,
 	type: "email" | "telegram",
 	settings: IEmailChannelSettings | ITelegramChannelSettings,
@@ -431,7 +433,7 @@ export const insertNotificationChannel = async (
 	const response = await pool.query(
 		`INSERT INTO platform.notification_channel (org_id, uid, name, type, settings) VALUES ($1, $2, $3, $4, $5)
 		RETURNING id, org_id AS "orgId", uid, name, type, settings::text AS settings, created, updated`,
-		[orgId, uuidv4(), name, type, JSON.stringify(settings)]
+		[orgId, randomUUID(), name, type, JSON.stringify(settings)]
 	);
 	const notificationChannel = response.rows[0] as INotificationChannel;
 	if (!isMainOrgDefaultGroup) await natsClient.jsPublish("notification_channel", "create", notificationChannel.id);
@@ -439,7 +441,7 @@ export const insertNotificationChannel = async (
 };
 
 export const updateNotificationChannelSettings = async (
-	id: number,
+	id: Id,
 	settings: IEmailChannelSettings | ITelegramChannelSettings,
 	isMainOrgDefaultGroup = false
 ): Promise<void> => {
@@ -450,18 +452,18 @@ export const updateNotificationChannelSettings = async (
 	if (!isMainOrgDefaultGroup) await natsClient.jsPublish("notification_channel", "update", id);
 };
 
-export const deleteNotificationChannelById = async (id: number): Promise<void> => {
+export const deleteNotificationChannelById = async (id: Id): Promise<void> => {
 	await pool.query("DELETE FROM platform.notification_channel WHERE id = $1", [id]);
 	await natsClient.jsPublish("notification_channel", "delete", id);
 };
 
-export const updateNotificationChannelName = async (id: number, newName: string): Promise<void> => {
+export const updateNotificationChannelName = async (id: Id, newName: string): Promise<void> => {
 	await pool.query("UPDATE platform.notification_channel SET name = $1, updated = NOW() WHERE id = $2", [newName, id]);
 	await natsClient.jsPublish("notification_channel", "update", id);
 };
 
 export const getNotificationChannelSettings = async (
-	id: number
+	id: Id
 ): Promise<IEmailChannelSettings | ITelegramChannelSettings> => {
 	const result = await pool.query("SELECT settings FROM platform.notification_channel WHERE id = $1", [id]);
 	return result.rows[0].settings as IEmailChannelSettings | ITelegramChannelSettings;
@@ -470,12 +472,12 @@ export const getNotificationChannelSettings = async (
 // (pipelines reads the settings as a text)
 const CHANNEL_COLUMNS = `id, org_id AS "orgId", uid, name, type, settings::text AS settings, created, updated`;
 
-export const getNotificationChannelById = async (id: number): Promise<INotificationChannel> => {
+export const getNotificationChannelById = async (id: Id): Promise<INotificationChannel> => {
 	const result = await readQuery(`SELECT ${CHANNEL_COLUMNS} FROM platform.notification_channel WHERE id = $1`, [id]);
 	return result.rows[0] as INotificationChannel;
 };
 
-export const getNotificationChannelName = async (id: number): Promise<string> => (await getNotificationChannelById(id))?.name ?? "";
+export const getNotificationChannelName = async (id: Id): Promise<string> => (await getNotificationChannelById(id))?.name ?? "";
 
 export const getNotificationAllChannels = async (): Promise<INotificationChannel[]> => {
 	const result = await readQuery(`SELECT ${CHANNEL_COLUMNS} FROM platform.notification_channel ORDER BY id ASC`);
@@ -497,19 +499,19 @@ const changeEmailAddresses = async (
 // ── Members ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
 // Those that were not members: the ones added
-const insertGroupMembers = async (groupId: number, members: CreateGroupMemberDto[]): Promise<CreateGroupMemberDto[]> => {
-	const added = await pool.query<{ user_id: number }>(
+const insertGroupMembers = async (groupId: Id, members: CreateGroupMemberDto[]): Promise<CreateGroupMemberDto[]> => {
+	const added = await pool.query<{ user_id: Id }>(
 		`INSERT INTO platform.group_member (group_id, user_id, role)
-		SELECT $1, m.user_id, m.role FROM unnest($2::bigint[], $3::text[]) AS m(user_id, role)
+		SELECT $1, m.user_id, m.role FROM unnest($2::uuid[], $3::text[]) AS m(user_id, role)
 		ON CONFLICT DO NOTHING RETURNING user_id`,
 		[groupId, members.map((member) => member.userId), members.map((member) => member.roleInGroup)]
 	);
-	const ids = new Set(added.rows.map((row) => Number(row.user_id)));
-	return members.filter((member) => ids.has(Number(member.userId)));
+	const ids = new Set(added.rows.map((row) => row.user_id));
+	return members.filter((member) => ids.has(member.userId));
 };
 
 // The role of a user in a group: "Viewer", "Editor", "Admin", or null when not a member
-export const userRoleInGroup = async (userId: number, groupId: number): Promise<RoleInGroupOption | null> => {
+export const userRoleInGroup = async (userId: Id, groupId: Id): Promise<RoleInGroupOption | null> => {
 	const result = await readQuery<{ role: RoleInGroupOption }>(
 		"SELECT role FROM platform.group_member WHERE group_id = $1 AND user_id = $2",
 		[groupId, userId]
@@ -517,17 +519,17 @@ export const userRoleInGroup = async (userId: number, groupId: number): Promise<
 	return result.rows[0]?.role ?? null;
 };
 
-export const haveThisUserGroupAdminPermissions = async (userId: number, groupId: number, orgId: number): Promise<boolean> =>
+export const haveThisUserGroupAdminPermissions = async (userId: Id, groupId: Id, orgId: Id): Promise<boolean> =>
 	(await userRoleInGroup(userId, groupId)) === "Admin" || (await isThisUserOrgAdmin(userId, orgId));
 
 // A member of the group, with any role (viewer, editor or administrator)
-export const isThisUserGroupMember = async (userId: number, groupId: number): Promise<boolean> =>
+export const isThisUserGroupMember = async (userId: Id, groupId: Id): Promise<boolean> =>
 	(await userRoleInGroup(userId, groupId)) !== null;
 
-export const isThisUserGroupAdmin = async (userId: number, groupId: number): Promise<boolean> =>
+export const isThisUserGroupAdmin = async (userId: Id, groupId: Id): Promise<boolean> =>
 	(await userRoleInGroup(userId, groupId)) === "Admin";
 
-export const getNumberOfGroupMemberWithAdminRole = async (groupId: number): Promise<number> => {
+export const getNumberOfGroupMemberWithAdminRole = async (groupId: Id): Promise<number> => {
 	const result = await readQuery("SELECT COUNT(*) FROM platform.group_member WHERE group_id = $1 AND role = 'Admin'", [groupId]);
 	return parseInt(result.rows[0].count, 10);
 };
@@ -546,8 +548,8 @@ const selectMembers = async (where: string, values: unknown[]): Promise<IGroupMe
 
 export const getGroupMembers = (group: IGroup): Promise<IGroupMember[]> => selectMembers("gm.group_id = $1", [group.id]);
 
-export const getGroupMembersInGroupIdArray = (groupIds: number[]): Promise<IGroupMember[]> =>
-	selectMembers("gm.group_id = ANY($1::bigint[])", [groupIds]);
+export const getGroupMembersInGroupIdArray = (groupIds: Id[]): Promise<IGroupMember[]> =>
+	selectMembers("gm.group_id = ANY($1::uuid[])", [groupIds]);
 
 export const getGroupMembersByEmailsArray = (group: IGroup, emailsArray: string[]): Promise<IGroupMember[]> =>
 	selectMembers("gm.group_id = $1 AND u.email = ANY($2::text[])", [group.id, emailsArray]);
@@ -628,7 +630,7 @@ export const removeMembersInGroupsArray = async (
 export const removeMembersInGroup = async (group: IGroup, groupMembersToRemove: IGroupMember[]): Promise<IMessage> => {
 	if (groupMembersToRemove.length === 0)
 		return { message: "All non admin members has been already removed of the group" };
-	const removed = await pool.query("DELETE FROM platform.group_member WHERE group_id = $1 AND user_id = ANY($2::bigint[])", [
+	const removed = await pool.query("DELETE FROM platform.group_member WHERE group_id = $1 AND user_id = ANY($2::uuid[])", [
 		group.id,
 		groupMembersToRemove.map((member) => member.userId),
 	]);
@@ -659,7 +661,7 @@ export const cleanEmailNotificationChannelForGroupsArray = async (
 	await Promise.all(queriesArray);
 };
 
-export const updateMqttPasswordOfGroupById = async (groupId: number, newMqttPassword: string): Promise<void> => {
+export const updateMqttPasswordOfGroupById = async (groupId: Id, newMqttPassword: string): Promise<void> => {
 	const iterations = 10000;
 
 	const response = await readQuery(

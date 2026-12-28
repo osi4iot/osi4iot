@@ -24,8 +24,8 @@ import (
 type Client struct {
 	URL           string
 	Token         string
-	GroupID       int
-	DigitalTwinID int
+	GroupID       string
+	DigitalTwinID string
 	HTTP          *http.Client
 }
 
@@ -42,13 +42,13 @@ func FromFlags() *Client {
 	c := &Client{HTTP: &http.Client{Timeout: 60 * time.Second}}
 	flag.StringVar(&c.URL, "data_url", "", "pipelines' agent data endpoint (…/v1/agentdata)")
 	flag.StringVar(&c.Token, "data_token", "", "Token for the digital twin's data (default: $"+TokenEnv+")")
-	flag.IntVar(&c.GroupID, "group_id", 0, "Group of the digital twin")
-	flag.IntVar(&c.DigitalTwinID, "digital_twin_id", 0, "Digital twin")
+	flag.StringVar(&c.GroupID, "group_id", "", "Group of the digital twin")
+	flag.StringVar(&c.DigitalTwinID, "digital_twin_id", "", "Digital twin")
 	flag.Parse()
 	if c.Token == "" {
 		c.Token = os.Getenv(TokenEnv)
 	}
-	if c.URL == "" || c.Token == "" || c.GroupID <= 0 || c.DigitalTwinID <= 0 {
+	if c.URL == "" || c.Token == "" || c.GroupID == "" || c.DigitalTwinID == "" {
 		log.Fatal("--data_url, --group_id, --digital_twin_id and the token ($" + TokenEnv + ") are required")
 	}
 	c.URL = strings.TrimSuffix(c.URL, "/")

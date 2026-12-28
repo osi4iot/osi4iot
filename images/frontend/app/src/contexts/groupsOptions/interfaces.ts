@@ -11,7 +11,7 @@ export interface IGroupAdminData {
 }
 
 export interface IGroupInputData {
-	orgId?: number;
+	orgId?: Id;
 	orgAcronym?: string;
     name: string;
     acronym: string;
@@ -36,14 +36,14 @@ export interface IGroupInputFormData {
 
 export interface GroupsContextProps {
 	groupsOptionToShow: string;
-	groupIdToEdit: number;
+	groupIdToEdit: Id;
 	groupRowIndexToEdit: number;
 	groupInputFormData: IGroupInputData;
 }
 
 export interface GroupsActionPayload {
 	groupsOptionToShow: string;
-	groupIdToEdit: number;
+	groupIdToEdit: Id;
 	groupRowIndexToEdit: number;
 	groupInputFormData: IGroupInputData;	
 }
@@ -59,7 +59,7 @@ export interface IGroupsOptionToShow {
 }
 
 export interface IGroupIdToEdit {
-	groupIdToEdit: number;
+	groupIdToEdit: Id;
 }
 
 export interface IGroupRowToEdit {

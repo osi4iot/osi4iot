@@ -1,6 +1,7 @@
+import type { Id } from "../types/id";
 export default interface IMessage {
-	id?: number;
-	userId?: number;
-	orgId?: number;
+	id?: Id;
+	userId?: Id;
+	orgId?: Id;
 	message: string;
 }

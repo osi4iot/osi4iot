@@ -27,23 +27,23 @@ vi.mock("./PositionMap", () => ({
 const box = (x0: number, x1: number) => ({ type: "Polygon", coordinates: [[[x0, 1], [x1, 1], [x1, 9], [x0, 9], [x0, 1]]] });
 const plan = { type: "FeatureCollection", features: [{ type: "Feature", properties: {}, geometry: box(0, 10) }] };
 const tables: Record<string, unknown[]> = {
-    groupsManaged: [{ id: 7, orgId: 1, floorNumber: 0, featureIndex: 1 }],
-    orgsOfGroupsManaged: [{ id: 1, buildingId: 1 }],
-    buildings: [{ id: 1, name: "Hall", kind: "building", geoJsonData: plan }],
-    floors: [{ id: 10, buildingId: 1, floorNumber: 0, name: null, geoJsonData: plan }],
+    groupsManaged: [{ id: "7", orgId: "1", floorNumber: 0, featureIndex: 1 }],
+    orgsOfGroupsManaged: [{ id: "1", buildingId: "1" }],
+    buildings: [{ id: "1", name: "Hall", kind: "building", geoJsonData: plan }],
+    floors: [{ id: "10", buildingId: "1", floorNumber: 0, name: null, geoJsonData: plan }],
     spaces: [
-        { id: 100, floorId: 10, buildingId: 1, featureIndex: 1, name: "Lab", geometry: box(0, 4) },
-        { id: 101, floorId: 10, buildingId: 1, featureIndex: 2, name: "Store", geometry: box(4, 8) },
+        { id: "100", floorId: "10", buildingId: "1", featureIndex: 1, name: "Lab", geometry: box(0, 4) },
+        { id: "101", floorId: "10", buildingId: "1", featureIndex: 2, name: "Store", geometry: box(4, 8) },
     ],
-    groupPlaces: [{ groupId: 7, siteIds: [1], mode: "restricted", places: [{ spaceId: 100 }, { spaceId: 101 }] }],
-    assets: [{ id: 3, groupId: 7, orgId: 1, description: "Pump", longitude: 2, latitude: 5, floorId: 10, spaceId: 100, iconRadio: 1, iconSizeFactor: 1, nature: "physical" }],
+    groupPlaces: [{ groupId: "7", siteIds: ["1"], mode: "restricted", places: [{ spaceId: "100" }, { spaceId: "101" }] }],
+    assets: [{ id: "3", groupId: "7", orgId: "1", description: "Pump", longitude: 2, latitude: 5, floorId: "10", spaceId: "100", iconRadio: 1, iconSizeFactor: 1, nature: "physical" }],
 };
 vi.mock("../../../state", () => ({ useTable: (n: string) => tables[n] ?? [], reloadTable: vi.fn() }));
 
 import { buildAssetZip } from "./assetFile";
 import GraphAssetForm, { AssetFormMode } from "./GraphAssetForm";
 
-const edit = { type: "edit", groupId: 7, node: { nodeUid: "n", kind: "asset", name: "Pump", assetId: 3 } } as unknown as AssetFormMode;
+const edit = { type: "edit", groupId: "7", node: { nodeUid: "n", kind: "asset", name: "Pump", assetId: "3" } } as unknown as AssetFormMode;
 const show = (mode: AssetFormMode) => render(<GraphAssetForm mode={mode} onDone={vi.fn()} onCancel={vi.fn()} />);
 const save = (name: string) => act(async () => void fireEvent.click(screen.getByRole("button", { name })));
 const press = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
@@ -86,7 +86,7 @@ describe("the place of an asset in its form", () => {
         expect(screen.getByText("Hall · Floor 0 · Store")).toBeInTheDocument();
         await save("Save");
         const body = http.patch.mock.calls[0][1];
-        expect(body).toMatchObject({ floorId: 10, spaceId: 101 });
+        expect(body).toMatchObject({ floorId: "10", spaceId: "101" });
         expect(body.longitude).toBeCloseTo(6);
     });
     it("changes the space when it is dragged, and refuses what the group does not have", async () => {
@@ -117,27 +117,27 @@ describe("the place of an asset in its form", () => {
         expect(http.patch.mock.calls[0][1]).toMatchObject({ longitude: 50, floorId: null, spaceId: null });
     });
     it("a new asset starts in the first space of the group, and a subasset where its root asset is", async () => {
-        const view = show({ type: "create", groupId: 7, parent: null, rootAsset: null });
+        const view = show({ type: "create", groupId: "7", parent: null, rootAsset: null });
         expect(screen.getByText("Hall · Floor 0 · Lab")).toBeInTheDocument();
         fireEvent.change(screen.getByLabelText("Name"), { target: { value: "New" } });
         await save("Create");
-        expect(http.post.mock.calls[0][1]).toMatchObject({ floorId: 10, spaceId: 100, longitude: 0, latitude: 0 });
+        expect(http.post.mock.calls[0][1]).toMatchObject({ floorId: "10", spaceId: "100", longitude: 0, latitude: 0 });
         view.unmount();
-        const root = { nodeUid: "n", kind: "asset", name: "Pump", assetId: 3, longitude: 2, latitude: 5 };
-        show({ type: "create", groupId: 7, parent: root, rootAsset: root } as unknown as AssetFormMode);
+        const root = { nodeUid: "n", kind: "asset", name: "Pump", assetId: "3", longitude: 2, latitude: 5 };
+        show({ type: "create", groupId: "7", parent: root, rootAsset: root } as unknown as AssetFormMode);
         fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Valve" } });
         await save("Create");
         expect(http.post.mock.calls[1][1]).not.toHaveProperty("spaceId");
     });
     it("a new asset accepted where it is seen keeps that position, and sees the others", async () => {
-        show({ type: "create", groupId: 7, parent: null, rootAsset: null });
+        show({ type: "create", groupId: "7", parent: null, rootAsset: null });
         locate();
         expect(others.map((l) => l.map((a) => a.description))).toEqual([["Pump"]]);
         inMap("Accept");
         fireEvent.change(screen.getByLabelText("Name"), { target: { value: "New" } });
         await save("Create");
         const body = http.post.mock.calls[0][1];
-        expect(body).toMatchObject({ floorId: 10, spaceId: 100 });
+        expect(body).toMatchObject({ floorId: "10", spaceId: "100" });
         expect(body.longitude).toBeCloseTo(2);
     });
 });
@@ -158,19 +158,19 @@ describe("an asset from a file", () => {
     };
     it("fills the form with it, and sends it with what was changed and then the files of its twin", async () => {
         const { zip } = await buildAssetZip({ getAsset: async () => file, getPart: async () => new Blob(["x"]) });
-        show({ type: "create", groupId: 7, parent: null, rootAsset: null });
+        show({ type: "create", groupId: "7", parent: null, rootAsset: null });
         await choose(zip);
         await waitFor(() => expect(screen.getByLabelText("Name")).toHaveValue("Boiler"));
         expect(screen.getByText("It has: 1 topic · 2 sensors · digital twin with 1 file.")).toBeInTheDocument();
         expect(screen.getByLabelText("Icon ratio (m)")).toHaveValue("0.5");
         fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Boiler 2" } });
-        http.post.mockResolvedValue({ data: { message: "ok", assetId: 12, digitalTwinId: 5, withFiles: true } });
+        http.post.mockResolvedValue({ data: { message: "ok", assetId: "12", digitalTwinId: "5", withFiles: true } });
         await save("Create");
         expect(http.post.mock.calls[0][1]).toMatchObject({ description: "Boiler 2", iconSvgString: icon, geolocationMode: "dynamic", iconSizeFactor: 2, file });
-        expect(upload.mock.calls[0].slice(0, 2)).toEqual([7, { id: 12, name: "Boiler 2" }]);
+        expect(upload.mock.calls[0].slice(0, 2)).toEqual(["7", { id: "12", name: "Boiler 2" }]);
     });
     it("asks for the file, and says what is wrong in it", async () => {
-        show({ type: "create", groupId: 7, parent: null, rootAsset: null });
+        show({ type: "create", groupId: "7", parent: null, rootAsset: null });
         fireEvent.change(screen.getByLabelText("Asset settings"), { target: { value: "file" } });
         fireEvent.change(screen.getByLabelText("Name"), { target: { value: "X" } });
         await save("Create");
@@ -181,8 +181,8 @@ describe("an asset from a file", () => {
     });
     it("is not for a subasset nor when an asset is edited", () => {
         show(edit).unmount();
-        const root = { nodeUid: "n", kind: "asset", name: "Pump", assetId: 3 };
-        show({ type: "create", groupId: 7, parent: root, rootAsset: root } as unknown as AssetFormMode);
+        const root = { nodeUid: "n", kind: "asset", name: "Pump", assetId: "3" };
+        show({ type: "create", groupId: "7", parent: root, rootAsset: root } as unknown as AssetFormMode);
         expect(screen.queryByLabelText("Asset settings")).toBeNull();
     });
 });

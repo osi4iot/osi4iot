@@ -1,6 +1,7 @@
+import type { Id } from "../../../types/id";
 export default interface IUserInOrg {
-	orgId: number;
-	userId: number;
+	orgId: Id;
+	userId: Id;
 	firstName: string;
 	surname: string;
 	login: string;

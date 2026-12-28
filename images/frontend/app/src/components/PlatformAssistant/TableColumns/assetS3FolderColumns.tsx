@@ -20,11 +20,11 @@ import {
 import DownloadS3FolderZipFile from "../../Tools/DownloadS3FolderZipFile";
 
 export default interface IAssetS3Folder {
-    id?: number;
-    orgId: number;
-    groupId: number;
+    id?: Id;
+    orgId: Id;
+    groupId: Id;
     groupUid: string;
-    assetId: number;
+    assetId: Id;
     assetUid: string;
     folderName: string;
     lastS3Storage: string;
@@ -43,8 +43,8 @@ export default interface IAssetS3Folder {
 // (only of the current version of a folder)
 interface DeleteAssetS3FolderModalProps {
     rowIndex: number;
-    groupId: number;
-    assetId: number;
+    groupId: Id;
+    assetId: Id;
     folderName: string;
     refreshAssetS3Folders: () => void;
 }
@@ -107,7 +107,7 @@ export const DeleteAssetS3FolderModal: FC<DeleteAssetS3FolderModalProps> = ({
 
 interface EditAssetS3FolderProps {
     rowIndex: number;
-    assetS3FolderId: number;
+    assetS3FolderId: Id;
 }
 
 export const EditAssetS3Folder: FC<EditAssetS3FolderProps> = ({ rowIndex, assetS3FolderId }) => {
@@ -132,8 +132,8 @@ export const EditAssetS3Folder: FC<EditAssetS3FolderProps> = ({ rowIndex, assetS
 };
 
 interface DownLoadZipFileProps {
-    groupId: number;
-    assetId: number;
+    groupId: Id;
+    assetId: Id;
     folderName: string;
 }
 

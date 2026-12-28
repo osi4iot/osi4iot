@@ -24,7 +24,7 @@ const arraysEqual = (a1: any, a2: any) => {
 
 const domainName = getDomainName();
 const protocol = getProtocol();
-const urlsOf = (orgId: number | null) => ({
+const urlsOf = (orgId: Id | null) => ({
     urlDigitalTwinsState: `${protocol}://${domainName}/admin_api/digital_twins_state/user_managed?orgId=${orgId}`,
     urlSensorsState: `${protocol}://${domainName}/admin_api/sensors_state/user_managed?orgId=${orgId}`,
 });

@@ -215,7 +215,7 @@ func CreateFlowsManager(
 		// Embeddings on this replica's GPU for the groups allowed one. Set
 		// before reconcileKnowledgeBases, whose indexing starts at once.
 		fm := &flowManager
-		knowledge.SetGPUPolicy(func(groupID int) bool {
+		knowledge.SetGPUPolicy(func(groupID string) bool {
 			return fm.GpuCapable && fm.groupGpuAllowed(groupID)
 		})
 		knowledge.SetRAGPolicy(fm.groupRagAllowed)
@@ -253,10 +253,10 @@ func (fm *FlowsManager) GetPlatformTelegramBotToken() string {
 	return fm.PlatformTelegramBotToken
 }
 
-func (fm *FlowsManager) getSettingFieldForGroupNotificationChannel(groupId int, channelType string) (map[string]interface{}, error) {
+func (fm *FlowsManager) getSettingFieldForGroupNotificationChannel(groupId string, channelType string) (map[string]interface{}, error) {
 	group := fm.GetGroup(groupId)
 	if group == nil {
-		fm.Log().Errorf("Group with ID %d not found", groupId)
+		fm.Log().Errorf("Group with ID %s not found", groupId)
 		return nil, fmt.Errorf("group not found")
 	}
 
@@ -271,18 +271,18 @@ func (fm *FlowsManager) getSettingFieldForGroupNotificationChannel(groupId int, 
 	}
 
 	if notificationChannel == nil {
-		fm.Log().Errorf("Notification channel of type '%s' for group %d not found", channelType, groupId)
+		fm.Log().Errorf("Notification channel of type '%s' for group %s not found", channelType, groupId)
 		return nil, fmt.Errorf("notification channel not found")
 	}
 
 	if notificationChannel.Type != channelType {
-		fm.Log().Errorf("Notification channel with ID %d is not of type '%s' for group %d", notificationChannel.Id, channelType, groupId)
+		fm.Log().Errorf("Notification channel with ID %s is not of type '%s' for group %s", notificationChannel.Id, channelType, groupId)
 		return nil, fmt.Errorf("notification channel type mismatch")
 	}
 
 	var settings map[string]interface{}
 	if err := json.Unmarshal([]byte(notificationChannel.Settings), &settings); err != nil {
-		fm.Log().Errorf("Failed to unmarshal settings for notification channel %d: %v", notificationChannel.Id, err)
+		fm.Log().Errorf("Failed to unmarshal settings for notification channel %s: %v", notificationChannel.Id, err)
 		return nil, fmt.Errorf("failed to unmarshal settings")
 	}
 
@@ -290,10 +290,10 @@ func (fm *FlowsManager) getSettingFieldForGroupNotificationChannel(groupId int, 
 
 }
 
-func (fm *FlowsManager) GetGroupNotificationEmail(groupId int) string {
+func (fm *FlowsManager) GetGroupNotificationEmail(groupId string) string {
 	settings, err := fm.getSettingFieldForGroupNotificationChannel(groupId, "email")
 	if err != nil {
-		fm.Log().Errorf("Failed to get settings for group %d: %v", groupId, err)
+		fm.Log().Errorf("Failed to get settings for group %s: %v", groupId, err)
 		return ""
 	}
 
@@ -301,28 +301,28 @@ func (fm *FlowsManager) GetGroupNotificationEmail(groupId int) string {
 		return strings.Split(addresses, ",")[0]
 	}
 
-	fm.Log().Errorf("No email addresses found in settings for notification channel of group %d", groupId)
+	fm.Log().Errorf("No email addresses found in settings for notification channel of group %s", groupId)
 	return ""
 
 }
 
-func (fm *FlowsManager) GetGroupTelegramChatID(groupId int) int64 {
+func (fm *FlowsManager) GetGroupTelegramChatID(groupId string) int64 {
 	settings, err := fm.getSettingFieldForGroupNotificationChannel(groupId, "telegram")
 	if err != nil {
-		fm.Log().Errorf("Failed to get settings for group %d: %v", groupId, err)
+		fm.Log().Errorf("Failed to get settings for group %s: %v", groupId, err)
 		return 0
 	}
 
 	if chatID, ok := settings["chatid"].(string); ok {
 		chatIDInt, err := strconv.ParseInt(chatID, 10, 64)
 		if err != nil {
-			fm.Log().Errorf("Failed to parse chat ID for group %d: %v", groupId, err)
+			fm.Log().Errorf("Failed to parse chat ID for group %s: %v", groupId, err)
 			return 0
 		}
 		return chatIDInt
 	}
 
-	fm.Log().Errorf("No chat ID found in settings for notification channel of group %d", groupId)
+	fm.Log().Errorf("No chat ID found in settings for notification channel of group %s", groupId)
 	return 0
 }
 
@@ -401,10 +401,10 @@ func (fm *FlowsManager) setPipelineInitialized(ctx context.Context, digitalTwin 
 
 	err := kvstore.SetValue(ctx, key, isPipelineInitialized)
 	if err != nil {
-		fm.log.Errorf("Failed to set pipeline_initialized in kvstore for digital twin %d: %v", digitalTwin.Id, err)
+		fm.log.Errorf("Failed to set pipeline_initialized in kvstore for digital twin %s: %v", digitalTwin.Id, err)
 		return err
 	}
-	fm.log.Infof("Pipeline initialization set to %v for digital twin %d", isPipelineInitialized, digitalTwin.Id)
+	fm.log.Infof("Pipeline initialization set to %v for digital twin %s", isPipelineInitialized, digitalTwin.Id)
 
 	return nil
 }
@@ -421,28 +421,28 @@ func (fm *FlowsManager) GetEncryptionSecretKey() string {
 	return fm.EncryptionSecretKey
 }
 
-func (fm *FlowsManager) GetOrgLlmEnabled(orgId int) bool {
+func (fm *FlowsManager) GetOrgLlmEnabled(orgId string) bool {
 	org := fm.GetOrg(orgId)
 	if org == nil {
-		fm.log.Error("Org with ID %d not found", orgId)
+		fm.log.Error("Org with ID %s not found", orgId)
 		return false
 	}
 	return org.LlmEnabled
 }
 
-func (fm *FlowsManager) GetOrgLlmProviderApiKey(orgId int) string {
+func (fm *FlowsManager) GetOrgLlmProviderApiKey(orgId string) string {
 	org := fm.GetOrg(orgId)
 	if org == nil {
-		fm.log.Error("Org with ID %d not found", orgId)
+		fm.log.Error("Org with ID %s not found", orgId)
 		return ""
 	}
 	return org.LlmProviderApiKey
 }
 
-func (fm *FlowsManager) GetOrgLlmProviderUrl(orgId int) string {
+func (fm *FlowsManager) GetOrgLlmProviderUrl(orgId string) string {
 	org := fm.GetOrg(orgId)
 	if org == nil {
-		fm.log.Error("Org with ID %d not found", orgId)
+		fm.log.Error("Org with ID %s not found", orgId)
 		return ""
 	}
 	return org.LlmProviderUrl
@@ -451,7 +451,7 @@ func (fm *FlowsManager) GetOrgLlmProviderUrl(orgId int) string {
 // GetOrgLlmProviderType is the API of the organization's LLM provider:
 // "openai" (any OpenAI-compatible API: OpenAI, OpenRouter, Groq...),
 // "anthropic", "google", "ollama", "azure", "deepseek" or "bedrock".
-func (fm *FlowsManager) GetOrgLlmProviderType(orgId int) string {
+func (fm *FlowsManager) GetOrgLlmProviderType(orgId string) string {
 	org := fm.GetOrg(orgId)
 	if org == nil || org.LlmProviderType == "" {
 		return "openai"
@@ -461,7 +461,7 @@ func (fm *FlowsManager) GetOrgLlmProviderType(orgId int) string {
 
 // GetOrgLlmAllowedModels are the models the organization's AI nodes may
 // use; empty: any the provider offers.
-func (fm *FlowsManager) GetOrgLlmAllowedModels(orgId int) []string {
+func (fm *FlowsManager) GetOrgLlmAllowedModels(orgId string) []string {
 	org := fm.GetOrg(orgId)
 	if org == nil {
 		return nil
@@ -469,7 +469,7 @@ func (fm *FlowsManager) GetOrgLlmAllowedModels(orgId int) []string {
 	return org.LlmAllowedModels
 }
 
-func (fm *FlowsManager) GetGroupLlmEnabled(groupId int) bool {
+func (fm *FlowsManager) GetGroupLlmEnabled(groupId string) bool {
 	group := fm.GetGroup(groupId)
 	return group.LlmEnabled
 }
@@ -506,25 +506,25 @@ func (fm *FlowsManager) GetMaxChatMessagesPerUser() int {
 	return fm.MaxChatMessagesPerUser
 }
 
-func (fm *FlowsManager) GetFemResultsPath(orgId int, groupId int, digitalTwinId int) string {
+func (fm *FlowsManager) GetFemResultsPath(orgId string, groupId string, digitalTwinId string) string {
 	if fm.PipelinesDataPath == "" {
 		return ""
 	}
 
-	org := fmt.Sprintf("org_%d", orgId)
-	group := fmt.Sprintf("group_%d", groupId)
-	digitalTwin := fmt.Sprintf("dt_%d", digitalTwinId)
+	org := fmt.Sprintf("org_%s", orgId)
+	group := fmt.Sprintf("group_%s", groupId)
+	digitalTwin := fmt.Sprintf("dt_%s", digitalTwinId)
 	return filepath.Join(fm.PipelinesDataPath, org, group, "digital_twins", digitalTwin, "femResults")
 }
 
-func (fm *FlowsManager) GetDigitalTwinFolder(orgId int, groupId int, digitalTwinId int) string {
+func (fm *FlowsManager) GetDigitalTwinFolder(orgId string, groupId string, digitalTwinId string) string {
 	if fm.PipelinesDataPath == "" {
 		return ""
 	}
 
-	org := fmt.Sprintf("org_%d", orgId)
-	group := fmt.Sprintf("group_%d", groupId)
-	digitalTwin := fmt.Sprintf("dt_%d", digitalTwinId)
+	org := fmt.Sprintf("org_%s", orgId)
+	group := fmt.Sprintf("group_%s", groupId)
+	digitalTwin := fmt.Sprintf("dt_%s", digitalTwinId)
 	return filepath.Join(fm.PipelinesDataPath, org, group, "digital_twins", digitalTwin)
 
 }
@@ -555,8 +555,8 @@ var groupRoles sync.Map // "<groupId>/<login>" -> groupRoleEntry
 
 const groupRoleTTL = time.Minute
 
-func (fm *FlowsManager) CanOperateGroup(ctx context.Context, groupId int, login string) (bool, error) {
-	key := strconv.Itoa(groupId) + "/" + login
+func (fm *FlowsManager) CanOperateGroup(ctx context.Context, groupId string, login string) (bool, error) {
+	key := groupId + "/" + login
 	if e, ok := groupRoles.Load(key); ok && time.Since(e.(groupRoleEntry).at) < groupRoleTTL {
 		role := e.(groupRoleEntry).role
 		return role == "Editor" || role == "Admin", nil
@@ -573,7 +573,7 @@ func (fm *FlowsManager) CanOperateGroup(ctx context.Context, groupId int, login 
 }
 
 // GetSubassets: see common.Manager.
-func (fm *FlowsManager) GetSubassets(ctx context.Context, groupId, assetId int) ([]common.Subasset, error) {
+func (fm *FlowsManager) GetSubassets(ctx context.Context, groupId, assetId string) ([]common.Subasset, error) {
 	if fm.Admin == nil {
 		return nil, fmt.Errorf("the platform administration is not available")
 	}
@@ -581,7 +581,7 @@ func (fm *FlowsManager) GetSubassets(ctx context.Context, groupId, assetId int) 
 }
 
 // SaveSlideScene: see common.Manager.
-func (fm *FlowsManager) SaveSlideScene(ctx context.Context, groupId, digitalTwinId int, slideId string, body map[string]any) (bool, error) {
+func (fm *FlowsManager) SaveSlideScene(ctx context.Context, groupId, digitalTwinId string, slideId string, body map[string]any) (bool, error) {
 	if fm.Admin == nil {
 		return false, fmt.Errorf("the platform administration is not available")
 	}
@@ -589,7 +589,7 @@ func (fm *FlowsManager) SaveSlideScene(ctx context.Context, groupId, digitalTwin
 }
 
 // SlideScene: see common.Manager.
-func (fm *FlowsManager) SlideScene(ctx context.Context, groupId, digitalTwinId int, slideId string) (string, []byte, error) {
+func (fm *FlowsManager) SlideScene(ctx context.Context, groupId, digitalTwinId string, slideId string) (string, []byte, error) {
 	if fm.Admin == nil {
 		return "", nil, fmt.Errorf("the platform administration is not available")
 	}
@@ -597,7 +597,7 @@ func (fm *FlowsManager) SlideScene(ctx context.Context, groupId, digitalTwinId i
 }
 
 // RemoveSlideScene: see common.Manager.
-func (fm *FlowsManager) RemoveSlideScene(ctx context.Context, groupId, digitalTwinId int, slideId string) (bool, error) {
+func (fm *FlowsManager) RemoveSlideScene(ctx context.Context, groupId, digitalTwinId string, slideId string) (bool, error) {
 	if fm.Admin == nil {
 		return false, fmt.Errorf("the platform administration is not available")
 	}
@@ -605,7 +605,7 @@ func (fm *FlowsManager) RemoveSlideScene(ctx context.Context, groupId, digitalTw
 }
 
 // RemoveSlideFemModel: see common.Manager.
-func (fm *FlowsManager) RemoveSlideFemModel(ctx context.Context, groupId, digitalTwinId int, slideId, fem string) (bool, error) {
+func (fm *FlowsManager) RemoveSlideFemModel(ctx context.Context, groupId, digitalTwinId string, slideId, fem string) (bool, error) {
 	if fm.Admin == nil {
 		return false, fmt.Errorf("the platform administration is not available")
 	}
@@ -621,7 +621,7 @@ func (fm *FlowsManager) FemJobRequest(ctx context.Context, method, path string, 
 	return fm.Admin.FemJobRequest(ctx, method, path, body)
 }
 
-func (fm *FlowsManager) SlideFemModels(ctx context.Context, groupId, digitalTwinId int, slideId string) ([]string, error) {
+func (fm *FlowsManager) SlideFemModels(ctx context.Context, groupId, digitalTwinId string, slideId string) ([]string, error) {
 	if fm.Admin == nil {
 		return nil, fmt.Errorf("the platform administration is not available")
 	}
@@ -640,7 +640,7 @@ func (fm *FlowsManager) SlideFemModels(ctx context.Context, groupId, digitalTwin
 	return names, nil
 }
 
-func (fm *FlowsManager) GetTelegramApprover(ctx context.Context, groupId int, telegramUserId int64) (string, error) {
+func (fm *FlowsManager) GetTelegramApprover(ctx context.Context, groupId string, telegramUserId int64) (string, error) {
 	if fm.Admin == nil {
 		return "", fmt.Errorf("the platform administration is not available")
 	}

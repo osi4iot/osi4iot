@@ -9,20 +9,20 @@ vi.mock("../../../contexts/authContext", () => ({ useAuthState: () => auth, useA
 const reloadTable = vi.fn();
 const outline = { type: "FeatureCollection", features: [{ type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: [] } }] };
 const NONE: unknown[] = [];
-const ONE_CUSTOMER = [{ id: 9, name: "Main", isMain: true }, { id: 1, name: "Umbrella" }];
+const ONE_CUSTOMER = [{ id: "9", name: "Main", isMain: true }, { id: "1", name: "Umbrella" }];
 const tables: Record<string, unknown[]> = {
     accounts: ONE_CUSTOMER,
     buildings: [
-        { id: 1, accountId: 1, name: "Main hall", kind: "building", address: "", city: "Barcelona", geoJsonData: outline },
-        { id: 2, accountId: 1, name: "Yard", kind: "land", geoJsonData: outline },
+        { id: "1", accountId: "1", name: "Main hall", kind: "building", address: "", city: "Barcelona", geoJsonData: outline },
+        { id: "2", accountId: "1", name: "Yard", kind: "land", geoJsonData: outline },
     ],
     floors: [
-        { id: 10, buildingId: 1, floorNumber: 0, name: "Ground", geoJsonData: outline },
-        { id: 20, buildingId: 2, floorNumber: 0, name: null, geoJsonData: outline },
+        { id: "10", buildingId: "1", floorNumber: 0, name: "Ground", geoJsonData: outline },
+        { id: "20", buildingId: "2", floorNumber: 0, name: null, geoJsonData: outline },
     ],
     spaces: [
-        { id: 5, floorId: 10, buildingId: 1, name: "Space 1", featureIndex: 1 },
-        { id: 6, floorId: 20, buildingId: 2, name: "Plot 1", featureIndex: 1 },
+        { id: "5", floorId: "10", buildingId: "1", name: "Space 1", featureIndex: 1 },
+        { id: "6", floorId: "20", buildingId: "2", name: "Plot 1", featureIndex: 1 },
     ],
 };
 vi.mock("../../../state", async () => {
@@ -31,7 +31,7 @@ vi.mock("../../../state", async () => {
 });
 vi.mock("react-toastify", () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() } }));
 vi.mock("../Utils/FloorPlan", () => ({
-    default: (p: { spaces: { id: number; name: string }[]; onSelect: (id: number) => void }) => (
+    default: (p: { spaces: { id: Id; name: string }[]; onSelect: (id: Id) => void }) => (
         <div data-testid="plan">
             {p.spaces.map((s) => (
                 <button key={s.id} onClick={() => p.onSelect(s.id)}>{`on plan ${s.name}`}</button>
@@ -56,7 +56,7 @@ const urlOf = (f: ReturnType<typeof vi.fn>) => String(f.mock.calls.at(-1)?.[0]).
 beforeEach(() => {
     Object.values(http).forEach((f) => f.mockReset());
     reloadTable.mockReset();
-    http.get.mockResolvedValue({ data: [{ orgId: 1, orgName: "EEBE", buildingIds: [1, 2], mainBuildingId: 1 }] });
+    http.get.mockResolvedValue({ data: [{ orgId: "1", orgName: "EEBE", buildingIds: ["1", "2"], mainBuildingId: "1" }] });
 });
 
 describe("the Sites page", () => {
@@ -124,8 +124,8 @@ describe("the Sites page", () => {
     });
     it("with several accounts, always shows the sites of one and makes a new one in it", async () => {
         const { buildings } = tables;
-        tables.accounts = [...ONE_CUSTOMER, { id: 2, name: "Acme" }];
-        tables.buildings = (buildings as { id: number }[]).map((b) => (b.id === 2 ? { ...b, accountId: 2 } : b));
+        tables.accounts = [...ONE_CUSTOMER, { id: "2", name: "Acme" }];
+        tables.buildings = (buildings as { id: Id }[]).map((b) => (b.id === "2" ? { ...b, accountId: "2" } : b));
         render(<SitesContainer />);
         const account = screen.getByLabelText("Account") as HTMLSelectElement;
         expect([...account.options].map((o) => o.text)).toEqual(["Umbrella", "Acme"]); // (that of the platform has no sites)
@@ -139,7 +139,7 @@ describe("the Sites page", () => {
         await pick("Choose the GeoJSON file");
         http.post.mockResolvedValue({ data: {} });
         await act(async () => fireEvent.click(screen.getByRole("button", { name: "Create" })));
-        expect(http.post.mock.calls[0][1]).toMatchObject({ name: "Hall 2", accountId: 2 });
+        expect(http.post.mock.calls[0][1]).toMatchObject({ name: "Hall 2", accountId: "2" });
         Object.assign(tables, { accounts: ONE_CUSTOMER, buildings });
         useUiStore.getState().reset();
     });
@@ -169,17 +169,17 @@ describe("the Sites page", () => {
 describe("the sites of an organization", () => {
     it("adds and takes away sites; the main one stays while there are others", () => {
         const onChange = vi.fn();
-        render(<OrgSitesField value={{ buildingIds: [1], mainBuildingId: 1 }} onChange={onChange} />);
+        render(<OrgSitesField value={{ buildingIds: ["1"], mainBuildingId: "1" }} onChange={onChange} />);
         // (the only one can be taken away: an organization may have no sites)
         fireEvent.click(screen.getByLabelText("Main hall"));
         expect(onChange).toHaveBeenCalledWith({ buildingIds: [], mainBuildingId: null });
         fireEvent.click(screen.getByLabelText("Yard (land)"));
-        expect(onChange).toHaveBeenCalledWith({ buildingIds: [1, 2], mainBuildingId: 1 });
+        expect(onChange).toHaveBeenCalledWith({ buildingIds: ["1", "2"], mainBuildingId: "1" });
     });
     it("are those of its account", () => {
         const { buildings } = tables;
-        tables.buildings = (buildings as { id: number }[]).map((b) => (b.id === 2 ? { ...b, accountId: 2 } : b));
-        render(<OrgSitesField accountId={2} value={{ buildingIds: [2], mainBuildingId: 2 }} onChange={vi.fn()} />);
+        tables.buildings = (buildings as { id: Id }[]).map((b) => (b.id === "2" ? { ...b, accountId: "2" } : b));
+        render(<OrgSitesField accountId="2" value={{ buildingIds: ["2"], mainBuildingId: "2" }} onChange={vi.fn()} />);
         expect(screen.queryByLabelText("Main hall")).toBeNull();
         expect(screen.getByLabelText("Yard (land)")).toBeTruthy();
         tables.buildings = buildings;

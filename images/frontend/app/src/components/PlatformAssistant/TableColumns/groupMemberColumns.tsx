@@ -18,8 +18,8 @@ import axiosErrorHandler from '../../../tools/axiosErrorHandler';
 import { AxiosResponse, AxiosError } from 'axios';
 
 export interface IGroupMember {
-    groupId: number;
-    userId: number;
+    groupId: Id;
+    userId: Id;
     firstName: string;
     surname: string;
     login: string;
@@ -29,8 +29,8 @@ export interface IGroupMember {
 
 interface DeleteGroupMemberModalProps {
     rowIndex: number;
-    groupId: number;
-    userId: number;
+    groupId: Id;
+    userId: Id;
     refreshGroupMembers: () => void;
 }
 
@@ -83,8 +83,8 @@ export const DeleteGroupMemberModal: FC<DeleteGroupMemberModalProps> = ({ rowInd
 
 interface EditGroupMemberProps {
     rowIndex: number;
-    groupId: number;
-    userId: number;
+    groupId: Id;
+    userId: Id;
 }
 
 export const EditGroupMember: FC<EditGroupMemberProps> = ({ rowIndex, groupId, userId }) => {

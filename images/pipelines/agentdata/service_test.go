@@ -26,54 +26,54 @@ type fakeSource struct {
 	extra       []*common.Asset // more assets of group 7
 }
 
-func (f *fakeSource) GetGroup(id int) *common.Group {
-	if id == 7 {
-		return &common.Group{Id: 7, GroupUID: "Group_test_7"}
+func (f *fakeSource) GetGroup(id string) *common.Group {
+	if id == "7" {
+		return &common.Group{Id: "7", GroupUID: "Group_test_7"}
 	}
-	if id == 8 {
-		return &common.Group{Id: 8, GroupUID: "Group_test_8"}
-	}
-	return nil
-}
-
-func (f *fakeSource) GetDigitalTwin(id int) *common.DigitalTwin {
-	if id == 70 {
-		return &common.DigitalTwin{Id: 70, GroupId: 7, AssetId: 1}
+	if id == "8" {
+		return &common.Group{Id: "8", GroupUID: "Group_test_8"}
 	}
 	return nil
 }
 
-func (f *fakeSource) GetAssetsByGroupId(id int) []*common.Asset {
-	if id != 7 {
+func (f *fakeSource) GetDigitalTwin(id string) *common.DigitalTwin {
+	if id == "70" {
+		return &common.DigitalTwin{Id: "70", OrgId: "1", GroupId: "7", AssetId: "1"}
+	}
+	return nil
+}
+
+func (f *fakeSource) GetAssetsByGroupId(id string) []*common.Asset {
+	if id != "7" {
 		return nil
 	}
 	return append([]*common.Asset{
-		{Id: 1, GroupId: 7, AssetUid: "a1", Description: "Portal frame", AssetType: "Structure", Longitude: -0.376, Latitude: 39.47},
-		{Id: 2, GroupId: 7, AssetUid: "a2", Description: "Pump", AssetType: "Pump"},
-		{Id: 3, GroupId: 7, AssetUid: "a3", Description: "Pump", AssetType: "Pump"},
+		{Id: "1", GroupId: "7", AssetUid: "a1", Description: "Portal frame", AssetType: "Structure", Longitude: -0.376, Latitude: 39.47},
+		{Id: "2", GroupId: "7", AssetUid: "a2", Description: "Pump", AssetType: "Pump"},
+		{Id: "3", GroupId: "7", AssetUid: "a3", Description: "Pump", AssetType: "Pump"},
 	}, f.extra...)
 }
 
-func (f *fakeSource) AssetGraph(ctx context.Context, id int) (*graphtext.Graph, error) {
+func (f *fakeSource) AssetGraph(ctx context.Context, id string) (*graphtext.Graph, error) {
 	if f.graph == nil {
 		return nil, errors.New("no asset graph")
 	}
 	return f.graph, nil
 }
 
-func (f *fakeSource) SensorsInGroup(ctx context.Context, id int) ([]*common.Sensor, error) {
+func (f *fakeSource) SensorsInGroup(ctx context.Context, id string) ([]*common.Sensor, error) {
 	f.sensorCalls++
 	return []*common.Sensor{
-		{GroupId: 7, AssetId: 2, AssetUid: "a2", SensorUid: "s2", SensorRef: "temp", Description: "Pump temperature",
+		{GroupId: "7", AssetId: "2", AssetUid: "a2", SensorUid: "s2", SensorRef: "temp", Description: "Pump temperature",
 			TopicUid: "t2", Measurements: map[string]any{"temperature": map[string]any{"type": "number", "label": "Temperature", "units": "°C"}}},
-		{GroupId: 7, AssetId: 1, AssetUid: "a1", SensorUid: "s1", SensorRef: "load", Description: "Load cell",
+		{GroupId: "7", AssetId: "1", AssetUid: "a1", SensorUid: "s1", SensorRef: "load", Description: "Load cell",
 			TopicUid: "t1", Measurements: map[string]any{
 				"load":          map[string]any{"type": "number", "label": "Load", "units": "N"},
 				"accelerations": map[string]any{"type": "array", "label": "Ax, Ay,Az", "units": "m/s^2"},
 			}},
-		{GroupId: 7, AssetId: 3, AssetUid: "a3", SensorUid: "s3", SensorRef: "load", Description: "Pump load",
+		{GroupId: "7", AssetId: "3", AssetUid: "a3", SensorUid: "s3", SensorRef: "load", Description: "Pump load",
 			TopicUid: "t3", Measurements: map[string]any{"load": map[string]any{"type": "number", "label": "Load", "units": "N"}}},
-		{GroupId: 9, AssetId: 9, AssetUid: "other", SensorUid: "s9", SensorRef: "load", TopicUid: "t9"},
+		{GroupId: "9", AssetId: "9", AssetUid: "other", SensorUid: "s9", SensorRef: "load", TopicUid: "t9"},
 	}, nil
 }
 
@@ -98,7 +98,7 @@ func post(t *testing.T, s *Service, path string, body map[string]any) (int, map[
 }
 
 func auth(s *Service, extra map[string]any) map[string]any {
-	body := map[string]any{"group_id": 7, "digital_twin_id": 70, "token": s.DigitalTwinToken(7, 70)}
+	body := map[string]any{"group_id": "7", "digital_twin_id": "70", "token": s.DigitalTwinToken("7", "70")}
 	for k, v := range extra {
 		body[k] = v
 	}
@@ -107,15 +107,15 @@ func auth(s *Service, extra map[string]any) map[string]any {
 
 func TestTokens(t *testing.T) {
 	s, _ := newTestService(t, nil)
-	if code, _ := post(t, s, "sensors", map[string]any{"group_id": 7, "digital_twin_id": 70, "token": "x"}); code != http.StatusForbidden {
+	if code, _ := post(t, s, "sensors", map[string]any{"group_id": "7", "digital_twin_id": "70", "token": "x"}); code != http.StatusForbidden {
 		t.Fatalf("bad token: %d", code)
 	}
 	// A valid token of another group's digital twin does not open this one.
-	if code, _ := post(t, s, "sensors", map[string]any{"group_id": 8, "digital_twin_id": 70, "token": s.DigitalTwinToken(8, 70)}); code != http.StatusNotFound {
+	if code, _ := post(t, s, "sensors", map[string]any{"group_id": "8", "digital_twin_id": "70", "token": s.DigitalTwinToken("8", "70")}); code != http.StatusNotFound {
 		t.Fatalf("digital twin of another group: %d", code)
 	}
 	other, _ := newTestService(t, nil)
-	if s.DigitalTwinToken(7, 70) == other.DigitalTwinToken(7, 70) {
+	if s.DigitalTwinToken("7", "70") == other.DigitalTwinToken("7", "70") {
 		t.Fatal("tokens must change with each process")
 	}
 }
@@ -153,7 +153,7 @@ func TestSensorsListAndCache(t *testing.T) {
 
 func TestAssetsAreUnambiguous(t *testing.T) {
 	s, _ := newTestService(t, nil)
-	c := &call{Request: Request{GroupID: 7, DigitalTwinID: 70}, groupUid: "Group_test_7", dtAssetID: 1}
+	c := &call{Request: Request{GroupID: "7", DigitalTwinID: "70"}, groupUid: "Group_test_7", dtAssetID: "1"}
 	assets := s.groupAssets(c)
 	if len(assets) != 3 || assets[0].Uid != "a1" || !assets[0].OfDigitalTwin {
 		t.Fatalf("assets: %+v", assets)
@@ -208,11 +208,11 @@ func TestAssetsAreUnambiguous(t *testing.T) {
 
 func TestResolveSensorAndField(t *testing.T) {
 	src := &fakeSource{}
-	raw, _ := src.SensorsInGroup(context.Background(), 7)
-	assets := map[int]*common.Asset{1: {Id: 1, Description: "Portal frame"}}
+	raw, _ := src.SensorsInGroup(context.Background(), "7")
+	assets := map[string]*common.Asset{"1": {Id: "1", Description: "Portal frame"}}
 	var sensors []SensorInfo
 	for _, r := range raw[:2] {
-		sensors = append(sensors, newSensorInfo(r, assets, 1))
+		sensors = append(sensors, newSensorInfo(r, assets, "1"))
 	}
 
 	if s, err := resolveSensor(sensors, ""); err != nil || s.Uid != "s1" {
@@ -401,7 +401,6 @@ func TestQueries(t *testing.T) {
 	}
 }
 
-
 func TestAssetGraph(t *testing.T) {
 	s, src := newTestService(t, nil)
 	// admin_api without an asset graph: the graph is refused, the sensors have no paths
@@ -409,14 +408,14 @@ func TestAssetGraph(t *testing.T) {
 		t.Fatalf("no graph: %d", code)
 	}
 	root := "nd_root"
-	src.graph = &graphtext.Graph{GroupId: 7, Nodes: []graphtext.Node{
-		{NodeUid: root, Kind: "asset", Name: "Plant", AssetId: 1, AssetUid: "a1"},
+	src.graph = &graphtext.Graph{GroupId: "7", Nodes: []graphtext.Node{
+		{NodeUid: root, Kind: "asset", Name: "Plant", AssetId: "1", AssetUid: "a1"},
 		{NodeUid: "nd_line", Kind: "folder", Name: "Line 1", ParentUid: &root},
 	}}
 	line := "nd_line"
-	src.graph.Nodes = append(src.graph.Nodes, graphtext.Node{NodeUid: "nd_pump", Kind: "asset", Name: "Pump", AssetId: 2, AssetUid: "a2", ParentUid: &line, IsSubasset: true})
+	src.graph.Nodes = append(src.graph.Nodes, graphtext.Node{NodeUid: "nd_pump", Kind: "asset", Name: "Pump", AssetId: "2", AssetUid: "a2", ParentUid: &line, IsSubasset: true})
 	s.graphMu.Lock()
-	s.graphs = map[int]cachedGraph{}
+	s.graphs = map[string]cachedGraph{}
 	s.graphMu.Unlock()
 
 	code, out := post(t, s, "asset_graph", auth(s, nil))
@@ -429,7 +428,7 @@ func TestAssetGraph(t *testing.T) {
 		t.Fatalf("asset paths: %v", out["asset_paths"])
 	}
 	// another token cannot read it
-	if code, _ := post(t, s, "asset_graph", map[string]any{"group_id": 7, "digital_twin_id": 70, "token": "x"}); code != http.StatusForbidden {
+	if code, _ := post(t, s, "asset_graph", map[string]any{"group_id": "7", "digital_twin_id": "70", "token": "x"}); code != http.StatusForbidden {
 		t.Fatalf("bad token: %d", code)
 	}
 }

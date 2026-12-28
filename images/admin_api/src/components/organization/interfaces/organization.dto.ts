@@ -1,3 +1,5 @@
+import { IsId } from "../../../utils/validators/isId";
+import type { Id } from "../../../types/id";
 import { Type } from "class-transformer";
 import { IsInt, Matches, Max, Min, IsString, ValidateIf, ValidateNested, IsBoolean, IsOptional, IsIn, IsArray } from "class-validator";
 import { LLM_PROVIDER_TYPES } from "../llmModels";
@@ -16,19 +18,19 @@ class CreateOrganizationDto {
 
 	// its account: needed when it has no site
 	@IsOptional()
-	@IsInt()
-	public accountId?: number;
+	@IsId()
+	public accountId?: Id;
 
 	// its main site (none: all its assets are conceptual, or it is given its sites later)
 	@IsOptional()
-	@IsInt()
-	public buildingId?: number | null;
+	@IsId()
+	public buildingId?: Id | null;
 
 	// its other sites, apart from the main one (docs/lugares_y_espacios.md)
 	@IsOptional()
 	@IsArray()
-	@IsInt({ each: true })
-	public buildingIds?: number[];
+	@IsId({ each: true })
+	public buildingIds?: Id[];
 
 	@ValidateIf((obj) => obj.orgHash !== undefined)
 	@IsString()

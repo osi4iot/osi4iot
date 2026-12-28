@@ -4,5 +4,5 @@ import { useUiStore } from "../../../state/uiStore";
 
 export const OPEN_TWIN_REQUEST_KEY = "home.openTwinRequest";
 
-export const requestOpenTwin = (assetId: number, digitalTwinId: number): void =>
+export const requestOpenTwin = (assetId: Id, digitalTwinId: Id): void =>
     useUiStore.getState().setValue(OPEN_TWIN_REQUEST_KEY, { assetId, digitalTwinId });

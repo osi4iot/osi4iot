@@ -1,3 +1,4 @@
+import type { Id } from "../../types/id";
 import crypto from "crypto";
 import pool, { readQuery } from "../../config/dbconfig";
 
@@ -31,7 +32,7 @@ const newLinkCode = (): string => {
 };
 
 // A new code for the user (its previous ones stop working).
-export const createTelegramLinkCode = async (userId: number): Promise<ITelegramLinkCode> => {
+export const createTelegramLinkCode = async (userId: Id): Promise<ITelegramLinkCode> => {
 	await pool.query("DELETE FROM platform.telegram_link_code WHERE user_id = $1 OR expires_at < NOW()", [userId]);
 	for (let attempt = 0; attempt < 5; attempt++) {
 		const code = newLinkCode();
@@ -60,7 +61,7 @@ export const linkTelegramUser = async (
 	const client = await pool.connect();
 	try {
 		await client.query("BEGIN");
-		const spent = await client.query<{ user_id: number }>(
+		const spent = await client.query<{ user_id: Id }>(
 			"DELETE FROM platform.telegram_link_code WHERE code = $1 AND expires_at > NOW() RETURNING user_id",
 			[code.trim().toUpperCase()]
 		);
@@ -87,12 +88,12 @@ export const linkTelegramUser = async (
 	}
 };
 
-export const unlinkTelegramUser = async (userId: number): Promise<void> => {
+export const unlinkTelegramUser = async (userId: Id): Promise<void> => {
 	await pool.query("UPDATE platform.user SET telegram_user_id = NULL, telegram_username = '' WHERE id = $1", [userId]);
 	await pool.query("DELETE FROM platform.telegram_link_code WHERE user_id = $1", [userId]);
 };
 
-export const getTelegramLink = async (userId: number): Promise<ITelegramLink> => {
+export const getTelegramLink = async (userId: Id): Promise<ITelegramLink> => {
 	const result = await readQuery<ITelegramLink>(
 		`SELECT telegram_user_id IS NOT NULL AS "telegramLinked", telegram_username AS "telegramUsername"
 		FROM platform.user WHERE id = $1`,
@@ -105,7 +106,7 @@ export const getTelegramLink = async (userId: number): Promise<ITelegramLink> =>
 // The login of the enabled user linked to the Telegram account when it may use the chat of the group's
 // digital twins: member of the group (any role, as for its NATS chat subjects), administrator of
 // the group's organization, or platform administrator. null otherwise (not linked, or no access).
-export const getTelegramGroupMember = async (groupId: number, telegramUserId: number): Promise<string | null> => {
+export const getTelegramGroupMember = async (groupId: Id, telegramUserId: number): Promise<string | null> => {
 	const result = await readQuery<{ login: string }>(
 		`SELECT u.login FROM platform.user u, platform.group g
 		WHERE u.telegram_user_id = $1 AND g.id = $2 AND NOT u.is_disabled AND (
@@ -119,7 +120,7 @@ export const getTelegramGroupMember = async (groupId: number, telegramUserId: nu
 };
 
 // The same for the approvals: an editor or an administrator of the group
-export const getTelegramApprover = async (groupId: number, telegramUserId: number): Promise<string | null> => {
+export const getTelegramApprover = async (groupId: Id, telegramUserId: number): Promise<string | null> => {
 	const result = await readQuery<{ login: string }>(
 		`SELECT u.login FROM platform.user u, platform.group g
 		WHERE u.telegram_user_id = $1 AND g.id = $2 AND NOT u.is_disabled AND (
@@ -134,7 +135,7 @@ export const getTelegramApprover = async (groupId: number, telegramUserId: numbe
 };
 // The role of a platform user (by login) in a group, for pipelines (who may act on the alarms and requests of the
 // viewer): "Admin" (platform, organization or group administrator), "Editor", "Viewer", or null when not a member
-export const groupRoleOfLogin = async (groupId: number, login: string): Promise<"Admin" | "Editor" | "Viewer" | null> => {
+export const groupRoleOfLogin = async (groupId: Id, login: string): Promise<"Admin" | "Editor" | "Viewer" | null> => {
 	const result = await readQuery<{ isAdmin: boolean; orgAdmin: boolean; role: "Admin" | "Editor" | "Viewer" | null }>(
 		`SELECT u.is_platform_admin AS "isAdmin",
 			EXISTS (SELECT 1 FROM platform.org_admin oa WHERE oa.org_id = g.org_id AND oa.user_id = u.id) AS "orgAdmin",

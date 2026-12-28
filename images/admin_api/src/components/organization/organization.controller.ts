@@ -1,6 +1,8 @@
+import { newUid } from "../../utils/uid";
+import { type Id, newRouter } from "../../types/id";
 import { logger } from "../../config/winston";
 import { setOrgBuildings } from "../place/placeDAL";
-import { Router, NextFunction, Request, Response } from "express";
+import { NextFunction, Request, Response } from "express";
 import { deleteHistoryOfOrg } from "../../utils/eventHistory/eventHistory";
 import IController from "../../interfaces/controller.interface";
 import validationMiddleware from "../../middleware/validation.middleware";
@@ -75,7 +77,6 @@ import IUser from "../user/interfaces/User.interface";
 import { removeFilesFromBucketFolder } from "../digitalTwin/digitalTwinDAL";
 import { accountOfBuilding, accountOfOrg, accountsAdministeredBy, accountWithId, administersAccount, getAccountUser, isMainAccount } from "../account/accountDAL";
 import { orgByPropAccountAdminAuth, someAccountAdminAuth } from "../../middleware/accountAuth.middleware";
-import { nanoid } from "nanoid";
 import infoLogger from "../../utils/logger/infoLogger";
 import { createMobileAssetOfGroup } from "../../initialization/defaultContents";
 import natsClient from "../../config/natsConfig";
@@ -84,7 +85,7 @@ import asHandler from "../../utils/routeHelpers/asyncRequestHandler";
 class OrganizationController implements IController {
 	public path = "/organization";
 
-	public router = Router();
+	public router = newRouter();
 
 	constructor() {
 		this.initializeRoutes();
@@ -227,7 +228,7 @@ class OrganizationController implements IController {
 		if (user.isPlatformAdmin) {
 			organizations = await getOrganizations();
 		} else {
-			let orgsManagedIdArray: number[] = [];
+			let orgsManagedIdArray: Id[] = [];
 			organizations = await getOrganizationsManagedByUserId(user.id);
 			if (organizations.length !== 0) {
 				orgsManagedIdArray = organizations.map((org) => org.id);
@@ -320,13 +321,13 @@ class OrganizationController implements IController {
 	};
 
 	// The administrators of an organization are named by that of its account
-	private administersAccountOf = async (user: IUser, orgId: number): Promise<boolean> => administersAccount(user, await accountOfOrg(orgId));
+	private administersAccountOf = async (user: IUser, orgId: Id): Promise<boolean> => administersAccount(user, await accountOfOrg(orgId));
 
 	private createOrganization = async (req: IRequestWithUser, res: Response, next: NextFunction): Promise<void> => {
 		try {
 			const organizationData: CreateOrganizationDto = req.body;
 			organizationData.acronym = organizationData.acronym.replace(/ /g, "_").toUpperCase();
-			organizationData.orgHash = nanoid(20).replace(/-/g, "x").replace(/_/g, "X");
+			organizationData.orgHash = newUid();
 			organizationData.role = "Generic";
 			organizationData.buildingId ??= null;
 			const { buildingId } = organizationData;
@@ -384,7 +385,7 @@ class OrganizationController implements IController {
 	};
 
 	// Its keys, sites, administrators, and its default group, with the mobile asset if it has a site
-	private completeNewOrganization = async (orgId: number, organizationData: CreateOrganizationDto, creator: IUser): Promise<void> => {
+	private completeNewOrganization = async (orgId: Id, organizationData: CreateOrganizationDto, creator: IUser): Promise<void> => {
 		if (organizationData.llmEnabled && organizationData.llmProviderApiKey !== "") {
 			const hashedLlmProviderApiKey = encrypt(organizationData.llmProviderApiKey);
 			organizationData.hashedLlmProviderApiKey = hashedLlmProviderApiKey;
@@ -392,7 +393,7 @@ class OrganizationController implements IController {
 		if (organizationData.telegramEnabled && organizationData.telegramBotToken !== "") {
 			const hashedTelegramBotToken = encrypt(organizationData.telegramBotToken);
 			organizationData.hashedTelegramBotToken = hashedTelegramBotToken;
-			const telegramWebhookSecretToken = nanoid(20).replace(/-/g, "x").replace(/_/g, "X");
+			const telegramWebhookSecretToken = newUid();
 			organizationData.hashedTelegramWebhookSecretToken = encrypt(telegramWebhookSecretToken);
 		}
 		await updateOrganizationByProp("id", orgId, organizationData, "create");
@@ -620,7 +621,7 @@ class OrganizationController implements IController {
 				}
 			}
 
-			let usersIdArray: number[];
+			let usersIdArray: Id[];
 			if (whoToRemove === "allUsers") {
 				usersIdArray = usersArray.filter((user) => !user.isPlatformAdmin).map((user) => user.userId);
 			} else {
@@ -738,7 +739,7 @@ class OrganizationController implements IController {
 			const oldOrganizationData = await getOrganizationFullInfoByProp(propName, propValue);
 			if (!oldOrganizationData)
 				throw new ItemNotFoundException(req, res, "The organization", propName, propValue);
-			if (orgDataToUpdate.buildingId && (await accountOfBuilding(orgDataToUpdate.buildingId)) !== Number(oldOrganizationData.accountId)) {
+			if (orgDataToUpdate.buildingId && (await accountOfBuilding(orgDataToUpdate.buildingId)) !== oldOrganizationData.accountId) {
 				throw new HttpException(req, res, 400, "There is no building with the indicated buildingId");
 			}
 			if (!req.user.isPlatformAdmin) this.withoutPlatformSettings(orgDataToUpdate, oldOrganizationData);
@@ -756,7 +757,7 @@ class OrganizationController implements IController {
 				if (orgDataToUpdate.changeTelegramSettings) {
 					const hashedTelegramBotToken = encrypt(orgDataToUpdate.telegramBotToken);
 					newOrganizationData.hashedTelegramBotToken = hashedTelegramBotToken;
-					const telegramWebhookSecretToken = nanoid(20).replace(/-/g, "x").replace(/_/g, "X");
+					const telegramWebhookSecretToken = newUid();
 					newOrganizationData.hashedTelegramWebhookSecretToken = encrypt(telegramWebhookSecretToken);
 				} else {
 					newOrganizationData.hashedTelegramBotToken = oldOrganizationData.hashedTelegramBotToken;

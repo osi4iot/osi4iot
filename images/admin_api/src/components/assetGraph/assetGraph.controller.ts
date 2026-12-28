@@ -1,3 +1,4 @@
+import { type Id, isId, newRouter } from "../../types/id";
 import { deleteTopicById } from "../topic/topicDAL";
 import { createDefaultTwin, isUntouchedTwin, removeTwin, twinOfAssetId } from "../digitalTwin/defaultTwin";
 // The asset graph of a group (docs/grafo_assets.md):
@@ -38,7 +39,7 @@ import { createDefaultTwin, isUntouchedTwin, removeTwin, twinOfAssetId } from ".
 //
 // The answers of the writes are the graph of the group, as GET gives it. 409: what the rules do not allow
 // (graphRules.ts), with the reason.
-import { Router, NextFunction, Response } from "express";
+import { NextFunction, Response } from "express";
 import IController from "../../interfaces/controller.interface";
 import HttpException from "../../exceptions/HttpException";
 import groupExists from "../../middleware/groupExists.middleware";
@@ -84,7 +85,7 @@ const positionOf = (v: unknown): number | null => {
 class AssetGraphController implements IController {
 	public path = "/asset_graph";
 
-	public router = Router();
+	public router = newRouter();
 
 	constructor() {
 		this.initializeRoutes();
@@ -127,7 +128,7 @@ class AssetGraphController implements IController {
 		try {
 			const nodeUid = this.nodeUidOf(req, res);
 			const body = (req.body ?? {}) as { assetNodeUid?: unknown };
-			const groupId = Number(req.group.id);
+			const groupId = req.group.id;
 			await setMeasures(groupId, nodeUid, body.assetNodeUid).catch((e) => this.refused(req, res, e));
 			res.status(200).json(await getAssetGraph(groupId));
 		} catch (error) {
@@ -138,7 +139,7 @@ class AssetGraphController implements IController {
 	private createDevice = async (req: IRequestWithUserAndGroup, res: Response, next: NextFunction): Promise<void> => {
 		try {
 			const body = (req.body ?? {}) as { assetNodeUid?: unknown; name?: unknown; description?: unknown };
-			const groupId = Number(req.group.id);
+			const groupId = req.group.id;
 			const nodeUid = await createDevice(groupId, body.assetNodeUid, body.name, body.description).catch((e) =>
 				this.refused(req, res, e)
 			);
@@ -152,7 +153,7 @@ class AssetGraphController implements IController {
 		try {
 			const nodeUid = this.nodeUidOf(req, res);
 			const body = (req.body ?? {}) as { name?: unknown; description?: unknown; isDisabled?: unknown };
-			const groupId = Number(req.group.id);
+			const groupId = req.group.id;
 			await updateDevice(groupId, nodeUid, body).catch((e) => this.refused(req, res, e));
 			res.status(200).json(await getAssetGraph(groupId));
 		} catch (error) {
@@ -163,7 +164,7 @@ class AssetGraphController implements IController {
 	private devicePassword = async (req: IRequestWithUserAndGroup, res: Response, next: NextFunction): Promise<void> => {
 		try {
 			const nodeUid = this.nodeUidOf(req, res);
-			const credentials = await newDevicePassword(Number(req.group.id), nodeUid).catch((e) => this.refused(req, res, e));
+			const credentials = await newDevicePassword(req.group.id, nodeUid).catch((e) => this.refused(req, res, e));
 			res.status(200).json(credentials);
 		} catch (error) {
 			next(error);
@@ -173,7 +174,7 @@ class AssetGraphController implements IController {
 	private deleteDevice = async (req: IRequestWithUserAndGroup, res: Response, next: NextFunction): Promise<void> => {
 		try {
 			const nodeUid = this.nodeUidOf(req, res);
-			const groupId = Number(req.group.id);
+			const groupId = req.group.id;
 			await deleteDevice(groupId, nodeUid).catch((e) => this.refused(req, res, e));
 			res.status(200).json(await getAssetGraph(groupId));
 		} catch (error) {
@@ -185,7 +186,7 @@ class AssetGraphController implements IController {
 	private createTopic = async (req: IRequestWithUserAndGroup, res: Response, next: NextFunction): Promise<void> => {
 		try {
 			const body = (req.body ?? {}) as GraphTopicInput & { parentNodeUid?: unknown };
-			const groupId = Number(req.group.id);
+			const groupId = req.group.id;
 			const made = await createGraphTopic(groupId, body.parentNodeUid, body).catch((e) => this.refused(req, res, e));
 			res.status(200).json({ ...made, message: `The topic ${made?.topicRef ?? ""} has been created`.replace("  ", " "), graph: await getAssetGraph(groupId) });
 		} catch (error) {
@@ -196,7 +197,7 @@ class AssetGraphController implements IController {
 	private patchTopic = async (req: IRequestWithUserAndGroup, res: Response, next: NextFunction): Promise<void> => {
 		try {
 			const nodeUid = this.nodeUidOf(req, res);
-			const groupId = Number(req.group.id);
+			const groupId = req.group.id;
 			await updateGraphTopic(groupId, nodeUid, (req.body ?? {}) as GraphTopicInput).catch((e) => this.refused(req, res, e));
 			res.status(200).json(await getAssetGraph(groupId));
 		} catch (error) {
@@ -208,7 +209,7 @@ class AssetGraphController implements IController {
 	private deleteTopic = async (req: IRequestWithUserAndGroup, res: Response, next: NextFunction): Promise<void> => {
 		try {
 			const nodeUid = this.nodeUidOf(req, res);
-			const groupId = Number(req.group.id);
+			const groupId = req.group.id;
 			const topic = await topicOfNode(groupId, nodeUid).catch((e) => this.refused(req, res, e));
 			await deleteTopicById(groupId, topic.topicId);
 			await announceAssetGraph(groupId);
@@ -220,12 +221,12 @@ class AssetGraphController implements IController {
 
 	private getGraph = async (req: IRequestWithUserAndGroup, res: Response, next: NextFunction): Promise<void> => {
 		try {
-			const groupId = Number(req.group.id);
-			let rootAssetId: number | null = null;
+			const groupId = req.group.id;
+			let rootAssetId: Id | null = null;
 			if (req.query.rootAssetId !== undefined) {
-				rootAssetId = Number(req.query.rootAssetId);
-				const asset = Number.isSafeInteger(rootAssetId) ? await getAssetByPropName("id", rootAssetId) : null;
-				if (!asset || Number(asset.groupId) !== groupId) {
+				rootAssetId = isId(req.query.rootAssetId) ? req.query.rootAssetId : null;
+				const asset = rootAssetId ? await getAssetByPropName("id", rootAssetId) : null;
+				if (!asset || asset.groupId !== groupId) {
 					throw new HttpException(req, res, 404, "The asset is not in this group");
 				}
 			}
@@ -245,7 +246,7 @@ class AssetGraphController implements IController {
 		try {
 			const q = typeof req.query.q === "string" ? req.query.q.trim().toLowerCase() : "";
 			if (q === "") throw new HttpException(req, res, 400, "q is the text to look for");
-			const graph = await getAssetGraph(Number(req.group.id));
+			const graph = await getAssetGraph(req.group.id);
 			const byUid = new Map(graph.nodes.map((node) => [node.nodeUid, node]));
 			const pathOf = (uid: string | null): string[] => {
 				const path: string[] = [];
@@ -268,9 +269,9 @@ class AssetGraphController implements IController {
 	};
 
 	// the asset of the path, when it is one of the route's group (404 if not)
-	private assetOfGroup = async (req: IRequestWithUserAndGroup, res: Response): Promise<number> => {
-		const assetId = Number(req.params.assetId);
-		const asset = Number.isInteger(assetId) && assetId > 0 ? await getAssetByPropName("id", assetId) : null;
+	private assetOfGroup = async (req: IRequestWithUserAndGroup, res: Response): Promise<Id> => {
+		const assetId = req.params.assetId;
+		const asset = isId(assetId) ? await getAssetByPropName("id", assetId) : null;
 		if (!asset || asset.groupId !== req.group.id) throw new HttpException(req, res, 404, "The asset is not in the group");
 		return assetId;
 	};
@@ -333,7 +334,7 @@ class AssetGraphController implements IController {
 			const body = (req.body ?? {}) as { parentNodeUid?: unknown; name?: unknown; props?: unknown; position?: unknown };
 			const position = positionOf(body.position);
 			if (position === -1) throw new HttpException(req, res, 400, "position is a whole number from 0");
-			const groupId = Number(req.group.id);
+			const groupId = req.group.id;
 			const nodeUid = await createFolder(groupId, body.parentNodeUid, body.name, body.props, position).catch((e) =>
 				this.refused(req, res, e)
 			);
@@ -347,7 +348,7 @@ class AssetGraphController implements IController {
 		try {
 			const nodeUid = this.nodeUidOf(req, res);
 			const body = (req.body ?? {}) as { name?: unknown; props?: unknown };
-			const groupId = Number(req.group.id);
+			const groupId = req.group.id;
 			await updateNode(groupId, nodeUid, body.name, body.props).catch((e) => this.refused(req, res, e));
 			res.status(200).json(await getAssetGraph(groupId));
 		} catch (error) {
@@ -360,7 +361,7 @@ class AssetGraphController implements IController {
 			const nodeUid = this.nodeUidOf(req, res);
 			const body = (req.body ?? {}) as { props?: unknown };
 			if (body.props === undefined) throw new HttpException(req, res, 400, "props is an object");
-			const groupId = Number(req.group.id);
+			const groupId = req.group.id;
 			await updateNode(groupId, nodeUid, undefined, body.props).catch((e) => this.refused(req, res, e));
 			res.status(200).json(await getAssetGraph(groupId));
 		} catch (error) {
@@ -376,9 +377,9 @@ class AssetGraphController implements IController {
 			if (body.parentNodeUid === undefined) {
 				throw new HttpException(req, res, 400, "parentNodeUid is the new parent (null: a root asset)");
 			}
-			const groupId = Number(req.group.id);
+			const groupId = req.group.id;
 			// a root asset made a subasset loses its digital twin; one with work in it, only with dropTwins (stage G4b)
-			const untouched = async (assetId: number) => {
+			const untouched = async (assetId: Id) => {
 				const twin = await twinOfAssetId(assetId);
 				return !twin || (await isUntouchedTwin(twin));
 			};
@@ -415,7 +416,7 @@ class AssetGraphController implements IController {
 	private deleteNode = async (req: IRequestWithUserAndGroup, res: Response, next: NextFunction): Promise<void> => {
 		try {
 			const nodeUid = this.nodeUidOf(req, res);
-			const groupId = Number(req.group.id);
+			const groupId = req.group.id;
 			await deleteFolder(groupId, nodeUid, req.query.liftChildren === "true").catch((e) => this.refused(req, res, e));
 			res.status(200).json(await getAssetGraph(groupId));
 		} catch (error) {

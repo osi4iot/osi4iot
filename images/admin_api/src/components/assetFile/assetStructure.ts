@@ -1,3 +1,4 @@
+import type { Id } from "../../types/id";
 import { copyAssetPlace } from "../place/placeDAL";
 import pool from "../../config/dbconfig";
 import { iconProblem, markerOfIcon, normalizedIcon } from "../../utils/svgIcon";
@@ -275,7 +276,7 @@ const nameInAsset = (name: string, assetName: string): string => {
 
 // The structure of an existing asset: its topics, its sensors and its devices in the asset graph, and (withSubtree) the
 // folders and subassets under it
-export const structureOfAsset = async (groupId: number, assetId: number, withSubtree = true): Promise<IAssetStructure> => {
+export const structureOfAsset = async (groupId: Id, assetId: Id, withSubtree = true): Promise<IAssetStructure> => {
 	const topics = await pool.query<IStructureTopic & { messageSchema: unknown }>(
 		`SELECT at.topic_ref AS "topicRef", t.topic_type AS "topicType", t.description,
 			t.nats_access_control AS "natsAccessControl", t.message_schema AS "messageSchema"
@@ -316,7 +317,7 @@ export const structureOfAsset = async (groupId: number, assetId: number, withSub
 		devices: [],
 	};
 	const graph = await getAssetGraph(groupId);
-	const assetNode = graph.nodes.find((n) => n.kind === "asset" && Number(n.assetId) === Number(assetId));
+	const assetNode = graph.nodes.find((n) => n.kind === "asset" && n.assetId === assetId);
 	if (assetNode) {
 		const refs = new Set(structure.topicsRef.map((t) => t.topicRef));
 		for (const d of graph.nodes.filter((n) => n.kind === "device" && n.parentUid === assetNode.nodeUid)) {
@@ -336,7 +337,7 @@ export const structureOfAsset = async (groupId: number, assetId: number, withSub
 						folders.push({ path: [...path, n.name] });
 						await walk(n.nodeUid, [...path, n.name]);
 					} else if (n.kind === "asset" && n.assetId) {
-						const own = await structureOfAsset(groupId, Number(n.assetId), false);
+						const own = await structureOfAsset(groupId, n.assetId, false);
 						const type = await pool.query<{ typeName: string | null; iconSvgString: string | null; geolocationMode: string }>(
 							`SELECT type_name AS "typeName", geolocation_mode AS "geolocationMode",
 								icon_svg_string AS "iconSvgString"
@@ -375,9 +376,9 @@ export const applySubtree = async (
 	structure: IAssetStructure
 ): Promise<string[]> => {
 	const warnings: string[] = [];
-	const groupId = Number(group.id);
+	const groupId = group.id;
 	const graph = await getAssetGraph(groupId);
-	const parentNode = graph.nodes.find((n) => n.kind === "asset" && Number(n.assetId) === Number(parent.id));
+	const parentNode = graph.nodes.find((n) => n.kind === "asset" && n.assetId === parent.id);
 	if (!parentNode) return structure.subassets?.length || structure.folders?.length ? ["The asset is not in the asset graph yet: its subtree was not made"] : [];
 	const folderUid = new Map<string, string>([[pathKey([]), parentNode.nodeUid]]);
 	for (const f of structure.folders ?? []) {
@@ -419,11 +420,11 @@ export const applySubtree = async (
 				topicsRef: s.topicsRef.map((t) => ({ ...t, messageSchema: t.messageSchema ?? "{}" })),
 				sensorsRef: s.sensorsRef.map((x) => ({ ...x, measurements: x.measurements ?? "{}" })),
 			} as never);
-			await copyAssetPlace(Number(parent.id), Number(sub.id));
+			await copyAssetPlace(parent.id, sub.id);
 			descriptions.add(description.toLowerCase());
-			warnings.push(...(await applyDevices(groupId, Number(sub.id), s.devices)).map((w) => `Subasset "${s.name}": ${w}`));
+			warnings.push(...(await applyDevices(groupId, sub.id, s.devices)).map((w) => `Subasset "${s.name}": ${w}`));
 			const now = await getAssetGraph(groupId);
-			const subNode = now.nodes.find((n) => n.kind === "asset" && Number(n.assetId) === Number(sub.id));
+			const subNode = now.nodes.find((n) => n.kind === "asset" && n.assetId === sub.id);
 			const target = folderUid.get(pathKey(s.folder)) ?? parentNode.nodeUid;
 			if (subNode) await moveNode(groupId, subNode.nodeUid, target, null);
 		} catch (e) {
@@ -435,11 +436,11 @@ export const applySubtree = async (
 
 // The devices of a file given to a new asset: each one made ("<asset> · <name>") with its topics, moved from the
 // default device, which goes away if it is left empty. Returns what could not be done (the asset is made anyway).
-export const applyDevices = async (groupId: number, assetId: number, devices: IStructureDevice[]): Promise<string[]> => {
+export const applyDevices = async (groupId: Id, assetId: Id, devices: IStructureDevice[]): Promise<string[]> => {
 	const warnings: string[] = [];
 	if (!devices.length) return warnings;
 	let graph = await getAssetGraph(groupId);
-	const assetNode = graph.nodes.find((n) => n.kind === "asset" && Number(n.assetId) === Number(assetId));
+	const assetNode = graph.nodes.find((n) => n.kind === "asset" && n.assetId === assetId);
 	if (!assetNode) return ["The asset is not in the asset graph yet: its devices were not made"];
 	const defaults = graph.nodes.filter((n) => n.kind === "device" && n.parentUid === assetNode.nodeUid).map((n) => n.nodeUid);
 	for (const d of devices) {

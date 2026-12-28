@@ -1,7 +1,7 @@
 export interface ISelectAsset {
-    id: number;
-    orgId: number;
-    groupId: number;
+    id: Id;
+    orgId: Id;
+    groupId: Id;
     type: string;
     assetName: string;
     description: string;

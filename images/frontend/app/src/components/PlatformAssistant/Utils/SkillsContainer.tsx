@@ -144,9 +144,9 @@ const SORTS: CardSort<ISkillSummary>[] = [
 ];
 
 interface ISkillUse {
-    digitalTwinId: number;
+    digitalTwinId: Id;
     digitalTwinUid: string;
-    groupId: number;
+    groupId: Id;
     nodeName: string;
 }
 
@@ -176,7 +176,7 @@ interface SkillsContainerProps {
 const SkillsContainer: FC<SkillsContainerProps> = ({ scope, groupsManaged = [] }) => {
     const { accessToken, refreshToken } = useAuthState();
     const authDispatch = useAuthDispatch();
-    const [groupId, setGroupId] = useState<number | undefined>(
+    const [groupId, setGroupId] = useState<Id | undefined>(
         scope === "group" && groupsManaged.length ? groupsManaged[0].id : undefined,
     );
     const [skills, setSkills] = useState<ISkillSummary[]>([]);
@@ -438,12 +438,12 @@ const SkillsContainer: FC<SkillsContainerProps> = ({ scope, groupsManaged = [] }
                         Group:
                         <GroupSelect
                             value={groupId ?? ""}
-                            onChange={(e) => setGroupId(parseInt(e.target.value, 10))}
+                            onChange={(e) => setGroupId(e.target.value)}
                             disabled={uploading}
                         >
                             {groupsManaged.map((group) => (
                                 <option key={group.id} value={group.id}>
-                                    {group.name} ({group.acronym}) - Id: {group.id}
+                                    {group.name} ({group.acronym})
                                 </option>
                             ))}
                         </GroupSelect>

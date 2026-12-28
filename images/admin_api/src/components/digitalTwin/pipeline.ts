@@ -1,6 +1,7 @@
+import { newUid } from "../../utils/uid";
+import type { Id } from "../../types/id";
 import { measuresPosition } from "../../utils/sensorLook";
 import natsClient from "../../config/natsConfig";
-import { nanoid } from "nanoid";
 import pool from "../../config/dbconfig";
 import PipelineDto from "./pipeline.dto";
 import PipelineNodeDto from "./pipelineNode.dto";
@@ -16,15 +17,10 @@ import { getGroupByProp } from "../group/groupDAL";
 import { getOrganizationByProp } from "../organization/organizationDAL";
 
 // Función auxiliar para generar un UID único basado en el nombre
-const generateUid = (): string => {
-	const uid = nanoid(20).replace(/-/g, "x").replace(/_/g, "X");
-	return uid;
-};
-
 export const createDigitalTwinPipeline = async (
-	digitalTwinId: number,
+	digitalTwinId: Id,
 	pipelineData: PipelineDto,
-	groupId: number,
+	groupId: Id,
 	isDefault = false
 ): Promise<void> => {
 	const pipelineNodes = pipelineData.nodes;
@@ -60,7 +56,7 @@ export const createDigitalTwinPipeline = async (
 	// Primer paso: procesar todos los nodos y generar UIDs si es necesario
 	pipelineNodes.forEach((node) => {
 		if (!node.nodeUid) {
-			node.nodeUid = generateUid();
+			node.nodeUid = newUid();
 		}
 	});
 
@@ -84,9 +80,9 @@ export const createDigitalTwinPipeline = async (
 };
 
 export const updateDigitalTwinPipeline = async (
-	digitalTwinId: number,
+	digitalTwinId: Id,
 	pipelineData: PipelineDto,
-	groupId: number
+	groupId: Id
 ): Promise<void> => {
 	const group = await getGroupByProp("id", groupId);
 	const org = await getOrganizationByProp("id", group.orgId);
@@ -118,7 +114,7 @@ export const updateDigitalTwinPipeline = async (
 
 	pipelineData.nodes.forEach((node) => {
 		if (!node.nodeUid) {
-			node.nodeUid = generateUid();
+			node.nodeUid = newUid();
 		}
 	});
 
@@ -141,7 +137,7 @@ export const updateDigitalTwinPipeline = async (
 	await natsClient.jsPublish("pipeline_action", "update", digitalTwinId, context);
 };
 
-export const deleteDigitalTwinPipeline = async (digitalTwinId: number, groupId: number): Promise<void> => {
+export const deleteDigitalTwinPipeline = async (digitalTwinId: Id, groupId: Id): Promise<void> => {
 	const updatePipelineDto: PipelineFileDataDto = {
 		pipelineFileName: "-",
 		pipelineFileLastModifDate: "-",
@@ -160,7 +156,7 @@ export const applyPipelineAction = async (
 	digitalTwin: IDigitalTwin,
 	action: string,
 	reinitialize: boolean,
-	groupId: number
+	groupId: Id
 ): Promise<void> => {
 	if (!["start", "stop", "restart"].includes(action)) {
 		throw new Error("Invalid action. Allowed actions are: start, stop, restart.");
@@ -188,7 +184,7 @@ export const DEFAULT_PIPELINE_FILE_NAMES = ["pipeline_all_dev2pdb.yml", "-"];
 // asset: that one also keeps the position of the asset
 const SUBASSETS_TOPIC_REF = "all_dev2pdb_subassets";
 const subassetsListener = (functionUid: string): PipelineNodeDto => ({
-	nodeUid: generateUid(),
+	nodeUid: newUid(),
 	name: "Listen subassets dev2pdb",
 	type: "Listen",
 	x: 30,
@@ -206,17 +202,17 @@ export const createDefaultPipelineDataForDigitalTwin = (withGeolocation = false)
 		nodes: [],
 	};
 
-	const nodeCommentUid: string = generateUid();
+	const nodeCommentUid: string = newUid();
 	const nodeCommentSettings = {
 		comment: "Store all dev2pdb topics of the asset and its subassets in IoT DB",
 	};
 
-	const nodeListenerUid: string = generateUid();
+	const nodeListenerUid: string = newUid();
 	const nodeListenerSettings = {
 		listenTo: "Topic reference",
 		topic: "all_dev2pdb",
 	};
-	const nodeFunctionUid: string = generateUid();
+	const nodeFunctionUid: string = newUid();
 	const nodeFunctionSettings = {
 		onMessageScript: `function process(msg) {
     const go = Go();
@@ -245,7 +241,7 @@ export const createDefaultPipelineDataForDigitalTwin = (withGeolocation = false)
 		debugEnabled: false,
 	};
 
-	const nodeIoTDBUid: string = generateUid();
+	const nodeIoTDBUid: string = newUid();
 	const nodeIoTDBSettings = {
 		paramOptions: "query_from_payload",
 		action: "Insert",
@@ -301,7 +297,7 @@ export const createDefaultPipelineDataForDigitalTwin = (withGeolocation = false)
 	);
 
 	if (withGeolocation) {
-		const nodeGeolocationUid: string = generateUid();
+		const nodeGeolocationUid: string = newUid();
 		const nodeGeolocationSettings = {
 			action: "Update geolocation of current asset",
 			setStateMode: "custom_state",
@@ -333,17 +329,17 @@ export const createDefaultPipelineDataForSystemMonitoring = (): PipelineDto => {
 		nodes: [],
 	};
 
-	const nodeCommentUid: string = generateUid();
+	const nodeCommentUid: string = newUid();
 	const nodeCommentSettings = {
 		comment: "Listen system alerts",
 	};
 
-	const nodeListenerUid: string = generateUid();
+	const nodeListenerUid: string = newUid();
 	const nodeListenerSettings = {
 		listenTo: "Topic reference",
 		topic: "system_6",
 	};
-	const nodeFunctionUid: string = generateUid();
+	const nodeFunctionUid: string = newUid();
 	const nodeFunctionSettings = {
 		onMessageScript: `function process(msg) {
     const go = Go();

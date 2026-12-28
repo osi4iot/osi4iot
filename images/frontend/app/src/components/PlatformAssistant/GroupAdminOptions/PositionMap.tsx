@@ -136,8 +136,8 @@ const PositionMap: FC<{
     // all those of the floor
     spaces: ISpace[];
     // those of the group; undefined: all
-    available?: ReadonlySet<number>;
-    spaceId: number | null;
+    available?: ReadonlySet<Id>;
+    spaceId: Id | null;
     // the assets already there
     others: AssetsAtPoint[];
     // where its marker is; given: false, it has no position of its own yet

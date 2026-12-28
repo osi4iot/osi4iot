@@ -4,6 +4,7 @@
 // and its S3 archives. Read by any member of the group (GET /control_room/:groupId/:digitalTwinId); the live parts
 // (pipeline status, logs, changes of the states) come by NATS to the panels; the logs of the last days,
 // controlRoomLogs.ts.
+import type { Id } from "../../types/id";
 import pool from "../../config/dbconfig";
 import timescaledb_pool from "../../config/timescaledb_config";
 import { createMissingGraphNodes } from "../assetGraph/assetGraphDAL";
@@ -33,7 +34,7 @@ export interface IControlRoomDevice {
 }
 
 export interface IControlRoomDigitalTwin {
-	id: number;
+	id: Id;
 	digitalTwinUid: string;
 	description: string;
 	type: string;
@@ -43,7 +44,7 @@ export interface IControlRoomDigitalTwin {
 }
 
 export interface IControlRoomAsset {
-	id: number;
+	id: Id;
 	assetUid: string;
 	description: string;
 	assetType: string;
@@ -59,7 +60,7 @@ export interface IControlRoomAsset {
 
 export interface IControlRoomData {
 	context: "group";
-	groupId: number;
+	groupId: Id;
 	groupUid: string;
 	lastDataDays: number;
 	// the user may see the pipeline logs (an editor or administrator of the group): else no logSubject
@@ -68,7 +69,7 @@ export interface IControlRoomData {
 }
 
 interface AssetRow {
-	id: number;
+	id: Id;
 	assetUid: string;
 	description: string;
 	assetType: string;
@@ -76,7 +77,7 @@ interface AssetRow {
 }
 
 interface TopicRow {
-	assetId: number;
+	assetId: Id;
 	deviceUid: string;
 	deviceName: string;
 	isDisabled: boolean;
@@ -87,8 +88,8 @@ interface TopicRow {
 }
 
 interface TwinRow {
-	id: number;
-	assetId: number;
+	id: Id;
+	assetId: Id;
 	digitalTwinUid: string;
 	description: string;
 	type: string;
@@ -99,7 +100,7 @@ interface TwinRow {
 }
 
 interface S3Row {
-	assetId: number;
+	assetId: Id;
 	folders: string;
 	bytes: string | null;
 	lastStorage: Date | null;
@@ -149,7 +150,7 @@ const lastMessages = async (groupUid: string, topicUids: string[]): Promise<Map<
 	return last;
 };
 
-export const getControlRoomData = async (groupId: number, groupUid: string, canSeeLogs = false): Promise<IControlRoomData> => {
+export const getControlRoomData = async (groupId: Id, groupUid: string, canSeeLogs = false): Promise<IControlRoomData> => {
 	// the devices of the assets are those of the asset graph: what it lacks is made first (cheap when nothing is)
 	await createMissingGraphNodes(groupId).catch((): number => 0);
 	const assets = await pool.query<AssetRow>(
@@ -174,7 +175,7 @@ export const getControlRoomData = async (groupId: number, groupUid: string, canS
 			 LEFT JOIN platform.asset_graph_node tn ON tn.id = e2.child_id AND tn.kind = 'topic'
 			 LEFT JOIN platform.topic t ON t.id = tn.topic_id
 			 LEFT JOIN platform.asset_topic at ON at.topic_id = t.id AND at.asset_id = an.asset_id
-			 WHERE an.asset_id = ANY($1::bigint[])
+			 WHERE an.asset_id = ANY($1::uuid[])
 			 ORDER BY d.name, at.topic_ref`,
 			[assetIds]
 		),
@@ -185,13 +186,13 @@ export const getControlRoomData = async (groupId: number, groupUid: string, canS
 			 FROM platform.digital_twin dt
 			 LEFT JOIN platform.digital_twin_topic dtt ON dtt.digital_twin_id = dt.id AND dtt.topic_ref IN ('state2sim', 'dtmlog')
 			 LEFT JOIN platform.topic t ON t.id = dtt.topic_id
-			 WHERE dt.asset_id = ANY($1::bigint[])
+			 WHERE dt.asset_id = ANY($1::uuid[])
 			 ORDER BY dt.description`,
 			[assetIds]
 		),
 		pool.query<S3Row>(
 			`SELECT asset_id AS "assetId", count(*) AS folders, sum(parquet_total_bytes) AS bytes, max(last_s3_storage) AS "lastStorage"
-			 FROM platform.s3_folder WHERE asset_id = ANY($1::bigint[]) AND is_current GROUP BY asset_id`,
+			 FROM platform.s3_folder WHERE asset_id = ANY($1::uuid[]) AND is_current GROUP BY asset_id`,
 			[assetIds]
 		),
 		timescaledb_pool.query<StateRow>(
@@ -205,7 +206,7 @@ export const getControlRoomData = async (groupId: number, groupUid: string, canS
 		[...new Set(topics.rows.filter((t) => t.topicUid && SENDING_TOPIC_TYPES.includes(t.topicType ?? "")).map((t) => t.topicUid))]
 	);
 	const stateOf = new Map(states.rows.map((r) => [r.assetUid, r]));
-	const s3Of = new Map(s3.rows.map((r) => [Number(r.assetId), r]));
+	const s3Of = new Map(s3.rows.map((r) => [r.assetId, r]));
 
 	const data: IControlRoomData = {
 		context: "group",
@@ -215,7 +216,7 @@ export const getControlRoomData = async (groupId: number, groupUid: string, canS
 		canSeeLogs,
 		assets: assets.rows.map((a) => {
 			const byDevice = new Map<string, IControlRoomDevice>();
-			for (const t of topics.rows.filter((row) => Number(row.assetId) === Number(a.id))) {
+			for (const t of topics.rows.filter((row) => row.assetId === a.id)) {
 				const device = byDevice.get(t.deviceUid) ?? {
 					deviceUid: t.deviceUid,
 					name: t.deviceName,
@@ -234,10 +235,10 @@ export const getControlRoomData = async (groupId: number, groupUid: string, canS
 			}
 			const devices = [...byDevice.values()];
 			const lastData = devices.reduce<string | null>((m, d) => (d.lastMessage && (!m || d.lastMessage > m) ? d.lastMessage : m), null);
-			const twinsOfAsset = new Map<number, IControlRoomDigitalTwin>();
-			for (const t of twins.rows.filter((row) => Number(row.assetId) === Number(a.id))) {
+			const twinsOfAsset = new Map<Id, IControlRoomDigitalTwin>();
+			for (const t of twins.rows.filter((row) => row.assetId === a.id)) {
 				const twin = twinsOfAsset.get(t.id) ?? {
-					id: Number(t.id),
+					id: t.id,
 					digitalTwinUid: t.digitalTwinUid,
 					description: t.description,
 					type: t.type,
@@ -253,9 +254,9 @@ export const getControlRoomData = async (groupId: number, groupUid: string, canS
 				twinsOfAsset.set(t.id, twin);
 			}
 			const state = stateOf.get(a.assetUid);
-			const archives = s3Of.get(Number(a.id));
+			const archives = s3Of.get(a.id);
 			return {
-				id: Number(a.id),
+				id: a.id,
 				assetUid: a.assetUid,
 				description: a.description,
 				assetType: a.assetType,

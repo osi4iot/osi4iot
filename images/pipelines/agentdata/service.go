@@ -25,7 +25,6 @@ import (
 	"net"
 	"net/http"
 	"sort"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -37,13 +36,13 @@ import (
 
 // Source is what the service needs from pipelines (the flows manager).
 type Source interface {
-	GetGroup(groupId int) *common.Group
-	GetDigitalTwin(digitalTwinId int) *common.DigitalTwin
-	GetAssetsByGroupId(groupId int) []*common.Asset
+	GetGroup(groupId string) *common.Group
+	GetDigitalTwin(digitalTwinId string) *common.DigitalTwin
+	GetAssetsByGroupId(groupId string) []*common.Asset
 	// SensorsInGroup asks admin_api for the group's sensors.
-	SensorsInGroup(ctx context.Context, groupId int) ([]*common.Sensor, error)
+	SensorsInGroup(ctx context.Context, groupId string) ([]*common.Sensor, error)
 	// AssetGraph asks admin_api for the group's asset graph (docs/grafo_assets.md).
-	AssetGraph(ctx context.Context, groupId int) (*graphtext.Graph, error)
+	AssetGraph(ctx context.Context, groupId string) (*graphtext.Graph, error)
 }
 
 // Service is the endpoint of one pipelines replica.
@@ -57,11 +56,11 @@ type Service struct {
 
 	// The group's sensors, asked to admin_api at most every sensorsTTL.
 	sensorsMu sync.Mutex
-	sensors   map[int]cachedSensors
+	sensors   map[string]cachedSensors
 
 	// The group's asset graph, asked to admin_api at most every graphTTL (assetGraph.go).
 	graphMu sync.Mutex
-	graphs  map[int]cachedGraph
+	graphs  map[string]cachedGraph
 
 	// The charts drawn for the answers being written (chart.go).
 	charts chartStore
@@ -91,16 +90,16 @@ func NewService(addr string, db DB, source Source, log *logger.Logger) (*Service
 		log:      log,
 		tokenKey: key,
 		now:      time.Now,
-		sensors:  map[int]cachedSensors{},
-		graphs:   map[int]cachedGraph{},
+		sensors:  map[string]cachedSensors{},
+		graphs:   map[string]cachedGraph{},
 	}, nil
 }
 
 // DigitalTwinToken is what a digital twin's MCP servers present: valid for
 // that digital twin only, until pipelines restarts.
-func (s *Service) DigitalTwinToken(groupID, digitalTwinID int) string {
+func (s *Service) DigitalTwinToken(groupID, digitalTwinID string) string {
 	mac := hmac.New(sha256.New, s.tokenKey)
-	mac.Write([]byte("agentdata-dt:" + strconv.Itoa(groupID) + ":" + strconv.Itoa(digitalTwinID)))
+	mac.Write([]byte("agentdata-dt:" + groupID + ":" + digitalTwinID))
 	return hex.EncodeToString(mac.Sum(nil))
 }
 
@@ -164,8 +163,8 @@ func (s *Service) Start(ctx context.Context) error {
 // Request is what the MCP servers send: the digital twin, its token and
 // the call's arguments.
 type Request struct {
-	GroupID       int    `json:"group_id"`
-	DigitalTwinID int    `json:"digital_twin_id"`
+	GroupID       string `json:"group_id"`
+	DigitalTwinID string `json:"digital_twin_id"`
 	Token         string `json:"token"`
 
 	Sensor   string `json:"sensor,omitempty"`
@@ -234,7 +233,7 @@ type Request struct {
 type call struct {
 	Request
 	groupUid  string
-	dtAssetID int
+	dtAssetID string
 	// the digital twin's name: users and models call its asset by it
 	dtDescription string
 }
@@ -298,7 +297,7 @@ func (s *Service) groupAssets(c *call) []AssetInfo {
 	}
 	// The digital twin's asset missing from the flows manager's assets: its
 	// sensors (asked to admin_api) still say which it is.
-	if !hasOwn && c.dtAssetID != 0 {
+	if !hasOwn && c.dtAssetID != "" {
 		s.sensorsMu.Lock()
 		cached := s.sensors[c.GroupID].sensors
 		s.sensorsMu.Unlock()
@@ -341,7 +340,7 @@ func (s *Service) groupSensors(ctx context.Context, c *call) ([]SensorInfo, erro
 			if !ok {
 				return nil, fmt.Errorf("the group's sensors could not be read: %w", err)
 			}
-			s.log.Warnf("Agent data: group %d sensors not refreshed: %v", c.GroupID, err)
+			s.log.Warnf("Agent data: group %s sensors not refreshed: %v", c.GroupID, err)
 		} else {
 			raw = fetched
 			s.sensorsMu.Lock()
@@ -350,7 +349,7 @@ func (s *Service) groupSensors(ctx context.Context, c *call) ([]SensorInfo, erro
 		}
 	}
 
-	assets := map[int]*common.Asset{}
+	assets := map[string]*common.Asset{}
 	for _, a := range s.source.GetAssetsByGroupId(c.GroupID) {
 		if a != nil {
 			assets[a.Id] = a

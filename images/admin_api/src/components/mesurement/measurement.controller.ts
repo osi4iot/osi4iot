@@ -1,4 +1,5 @@
-import { Router, NextFunction, Response } from "express";
+import { newRouter } from "../../types/id";
+import { NextFunction, Response } from "express";
 import IController from "../../interfaces/controller.interface";
 import validationMiddleware from "../../middleware/validation.middleware";
 import { userAuth, groupViewerAuth, groupEditorAuth } from "../../middleware/auth.middleware";
@@ -42,7 +43,7 @@ import { subassetIdsAmong } from "../assetGraph/assetGraphDAL";
 class MeasurementController implements IController {
 	public path = "/measurement";
 
-	public router = Router();
+	public router = newRouter();
 
 	constructor() {
 		this.initializeRoutes();
@@ -189,8 +190,8 @@ class MeasurementController implements IController {
 			const groupIds = await groupIdsOfUser(req);
 			let sensors = groupIds === null ? await getAllGeolocationSensors() : await getGeolocationSensorsByGroupsIdArray(groupIds);
 			// the Geolocation page shows the root assets: the subassets are seen on the Map panel of their root's twin
-			const subassets = await subassetIdsAmong(sensors.map((sensor) => Number(sensor.assetId)));
-			sensors = sensors.filter((sensor) => !subassets.has(Number(sensor.assetId)));
+			const subassets = await subassetIdsAmong(sensors.map((sensor) => sensor.assetId));
+			sensors = sensors.filter((sensor) => !subassets.has(sensor.assetId));
 			const lastGeolocationMeasurements = await getLastGeolocationMeasurementsFromSensorsArray(sensors);
 			res.status(200).send(lastGeolocationMeasurements);
 		} catch (error) {
@@ -282,7 +283,7 @@ class MeasurementController implements IController {
 						throw new HttpException(req, res, 400, "The measurement is not valid JSON");
 					}
 				}
-				const path = await topicFieldPath(Number(req.group.id), topic, payloadKey);
+				const path = await topicFieldPath(req.group.id, topic, payloadKey);
 				const value = valueAtPath(edited, path);
 				if (value === undefined) throw new HttpException(req, res, 400, `The measurement has no ${path.join(".")}`);
 				newPayload = withValueAtPath(existMeasurement.payload, path, value) as typeof newPayload;
@@ -328,7 +329,7 @@ class MeasurementController implements IController {
 			const existMeasurement = await getMeasurement(groupUid, topic, timestamp);
 			if (!existMeasurement) throw new ItemNotFoundException(req, res, "The measurement", "timestamp", timestamp);
 			// the value of the sensor's field out of the message (at its path); nothing left: the message out
-			const path = await topicFieldPath(Number(req.group.id), topic, String(payloadKey ?? ""));
+			const path = await topicFieldPath(req.group.id, topic, String(payloadKey ?? ""));
 			const { payload, found } = withoutValueAtPath(existMeasurement.payload, path);
 			if (!found) throw new ItemNotFoundException(req, res, "The sensor measurement", "timestamp", timestamp);
 			if (payload === undefined || (typeof payload === "object" && payload !== null && Object.keys(payload).length === 0)) {
@@ -372,7 +373,7 @@ class MeasurementController implements IController {
 			const { topic, payloadKey, deleteDate } = req.body;
 			const measurements = await getSensorMeasurementsBeforeDate(groupUid, topic, deleteDate);
 			if (measurements.length === 0) throw new HttpException(req, res, 500, "None one measurement has been founded");
-			const path = await topicFieldPath(Number(req.group.id), topic, String(payloadKey ?? ""));
+			const path = await topicFieldPath(req.group.id, topic, String(payloadKey ?? ""));
 			const numMeasurementsDeleted = await deleteSensorMeasurementsBeforeSomeDate(measurements, path, groupUid, topic);
 			const message = { message: `Have been deleted ${numMeasurementsDeleted} measurements succesfully` }
 			res.status(200).json(message);

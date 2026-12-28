@@ -7,6 +7,7 @@
 //
 // The property names are those the controllers accept (with their column); any other is left to the controller,
 // which refuses it.
+import { type Id, isId } from "../types/id";
 import pool from "../config/dbconfig";
 
 type ItemKind = "asset" | "digitalTwin" | "mlModel" | "topic" | "sensor" | "s3Folder";
@@ -49,11 +50,11 @@ const PROP_COLUMNS: Record<ItemKind, Record<string, string>> = {
 };
 
 interface GroupRow {
-	groupId: number | string;
+	groupId: Id | string;
 }
 
 // The groups of the items of a kind whose column has the value (several: an S3 folder's versions)
-const groupsOfItem = async (kind: ItemKind, column: string, value: string | number): Promise<number[]> => {
+const groupsOfItem = async (kind: ItemKind, column: string, value: string): Promise<Id[]> => {
 	let sql: string;
 	switch (kind) {
 		case "asset":
@@ -78,10 +79,8 @@ const groupsOfItem = async (kind: ItemKind, column: string, value: string | numb
 			break;
 	}
 	const result = await pool.query<GroupRow>(sql, [value]);
-	return result.rows.map((row) => Number(row.groupId));
+	return result.rows.map((row) => row.groupId);
 };
-
-const isId = (value: string) => /^\d{1,15}$/.test(value);
 
 interface OwnershipRequest {
 	params: Record<string, string>;
@@ -90,29 +89,30 @@ interface OwnershipRequest {
 }
 
 // What the request names that is not of the group (a text for the 404), or null when everything is of the group
-export const groupOwnershipProblem = async (req: OwnershipRequest, groupId: number): Promise<string | null> => {
-	const checks: { kind: ItemKind; column: string; value: string | number; shown: string }[] = [];
+export const groupOwnershipProblem = async (req: OwnershipRequest, groupId: Id): Promise<string | null> => {
+	const checks: { kind: ItemKind; column: string; value: string; shown: string }[] = [];
 	for (const [param, kind] of Object.entries(ID_PARAMS)) {
 		const value = req.params[param];
 		if (value === undefined) continue;
-		// (a controller could read "12abc" as 12)
 		if (!isId(value)) return `The ${KIND_TEXT[kind]} with id ${value} was not found in this group`;
-		checks.push({ kind, column: "id", value: Number(value), shown: `id ${value}` });
+		checks.push({ kind, column: "id", value, shown: `id ${value}` });
 	}
 	const routePath = typeof req.route?.path === "string" ? req.route.path : "";
 	const propKind = PROP_ROUTES[routePath];
 	const { propName, propValue } = req.params;
 	if (propKind && propName !== undefined && propValue !== undefined) {
 		const column = PROP_COLUMNS[propKind][propName];
-		if (column && (column !== "id" || isId(propValue))) {
-			checks.push({ kind: propKind, column, value: column === "id" ? Number(propValue) : propValue, shown: `${propName} ${propValue}` });
+		if (column) {
+			// (the database takes an id written in other ways, as in upper case: here there is only one)
+			if (column === "id" && !isId(propValue)) return `The ${KIND_TEXT[propKind]} with id ${propValue} was not found in this group`;
+			checks.push({ kind: propKind, column, value: propValue, shown: `${propName} ${propValue}` });
 		}
 	}
 	// the topic of a sensor (create, update)
 	const body = req.body as { topicId?: unknown } | undefined;
 	if (body && typeof body === "object" && body.topicId !== undefined && body.topicId !== null) {
-		const topicId = Number(body.topicId);
-		if (!Number.isSafeInteger(topicId)) return "The topic was not found";
+		const topicId = body.topicId;
+		if (!isId(topicId)) return "The topic was not found";
 		checks.push({ kind: "topic", column: "id", value: topicId, shown: `id ${topicId}` });
 	}
 	for (const check of checks) {

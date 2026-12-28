@@ -48,18 +48,18 @@ func (g geoStore) ListKeys(ctx context.Context, prefix string, limit int) ([]str
 }
 
 // SensorsInGroup asks admin_api for a group's sensors (agentdata.Source).
-func (fm *FlowsManager) SensorsInGroup(ctx context.Context, groupId int) ([]*common.Sensor, error) {
+func (fm *FlowsManager) SensorsInGroup(ctx context.Context, groupId string) ([]*common.Sensor, error) {
 	return fm.Admin.GetSensorsInGroup(ctx, groupId)
 }
 
 // AssetGraph asks admin_api for a group's asset graph (agentdata.Source).
-func (fm *FlowsManager) AssetGraph(ctx context.Context, groupId int) (*graphtext.Graph, error) {
+func (fm *FlowsManager) AssetGraph(ctx context.Context, groupId string) (*graphtext.Graph, error) {
 	return fm.Admin.GetAssetGraph(ctx, groupId)
 }
 
 // AgentDataAccess returns the endpoint and the digital twin's token for its
 // sensor_history and asset_state MCP servers.
-func (fm *FlowsManager) AgentDataAccess(groupId, digitalTwinId int) (url string, token string, ok bool) {
+func (fm *FlowsManager) AgentDataAccess(groupId, digitalTwinId string) (url string, token string, ok bool) {
 	if fm.AgentData == nil {
 		return "", "", false
 	}
@@ -68,7 +68,7 @@ func (fm *FlowsManager) AgentDataAccess(groupId, digitalTwinId int) (url string,
 
 // PeekAgentChart is a chart drawn for the digital twin, which stays to be
 // taken (TakeAgentChart).
-func (fm *FlowsManager) PeekAgentChart(digitalTwinId int, chartId string) (common.ChatChart, bool) {
+func (fm *FlowsManager) PeekAgentChart(digitalTwinId string, chartId string) (common.ChatChart, bool) {
 	if fm.AgentData == nil {
 		return common.ChatChart{}, false
 	}
@@ -77,7 +77,7 @@ func (fm *FlowsManager) PeekAgentChart(digitalTwinId int, chartId string) (commo
 
 // TakeAgentChart gives an AiAgent node a chart drawn for its digital twin
 // by the sensor-chart tool, once.
-func (fm *FlowsManager) TakeAgentChart(digitalTwinId int, chartId string) (common.ChatChart, bool) {
+func (fm *FlowsManager) TakeAgentChart(digitalTwinId string, chartId string) (common.ChatChart, bool) {
 	if fm.AgentData == nil {
 		return common.ChatChart{}, false
 	}
@@ -86,14 +86,14 @@ func (fm *FlowsManager) TakeAgentChart(digitalTwinId int, chartId string) (commo
 
 // DrawAgentChart draws a chart for an AiAgent node's own tools.
 // KeepAgentImage: see common.Manager.
-func (fm *FlowsManager) KeepAgentImage(digitalTwinId int, image common.ChatChart) (string, error) {
+func (fm *FlowsManager) KeepAgentImage(digitalTwinId string, image common.ChatChart) (string, error) {
 	if fm.AgentData == nil {
 		return "", errors.New("the agents' charts are not available")
 	}
 	return fm.AgentData.KeepImage(digitalTwinId, image)
 }
 
-func (fm *FlowsManager) DrawAgentChart(digitalTwinId int, chart common.XYChart) (string, error) {
+func (fm *FlowsManager) DrawAgentChart(digitalTwinId string, chart common.XYChart) (string, error) {
 	if fm.AgentData == nil {
 		return "", errors.New("the agents' charts are not available")
 	}

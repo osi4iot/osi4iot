@@ -7,16 +7,16 @@ import {
 
 export const initialState = {
     groupsManagedOptionToShow: GROUPS_MANAGED_OPTIONS.TABLE,
-    groupManagedIdToCreateGroupMembers: 0,
-    groupManagedIdToRemoveAllGroupMembers: 0,
+    groupManagedIdToCreateGroupMembers: "",
+    groupManagedIdToRemoveAllGroupMembers: "",
     groupManagedRowIndex: 0,
-    groupManagedIdToEdit: 0,
-    groupManagedBuildingId: 0,
+    groupManagedIdToEdit: "",
+    groupManagedBuildingId: "",
     groupManagedInputFormData: {
-        groupId: 0,
+        groupId: "",
         name: "",
         acronym: "",
-        orgId: 0,
+        orgId: "",
         natsAccessControl: "Pub & Sub",
         telegramInvitationLink: "",
         telegramChatId: "",

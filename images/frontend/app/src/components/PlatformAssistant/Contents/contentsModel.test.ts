@@ -14,17 +14,17 @@ const node = (nodeUid: string, kind: GraphNode["kind"], name: string, parentUid:
 
 // a course in folders of the group, a topic outside them, a physical machine and a control room
 const graph: AssetGraph = {
-    groupId: 4,
+    groupId: "4",
     nodes: [
         node("nd_course", "folder", "Structures II", null),
         node("nd_dyn", "folder", "Dynamics", "nd_course"),
         node("nd_empty", "folder", "Statics", "nd_course", { position: 1 }),
-        node("nd_modal", "asset", "Modal analysis", "nd_dyn", { nature: "conceptual", assetId: 11, digitalTwinIds: [5] }),
+        node("nd_modal", "asset", "Modal analysis", "nd_dyn", { nature: "conceptual", assetId: "11", digitalTwinIds: ["5"] }),
         node("nd_cases", "folder", "Cases", "nd_modal"),
-        node("nd_bridge", "asset", "Footbridge", "nd_cases", { nature: "conceptual", assetId: 12, isSubasset: true }),
-        node("nd_energy", "asset", "Potential energy", null, { nature: "conceptual", assetId: 13, position: 1 }),
-        node("nd_table", "asset", "Shaking table", null, { assetId: 14, position: 2 }),
-        node("nd_room", "asset", "Course room", "nd_course", { assetId: 15, context: "group", position: 2 }),
+        node("nd_bridge", "asset", "Footbridge", "nd_cases", { nature: "conceptual", assetId: "12", isSubasset: true }),
+        node("nd_energy", "asset", "Potential energy", null, { nature: "conceptual", assetId: "13", position: 1 }),
+        node("nd_table", "asset", "Shaking table", null, { assetId: "14", position: 2 }),
+        node("nd_room", "asset", "Course room", "nd_course", { assetId: "15", context: "group", position: 2 }),
     ],
     edges: [],
 };
@@ -32,15 +32,15 @@ const graph: AssetGraph = {
 describe("the Contents view", () => {
     const tree = buildContents(
         [
-            { id: 4, name: "Civil engineering" },
-            { id: 5, name: "Plant" },
-            { id: 6, name: "Physics" },
+            { id: "4", name: "Civil engineering" },
+            { id: "5", name: "Plant" },
+            { id: "6", name: "Physics" },
         ],
-        new Map([[4, graph]]),
+        new Map([["4", graph]]),
         [
-            { id: 30, groupId: 5, description: "Pump", assetUid: "a30" },
-            { id: 31, groupId: 6, description: "Optics", assetUid: "a31", nature: "conceptual" },
-            { id: 32, groupId: 6, description: "Lens case", assetUid: "a32", nature: "conceptual", parentAssetId: 31 },
+            { id: "30", groupId: "5", description: "Pump", assetUid: "a30" },
+            { id: "31", groupId: "6", description: "Optics", assetUid: "a31", nature: "conceptual" },
+            { id: "32", groupId: "6", description: "Lens case", assetUid: "a32", nature: "conceptual", parentAssetId: "31" },
         ],
     );
 
@@ -58,7 +58,7 @@ describe("the Contents view", () => {
             "0:Physics",
         ]);
         expect(rows[5].node.isSubasset).toBe(true);
-        expect(rows[3].node.assetId).toBe(11);
+        expect(rows[3].node.assetId).toBe("11");
     });
 
     it("closes what is not expanded and opens what matches a search", () => {

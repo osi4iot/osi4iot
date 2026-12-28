@@ -185,12 +185,12 @@ func TestChart(t *testing.T) {
 		w.Write([]byte(`{"chart_id":"chart_0123456789abcdef01234567"}`))
 	}))
 	defer srv.Close()
-	cfg.dataURL, cfg.token, cfg.groupID, cfg.dtID = srv.URL+"/v1/agentdata", "tok", 2, 3
+	cfg.dataURL, cfg.token, cfg.groupID, cfg.dtID = srv.URL+"/v1/agentdata", "tok", "2", "3"
 	out, isErr := call(t, handleChart, map[string]any{"table": xlsx, "sql": `SELECT Fecha, "Temperatura (°C)" FROM data ORDER BY 1`, "title": "T"})
 	if isErr || !strings.Contains(out, "chart_0123456789abcdef01234567") {
 		t.Fatalf("chart:\n%s", out)
 	}
-	if got["token"] != "tok" || got["group_id"] != float64(2) || got["x_time"] != true || len(got["x"].([]any)) != 3 {
+	if got["token"] != "tok" || got["group_id"] != "2" || got["x_time"] != true || len(got["x"].([]any)) != 3 {
 		t.Errorf("request: %v", got)
 	}
 	series := got["series"].([]any)[0].(map[string]any)

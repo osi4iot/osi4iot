@@ -1,13 +1,15 @@
-import { IsNumber, IsString, IsEmail, Matches, IsOptional } from "class-validator";
+import { IsId } from "../../../utils/validators/isId";
+import type { Id } from "../../../types/id";
+import { IsString, IsEmail, Matches, IsOptional } from "class-validator";
 import { IsTimeZone } from "../../../utils/validators/isTimeZone";
 
 class UserProfileDto {
-	id?: number;
+	id?: Id;
 
 	name?: string;
 
-	@IsNumber()
-	public userId?: number;
+	@IsId()
+	public userId?: Id;
 
 	@IsString()
 	public firstName: string;

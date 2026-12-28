@@ -52,7 +52,7 @@ export const usePlatformTargets = (enabled = true, quiet = false): PlatformTarge
                     get("groups/user_managed"),
                     get("assets/user_managed"),
                 ])) as [ApprovalsDigitalTwin[], ApprovalsGroup[], ApprovalsAsset[]];
-                const topicsByGroup: Record<number, DigitalTwinMqttTopics> = {};
+                const topicsByGroup: Record<Id, DigitalTwinMqttTopics> = {};
                 await Promise.all(
                     groupsWithApprovalNodes(digitalTwins, [approvalNodesOfPipeline, alarmNodesOfPipeline]).map(async (groupId) => {
                         topicsByGroup[groupId] = await get(`digital_twin_mqtt_topics_in_group/${groupId}`);

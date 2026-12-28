@@ -54,9 +54,9 @@ export const SiteForm: FC<{
     site: IBuilding | null;
     // of a new one: those it may be of, and the one it is offered
     accounts?: IAccount[];
-    accountId?: number | null;
+    accountId?: Id | null;
     // accountId: that of a new site, when it was asked
-    onDone: (name: string, accountId?: number) => void;
+    onDone: (name: string, accountId?: Id) => void;
     onCancel: () => void;
 }> = ({ site, accounts = [], accountId, onDone, onCancel }) => {
     const { send } = useAdminApi();
@@ -103,7 +103,7 @@ export const SiteForm: FC<{
                     {accounts.length > 0 && (
                         <label>
                             Account
-                            <select value={account ?? ""} onChange={(e) => setAccount(Number(e.target.value))}>
+                            <select value={account ?? ""} onChange={(e) => setAccount(e.target.value)}>
                                 {account === undefined && <option value="">Choose the account</option>}
                                 {accounts.map((a) => (
                                     <option key={a.id} value={a.id}>

@@ -38,15 +38,15 @@ describe("Asset state panel view", () => {
     it("reads the state every 5 s and not while paused", async () => {
         vi.useFakeTimers();
         const load = vi.fn().mockResolvedValue(view);
-        const { rerender } = render(<AssetStatePanel panel={panel} groupId={1} digitalTwinId={2} load={load} />);
+        const { rerender } = render(<AssetStatePanel panel={panel} groupId="1" digitalTwinId="2" load={load} />);
         await act(async () => {});
         expect(load).toHaveBeenCalledTimes(1);
-        expect(load.mock.calls[0].slice(0, 2)).toEqual([1, 2]);
+        expect(load.mock.calls[0].slice(0, 2)).toEqual(["1", "2"]);
         await act(async () => {
             vi.advanceTimersByTime(5000);
         });
         expect(load).toHaveBeenCalledTimes(2);
-        rerender(<AssetStatePanel panel={panel} groupId={1} digitalTwinId={2} load={load} paused />);
+        rerender(<AssetStatePanel panel={panel} groupId="1" digitalTwinId="2" load={load} paused />);
         await act(async () => {
             vi.advanceTimersByTime(20000);
         });
@@ -64,7 +64,7 @@ describe("Asset state panel view", () => {
                 tell = null;
             };
         });
-        render(<AssetStatePanel panel={panel} groupId={1} digitalTwinId={2} load={load} live={{ groupUid: "g1", watch }} />);
+        render(<AssetStatePanel panel={panel} groupId="1" digitalTwinId="2" load={load} live={{ groupUid: "g1", watch }} />);
         await act(async () => {});
         // the asset is known after the first reading: then it listens to its subject
         expect(watch).toHaveBeenCalledWith("assetstate.Group_g1.Asset_a1", expect.any(Function));
@@ -83,7 +83,7 @@ describe("Asset state panel view", () => {
     it("edits the fields, colours and the minutes", async () => {
         const load = vi.fn().mockResolvedValue(view);
         const onApply = vi.fn();
-        render(<AssetStateEditor panel={panel} groupId={1} digitalTwinId={2} load={load} onApply={onApply} onDiscard={() => {}} />);
+        render(<AssetStateEditor panel={panel} groupId="1" digitalTwinId="2" load={load} onApply={onApply} onDiscard={() => {}} />);
         await act(async () => {});
         fireEvent.click(screen.getByText("Add colour"));
         fireEvent.change(screen.getByLabelText("Status 1"), { target: { value: "Running" } });

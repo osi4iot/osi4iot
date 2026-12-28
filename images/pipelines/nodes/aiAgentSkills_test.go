@@ -102,7 +102,7 @@ func TestSkillsFromBucket(t *testing.T) {
 		"platform:fem-analysis", "group:max-load", "group:broken", "group:fem-dup", "group:missing",
 	}})
 
-	objects, version, err := listChosenSkills(ctx, client, "bucket", 1, 2, refs)
+	objects, version, err := listChosenSkills(ctx, client, "bucket", "1", "2", refs)
 	if err != nil || version == "" {
 		t.Fatalf("list: %v %q", err, version)
 	}
@@ -136,7 +136,7 @@ func TestSkillsFromBucket(t *testing.T) {
 	fake.mu.Lock()
 	fake.objs["org_data/org_1/group_2/skills/max-load/SKILL.md"] = testSkillMd("max-load", "Pmax v2")
 	fake.mu.Unlock()
-	if _, v2, _ := listChosenSkills(ctx, client, "bucket", 1, 2, refs); v2 == version {
+	if _, v2, _ := listChosenSkills(ctx, client, "bucket", "1", "2", refs); v2 == version {
 		t.Fatalf("version unchanged after an edit")
 	}
 

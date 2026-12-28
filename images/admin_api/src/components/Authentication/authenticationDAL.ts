@@ -1,7 +1,8 @@
+import type { Id } from "../../types/id";
 import pool, { readQuery } from "../../config/dbconfig";
 import IRefreshToken from "./refreshToken.interface";
 
-export const insertRefreshToken = async (userId: number, refreshToken: string): Promise<void> => {
+export const insertRefreshToken = async (userId: Id, refreshToken: string): Promise<void> => {
 	await pool.query(`INSERT INTO platform.refresh_token (user_id, token, created, updated)
 					VALUES ($1, $2, NOW(), NOW())`,
 	[
@@ -31,7 +32,7 @@ export const deleteRefreshToken = async (refreshToken: string): Promise<string> 
 	else return "The indicated refresh token not exists";
 };
 
-export const deleteRefreshTokenById = async (refreshTokenId: number): Promise<string> => {
+export const deleteRefreshTokenById = async (refreshTokenId: Id): Promise<string> => {
 	const result = await pool.query(`DELETE FROM platform.refresh_token WHERE id = $1
 							RETURNING *`,
 	[refreshTokenId]);
@@ -40,7 +41,7 @@ export const deleteRefreshTokenById = async (refreshTokenId: number): Promise<st
 	else return "The indicated refresh token not exists";
 };
 
-export const deleteUserRefreshTokens = async (userId: number): Promise<string> => {
+export const deleteUserRefreshTokens = async (userId: Id): Promise<string> => {
 	const result = await pool.query(`DELETE FROM platform.refresh_token WHERE user_id = $1
 							RETURNING *`,
 	[userId]);
@@ -58,7 +59,7 @@ export const updateRefreshToken = async (oldRefreshToken: string, newRefreshToke
 	return result.rows.length !== 0;
 };
 
-export const getRefreshTokenByUserId = async (userId: number): Promise<IRefreshToken> => {
+export const getRefreshTokenByUserId = async (userId: Id): Promise<IRefreshToken> => {
 	const result = await readQuery(`SELECT id, user_id AS "userId", token,
 									AGE(NOW(), created) AS "createdAtAge",
 									AGE(NOW(), updated) AS "updatedAtAge"
@@ -67,10 +68,10 @@ export const getRefreshTokenByUserId = async (userId: number): Promise<IRefreshT
 };
 
 export const getAllRefreshTokens = async (): Promise<IRefreshToken[]> => {
-	const result = await readQuery(`SELECT id, user_id AS "userId", token,
-									AGE(NOW(), created) AS "createdAtAge",
-									AGE(NOW(), updated) AS "updatedAtAge"
-	 								FROM platform.refresh_token
-									ORDER BY id ASC, user_id ASC`);
+	const result = await readQuery(`SELECT r.id, r.user_id AS "userId", u.login AS "userName", r.token,
+									AGE(NOW(), r.created) AS "createdAtAge",
+									AGE(NOW(), r.updated) AS "updatedAtAge"
+									FROM platform.refresh_token r JOIN platform.user u ON u.id = r.user_id
+									ORDER BY r.id ASC`);
 	return result.rows as IRefreshToken[];
 }

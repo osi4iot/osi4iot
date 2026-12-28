@@ -1,3 +1,4 @@
+import type { Id } from "../../types/id";
 import pool from "../../config/dbconfig";
 import { iconProblem } from "../../utils/svgIcon";
 import IAsset from "../asset/asset.interface";
@@ -54,7 +55,7 @@ export const twinFilePath = (value: unknown): string | null => {
 
 const str = (v: unknown, max = 255): string => (typeof v === "string" ? v.slice(0, max) : "");
 
-export const exportAsset = async (groupId: number, asset: IAsset, twin: IDigitalTwin): Promise<IAssetFile> => {
+export const exportAsset = async (groupId: Id, asset: IAsset, twin: IDigitalTwin): Promise<IAssetFile> => {
 	const look = await pool.query<{ iconSvgString: string | null; markerSvgString: string | null }>(
 		`SELECT icon_svg_string AS "iconSvgString", marker_svg_string AS "markerSvgString" FROM platform.asset WHERE id = $1`,
 		[asset.id]
@@ -78,8 +79,8 @@ export const exportAsset = async (groupId: number, asset: IAsset, twin: IDigital
 			iconRadio: asset.iconRadio,
 			iconSizeFactor: asset.iconSizeFactor,
 		},
-		structure: await structureOfAsset(groupId, Number(asset.id)),
-		twin: await readTwin(Number(twin.id)),
+		structure: await structureOfAsset(groupId, asset.id),
+		twin: await readTwin(twin.id),
 		files,
 	};
 };

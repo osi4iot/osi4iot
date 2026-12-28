@@ -1,5 +1,6 @@
+import { newRouter } from "../../types/id";
 import { announceAssetGraph } from "../assetGraph/assetGraphDAL";
-import { Router, NextFunction, Response } from "express";
+import { NextFunction, Response } from "express";
 import IController from "../../interfaces/controller.interface";
 import validationMiddleware from "../../middleware/validation.middleware";
 import { basicGroupAdminAuth, organizationAdminAuth, userAuth, groupViewerAuth, groupEditorAuth } from "../../middleware/auth.middleware";
@@ -45,7 +46,7 @@ const takeMessageSchema = (topicData: { messageSchema?: string; payloadJsonSchem
 class TopicController implements IController {
 	public path = "/topic";
 
-	public router = Router();
+	public router = newRouter();
 
 	constructor() {
 		this.initializeRoutes();
@@ -217,13 +218,13 @@ class TopicController implements IController {
 		try {
 			const { topicId } = req.params;
 			const topic = await getTopicByProp("id", topicId);
-			if (!topic || Number(topic.groupId) !== Number(req.group.id)) {
+			if (!topic || topic.groupId !== req.group.id) {
 				throw new ItemNotFoundException(req, res, "The topic", "id", topicId);
 			}
 			// anyone: confirming the loss of its stored measurements (a topic holds no expensive resources)
-			await checkDeletion(req, res, "this topic", noExpensiveResources, () => topicOfId(Number(topicId)));
-			await deleteTopicById(req.group.id, parseInt(topicId, 10));
-			await announceAssetGraph(Number(req.group.id));
+			await checkDeletion(req, res, "this topic", noExpensiveResources, () => topicOfId(topicId));
+			await deleteTopicById(req.group.id, topicId);
+			await announceAssetGraph(req.group.id);
 			const message = { message: "Topic deleted successfully" }
 			res.status(200).json(message);
 		} catch (error) {
@@ -241,7 +242,7 @@ class TopicController implements IController {
 			const { topicId } = req.params;
 			const groupId = req.group.id;
 			const topic = await getTopicByProp("id", topicId);
-			if (!topic || Number(topic.groupId) !== Number(req.group.id)) {
+			if (!topic || topic.groupId !== req.group.id) {
 				throw new ItemNotFoundException(req, res, "The topic", "id", topicId);
 			}
 			takeMessageSchema(topicData);
@@ -251,7 +252,7 @@ class TopicController implements IController {
 				if (error) throw new InvalidPropValueException(req, res, error);
 			}
 			const topicUpdate = { ...topic, ...topicData };
-			await updateTopicById(groupId, parseInt(topicId, 10), topicUpdate);
+			await updateTopicById(groupId, topicId, topicUpdate);
 			const message = { message: "Topic updated successfully" }
 			res.status(200).json(message);
 		} catch (error) {
@@ -271,8 +272,8 @@ class TopicController implements IController {
 			const newTopicUid = await changeTopicUidByUid(topic);
 			await updateMeasurementsTopicByTopic(topic, newTopicUid)
 			// pipelines listens on the new subject, and the open graphs read it again
-			await announceTopicUpdate(Number(req.group.id), topic.id);
-			await announceAssetGraph(Number(req.group.id));
+			await announceTopicUpdate(req.group.id, topic.id);
+			await announceAssetGraph(req.group.id);
 			const message = { newTopicUid };
 			res.status(200).json(message);
 		} catch (error) {

@@ -3,6 +3,7 @@
 // platform.fem_job until the dispatcher (femJobDispatcher.ts) publishes it in the stream FEM_JOBS, which fem_runner
 // creates (a platform without fem_runner refuses the jobs). The replicas tell what happens in FEM_JOB_EVENTS
 // (femJobEvents.ts).
+import { type Id, isId } from "../../types/id";
 import { createHash, randomBytes } from "crypto";
 import { zstdCompressSync } from "zlib";
 import { PutObjectCommand } from "@aws-sdk/client-s3";
@@ -37,7 +38,7 @@ export const FEM_JOB_MAX_INPUT_BYTES = 256 * 1024 * 1024;
 export const FEM_JOB_MAX_SECONDS = 30 * 24 * 3600;
 
 // The folder of a job in the bucket: input.json.zst, and its results under out/
-export const femJobFolder = (orgId: number, groupId: number, jobId: string): string =>
+export const femJobFolder = (orgId: Id, groupId: Id, jobId: string): string =>
 	`org_data/org_${orgId}/group_${groupId}/femJobs/${jobId}`;
 
 export const newFemJobId = (): string => {
@@ -74,7 +75,7 @@ export interface IFemJobRequest {
 	wind?: Record<string, unknown>; // wind: the model of the package wind (fem_go_lib)
 	cfd?: Record<string, unknown>; // cfd_wind: the model of the package cfd (fem_go_lib): its cases and times
 	geo?: Record<string, unknown>; // flood, wind, cfd_wind: the name, grid and start of its geo sets
-	digitalTwinId: number | null;
+	digitalTwinId: Id | null;
 	slide: string; // "": the results stay in the folder of the job
 	fem: string;
 	maxSeconds: number; // 0: that of the pool
@@ -158,11 +159,10 @@ export const readFemJobRequest = (body: unknown, trusted: boolean, userName: str
 	if (body.viewer !== undefined && (!isObject(body.viewer) || kind === "solve")) {
 		return "viewer is the options of the export to the viewer (an object), not for the kind solve";
 	}
-	let digitalTwinId: number | null = null;
+	let digitalTwinId: Id | null = null;
 	if (body.digitalTwinId !== undefined && body.digitalTwinId !== null) {
-		if (!Number.isSafeInteger(body.digitalTwinId) || (body.digitalTwinId as number) <= 0)
-			return "digitalTwinId must be the id of a digital twin";
-		digitalTwinId = body.digitalTwinId as number;
+		if (!isId(body.digitalTwinId)) return "digitalTwinId must be the id of a digital twin";
+		digitalTwinId = body.digitalTwinId;
 	}
 	let slide = "";
 	if (body.slide !== undefined) {
@@ -244,7 +244,7 @@ export class FemJobRefused extends Error {
 
 // The folder of the cases of CFD of a digital twin (or of a group, for a job without one), which the replicas of CFD
 // keep by the key of their buildings and grid: removed with the digital twin
-export const cfdCacheFolder = (orgId: number, groupId: number, digitalTwinId: number | null): string =>
+export const cfdCacheFolder = (orgId: Id, groupId: Id, digitalTwinId: Id | null): string =>
 	digitalTwinId === null
 		? `org_data/org_${orgId}/group_${groupId}/cfd_cache/`
 		: `org_data/org_${orgId}/group_${groupId}/digitalTwin_${digitalTwinId}/cfd_cache/`;
@@ -277,10 +277,10 @@ const femRunnerDeployed = async (): Promise<boolean> => {
 };
 
 export interface IFemJobTarget {
-	orgId: number;
-	groupId: number;
+	orgId: Id;
+	groupId: Id;
 	groupUid: string;
-	assetId: number | null;
+	assetId: Id | null;
 }
 
 // Submits a job: its id, or FemJobRefused.

@@ -20,11 +20,11 @@ export interface OrgPlaces {
 
 export interface MapPlaces {
     orgs: OrgPlaces[];
-    floorsOfGroup: Record<number, GroupFloor[]>;
+    floorsOfGroup: Record<Id, GroupFloor[]>;
 }
 
 const joined = (floors: GroupFloor[]): GroupFloor[] => {
-    const byId = new Map<number, GroupFloor>();
+    const byId = new Map<Id, GroupFloor>();
     for (const f of floors) {
         const had = byId.get(f.floor.id);
         const spaces = had ? [...had.spaces, ...f.spaces.filter((s) => !had.spaces.some((x) => x.id === s.id))] : f.spaces;
@@ -43,7 +43,7 @@ export const buildMapPlaces = (tables: {
 }): MapPlaces => {
     const { orgs, groups, rows, buildings: sites, floors, spaces } = tables;
     const tree = { sites, floors, spaces };
-    const byGroup: Record<number, GroupFloor[]> = {};
+    const byGroup: Record<Id, GroupFloor[]> = {};
     for (const g of groups) byGroup[g.id] = floorsOfGroup(rows.find((r) => r.groupId === g.id), sites, floors, spaces);
     return {
         floorsOfGroup: byGroup,
@@ -62,14 +62,14 @@ export const buildMapPlaces = (tables: {
     };
 };
 
-export const placesOfOrg = (places: MapPlaces, orgId: number | undefined): OrgPlaces | undefined => places.orgs.find((o) => o.org.id === orgId);
-export const floorsOfSite = (own: OrgPlaces | undefined, siteId: number | undefined): GroupFloor[] => own?.floors.filter((f) => f.site.id === siteId) ?? [];
+export const placesOfOrg = (places: MapPlaces, orgId: Id | undefined): OrgPlaces | undefined => places.orgs.find((o) => o.org.id === orgId);
+export const floorsOfSite = (own: OrgPlaces | undefined, siteId: Id | undefined): GroupFloor[] => own?.floors.filter((f) => f.site.id === siteId) ?? [];
 
 // Where an asset is seen. floorId null: in all the floors of its site
 export interface Spot {
-    siteId: number | null;
-    floorId: number | null;
-    spaceId: number | null;
+    siteId: Id | null;
+    floorId: Id | null;
+    spaceId: Id | null;
     // it moves and it is out of every site: it has a marker on the map
     outside: boolean;
 }
@@ -97,10 +97,10 @@ export const spotOf = (places: MapPlaces, asset: IAsset): Spot => {
     return { siteId: at.id, floorId: floor.floor.id, spaceId: placeIn(floor, { latitude, longitude })?.spaceId ?? null, outside: false };
 };
 
-export type Spots = Record<number, Spot>;
+export type Spots = Record<Id, Spot>;
 export const spotsOf = (places: MapPlaces, assets: IAsset[]): Spots => Object.fromEntries(assets.map((a) => [a.id, spotOf(places, a)]));
 
-export const seenInFloor = (spot: Spot | undefined, floor: { id: number; buildingId: number }): boolean =>
+export const seenInFloor = (spot: Spot | undefined, floor: { id: Id; buildingId: Id }): boolean =>
     spot?.siteId === floor.buildingId && (spot.floorId === null || spot.floorId === floor.id);
 
 // the worst state of some assets
@@ -113,7 +113,7 @@ export const statusOfAssets = (assets: IAsset[], twins: IDigitalTwinState[], sen
 };
 
 // What is chosen when a site is: also its floor, if it has only one (a land)
-export const floorToEnter = (own: OrgPlaces | undefined, siteId: number | undefined): IFloor | null => {
+export const floorToEnter = (own: OrgPlaces | undefined, siteId: Id | undefined): IFloor | null => {
     const floors = floorsOfSite(own, siteId);
     return floors.length === 1 ? floors[0].floor : null;
 };
@@ -134,7 +134,7 @@ export const boundsOfAll = (bounds: (number[][] | null | undefined)[]): number[]
 // the organization
 export const boundsOfChoice = (
     places: MapPlaces,
-    choice: { orgId?: number; siteId?: number; floorId?: number; spaceId?: number; groupId?: number },
+    choice: { orgId?: Id; siteId?: Id; floorId?: Id; spaceId?: Id; groupId?: Id },
 ): number[][] | null => {
     const own = placesOfOrg(places, choice.orgId);
     const site = own?.sites.find((s) => s.id === choice.siteId);

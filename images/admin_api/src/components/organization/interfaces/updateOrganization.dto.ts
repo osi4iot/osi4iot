@@ -1,9 +1,11 @@
-import { IsInt, Matches, Max, Min, IsArray, IsBoolean, IsIn, IsNumber, IsOptional, IsString, ValidateIf } from "class-validator";
+import { IsId } from "../../../utils/validators/isId";
+import type { Id } from "../../../types/id";
+import { IsInt, Matches, Max, Min, IsArray, IsBoolean, IsIn, IsOptional, IsString, ValidateIf } from "class-validator";
 import { LLM_PROVIDER_TYPES } from "../llmModels";
 import { OrgRoleOption } from "./orgRoleOptions";
 
 class UpdateOrganizationDto {
-	id?: number;
+	id?: Id;
 
 	@IsString()
 	public name: string;
@@ -16,8 +18,8 @@ class UpdateOrganizationDto {
 
 	// (null: it has no site)
 	@ValidateIf((obj) => obj.buildingId !== null)
-	@IsNumber()
-	public buildingId: number | null;
+	@IsId()
+	public buildingId: Id | null;
 
 	@IsString()
 	public natsAccessControl: string;

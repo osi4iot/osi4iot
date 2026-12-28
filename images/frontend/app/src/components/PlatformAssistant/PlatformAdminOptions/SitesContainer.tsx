@@ -351,16 +351,16 @@ const SitesContainer: FC = () => {
     const accounts = useMemo(() => customerAccounts(allAccounts), [allAccounts]);
     const names = useMemo(() => accountNames(accounts), [accounts]);
     // the sites are always those of one account
-    const [accountChosen, setAccountId] = usePersistentState<number | null>(ACCOUNT_CHOSEN, null);
+    const [accountChosen, setAccountId] = usePersistentState<Id | null>(ACCOUNT_CHOSEN, null);
     const allSites = useTable("buildings") as IBuilding[];
     const accountId = (accounts.find((a) => a.id === accountChosen) ?? accounts[0])?.id;
     const sites = useMemo(() => allSites.filter((s) => s.accountId === accountId), [allSites, accountId]);
     const floors = useTable("floors") as IFloor[];
     const spaces = useTable("spaces") as ISpace[];
     const [search, setSearch] = useState("");
-    const [closed, setClosed] = useState<ReadonlySet<number>>(new Set());
-    const [chosen, setChosen] = useState<{ siteId: number; floorId: number | null } | null>(null);
-    const [spaceId, setSpaceId] = useState<number | null>(null);
+    const [closed, setClosed] = useState<ReadonlySet<Id>>(new Set());
+    const [chosen, setChosen] = useState<{ siteId: Id; floorId: Id | null } | null>(null);
+    const [spaceId, setSpaceId] = useState<Id | null>(null);
     const [panel, setPanel] = useState<Panel>(null);
     const [orgs, setOrgs] = useState<OrgSites[]>([]);
     // the site just made, chosen when the list has it
@@ -390,15 +390,15 @@ const SitesContainer: FC = () => {
     const selected = useMemo(() => new Set(spaceId === null ? [] : [spaceId]), [spaceId]);
     const siteSpaces = useMemo(() => spaces.filter((s) => s.buildingId === site?.id).length, [spaces, site]);
     const spacesOfFloor = useMemo(() => {
-        const n = new Map<number, number>();
+        const n = new Map<Id, number>();
         for (const s of spaces) n.set(s.floorId, (n.get(s.floorId) ?? 0) + 1);
         return n;
     }, [spaces]);
     const colors = useMemo(() => new Map(floorSpaces.map((s, i) => [s.id, spaceColor(i)])), [floorSpaces]);
-    const colorOfSpace = useCallback((id: number) => colors.get(id) ?? spaceColor(0), [colors]);
+    const colorOfSpace = useCallback((id: Id) => colors.get(id) ?? spaceColor(0), [colors]);
     const siteOrgs = orgs.filter((o) => site && o.buildingIds.includes(site.id));
 
-    const choose = (siteId: number, floorId: number | null) => {
+    const choose = (siteId: Id, floorId: Id | null) => {
         setChosen({ siteId, floorId });
         setSpaceId(null);
         setPanel(null);
@@ -408,7 +408,7 @@ const SitesContainer: FC = () => {
         setPanel(null);
         reloadAll();
     };
-    const rename = async (id: number, name: string): Promise<boolean> => {
+    const rename = async (id: Id, name: string): Promise<boolean> => {
         const answer = await send("patch", `building_space/${id}`, { name });
         if (answer.problem) toast.error(answer.problem);
         else reloadTable("spaces");
@@ -419,7 +419,7 @@ const SitesContainer: FC = () => {
         if (answer.problem) toast.error(answer.problem);
         else download(s.name, answer.data);
     };
-    const toggle = (id: number) =>
+    const toggle = (id: Id) =>
         setClosed((old) => {
             const next = new Set(old);
             if (!next.delete(id)) next.add(id);
@@ -439,7 +439,7 @@ const SitesContainer: FC = () => {
                         aria-label="Account"
                         value={accountId}
                         onChange={(e) => {
-                            setAccountId(Number(e.target.value));
+                            setAccountId(e.target.value);
                             setChosen(null);
                             setPanel(null);
                         }}

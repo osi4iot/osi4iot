@@ -55,7 +55,7 @@ describe("FEM jobs input", () => {
 });
 
 describe("FemJobsBlock", () => {
-    const slide = { groupId: 3, digitalTwinId: 7, slideId: "s1" };
+    const slide = { groupId: "3", digitalTwinId: "7", slideId: "s1" };
     const auth = { accessToken: "t", refreshToken: "r", authDispatch: () => {} };
     beforeEach(() => {
         Object.values(api).forEach((f) => f.mockReset());
@@ -71,7 +71,7 @@ describe("FemJobsBlock", () => {
         expect(screen.getAllByRole("button", { name: /Cancel the FEM job/ })).toHaveLength(1);
         api.listFemJobs.mockResolvedValue([job({ state: "cancelled" }), job({ id: "fj_done1234", state: "failed", error: "singular matrix" })]);
         await act(async () => fireEvent.click(screen.getByRole("button", { name: "Cancel the FEM job fj_abcdefgh" })));
-        expect(api.cancelFemJob).toHaveBeenCalledWith(3, "fj_abcdefgh", auth);
+        expect(api.cancelFemJob).toHaveBeenCalledWith("3", "fj_abcdefgh", auth);
         await waitFor(() => expect(screen.queryAllByRole("button", { name: /Cancel the FEM job/ })).toHaveLength(0));
 
         fireEvent.change(screen.getByLabelText("FEM model that takes the results"), { target: { value: "beam" } });

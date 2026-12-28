@@ -124,7 +124,7 @@ const Check: FC<{ mark: Mark; label: string; onToggle: () => void }> = ({ mark, 
 };
 
 const GroupPlacesField: FC<{
-    orgId: number;
+    orgId: Id;
     value: GroupPlaces;
     onChange: (value: GroupPlaces) => void;
     // what is in use in the places taken away: it is confirmed
@@ -136,10 +136,10 @@ const GroupPlacesField: FC<{
     const buildings = useTable("buildings") as IBuilding[];
     const floors = useTable("floors") as IFloor[];
     const spaces = useTable("spaces") as ISpace[];
-    const [siteIds, setSiteIds] = useState<number[] | null>(null);
+    const [siteIds, setSiteIds] = useState<Id[] | null>(null);
     useEffect(() => {
         let mounted = true;
-        void send<{ buildingIds: number[] }>("get", `organization_buildings/${orgId}`).then((answer) => {
+        void send<{ buildingIds: Id[] }>("get", `organization_buildings/${orgId}`).then((answer) => {
             if (!mounted) return;
             if (answer.problem) toast.error(answer.problem);
             setSiteIds(answer.data?.buildingIds ?? []);
@@ -160,7 +160,7 @@ const GroupPlacesField: FC<{
 
     const { mode, places } = value;
     // the floor of the plan: the one chosen, or the first one with something of the group
-    const [shownId, setShownId] = useState<number | null>(null);
+    const [shownId, setShownId] = useState<Id | null>(null);
     const shown =
         tree.floors.find((f) => f.id === shownId) ??
         tree.floors.find((f) => markOfFloor(tree, places, f) === "some") ??
@@ -168,8 +168,8 @@ const GroupPlacesField: FC<{
         tree.floors.find((f) => f.floorNumber === 0) ??
         tree.floors[0];
     const hasPlan = !!shown?.geoJsonData?.features?.length;
-    const [unfolded, setUnfolded] = useState<ReadonlySet<number>>(new Set());
-    const fold = (id: number) =>
+    const [unfolded, setUnfolded] = useState<ReadonlySet<Id>>(new Set());
+    const fold = (id: Id) =>
         setUnfolded((old) => {
             const next = new Set(old);
             if (!next.delete(id)) next.add(id);
@@ -179,7 +179,7 @@ const GroupPlacesField: FC<{
 
     const shownSpaces = useMemo(() => tree.spaces.filter((s) => s.floorId === shown?.id), [tree, shown]);
     const marked = useMemo(() => new Set(shownSpaces.filter((s) => mode === "all" || markOfSpace(places, s) === "all").map((s) => s.id)), [shownSpaces, places, mode]);
-    const clickSpace = (id: number) => {
+    const clickSpace = (id: Id) => {
         const space = shownSpaces.find((s) => s.id === id);
         if (space) change(toggleSpace(tree, places, space));
     };

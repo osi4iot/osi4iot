@@ -1,2 +1,2 @@
-docker buildx build --platform linux/amd64,linux/arm64 -t ghcr.io/osi4iot/postgres:14.6-alpine-2 --push .
+docker buildx build --platform linux/amd64,linux/arm64 -t ghcr.io/osi4iot/postgres:18.4-alpine-1 --push .
 docker buildx build --platform linux/amd64,linux/arm64 -t ghcr.io/osi4iot/postgres:latest --push .

@@ -1,3 +1,4 @@
+import type { Id } from "../../types/id";
 import pool, { readQuery } from "../../config/dbconfig";
 import natsClient from "../../config/natsConfig";
 import { IBucketFileInfoList } from "../digitalTwin/digitalTwinDAL";
@@ -79,7 +80,7 @@ export const getNumMLModels = async (): Promise<number> => {
 	return parseInt(result.rows[0].count, 10);
 };
 
-export const getMLModelsByGroupId = async (groupId: number): Promise<IMLModel[]> => {
+export const getMLModelsByGroupId = async (groupId: Id): Promise<IMLModel[]> => {
 	const response = await readQuery(
 		`SELECT platform.ml_model.id, platform.group.org_id AS "orgId",
 		platform.ml_model.group_id AS "groupId", platform.ml_model.description,
@@ -94,7 +95,7 @@ export const getMLModelsByGroupId = async (groupId: number): Promise<IMLModel[]>
 	return response.rows as IMLModel[];
 };
 
-export const getMLModelsByGroupsIdArray = async (groupsIdArray: number[]): Promise<IMLModel[]> => {
+export const getMLModelsByGroupsIdArray = async (groupsIdArray: Id[]): Promise<IMLModel[]> => {
 	const response = await readQuery(
 		`SELECT platform.ml_model.id, platform.group.org_id AS "orgId",
 		platform.ml_model.group_id AS "groupId", platform.ml_model.description,
@@ -102,24 +103,24 @@ export const getMLModelsByGroupsIdArray = async (groupsIdArray: number[]): Promi
 		platform.ml_model.created, platform.ml_model.updated
 		FROM platform.ml_model
 		INNER JOIN platform.group ON platform.ml_model.group_id = platform.group.id
-		WHERE platform.ml_model.group_id = ANY($1::bigint[])
+		WHERE platform.ml_model.group_id = ANY($1::uuid[])
 		ORDER BY platform.ml_model.id  ASC`,
 		[groupsIdArray]
 	);
 	return response.rows as IMLModel[];
 };
 
-export const getNumMLModelsByGroupsIdArray = async (groupsIdArray: number[]): Promise<number> => {
+export const getNumMLModelsByGroupsIdArray = async (groupsIdArray: Id[]): Promise<number> => {
 	const result = await readQuery(
 		`SELECT COUNT(*) FROM platform.ml_model
 		INNER JOIN platform.group ON platform.ml_model.group_id = platform.group.id
-		WHERE platform.ml_model.group_id = ANY($1::bigint[])`,
+		WHERE platform.ml_model.group_id = ANY($1::uuid[])`,
 		[groupsIdArray]
 	);
 	return parseInt(result.rows[0].count, 10);
 };
 
-export const getMLModelsByOrgId = async (orgId: number): Promise<IMLModel[]> => {
+export const getMLModelsByOrgId = async (orgId: Id): Promise<IMLModel[]> => {
 	const response = await readQuery(
 		`SELECT platform.ml_model.id, platform.group.org_id AS "orgId",
 		platform.ml_model.group_id AS "groupId", platform.ml_model.description,
@@ -135,6 +136,6 @@ export const getMLModelsByOrgId = async (orgId: number): Promise<IMLModel[]> => 
 };
 
 export interface IBucketMlModelFileInfoList {
-	mlModelId: number;
+	mlModelId: Id;
 	fileInfoList: IBucketFileInfoList[];
 }

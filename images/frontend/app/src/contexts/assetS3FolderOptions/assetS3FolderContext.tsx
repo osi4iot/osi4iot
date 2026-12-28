@@ -19,7 +19,7 @@ export const useAssetS3FolderOptionToShow = (): string => {
 	return useAssetS3FolderStore((state) => state.assetS3FolderOptionToShow);
 }
 
-export const useAssetS3FoldersIdToEdit = (): number => {
+export const useAssetS3FoldersIdToEdit = (): Id => {
 	return useAssetS3FolderStore((state) => state.assetS3FolderIdToEdit);
 }
 

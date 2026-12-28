@@ -34,9 +34,9 @@ import (
 
 type S3StorageParams struct {
 	Action        string
-	OrgId         int
-	AssetId       int
-	GroupId       int
+	OrgId         string
+	AssetId       string
+	GroupId       string
 	GroupUid      string
 	FolderName    string
 	BucketName    string
@@ -110,17 +110,17 @@ func CreateS3StorageNode(node common.NodeData, fm common.Manager, p common.Pipel
 				fm.Log().Errorf("S3StorageNode %s: 'duckdbQuery' setting is required for Read action", node.NodeUid)
 				return nil, fmt.Errorf("duckdbQuery setting is required for Read action")
 			}
-			bucketPath = fmt.Sprintf("org_data/org_%d/group_%d/asset_%d", orgId, groupId, assetId)
+			bucketPath = fmt.Sprintf("org_data/org_%s/group_%s/asset_%s", orgId, groupId, assetId)
 		case "Insert":
 			parquetHistory, exists := availableFolders[folderName]
 			if !exists || len(parquetHistory) == 0 {
-				fm.Log().Errorf("S3StorageNode %s: folder '%s' not found for asset %d", node.NodeUid, folderName, assetId)
-				return nil, fmt.Errorf("folder '%s' not found for asset %d", folderName, assetId)
+				fm.Log().Errorf("S3StorageNode %s: folder '%s' not found for asset %s", node.NodeUid, folderName, assetId)
+				return nil, fmt.Errorf("folder '%s' not found for asset %s", folderName, assetId)
 			}
 			currentSchema := parquetHistory[len(parquetHistory)-1]
 			parquetSchema = currentSchema.Schema
 			version = currentSchema.Version
-			bucketPath = fmt.Sprintf("org_data/org_%d/group_%d/asset_%d/folder=%s/version=%d", orgId, groupId, assetId, folderName, version)
+			bucketPath = fmt.Sprintf("org_data/org_%s/group_%s/asset_%s/folder=%s/version=%d", orgId, groupId, assetId, folderName, version)
 		}
 	}
 
@@ -220,7 +220,7 @@ func (n *S3StorageNode) processInsertQuery(msg common.Message, params S3StorageP
 
 	// 2. Write temporary Parquet file
 	now := time.Now().UTC()
-	tmpFile := fmt.Sprintf("/tmp/%s_%d_%d.parquet", params.GroupUid, params.AssetId, now.Unix())
+	tmpFile := fmt.Sprintf("/tmp/%s_%s_%d.parquet", params.GroupUid, params.AssetId, now.Unix())
 	if err := utils.WriteParquet(params.ParquetSchema, rows, tmpFile); err != nil {
 		log.Errorf("Error writing Parquet file in S3StorageNode %s: %v", n.NodeUid, err)
 		return fmt.Errorf("error writing parquet file: %w", err)
@@ -240,7 +240,7 @@ func (n *S3StorageNode) processInsertQuery(msg common.Message, params S3StorageP
 	}
 
 	// 5. ← Sincronizar stats en Postgres
-	var s3FolderRowID int
+	var s3FolderRowID string
 	for _, schema := range n.AvailableFolders[params.FolderName] {
 		if schema.IsCurrent {
 			s3FolderRowID = schema.S3FolderRowID
@@ -258,9 +258,9 @@ func (n *S3StorageNode) processInsertQuery(msg common.Message, params S3StorageP
 			n.Fm.GetS3Client(), // *s3.Client
 			params.BucketName,
 			s3FolderRowID,
-			int64(params.OrgId),
-			int64(params.GroupId),
-			int64(params.AssetId),
+			params.OrgId,
+			params.GroupId,
+			params.AssetId,
 			params.FolderName,
 			params.Version,
 			schemaJSON,
@@ -341,9 +341,9 @@ func (n *S3StorageNode) extractParamsFromPayload(msg common.Message) (S3StorageP
 		if !ok {
 			return S3StorageParams{}, fmt.Errorf("'s3Storage' does not contain valid 'duckdbQuery' field for Read action")
 		}
-		bucketPath := fmt.Sprintf("org_data/org_%d/group_%d/asset_%d", n.Params.OrgId, n.Params.GroupId, n.Params.AssetId)
-		if n.Params.OrgId == 0 || n.Params.GroupId == 0 || n.Params.AssetId == 0 {
-			return S3StorageParams{}, fmt.Errorf("invalid IDs for bucket path: orgId=%d groupId=%d assetId=%d", n.Params.OrgId, n.Params.GroupId, n.Params.AssetId)
+		bucketPath := fmt.Sprintf("org_data/org_%s/group_%s/asset_%s", n.Params.OrgId, n.Params.GroupId, n.Params.AssetId)
+		if n.Params.OrgId == "" || n.Params.GroupId == "" || n.Params.AssetId == "" {
+			return S3StorageParams{}, fmt.Errorf("invalid IDs for bucket path: orgId=%s groupId=%s assetId=%s", n.Params.OrgId, n.Params.GroupId, n.Params.AssetId)
 		}
 		params.DuckdbQuery = duckdbQuery
 		params.BucketPath = bucketPath
@@ -356,12 +356,12 @@ func (n *S3StorageNode) extractParamsFromPayload(msg common.Message) (S3StorageP
 
 		parquetHistory, exists := n.AvailableFolders[folderName]
 		if !exists || len(parquetHistory) == 0 {
-			return S3StorageParams{}, fmt.Errorf("folder '%s' not found for asset %d", folderName, n.Params.AssetId)
+			return S3StorageParams{}, fmt.Errorf("folder '%s' not found for asset %s", folderName, n.Params.AssetId)
 		}
 		currentSchema := parquetHistory[len(parquetHistory)-1]
 		params.ParquetSchema = currentSchema.Schema
 		params.Version = currentSchema.Version
-		params.BucketPath = fmt.Sprintf("org_data/org_%d/group_%d/asset_%d/folder=%s/version=%d", n.Params.OrgId, n.Params.GroupId, n.Params.AssetId, folderName, currentSchema.Version)
+		params.BucketPath = fmt.Sprintf("org_data/org_%s/group_%s/asset_%s/folder=%s/version=%d", n.Params.OrgId, n.Params.GroupId, n.Params.AssetId, folderName, currentSchema.Version)
 	}
 
 	return params, nil

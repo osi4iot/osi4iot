@@ -70,7 +70,7 @@ const Harness = ({
 
 describe("DigitalTwinSimulatorModal", () => {
     const format = {
-        temp: { label: "Temperature", units: "ºC", minValue: 0, maxValue: 50, defaultValue: 20, step: 0.5, topicId: 1 },
+        temp: { label: "Temperature", units: "ºC", minValue: 0, maxValue: 50, defaultValue: 20, step: 0.5, topicId: "1" },
     } as any;
 
     it("parte de los valores por defecto, los botones − / + avanzan un paso y Stop deja de simular", () => {

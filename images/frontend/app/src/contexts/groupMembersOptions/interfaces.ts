@@ -4,15 +4,15 @@ export interface GroupMembersDispatch {
 
 export interface GroupMembersContextProps {
 	groupMembersOptionToShow: string;
-	groupMemberGroupIdToEdit: number;
-	groupMemberUserIdToEdit: number;
+	groupMemberGroupIdToEdit: Id;
+	groupMemberUserIdToEdit: Id;
 	groupMemberRowIndexToEdit: number;
 }
 
 export interface GroupMembersActionPayload {
 	groupMembersOptionToShow: string;
-	groupMemberGroupIdToEdit: number;
-	groupMemberUserIdToEdit: number;
+	groupMemberGroupIdToEdit: Id;
+	groupMemberUserIdToEdit: Id;
 	groupMemberRowIndexToEdit: number;
 }
 
@@ -28,11 +28,11 @@ export interface IGroupMembersOptionToShow {
 }
 
 export interface IGroupMemberGroupIdToEdit {
-	groupMemberGroupIdToEdit: number;
+	groupMemberGroupIdToEdit: Id;
 }
 
 export interface IGroupMemberUserIdToEdit {
-	groupMemberUserIdToEdit: number;
+	groupMemberUserIdToEdit: Id;
 }
 
 export interface IGroupMemberRowIndexToEdit {

@@ -136,7 +136,7 @@ func (fm *FlowsManager) gpuAllowed(dt *common.DigitalTwin) bool {
 
 // groupGpuAllowed applies the GPU policy to a group (the knowledge bases'
 // embeddings): its organization AND the group must have gpuUsageEnabled.
-func (fm *FlowsManager) groupGpuAllowed(groupID int) bool {
+func (fm *FlowsManager) groupGpuAllowed(groupID string) bool {
 	group := fm.GetGroup(groupID)
 	if group == nil {
 		return false
@@ -198,7 +198,7 @@ func (fm *FlowsManager) dropLocalPipeline(ctx context.Context, dt *common.Digita
 // status queries in case no GPU replica exists at all.
 func (fm *FlowsManager) skipPipelineOnThisReplica(ctx context.Context, dt *common.DigitalTwin, announce bool) {
 	fm.dropLocalPipeline(ctx, dt)
-	fm.log.Infof("Digital twin %d requires GPU; replica %d has none (%s): pipeline not created here",
+	fm.log.Infof("Digital twin %s requires GPU; replica %d has none (%s): pipeline not created here",
 		dt.Id, fm.ReplicaIndex, fm.GpuReason)
 	dt.PipelineStatusSubscription = common.NewSubscriptionGroup(fm.setNoGpuStatusSubscription(ctx, dt)...)
 
@@ -237,13 +237,13 @@ func (fm *FlowsManager) setNoGpuStatusSubscription(ctx context.Context, dt *comm
 	}
 	sub, err := fm.NatsQueueSubscribe(subject, queueName, answer)
 	if err != nil {
-		fm.log.Errorf("Failed to subscribe no-GPU status handler for digital twin %d: %v", dt.Id, err)
+		fm.log.Errorf("Failed to subscribe no-GPU status handler for digital twin %s: %v", dt.Id, err)
 		return nil
 	}
 	// the viewers ask on their own copy of sim2state (a Viewer may not publish on the group's topic)
 	userSub, err := fm.NatsQueueSubscribe(utils.AllUsersChatSubject(subject), queueName, answer)
 	if err != nil {
-		fm.log.Errorf("Failed to subscribe the users' no-GPU status handler for digital twin %d: %v", dt.Id, err)
+		fm.log.Errorf("Failed to subscribe the users' no-GPU status handler for digital twin %s: %v", dt.Id, err)
 		return []*nats.Subscription{sub}
 	}
 	return []*nats.Subscription{sub, userSub}
@@ -293,7 +293,7 @@ func (fm *FlowsManager) dtSubject(dt *common.DigitalTwin, topicRef string) strin
 
 // ReconcilePipelineRequiresGpu makes this replica hold, or stop holding, the
 // pipeline of a digital twin whose PipelineRequiresGpu just changed.
-func (fm *FlowsManager) ReconcilePipelineRequiresGpu(ctx context.Context, digitalTwinId int) {
+func (fm *FlowsManager) ReconcilePipelineRequiresGpu(ctx context.Context, digitalTwinId string) {
 	dt := fm.GetDigitalTwin(digitalTwinId)
 	if dt == nil {
 		return
@@ -322,7 +322,7 @@ func (fm *FlowsManager) ReconcilePipelineRequiresGpu(ctx context.Context, digita
 	// so no "created" status and no reinitialization of shared state.
 	org := fm.GetOrg(dt.OrgId)
 	if org == nil {
-		fm.log.Errorf("Organization with ID %d not found for digital twin %d", dt.OrgId, dt.Id)
+		fm.log.Errorf("Organization with ID %s not found for digital twin %s", dt.OrgId, dt.Id)
 		return
 	}
 	pipeline := fm.createPipeline(ctx, dt, org, "update")
@@ -347,7 +347,7 @@ func (fm *FlowsManager) ApplyGpuPolicyChange(ctx context.Context, dts []*common.
 		if !dt.PipelineRequiresGpu && !pipelineHasMlModelNodes(dt) {
 			continue
 		}
-		fm.log.Infof("GPU policy changed for digital twin %d (allowed: %v): updating its pipeline",
+		fm.log.Infof("GPU policy changed for digital twin %s (allowed: %v): updating its pipeline",
 			dt.Id, fm.gpuAllowed(dt))
 		fm.UpdatePipelineInDigitalTwin(ctx, dt.Id)
 	}
@@ -367,7 +367,7 @@ func pipelineHasMlModelNodes(dt *common.DigitalTwin) bool {
 }
 
 // GetDigitalTwinsInGroup returns the digital twins of a group.
-func (fm *FlowsManager) GetDigitalTwinsInGroup(groupId int) []*common.DigitalTwin {
+func (fm *FlowsManager) GetDigitalTwinsInGroup(groupId string) []*common.DigitalTwin {
 	var dts []*common.DigitalTwin
 	fm.DigitalTwins.Range(func(key, value interface{}) bool {
 		if dt := value.(*common.DigitalTwin); dt.GroupId == groupId {

@@ -83,7 +83,7 @@ export const tilesOf = ([west, south, east, north]: Box, maxZoom: number): numbe
 export interface MapInput {
     name: string;
     // the id of a site, or BOX
-    area: number | typeof BOX;
+    area: Id | typeof BOX;
     margin: number | "";
     box: string;
     maxZoom: number | "";
@@ -92,7 +92,7 @@ export const BOX = "box";
 
 export const boxOfInput = (input: MapInput, sites: IBuilding[]): Box | null => {
     if (input.area === BOX) return boxOf(input.box);
-    const site = sites.find((s) => s.id === Number(input.area));
+    const site = sites.find((s) => s.id === input.area);
     const margin = Number(input.margin);
     return site && input.margin !== "" && margin >= 0 ? boxAround(site, margin) : null;
 };

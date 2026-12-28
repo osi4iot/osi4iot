@@ -17,7 +17,7 @@ import { AssetPlace, assetsOnPlan, centreOf, corridorOf, firstPlace, floorsOfGro
 import PositionMap from "./PositionMap";
 
 // the floors of a group, and where a new asset of it starts
-export const useGroupFloors = (groupId: number): { floors: GroupFloor[]; first: AssetPlace | null } => {
+export const useGroupFloors = (groupId: Id): { floors: GroupFloor[]; first: AssetPlace | null } => {
     const sites = useTable("buildings") as IBuilding[];
     const floors = useTable("floors") as IFloor[];
     const spaces = useTable("spaces") as ISpace[];
@@ -95,9 +95,9 @@ export interface Located {
 
 const AssetLocator: FC<{
     name: string;
-    orgId: number | undefined;
+    orgId: Id | undefined;
     // the asset changed: it is not among the others
-    assetId?: number;
+    assetId?: Id;
     floors: GroupFloor[];
     // without floors: the plan of the building, where it has a middle
     building?: IBuilding;
@@ -152,7 +152,7 @@ const AssetLocator: FC<{
         return allowed;
     };
     const chooseSpace = (f: GroupFloor, value: string) => {
-        const id = value === "" ? null : Number(value);
+        const id = value === "" ? null : value;
         setRefused(false);
         setDraft({ place: { floorId: f.floor.id, spaceId: id }, position: id === null ? corridorOf(f) : centreOf(f, id) });
     };
@@ -181,7 +181,7 @@ const AssetLocator: FC<{
             {current && (
                 <label>
                     Site
-                    <select value={out ? "out" : current.site.id} onChange={(e) => go(floors.find((f) => f.site.id === Number(e.target.value))!)}>
+                    <select value={out ? "out" : current.site.id} onChange={(e) => go(floors.find((f) => f.site.id === e.target.value)!)}>
                         {out && <option value="out" disabled>Out of the places of the group</option>}
                         {sites.map((s) => (
                             <option key={s.id} value={s.id}>
@@ -194,7 +194,7 @@ const AssetLocator: FC<{
             {current && (
                 <label>
                     Floor
-                    <select value={out ? "out" : current.floor.id} onChange={(e) => go(floors.find((f) => f.floor.id === Number(e.target.value))!)}>
+                    <select value={out ? "out" : current.floor.id} onChange={(e) => go(floors.find((f) => f.floor.id === e.target.value)!)}>
                         {out && <option value="out" disabled>Out of the places of the group</option>}
                         {siblings.map((f) => (
                             <option key={f.floor.id} value={f.floor.id}>

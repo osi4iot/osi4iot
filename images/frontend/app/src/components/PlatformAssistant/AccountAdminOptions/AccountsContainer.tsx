@@ -66,7 +66,7 @@ const AccountForm: FC<{ account: IAccount | null; onDone: () => void }> = ({ acc
 const AccountsContainer: FC<{ accounts: IAccount[]; ofPlatform?: boolean }> = ({ accounts, ofPlatform = false }) => {
     const navigate = useNavigate();
     const [form, setForm] = useState<{ account: IAccount | null } | null>(null);
-    const [, setChosen] = usePersistentState<number | null>(ACCOUNT_CHOSEN, null);
+    const [, setChosen] = usePersistentState<Id | null>(ACCOUNT_CHOSEN, null);
     const [, setSection] = usePersistentState<string>("account.optionToShow", ACCOUNT_ADMIN_OPTIONS.ACCOUNTS_MANAGED);
 
     const card = useCallback(

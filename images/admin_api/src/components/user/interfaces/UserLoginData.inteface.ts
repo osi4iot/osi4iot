@@ -1,5 +1,6 @@
+import type { Id } from "../../../types/id";
 export default interface IUserLoginData {
-	id: number;
+	id: Id;
 	login: string;
 	email: string;
 	passwordHash: string;

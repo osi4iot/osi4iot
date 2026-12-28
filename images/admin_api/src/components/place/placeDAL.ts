@@ -5,7 +5,8 @@
 // The spaces are the features of the GeoJSON of their floor, after the first one (its outline): the floor keeps its file
 // and each space its shape, its name and its place in the file (feature_index). The group's floor_number, feature_index
 // and outer_bounds, which the pages and services of before read, follow its places.
-import { nanoid } from "nanoid";
+import { newUid } from "../../utils/uid";
+import { type Id, isId } from "../../types/id";
 import { PoolClient } from "pg";
 import pool, { readQuery } from "../../config/dbconfig";
 import { logger } from "../../config/winston";
@@ -35,10 +36,10 @@ export class PlaceRefused extends Error {
 }
 
 export interface ISpace {
-	id: number;
+	id: Id;
 	spaceUid: string;
-	floorId: number;
-	buildingId: number;
+	floorId: Id;
+	buildingId: Id;
 	floorNumber: number;
 	name: string;
 	featureIndex: number;
@@ -47,9 +48,9 @@ export interface ISpace {
 }
 
 export interface IGroupPlace {
-	buildingId?: number;
-	floorId?: number;
-	spaceId?: number;
+	buildingId?: Id;
+	floorId?: Id;
+	spaceId?: Id;
 }
 
 export interface IGroupPlaces {
@@ -87,11 +88,11 @@ const SPACE_COLUMNS = `s.id, s.space_uid AS "spaceUid", s.floor_id AS "floorId",
 
 // the spaces of some organizations; null: all
 // of the sites of those organizations, and of all the sites of those accounts (null: all the spaces)
-export const getSpaces = async (orgIds: number[] | null, accountIds: number[] = []): Promise<ISpace[]> => {
+export const getSpaces = async (orgIds: Id[] | null, accountIds: Id[] = []): Promise<ISpace[]> => {
 	const result = await readQuery(
 		`SELECT ${SPACE_COLUMNS} FROM platform.space s JOIN platform.floor f ON f.id = s.floor_id
-		WHERE $1::bigint[] IS NULL OR f.building_id IN (SELECT building_id FROM platform.org_building WHERE org_id = ANY($1::bigint[]))
-			OR s.account_id = ANY($2::bigint[])
+		WHERE $1::uuid[] IS NULL OR f.building_id IN (SELECT building_id FROM platform.org_building WHERE org_id = ANY($1::uuid[]))
+			OR s.account_id = ANY($2::uuid[])
 		ORDER BY f.building_id, f.floor_number, s.feature_index`,
 		[orgIds, accountIds]
 	);
@@ -99,19 +100,19 @@ export const getSpaces = async (orgIds: number[] | null, accountIds: number[] = 
 };
 
 // the groups that have a space by itself and the assets that are in it, by space
-const usesOfSpaces = async (client: PoolClient, spaceIds: number[]) => {
-	const groups = await client.query<{ id: number; name: string }>(
+const usesOfSpaces = async (client: PoolClient, spaceIds: Id[]) => {
+	const groups = await client.query<{ id: Id; name: string }>(
 		`SELECT p.space_id AS id, g.name FROM platform.group_place p JOIN platform.group g ON g.id = p.group_id
-		WHERE p.space_id = ANY($1::int[]) ORDER BY g.name`,
+		WHERE p.space_id = ANY($1::uuid[]) ORDER BY g.name`,
 		[spaceIds]
 	);
-	const assets = await client.query<{ id: number; name: string }>(
-		`SELECT space_id AS id, description AS name FROM platform.asset WHERE space_id = ANY($1::int[]) ORDER BY description`,
+	const assets = await client.query<{ id: Id; name: string }>(
+		`SELECT space_id AS id, description AS name FROM platform.asset WHERE space_id = ANY($1::uuid[]) ORDER BY description`,
 		[spaceIds]
 	);
-	return (id: number) => ({
-		groups: groups.rows.filter((r) => Number(r.id) === id).map((r) => r.name),
-		assets: assets.rows.filter((r) => Number(r.id) === id).map((r) => r.name),
+	return (id: Id) => ({
+		groups: groups.rows.filter((r) => r.id === id).map((r) => r.name),
+		assets: assets.rows.filter((r) => r.id === id).map((r) => r.name),
 	});
 };
 
@@ -129,12 +130,12 @@ const usedText = (what: string, groups: string[], assets: string[]): string =>
 // groups and assets. One that goes away with groups or assets in it is refused unless confirmed.
 const syncSpaces = async (
 	client: PoolClient,
-	floorId: number,
+	floorId: Id,
 	features: IFeature[],
 	confirm: boolean
 ): Promise<Pick<IFloorReport, "kept" | "added" | "removed">> => {
 	const existing = (
-		await client.query<{ id: number; uid: string; name: string; geometry: IGeometry }>(
+		await client.query<{ id: Id; uid: string; name: string; geometry: IGeometry }>(
 			`SELECT id, space_uid AS uid, name, geometry FROM platform.space WHERE floor_id = $1 ORDER BY feature_index`,
 			[floorId]
 		)
@@ -152,14 +153,14 @@ const syncSpaces = async (
 			`These spaces are not in the new file and are in use: ${used.map((s) => usedText(s.name, s.groups, s.assets)).join(". ")}`
 		);
 	}
-	await client.query(`DELETE FROM platform.space WHERE id = ANY($1::int[])`, [gone.map((s) => s.id)]);
+	await client.query(`DELETE FROM platform.space WHERE id = ANY($1::uuid[])`, [gone.map((s) => s.id)]);
 	for (const [i, f] of found.entries()) {
 		const values = [names[i], i + 1, JSON.stringify(f.geometry), boundsOf(f.geometry)];
 		if (match[i] === null) {
 			// (a uid of a file downloaded from another platform, or of a space deleted before, is not taken)
 			await client.query(
 				`INSERT INTO platform.space (name, feature_index, geometry, outer_bounds, floor_id, space_uid) VALUES ($1, $2, $3, $4, $5, $6)`,
-				[...values, floorId, nanoid(20).replace(/-/g, "x").replace(/_/g, "X")]
+				[...values, floorId, newUid()]
 			);
 		} else {
 			await client.query(
@@ -176,20 +177,20 @@ const collection = (features: IFeature[]): string => JSON.stringify({ type: "Fea
 // A floor of a building, made or changed, with its spaces
 const saveFloor = async (
 	client: PoolClient,
-	buildingId: number,
+	buildingId: Id,
 	floor: ISiteFloor,
 	file: { name: string; date: string },
 	confirm: boolean
 ): Promise<IFloorReport> => {
 	const outerBounds = boundsOf(floor.features[0].geometry);
-	const found = await client.query<{ id: number }>(
+	const found = await client.query<{ id: Id }>(
 		`SELECT id FROM platform.floor WHERE building_id = $1 AND floor_number = $2 ORDER BY id LIMIT 1`,
 		[buildingId, floor.floorNumber]
 	);
 	let floorId = found.rows[0]?.id;
 	const isNew = floorId === undefined;
 	if (isNew) {
-		const made = await client.query<{ id: number }>(
+		const made = await client.query<{ id: Id }>(
 			`INSERT INTO platform.floor (building_id, floor_number, name, geodata, outer_bounds, floor_file_name, floor_file_last_modif_date, created, updated)
 			VALUES ($1, $2, $3, $4, $5, $6, $7, NOW(), NOW()) RETURNING id`,
 			[buildingId, floor.floorNumber, floor.name, collection(floor.features), outerBounds, file.name, file.date]
@@ -207,7 +208,7 @@ const saveFloor = async (
 
 // The groups of a site after its floors change: the assets of a space that is gone (confirmed) have no place, unless
 // their group has the whole floor
-const afterFloors = async (client: PoolClient, buildingId: number): Promise<void> => {
+const afterFloors = async (client: PoolClient, buildingId: Id): Promise<void> => {
 	const groups = await groupsOfBuilding(client, buildingId);
 	await assetsOut(client, groups, true);
 	await followPlaces(client, groups);
@@ -216,7 +217,7 @@ const afterFloors = async (client: PoolClient, buildingId: number): Promise<void
 // The floors a file of a site gives to it (those it does not have are left as they are). dryRun: only says what would
 // change.
 export const saveSiteFloors = async (
-	buildingId: number,
+	buildingId: Id,
 	site: ISiteFile,
 	file: { name: string; date: string },
 	options: { confirm?: boolean; dryRun?: boolean } = {}
@@ -231,20 +232,20 @@ export const saveSiteFloors = async (
 };
 
 // The spaces of a floor after its file has been written (createFloor, updateFloorById)
-export const saveSpacesOfFloor = async (floorId: number, features: IFeature[], confirm: boolean): Promise<void> =>
+export const saveSpacesOfFloor = async (floorId: Id, features: IFeature[], confirm: boolean): Promise<void> =>
 	transaction(async (client) => {
 		await syncSpaces(client, floorId, features, confirm);
-		const building = await client.query<{ id: number }>(`SELECT building_id AS id FROM platform.floor WHERE id = $1`, [floorId]);
-		await afterFloors(client, Number(building.rows[0].id));
+		const building = await client.query<{ id: Id }>(`SELECT building_id AS id FROM platform.floor WHERE id = $1`, [floorId]);
+		await afterFloors(client, building.rows[0].id);
 	});
 
 // What a floor would lose with a new file, refused before anything is written unless confirmed
-export const checkSpacesOfFloor = async (floorId: number, features: IFeature[], confirm: boolean): Promise<void> =>
+export const checkSpacesOfFloor = async (floorId: Id, features: IFeature[], confirm: boolean): Promise<void> =>
 	transaction(async (client) => {
 		await syncSpaces(client, floorId, features, confirm);
 	}, true);
 
-export const renameSpace = async (spaceId: number, name: string): Promise<void> => {
+export const renameSpace = async (spaceId: Id, name: string): Promise<void> => {
 	const clean = name.trim();
 	if (!clean || clean.length > SPACE_NAME_MAX) throw new PlaceRefused(400, `The name of a space has from 1 to ${SPACE_NAME_MAX} characters`);
 	const taken = await pool.query(
@@ -258,7 +259,7 @@ export const renameSpace = async (spaceId: number, name: string): Promise<void> 
 };
 
 // A site in one file, with the names and uids of its spaces
-export const getSiteFile = async (buildingId: number) => {
+export const getSiteFile = async (buildingId: Id) => {
 	const building = (
 		await pool.query<{ name: string; kind: SiteKind; geo: { features?: IFeature[] } }>(
 			`SELECT name, kind, geodata AS geo FROM platform.building WHERE id = $1`,
@@ -268,11 +269,11 @@ export const getSiteFile = async (buildingId: number) => {
 	if (!building) throw new PlaceRefused(404, "The site does not exist");
 	const outline = building.geo?.features?.[0]?.geometry;
 	if (!outline) throw new PlaceRefused(400, "The site has no GeoJSON");
-	const floors = await pool.query<{ id: number; floorNumber: number; name: string | null; geo: { features?: IFeature[] } }>(
+	const floors = await pool.query<{ id: Id; floorNumber: number; name: string | null; geo: { features?: IFeature[] } }>(
 		`SELECT id, floor_number AS "floorNumber", name, geodata AS geo FROM platform.floor WHERE building_id = $1 ORDER BY floor_number, id`,
 		[buildingId]
 	);
-	const spaces = await pool.query<{ floorId: number; uid: string; name: string; geometry: IGeometry }>(
+	const spaces = await pool.query<{ floorId: Id; uid: string; name: string; geometry: IGeometry }>(
 		`SELECT s.floor_id AS "floorId", s.space_uid AS uid, s.name, s.geometry
 		FROM platform.space s JOIN platform.floor f ON f.id = s.floor_id WHERE f.building_id = $1 ORDER BY s.feature_index`,
 		[buildingId]
@@ -294,12 +295,12 @@ export const getSiteFile = async (buildingId: number) => {
 
 // Why a site or a floor cannot be deleted without confirming it (""  it can): the groups that have it, or something of
 // it, by itself and the assets that are in it
-export const usesOfSite = async (what: { buildingId?: number; floorId?: number }): Promise<string> => {
+export const usesOfSite = async (what: { buildingId?: Id; floorId?: Id }): Promise<string> => {
 	const params = [what.buildingId ?? null, what.floorId ?? null];
-	const floors = `SELECT id FROM platform.floor WHERE building_id = $1::int OR id = $2::int`;
+	const floors = `SELECT id FROM platform.floor WHERE building_id = $1::uuid OR id = $2::uuid`;
 	const groups = await pool.query<{ name: string }>(
 		`SELECT DISTINCT g.name FROM platform.group_place p JOIN platform.group g ON g.id = p.group_id
-		WHERE p.building_id = $1::int OR p.floor_id IN (${floors}) OR p.space_id IN (SELECT id FROM platform.space WHERE floor_id IN (${floors}))
+		WHERE p.building_id = $1::uuid OR p.floor_id IN (${floors}) OR p.space_id IN (SELECT id FROM platform.space WHERE floor_id IN (${floors}))
 		ORDER BY g.name`,
 		params
 	);
@@ -312,25 +313,25 @@ export const usesOfSite = async (what: { buildingId?: number; floorId?: number }
 };
 
 // the organizations whose main building it is: it cannot be deleted
-export const orgsWithMainBuilding = async (buildingId: number): Promise<string[]> => {
+export const orgsWithMainBuilding = async (buildingId: Id): Promise<string[]> => {
 	const result = await pool.query<{ name: string }>(`SELECT name FROM platform.org WHERE building_id = $1 ORDER BY name`, [buildingId]);
 	return result.rows.map((r) => r.name);
 };
 
 // ── the places of a group ────────────────────────────────────
 
-const groupsOfBuilding = async (client: PoolClient, buildingId: number): Promise<number[]> => {
-	const result = await client.query<{ id: number }>(
+const groupsOfBuilding = async (client: PoolClient, buildingId: Id): Promise<Id[]> => {
+	const result = await client.query<{ id: Id }>(
 		`SELECT g.id FROM platform.group g JOIN platform.org_building b ON b.org_id = g.org_id WHERE b.building_id = $1`,
 		[buildingId]
 	);
-	return result.rows.map((r) => Number(r.id));
+	return result.rows.map((r) => r.id);
 };
 
-const placesOf = async (client: PoolClient, groupId: number): Promise<IGroupPlaces> => {
+const placesOf = async (client: PoolClient, groupId: Id): Promise<IGroupPlaces> => {
 	const mode = await client.query<{ mode: string | null }>(`SELECT places_mode AS mode FROM platform.group WHERE id = $1`, [groupId]);
 	if (mode.rows[0]?.mode !== "restricted") return { mode: "all", places: [] };
-	const places = await client.query<{ buildingId: number | null; floorId: number | null; spaceId: number | null }>(
+	const places = await client.query<{ buildingId: Id | null; floorId: Id | null; spaceId: Id | null }>(
 		`SELECT building_id AS "buildingId", floor_id AS "floorId", space_id AS "spaceId" FROM platform.group_place WHERE group_id = $1 ORDER BY id`,
 		[groupId]
 	);
@@ -342,7 +343,7 @@ const placesOf = async (client: PoolClient, groupId: number): Promise<IGroupPlac
 	};
 };
 
-export const getGroupPlaces = async (groupId: number): Promise<IGroupPlaces> => {
+export const getGroupPlaces = async (groupId: Id): Promise<IGroupPlaces> => {
 	const client = await pool.connect();
 	try {
 		return await placesOf(client, groupId);
@@ -352,18 +353,18 @@ export const getGroupPlaces = async (groupId: number): Promise<IGroupPlaces> => 
 };
 
 // The floors a group has, each one whole or some of its spaces
-const floorsOfGroup = async (client: PoolClient, groupId: number): Promise<IPlaceFloor[]> => {
+const floorsOfGroup = async (client: PoolClient, groupId: Id): Promise<IPlaceFloor[]> => {
 	const { mode, places } = await placesOf(client, groupId);
 	const has = (key: keyof IGroupPlace) => new Set(places.map((p) => p[key]).filter((id) => id !== undefined));
 	const [buildings, floors, spaces] = [has("buildingId"), has("floorId"), has("spaceId")];
-	const rows = await client.query<{ id: number; buildingId: number; outline: IGeometry | null }>(
-		`SELECT f.id, f.building_id::int AS "buildingId", f.geodata #> '{features,0,geometry}' AS outline
+	const rows = await client.query<{ id: Id; buildingId: Id; outline: IGeometry | null }>(
+		`SELECT f.id, f.building_id AS "buildingId", f.geodata #> '{features,0,geometry}' AS outline
 		FROM platform.floor f JOIN platform.org_building b ON b.building_id = f.building_id
 		JOIN platform.group g ON g.org_id = b.org_id WHERE g.id = $1 ORDER BY f.id`,
 		[groupId]
 	);
-	const shapes = await client.query<{ id: number; floorId: number; geometry: IGeometry }>(
-		`SELECT id, floor_id AS "floorId", geometry FROM platform.space WHERE floor_id = ANY($1::int[])`,
+	const shapes = await client.query<{ id: Id; floorId: Id; geometry: IGeometry }>(
+		`SELECT id, floor_id AS "floorId", geometry FROM platform.space WHERE floor_id = ANY($1::uuid[])`,
 		[rows.rows.map((f) => f.id)]
 	);
 	return rows.rows
@@ -378,23 +379,23 @@ const floorsOfGroup = async (client: PoolClient, groupId: number): Promise<IPlac
 // The floor and the feature of a group as the pages and services of before read them (its floor_number and
 // feature_index, of the main building of its organization, and its outer_bounds): its first place there, or the whole
 // lowest floor from the ground up
-const followPlaces = async (client: PoolClient, groupIds: number[]): Promise<void> => {
+const followPlaces = async (client: PoolClient, groupIds: Id[]): Promise<void> => {
 	for (const groupId of groupIds) {
-		const group = await client.query<{ mode: string | null; buildingId: number | null }>(
-			`SELECT g.places_mode AS mode, o.building_id::int AS "buildingId" FROM platform.group g JOIN platform.org o ON o.id = g.org_id WHERE g.id = $1`,
+		const group = await client.query<{ mode: string | null; buildingId: Id | null }>(
+			`SELECT g.places_mode AS mode, o.building_id AS "buildingId" FROM platform.group g JOIN platform.org o ON o.id = g.org_id WHERE g.id = $1`,
 			[groupId]
 		);
 		// (null: its floor and feature are what it has)
 		if (!group.rows[0]?.mode) continue;
 		const { places } = await placesOf(client, groupId);
-		const spaceIds = places.map((p) => p.spaceId ?? 0);
-		const floorIds = places.map((p) => p.floorId ?? 0);
+		const spaceIds = places.map((p) => p.spaceId).filter(Boolean);
+		const floorIds = places.map((p) => p.floorId).filter(Boolean);
 		const found = await client.query<{ floorNumber: number; featureIndex: number; outerBounds: number[][] }>(
 			`SELECT f.floor_number AS "floorNumber", COALESCE(s.feature_index, 0) AS "featureIndex",
 				COALESCE(s.outer_bounds, f.outer_bounds) AS "outerBounds"
-			FROM platform.floor f LEFT JOIN platform.space s ON s.floor_id = f.id AND s.id = ANY($2::int[])
+			FROM platform.floor f LEFT JOIN platform.space s ON s.floor_id = f.id AND s.id = ANY($2::uuid[])
 			WHERE f.building_id = $1
-			ORDER BY (s.id IS NOT NULL) DESC, (f.id = ANY($3::int[])) DESC, (f.floor_number >= 0) DESC, abs(f.floor_number), array_position($2::int[], s.id)
+			ORDER BY (s.id IS NOT NULL) DESC, (f.id = ANY($3::uuid[])) DESC, (f.floor_number >= 0) DESC, abs(f.floor_number), array_position($2::uuid[], s.id)
 			LIMIT 1`,
 			[group.rows[0].buildingId, spaceIds, floorIds]
 		);
@@ -409,8 +410,8 @@ const followPlaces = async (client: PoolClient, groupIds: number[]): Promise<voi
 
 // The places of a group from its floor and feature: the space it had, or its whole floor (feature 0, the outline). What
 // is not found leaves it with all those of its organization.
-const derive = async (client: PoolClient, groupId: number): Promise<void> => {
-	const found = await client.query<{ name: string; featureIndex: number; floorId: number | null; spaceId: number | null }>(
+const derive = async (client: PoolClient, groupId: Id): Promise<void> => {
+	const found = await client.query<{ name: string; featureIndex: number; floorId: Id | null; spaceId: Id | null }>(
 		`SELECT g.name, g.feature_index AS "featureIndex", f.id AS "floorId", s.id AS "spaceId"
 		FROM platform.group g JOIN platform.org o ON o.id = g.org_id
 		LEFT JOIN platform.floor f ON f.building_id = o.building_id AND f.floor_number = g.floor_number
@@ -435,11 +436,11 @@ const derive = async (client: PoolClient, groupId: number): Promise<void> => {
 };
 
 // After the form of a group has written its floor and feature
-export const derivePlaces = async (groupId: number): Promise<void> => {
+export const derivePlaces = async (groupId: Id): Promise<void> => {
 	await transaction((client) => derive(client, groupId));
 };
 
-const setPlaces = async (client: PoolClient, groupId: number, { mode, places }: IGroupPlaces): Promise<void> => {
+const setPlaces = async (client: PoolClient, groupId: Id, { mode, places }: IGroupPlaces): Promise<void> => {
 	await client.query(`DELETE FROM platform.group_place WHERE group_id = $1`, [groupId]);
 	for (const p of mode === "restricted" ? places : []) {
 		await client.query(
@@ -452,11 +453,11 @@ const setPlaces = async (client: PoolClient, groupId: number, { mode, places }: 
 
 // The assets of some groups that are where their group is not: refused, or left without a place if confirmed (they keep
 // their position)
-const assetsOut = async (client: PoolClient, groupIds: number[], confirm: boolean): Promise<void> => {
-	const out: { id: number; name: string }[] = [];
+const assetsOut = async (client: PoolClient, groupIds: Id[], confirm: boolean): Promise<void> => {
+	const out: { id: Id; name: string }[] = [];
 	for (const groupId of groupIds) {
 		const floors = await floorsOfGroup(client, groupId);
-		const assets = await client.query<{ id: number; name: string; floorId: number; spaceId: number | null }>(
+		const assets = await client.query<{ id: Id; name: string; floorId: Id; spaceId: Id | null }>(
 			`SELECT id, description AS name, floor_id AS "floorId", space_id AS "spaceId" FROM platform.asset
 			WHERE group_id = $1 AND floor_id IS NOT NULL ORDER BY description`,
 			[groupId]
@@ -467,10 +468,10 @@ const assetsOut = async (client: PoolClient, groupIds: number[], confirm: boolea
 	if (!confirm) {
 		throw new PlaceRefused(409, `These assets would be left without a place: ${listText(out.map((a) => a.name), 10)}`);
 	}
-	await client.query(`UPDATE platform.asset SET floor_id = NULL, space_id = NULL WHERE id = ANY($1::bigint[])`, [out.map((a) => a.id)]);
+	await client.query(`UPDATE platform.asset SET floor_id = NULL, space_id = NULL WHERE id = ANY($1::uuid[])`, [out.map((a) => a.id)]);
 };
 
-const isIn = (floors: IPlaceFloor[], floorId: number, spaceId: number | null): boolean => {
+const isIn = (floors: IPlaceFloor[], floorId: Id, spaceId: Id | null): boolean => {
 	const floor = floors.find((f) => f.floorId === floorId);
 	if (!floor) return false;
 	return spaceId === null ? floor.whole : floor.spaces.some((s) => s.id === spaceId);
@@ -487,8 +488,8 @@ export const placesOfBody = (body: unknown): IGroupPlaces => {
 		mode,
 		places: (places as Record<string, unknown>[]).map((p): IGroupPlace => {
 			const keys = (["buildingId", "floorId", "spaceId"] as const).filter((k) => p?.[k] !== undefined && p[k] !== null);
-			const id = keys.length === 1 ? Number(p[keys[0]]) : 0;
-			if (!Number.isInteger(id) || id < 1 || id > 2147483647) {
+			const id = keys.length === 1 ? p[keys[0]] : null;
+			if (!isId(id)) {
 				throw new PlaceRefused(400, "Each place is one of { buildingId }, { floorId } or { spaceId }");
 			}
 			return { [keys[0]]: id };
@@ -497,16 +498,16 @@ export const placesOfBody = (body: unknown): IGroupPlaces => {
 };
 
 // The places are of an organization, or refused
-export const checkPlacesOfOrg = async (orgId: number, wanted: IGroupPlaces, client: PoolClient | typeof pool = pool): Promise<void> => {
+export const checkPlacesOfOrg = async (orgId: Id, wanted: IGroupPlaces, client: PoolClient | typeof pool = pool): Promise<void> => {
 	if (wanted.mode === "all") return;
 	const ids = (key: keyof IGroupPlace) => [...new Set(wanted.places.map((p) => p[key]).filter((id) => id !== undefined))];
 	const [buildings, floors, spaces] = [ids("buildingId"), ids("floorId"), ids("spaceId")];
 	const known = await client.query<{ n: number }>(
 		`WITH own AS (SELECT building_id FROM platform.org_building WHERE org_id = $1),
 			own_floor AS (SELECT id FROM platform.floor WHERE building_id IN (SELECT building_id FROM own))
-		SELECT ((SELECT count(*) FROM own WHERE building_id = ANY($2::int[]))
-			+ (SELECT count(*) FROM own_floor WHERE id = ANY($3::int[]))
-			+ (SELECT count(*) FROM platform.space WHERE id = ANY($4::int[]) AND floor_id IN (SELECT id FROM own_floor)))::int AS n`,
+		SELECT ((SELECT count(*) FROM own WHERE building_id = ANY($2::uuid[]))
+			+ (SELECT count(*) FROM own_floor WHERE id = ANY($3::uuid[]))
+			+ (SELECT count(*) FROM platform.space WHERE id = ANY($4::uuid[]) AND floor_id IN (SELECT id FROM own_floor)))::int AS n`,
 		[orgId, buildings, floors, spaces]
 	);
 	if (Number(known.rows[0].n) !== buildings.length + floors.length + spaces.length) {
@@ -515,22 +516,22 @@ export const checkPlacesOfOrg = async (orgId: number, wanted: IGroupPlaces, clie
 };
 
 // the places of several groups, and the sites of their organizations
-export const getPlacesOfGroups = async (groupIds: number[]): Promise<({ groupId: number; siteIds: number[] } & IGroupPlaces)[]> => {
-	const groups = await pool.query<{ groupId: number; siteIds: number[]; mode: "all" | "restricted"; places: IGroupPlace[] }>(
-		`SELECT g.id::int AS "groupId",
+export const getPlacesOfGroups = async (groupIds: Id[]): Promise<({ groupId: Id; siteIds: Id[] } & IGroupPlaces)[]> => {
+	const groups = await pool.query<{ groupId: Id; siteIds: Id[]; mode: "all" | "restricted"; places: IGroupPlace[] }>(
+		`SELECT g.id AS "groupId",
 			ARRAY(SELECT b.building_id FROM platform.org_building b WHERE b.org_id = g.org_id ORDER BY b.building_id) AS "siteIds",
 			CASE WHEN g.places_mode = 'restricted' THEN 'restricted' ELSE 'all' END AS mode,
 			COALESCE(json_agg(json_strip_nulls(json_build_object('buildingId', p.building_id, 'floorId', p.floor_id, 'spaceId', p.space_id))
 				ORDER BY p.id) FILTER (WHERE p.id IS NOT NULL AND g.places_mode = 'restricted'), '[]') AS places
 		FROM platform.group g LEFT JOIN platform.group_place p ON p.group_id = g.id
-		WHERE g.id = ANY($1::bigint[]) GROUP BY g.id, g.org_id, g.places_mode ORDER BY g.id`,
+		WHERE g.id = ANY($1::uuid[]) GROUP BY g.id, g.org_id, g.places_mode ORDER BY g.id`,
 		[groupIds]
 	);
 	return groups.rows;
 };
 
 // the floor, feature and bounds of a group that follow its places
-export const locationOfGroup = async (groupId: number) => {
+export const locationOfGroup = async (groupId: Id) => {
 	const result = await pool.query<{ floorNumber: number; featureIndex: number; outerBounds: number[][] }>(
 		`SELECT floor_number AS "floorNumber", feature_index AS "featureIndex", outer_bounds AS "outerBounds" FROM platform.group WHERE id = $1`,
 		[groupId]
@@ -538,13 +539,13 @@ export const locationOfGroup = async (groupId: number) => {
 	return result.rows[0];
 };
 
-export const setGroupPlaces = async (groupId: number, wanted: IGroupPlaces, confirm: boolean): Promise<void> => {
+export const setGroupPlaces = async (groupId: Id, wanted: IGroupPlaces, confirm: boolean): Promise<void> => {
 	if (wanted.mode === "restricted" && wanted.places.length === 0) {
 		throw new PlaceRefused(400, "Choose at least one building, floor or space");
 	}
 	await transaction(async (client) => {
-		const group = await client.query<{ orgId: number }>(`SELECT org_id AS "orgId" FROM platform.group WHERE id = $1`, [groupId]);
-		await checkPlacesOfOrg(Number(group.rows[0].orgId), wanted, client);
+		const group = await client.query<{ orgId: Id }>(`SELECT org_id AS "orgId" FROM platform.group WHERE id = $1`, [groupId]);
+		await checkPlacesOfOrg(group.rows[0].orgId, wanted, client);
 		await setPlaces(client, groupId, wanted);
 		await assetsOut(client, [groupId], confirm);
 		await followPlaces(client, [groupId]);
@@ -553,50 +554,50 @@ export const setGroupPlaces = async (groupId: number, wanted: IGroupPlaces, conf
 
 // ── the buildings of an organization ─────────────────────────
 
-export const getOrgBuildings = async (orgId: number): Promise<{ buildingIds: number[]; mainBuildingId: number | null }> => {
-	const rows = await pool.query<{ id: number }>(`SELECT building_id AS id FROM platform.org_building WHERE org_id = $1 ORDER BY building_id`, [orgId]);
-	const main = await pool.query<{ id: number }>(`SELECT building_id::int AS id FROM platform.org WHERE id = $1`, [orgId]);
+export const getOrgBuildings = async (orgId: Id): Promise<{ buildingIds: Id[]; mainBuildingId: Id | null }> => {
+	const rows = await pool.query<{ id: Id }>(`SELECT building_id AS id FROM platform.org_building WHERE org_id = $1 ORDER BY building_id`, [orgId]);
+	const main = await pool.query<{ id: Id }>(`SELECT building_id AS id FROM platform.org WHERE id = $1`, [orgId]);
 	return { buildingIds: rows.rows.map((r) => r.id), mainBuildingId: main.rows[0]?.id ?? null };
 };
 
 // those of every organization: which ones have a site
 // (of the organizations of some accounts, or of all with null)
-export const getAllOrgBuildings = async (accountIds: number[] | null) => {
-	const result = await pool.query<{ orgId: number; orgName: string; buildingIds: number[]; mainBuildingId: number | null }>(
-		`SELECT o.id::int AS "orgId", o.name AS "orgName", o.building_id::int AS "mainBuildingId",
+export const getAllOrgBuildings = async (accountIds: Id[] | null) => {
+	const result = await pool.query<{ orgId: Id; orgName: string; buildingIds: Id[]; mainBuildingId: Id | null }>(
+		`SELECT o.id AS "orgId", o.name AS "orgName", o.building_id AS "mainBuildingId",
 			COALESCE(array_agg(b.building_id ORDER BY b.building_id) FILTER (WHERE b.building_id IS NOT NULL), '{}') AS "buildingIds"
 		FROM platform.org o LEFT JOIN platform.org_building b ON b.org_id = o.id
-		WHERE $1::bigint[] IS NULL OR o.account_id = ANY($1) GROUP BY o.id, o.name, o.building_id ORDER BY o.name`,
+		WHERE $1::uuid[] IS NULL OR o.account_id = ANY($1) GROUP BY o.id, o.name, o.building_id ORDER BY o.name`,
 		[accountIds]
 	);
 	return result.rows;
 };
 
 // mainBuildingId null: it is left without sites
-export const setOrgBuildings = async (orgId: number, buildingIds: number[], mainBuildingId: number | null, confirm: boolean): Promise<void> => {
+export const setOrgBuildings = async (orgId: Id, buildingIds: Id[], mainBuildingId: Id | null, confirm: boolean): Promise<void> => {
 	const wanted = [...new Set(buildingIds)];
 	if (mainBuildingId === null ? wanted.length > 0 : !wanted.includes(mainBuildingId)) throw new PlaceRefused(400, "The main site of the organization is one of its sites");
 	await transaction(async (client) => {
-		const known = await client.query(`SELECT b.id FROM platform.building b JOIN platform.org o ON o.id = $2 AND o.account_id = b.account_id WHERE b.id = ANY($1::int[])`, [wanted, orgId]);
+		const known = await client.query(`SELECT b.id FROM platform.building b JOIN platform.org o ON o.id = $2 AND o.account_id = b.account_id WHERE b.id = ANY($1::uuid[])`, [wanted, orgId]);
 		if (known.rowCount !== wanted.length) throw new PlaceRefused(400, "Some of the sites do not exist");
-		const groups = (await client.query<{ id: number; name: string }>(`SELECT id, name FROM platform.group WHERE org_id = $1`, [orgId])).rows;
-		const groupIds = groups.map((g) => Number(g.id));
+		const groups = (await client.query<{ id: Id; name: string }>(`SELECT id, name FROM platform.group WHERE org_id = $1`, [orgId])).rows;
+		const groupIds = groups.map((g) => g.id);
 		// what the groups had by itself in the sites that are taken away
-		const lost = await client.query<{ id: number; groupId: number }>(
+		const lost = await client.query<{ id: Id; groupId: Id }>(
 			`SELECT p.id, p.group_id AS "groupId" FROM platform.group_place p
 			LEFT JOIN platform.space s ON s.id = p.space_id LEFT JOIN platform.floor f ON f.id = COALESCE(p.floor_id, s.floor_id)
-			WHERE p.group_id = ANY($1::bigint[]) AND NOT (COALESCE(p.building_id, f.building_id) = ANY($2::int[]))`,
+			WHERE p.group_id = ANY($1::uuid[]) AND NOT (COALESCE(p.building_id, f.building_id) = ANY($2::uuid[]))`,
 			[groupIds, wanted]
 		);
 		if (lost.rows.length && !confirm) {
-			const names = groups.filter((g) => lost.rows.some((l) => Number(l.groupId) === Number(g.id))).map((g) => g.name);
+			const names = groups.filter((g) => lost.rows.some((l) => l.groupId === g.id)).map((g) => g.name);
 			throw new PlaceRefused(409, `These groups have places in the sites taken away: ${listText(names, 10)}`);
 		}
-		await client.query(`DELETE FROM platform.group_place WHERE id = ANY($1::int[])`, [lost.rows.map((l) => l.id)]);
+		await client.query(`DELETE FROM platform.group_place WHERE id = ANY($1::uuid[])`, [lost.rows.map((l) => l.id)]);
 		const had = await client.query(`SELECT 1 FROM platform.org_building WHERE org_id = $1 LIMIT 1`, [orgId]);
-		await client.query(`DELETE FROM platform.org_building WHERE org_id = $1 AND NOT (building_id = ANY($2::int[]))`, [orgId, wanted]);
+		await client.query(`DELETE FROM platform.org_building WHERE org_id = $1 AND NOT (building_id = ANY($2::uuid[]))`, [orgId, wanted]);
 		await client.query(
-			`INSERT INTO platform.org_building (org_id, building_id) SELECT $1, unnest($2::int[]) ON CONFLICT DO NOTHING`,
+			`INSERT INTO platform.org_building (org_id, building_id) SELECT $1, unnest($2::uuid[]) ON CONFLICT DO NOTHING`,
 			[orgId, wanted]
 		);
 		await client.query(`UPDATE platform.org SET building_id = $2 WHERE id = $1`, [orgId, mainBuildingId]);
@@ -609,30 +610,30 @@ export const setOrgBuildings = async (orgId: number, buildingIds: number[], main
 
 // After the form of an organization has written its building (org.building_id). With one site, the new one replaces it,
 // as before, and its groups are in the same floor and feature of the new one; with several, it is one more.
-export const followMainBuilding = async (orgId: number): Promise<void> => {
+export const followMainBuilding = async (orgId: Id): Promise<void> => {
 	await transaction(async (client) => {
-		const main = (await client.query<{ id: number | null }>(`SELECT building_id::int AS id FROM platform.org WHERE id = $1`, [orgId])).rows[0]?.id;
+		const main = (await client.query<{ id: Id | null }>(`SELECT building_id AS id FROM platform.org WHERE id = $1`, [orgId])).rows[0]?.id;
 		if (!main) return;
-		const has = (await client.query<{ id: number }>(`SELECT building_id AS id FROM platform.org_building WHERE org_id = $1`, [orgId])).rows;
+		const has = (await client.query<{ id: Id }>(`SELECT building_id AS id FROM platform.org_building WHERE org_id = $1`, [orgId])).rows;
 		if (has.some((b) => b.id === main)) return;
 		if (has.length === 1) await client.query(`DELETE FROM platform.org_building WHERE org_id = $1`, [orgId]);
 		await client.query(`INSERT INTO platform.org_building (org_id, building_id) VALUES ($1, $2)`, [orgId, main]);
 		if (has.length !== 1) return;
-		const groups = await client.query<{ id: number; mode: string | null }>(
+		const groups = await client.query<{ id: Id; mode: string | null }>(
 			`SELECT id, places_mode AS mode FROM platform.group WHERE org_id = $1`,
 			[orgId]
 		);
 		for (const g of groups.rows) {
-			if (g.mode === "restricted") await derive(client, Number(g.id));
-			else await locateAssets(client, Number(g.id));
+			if (g.mode === "restricted") await derive(client, g.id);
+			else await locateAssets(client, g.id);
 		}
 	});
 };
 
 // ── the place of an asset ────────────────────────────────────
 
-const mainFloorOf = async (client: PoolClient, groupId: number): Promise<number | null> => {
-	const result = await client.query<{ id: number }>(
+const mainFloorOf = async (client: PoolClient, groupId: Id): Promise<Id | null> => {
+	const result = await client.query<{ id: Id }>(
 		`SELECT f.id FROM platform.group g JOIN platform.org o ON o.id = g.org_id
 		JOIN platform.floor f ON f.building_id = o.building_id AND f.floor_number = g.floor_number WHERE g.id = $1 ORDER BY f.id LIMIT 1`,
 		[groupId]
@@ -642,10 +643,10 @@ const mainFloorOf = async (client: PoolClient, groupId: number): Promise<number 
 
 // The physical assets of a group (or one of them), each one in the floor and space its position is in. In the floor it
 // was in, if it is still there; otherwise, in the group's first one.
-const locateAssets = async (client: PoolClient, groupId: number, assetId: number | null = null): Promise<void> => {
-	const assets = await client.query<{ id: number; nature: string; longitude: number; latitude: number; floorId: number | null }>(
+const locateAssets = async (client: PoolClient, groupId: Id, assetId: Id | null = null): Promise<void> => {
+	const assets = await client.query<{ id: Id; nature: string; longitude: number; latitude: number; floorId: Id | null }>(
 		`SELECT id, nature, COALESCE(geolocation[0], 0) AS longitude, COALESCE(geolocation[1], 0) AS latitude, floor_id AS "floorId"
-		FROM platform.asset WHERE group_id = $1 AND ($2::bigint IS NULL OR id = $2::bigint)`,
+		FROM platform.asset WHERE group_id = $1 AND ($2::uuid IS NULL OR id = $2::uuid)`,
 		[groupId, assetId]
 	);
 	if (!assets.rows.length) return;
@@ -663,9 +664,9 @@ const locateAssets = async (client: PoolClient, groupId: number, assetId: number
 // Where an asset asks to be (its floor and, if it is in one, its space), checked: its group has it. null: nowhere.
 // point: where to put it when it has no position.
 export const checkedAssetPlace = async (
-	groupId: number,
-	wanted: { floorId?: number | null; spaceId?: number | null }
-): Promise<{ floorId: number; spaceId: number | null; point: Point | null; spaceOfPoint?: number | null } | null> => {
+	groupId: Id,
+	wanted: { floorId?: Id | null; spaceId?: Id | null }
+): Promise<{ floorId: Id; spaceId: Id | null; point: Point | null; spaceOfPoint?: Id | null } | null> => {
 	if (!wanted.spaceId && !wanted.floorId) return null;
 	const client = await pool.connect();
 	try {
@@ -688,9 +689,9 @@ export const checkedAssetPlace = async (
 
 // place: the one asked (null: nowhere); undefined: the one its position is in
 export const setAssetPlace = async (
-	groupId: number,
-	assetId: number,
-	place?: { floorId: number; spaceId: number | null } | null
+	groupId: Id,
+	assetId: Id,
+	place?: { floorId: Id; spaceId: Id | null } | null
 ): Promise<void> => {
 	if (place !== undefined) {
 		await pool.query(`UPDATE platform.asset SET floor_id = $2, space_id = $3 WHERE id = $1`, [assetId, place?.floorId ?? null, place?.spaceId ?? null]);
@@ -700,7 +701,7 @@ export const setAssetPlace = async (
 };
 
 // A subasset without a place of its own is where its root asset is
-export const copyAssetPlace = async (fromId: number, toId: number): Promise<void> => {
+export const copyAssetPlace = async (fromId: Id, toId: Id): Promise<void> => {
 	await pool.query(
 		`UPDATE platform.asset a SET floor_id = r.floor_id, space_id = r.space_id FROM platform.asset r WHERE r.id = $1 AND a.id = $2`,
 		[fromId, toId]
@@ -709,21 +710,21 @@ export const copyAssetPlace = async (fromId: number, toId: number): Promise<void
 
 export interface IGraphPlaces {
 	floors: {
-		floorId: number;
-		siteId: number;
+		floorId: Id;
+		siteId: Id;
 		site: string;
 		siteKind: string;
 		floorNumber: number;
 		name: string;
 		// the whole floor, or only these spaces of it
 		whole: boolean;
-		spaces: { id: number; name: string }[];
+		spaces: { id: Id; name: string }[];
 	}[];
-	assets: { assetId: number; floorId: number; spaceId: number | null }[];
+	assets: { assetId: Id; floorId: Id; spaceId: Id | null }[];
 }
 
 // The places of a group with their names and where its assets are: what the AI agents know of them (stage L6)
-export const placesOfGraph = async (groupId: number): Promise<IGraphPlaces | null> => {
+export const placesOfGraph = async (groupId: Id): Promise<IGraphPlaces | null> => {
 	const client = await pool.connect();
 	try {
 		const own = new Map((await floorsOfGroup(client, groupId)).map((f) => [f.floorId, f]));
@@ -733,11 +734,11 @@ export const placesOfGraph = async (groupId: number): Promise<IGraphPlaces | nul
 				COALESCE((SELECT json_agg(json_build_object('id', s.id, 'name', s.name) ORDER BY s.feature_index)
 					FROM platform.space s WHERE s.floor_id = f.id), '[]') AS spaces
 			FROM platform.floor f JOIN platform.building b ON b.id = f.building_id
-			WHERE f.id = ANY($1::int[]) ORDER BY b.name, f.floor_number`,
+			WHERE f.id = ANY($1::uuid[]) ORDER BY b.name, f.floor_number`,
 			[[...own.keys()]]
 		);
 		const assets = await client.query<IGraphPlaces["assets"][number]>(
-			`SELECT id::int AS "assetId", floor_id AS "floorId", space_id AS "spaceId" FROM platform.asset
+			`SELECT id AS "assetId", floor_id AS "floorId", space_id AS "spaceId" FROM platform.asset
 			WHERE group_id = $1 AND floor_id IS NOT NULL ORDER BY id`,
 			[groupId]
 		);

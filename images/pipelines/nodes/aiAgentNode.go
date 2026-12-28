@@ -320,8 +320,8 @@ func CreateAiAgentNode(ctx context.Context, node common.NodeData, fm common.Mana
 	if url, token, ok := fm.AgentDataAccess(p.GetGroupId(), p.GetDigitalTwinId()); ok {
 		dataArgs := []string{
 			"--data_url", url,
-			"--group_id", strconv.Itoa(p.GetGroupId()),
-			"--digital_twin_id", strconv.Itoa(p.GetDigitalTwinId()),
+			"--group_id", p.GetGroupId(),
+			"--digital_twin_id", p.GetDigitalTwinId(),
 		}
 		dataEnv := []string{"OSI4IOT_AGENTDATA_TOKEN=" + token}
 		for _, name := range []string{"sensor_history", "asset_state", "asset_graph", "geo_data"} {
@@ -356,8 +356,8 @@ func CreateAiAgentNode(ctx context.Context, node common.NodeData, fm common.Mana
 			env: []string{chatDataSecretEnv + "=" + hex.EncodeToString(tableSecret)},
 		}
 		if url, token, ok := fm.AgentDataAccess(p.GetGroupId(), p.GetDigitalTwinId()); ok {
-			srv.args = append(srv.args, "--data_url", url, "--group_id", strconv.Itoa(p.GetGroupId()),
-				"--digital_twin_id", strconv.Itoa(p.GetDigitalTwinId()))
+			srv.args = append(srv.args, "--data_url", url, "--group_id", p.GetGroupId(),
+				"--digital_twin_id", p.GetDigitalTwinId())
 			srv.env = append(srv.env, "OSI4IOT_AGENTDATA_TOKEN="+token)
 		}
 		servers["chat_data"] = srv
@@ -554,8 +554,8 @@ func (n *AiAgentNode) startHost(log *logger.Logger, tools agentTools) ([]string,
 		srv := n.documentsServer
 		srv.args = []string{
 			"--prefix", n.Fm.KnowledgeS3Prefix(p.GetOrgId(), p.GetGroupId()),
-			"--group_id", strconv.Itoa(p.GetGroupId()),
-			"--digital_twin_id", strconv.Itoa(p.GetDigitalTwinId()),
+			"--group_id", p.GetGroupId(),
+			"--digital_twin_id", p.GetDigitalTwinId(),
 			"--knowledge_url", url,
 		}
 		srv.env = []string{"OSI4IOT_KNOWLEDGE_TOKEN=" + token}
@@ -843,13 +843,13 @@ func (n *AiAgentNode) handleInputWires(log *logger.Logger, processor func(llmage
 		go func(channelIndex int, inputWire *common.Wire) {
 			defer n.wg.Done()
 			defer func() {
-				log.Infof("Node channel %d goroutine terminated for UID: %s", channelIndex, n.NodeUid)
+				log.Infof("Node channel %s goroutine terminated for UID: %s", channelIndex, n.NodeUid)
 			}()
 
 			for {
 				select {
 				case <-n.Ctx.Done():
-					log.Infof("Stopping Node channel %d with UID: %s", channelIndex, n.NodeUid)
+					log.Infof("Stopping Node channel %s with UID: %s", channelIndex, n.NodeUid)
 					return
 				case msg, ok := <-inputWire.Channel:
 					if !ok {
@@ -858,7 +858,7 @@ func (n *AiAgentNode) handleInputWires(log *logger.Logger, processor func(llmage
 					}
 
 					if n.GetStatus() != common.NodeStatusRunning {
-						log.Infof("Node %s not running, discarding message on channel %d", n.NodeUid, channelIndex)
+						log.Infof("Node %s not running, discarding message on channel %s", n.NodeUid, channelIndex)
 						continue
 					}
 

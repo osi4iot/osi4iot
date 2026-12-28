@@ -1,10 +1,11 @@
-import { Router, Request, Response } from "express";
+import { newRouter } from "../../types/id";
+import { Request, Response } from "express";
 import IController from "../../interfaces/controller.interface";
 
 class HealthCheckController implements IController {
 	public path = "/health";
 
-	public router = Router();
+	public router = newRouter();
 
 	constructor() {
 		this.initializeRoutes();

@@ -461,8 +461,8 @@ const SearchBox: FC<{ value: string; onChange: (v: string) => void }> = ({ value
 
 export const SystemMetricsPanel: FC<{
     view: SystemMetricsView;
-    groupId: number;
-    digitalTwinId: number;
+    groupId: Id;
+    digitalTwinId: Id;
     load: SystemMetricsLoader | undefined;
     paused?: boolean;
 }> = ({ view, groupId, digitalTwinId, load, paused = false }) => {

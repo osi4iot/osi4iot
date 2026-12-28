@@ -498,7 +498,7 @@ const nodeTypes = [
         numOutputs: 1,
         debug: "off",
         settings: {
-            mlModelId: 0,
+            mlModelId: "",
             batchSize: 1,
         },
     },

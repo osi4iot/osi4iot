@@ -4,6 +4,7 @@
 // with the uids of the group and of the dtmlog topic in metadata. Only the editors and administrators of the group
 // read them (GET /control_room_logs/:groupId/:digitalTwinId): the logs tell how the pipelines work inside, the nodes'
 // errors and what the AI agents answered.
+import type { Id } from "../../types/id";
 import pool from "../../config/dbconfig";
 import { timescaledbReadQuery } from "../../config/timescaledb_config";
 
@@ -26,7 +27,7 @@ export interface IControlRoomLog {
 	component: string;
 	name: string;
 	message: string;
-	digitalTwinId: number;
+	digitalTwinId: Id;
 	digitalTwin: string;
 	asset: string;
 }
@@ -38,7 +39,7 @@ export interface IControlRoomLogs {
 }
 
 interface TwinLogTopicRow {
-	id: number;
+	id: Id;
 	description: string;
 	asset: string;
 	topicUid: string;
@@ -72,7 +73,7 @@ export const PIPELINE_LOGS_SQL = `SELECT time, level, message,
  LIMIT $5`;
 
 export const getControlRoomLogs = async (
-	groupId: number,
+	groupId: Id,
 	groupUid: string,
 	levels: PipelineLogLevels,
 	limit = MAX_PIPELINE_LOGS
@@ -103,7 +104,7 @@ export const getControlRoomLogs = async (
 				component: r.component ?? "",
 				name: r.name ?? "",
 				message: r.message ?? "",
-				digitalTwinId: twin ? Number(twin.id) : 0,
+				digitalTwinId: twin?.id ?? null,
 				digitalTwin: twin?.description ?? "(digital twin no longer in the group)",
 				asset: twin?.asset ?? "",
 			};

@@ -12,8 +12,9 @@
 //
 // Only the administrator of the platform names or removes administrators of an account. Those of an account do not change
 // the data nor the password of a user: it may be of other accounts.
-import { NextFunction, Request, Response, Router } from "express";
-import { nanoid } from "nanoid";
+import { newUid } from "../../utils/uid";
+import { isId, newRouter } from "../../types/id";
+import { NextFunction, Request, Response } from "express";
 import HttpException from "../../exceptions/HttpException";
 import IController from "../../interfaces/controller.interface";
 import IRequestWithUser from "../../interfaces/requestWithUser.interface";
@@ -48,7 +49,7 @@ const acronymOf = (text: string): string => text.trim().replace(/ /g, "_").toUpp
 class AccountController implements IController {
 	public path = "/account";
 
-	public router = Router();
+	public router = newRouter();
 
 	constructor() {
 		this.router
@@ -103,13 +104,13 @@ class AccountController implements IController {
 	};
 
 	private get: Handler = async (req, res) => {
-		res.status(200).json(await getAccount(Number(req.params.accountId)));
+		res.status(200).json(await getAccount(req.params.accountId));
 	};
 
 	private create: Handler = async (req, res) => {
 		const { name, acronym, admins } = req.body as CreateAccountDto;
 		if (admins?.length) await this.checkUsers(req, res, admins);
-		const uid = nanoid(20).replace(/-/g, "x").replace(/_/g, "X");
+		const uid = newUid();
 		const accountId = await insertAccount(uid, name.trim(), acronymOf(acronym));
 		if (admins?.length) await addUsersToAccount(accountId, admins, "Admin");
 		this.done(req, res, "The account has been created", { accountId });
@@ -117,12 +118,12 @@ class AccountController implements IController {
 
 	private update: Handler = async (req, res) => {
 		const { name, acronym } = req.body as AccountDto;
-		await updateAccount(Number(req.params.accountId), name.trim(), acronymOf(acronym));
+		await updateAccount(req.params.accountId, name.trim(), acronymOf(acronym));
 		this.done(req, res, "The account has been updated");
 	};
 
 	private remove: Handler = async (req, res) => {
-		const account = await getAccount(Number(req.params.accountId));
+		const account = await getAccount(req.params.accountId);
 		if (account.isMain) throw new HttpException(req, res, 400, "The main account of the platform cannot be deleted");
 		if (account.numOrganizations || account.numSites) {
 			throw new HttpException(req, res, 409, "The account still has organizations or sites: delete them first");
@@ -134,7 +135,7 @@ class AccountController implements IController {
 	};
 
 	private listUsers: Handler = async (req, res) => {
-		const users = await getAccountUsers(Number(req.params.accountId));
+		const users = await getAccountUsers(req.params.accountId);
 		users.forEach((user) => {
 			user.lastSeenAtAge = generateLastSeenAtAgeString(user.lastSeenAtAge);
 		});
@@ -148,20 +149,20 @@ class AccountController implements IController {
 			throw new HttpException(req, res, 403, "Only the administrator of the platform names those of an account");
 		}
 		await this.checkUsers(req, res, users);
-		await addUsersToAccount(Number(req.params.accountId), users, role);
+		await addUsersToAccount(req.params.accountId, users, role);
 		this.done(req, res, users.length === 1 ? "The user is in the account" : `The ${users.length} users are in the account`);
 	};
 
 	private userOf = async (req: IRequestWithUser, res: Response) => {
 		const { userId } = req.params;
-		const user = /^[1-9]\d{0,14}$/.test(userId) ? await getAccountUser(Number(req.params.accountId), Number(userId)) : undefined;
+		const user = isId(userId) ? await getAccountUser(req.params.accountId, userId) : undefined;
 		if (!user) throw new HttpException(req, res, 404, "The user is not of the account");
 		return user;
 	};
 
 	private changeRole: Handler = async (req, res) => {
 		await this.userOf(req, res);
-		await setRoleInAccount(Number(req.params.accountId), Number(req.params.userId), (req.body as AccountRoleDto).role);
+		await setRoleInAccount(req.params.accountId, req.params.userId, (req.body as AccountRoleDto).role);
 		this.done(req, res, "The role of the user has been changed");
 	};
 
@@ -170,7 +171,7 @@ class AccountController implements IController {
 		if (!req.user.isPlatformAdmin && (user.role === "Admin" || user.isPlatformAdmin)) {
 			throw new HttpException(req, res, 403, "Only the administrator of the platform removes those of an account");
 		}
-		await removeUserFromAccount(Number(req.params.accountId), Number(req.params.userId));
+		await removeUserFromAccount(req.params.accountId, req.params.userId);
 		this.done(req, res, "The user has been removed from the account");
 	};
 }

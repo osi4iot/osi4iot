@@ -549,9 +549,9 @@ var subCmdBackupExtract = &cobra.Command{
 		"      --target-time '2026-09-13 08:00:00+02' \\\n" +
 		"      --sql \"SELECT format(\n" +
 		"               'INSERT INTO platform.group (id, account_id, org_id, name, acronym) \n" +
-		"                VALUES (%s, %s, %s, %L, %L) ON CONFLICT (id) DO NOTHING;',\n" +
+		"                VALUES (%L, %L, %L, %L, %L) ON CONFLICT (id) DO NOTHING;',\n" +
 		"               id, account_id, org_id, name, acronym)\n" +
-		"             FROM platform.group WHERE org_id = 3\"\n\n" +
+		"             FROM platform.group WHERE org_id = '<id>'\"\n\n" +
 		"  The tables of the platform are in the schema platform.\n\n" +
 		"  What --sql is for, and how to write it:\n\n" +
 		"  The query runs against the throwaway instance and its output IS the file, so it has " +

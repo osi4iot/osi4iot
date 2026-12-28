@@ -12,6 +12,8 @@ import (
 
 // The asset state functions on a real PostgreSQL, when IOTDB_TEST_DSN is set
 // (e.g. postgres://postgres@localhost:5432/postgres).
+const account7 = "0198c0de-0000-7000-8000-000000000007"
+
 func assetStateTestPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	dsn := os.Getenv("IOTDB_TEST_DSN")
@@ -27,13 +29,13 @@ func assetStateTestPool(t *testing.T) *pgxpool.Pool {
 	for _, q := range []string{
 		`CREATE SCHEMA IF NOT EXISTS iot_data`,
 		`DROP TABLE IF EXISTS iot_data.assetState`,
-		`CREATE TABLE iot_data.assetState (account_id BIGINT NOT NULL, group_uid varchar(42) NOT NULL, asset_uid varchar(42) NOT NULL,
+		`CREATE TABLE iot_data.assetState (account_id UUID NOT NULL, group_uid varchar(42) NOT NULL, asset_uid varchar(42) NOT NULL,
 			state jsonb NOT NULL, last_updated TIMESTAMPTZ, CONSTRAINT assetstate_pkey PRIMARY KEY (group_uid, asset_uid),
 			history_status_changes BOOLEAN NOT NULL DEFAULT false, history_snapshot_minutes INTEGER NOT NULL DEFAULT 0,
 			history_last_snapshot TIMESTAMPTZ, history_geolocation BOOLEAN NOT NULL DEFAULT false)`,
 		`DROP TABLE IF EXISTS iot_data.asset_state_history`,
 		// (without TimescaleDB: a plain table is enough here)
-		`CREATE TABLE iot_data.asset_state_history (time TIMESTAMPTZ NOT NULL, account_id BIGINT NOT NULL,
+		`CREATE TABLE iot_data.asset_state_history (time TIMESTAMPTZ NOT NULL, account_id UUID NOT NULL,
 			group_uid VARCHAR(42) NOT NULL, asset_uid VARCHAR(42) NOT NULL, cause VARCHAR(16) NOT NULL,
 			status VARCHAR(64) NOT NULL DEFAULT '', previous_status VARCHAR(64) NOT NULL DEFAULT '',
 			writer VARCHAR(190) NOT NULL DEFAULT '', state JSONB)`,
@@ -59,16 +61,16 @@ func TestAssetStateMergeAndSections(t *testing.T) {
 	ctx := context.Background()
 
 	// the first write creates the row
-	if err := MergeAssetState(ctx, pool, 7, "G", "A", map[string]any{"status": "Warning", "state_description": "Temp"}, AssetStateAlarms,
+	if err := MergeAssetState(ctx, pool, account7, "G", "A", map[string]any{"status": "Warning", "state_description": "Temp"}, AssetStateAlarms,
 		map[string]any{"N1|": map[string]any{"name": "Temp", "level": "Warning", "digitalTwinUid": "DT1"}}); err != nil {
 		t.Fatal(err)
 	}
 	// a machine of another node, a custom field set by hand
-	if err := MergeAssetState(ctx, pool, 7, "G", "A", nil, AssetStateMachines,
+	if err := MergeAssetState(ctx, pool, account7, "G", "A", nil, AssetStateMachines,
 		map[string]any{"M1|": map[string]any{"state": "Running", "digitalTwinUid": "DT1"}}); err != nil {
 		t.Fatal(err)
 	}
-	if err := MergeAssetState(ctx, pool, 7, "G", "A", map[string]any{"operator": "ana"}, "", nil); err != nil {
+	if err := MergeAssetState(ctx, pool, account7, "G", "A", map[string]any{"operator": "ana"}, "", nil); err != nil {
 		t.Fatal(err)
 	}
 	s := stateOf(t, pool)
@@ -77,7 +79,7 @@ func TestAssetStateMergeAndSections(t *testing.T) {
 	}
 
 	// the AssetState node replaces the state but not the projected sections
-	if err := UpsertAssetState(ctx, pool, AssetState{AccountId: 7, GroupUid: "G", AssetUid: "A", State: map[string]any{"status": "OK"}}); err != nil {
+	if err := UpsertAssetState(ctx, pool, AssetState{AccountId: account7, GroupUid: "G", AssetUid: "A", State: map[string]any{"status": "OK"}}); err != nil {
 		t.Fatal(err)
 	}
 	s = stateOf(t, pool)
@@ -86,7 +88,7 @@ func TestAssetStateMergeAndSections(t *testing.T) {
 	}
 
 	// null removes an entry
-	if err := MergeAssetState(ctx, pool, 7, "G", "A", nil, AssetStateAlarms, map[string]any{"N1|": nil}); err != nil {
+	if err := MergeAssetState(ctx, pool, account7, "G", "A", nil, AssetStateAlarms, map[string]any{"N1|": nil}); err != nil {
 		t.Fatal(err)
 	}
 	if a := stateOf(t, pool)["alarms"].(map[string]any); len(a) != 0 {
@@ -103,7 +105,7 @@ func TestAssetStateRemoveEntries(t *testing.T) {
 		"N2|S2":  map[string]any{"digitalTwinUid": "DT1"},
 		"OTHER|": map[string]any{"digitalTwinUid": "DT2"}, // another digital twin of the asset
 	}
-	if err := MergeAssetState(ctx, pool, 7, "G", "A", map[string]any{"status": "Alarm"}, AssetStateAlarms, entries); err != nil {
+	if err := MergeAssetState(ctx, pool, account7, "G", "A", map[string]any{"status": "Alarm"}, AssetStateAlarms, entries); err != nil {
 		t.Fatal(err)
 	}
 	keys := func() []string {
@@ -159,7 +161,7 @@ func TestAssetStateConcurrentMerges(t *testing.T) {
 					section = AssetStateMachines
 				}
 				key := fmt.Sprintf("N%d|%d", w, i)
-				if err := MergeAssetState(ctx, pool, 7, "G", "A", map[string]any{fmt.Sprintf("w%d", w): i}, section,
+				if err := MergeAssetState(ctx, pool, account7, "G", "A", map[string]any{fmt.Sprintf("w%d", w): i}, section,
 					map[string]any{key: map[string]any{"digitalTwinUid": "DT"}}); err != nil {
 					errs <- err
 				}
@@ -217,7 +219,7 @@ func TestAssetStateHistory(t *testing.T) {
 	ctx := context.Background()
 	merge := func(status string) {
 		t.Helper()
-		if err := MergeAssetStateBy(ctx, pool, 7, "G", "A", map[string]any{"status": status}, "", nil, "dt1/alarm1"); err != nil {
+		if err := MergeAssetStateBy(ctx, pool, account7, "G", "A", map[string]any{"status": status}, "", nil, "dt1/alarm1"); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -233,10 +235,10 @@ func TestAssetStateHistory(t *testing.T) {
 	setHistory(t, pool, true, 0)
 	merge("Warning")
 	merge("Alarm")
-	if err := UpsertAssetState(ctx, pool, AssetState{AccountId: 7, GroupUid: "G", AssetUid: "A", State: map[string]any{"status": "OK", "mode": "auto"}, Writer: "dt2/state1"}); err != nil {
+	if err := UpsertAssetState(ctx, pool, AssetState{AccountId: account7, GroupUid: "G", AssetUid: "A", State: map[string]any{"status": "OK", "mode": "auto"}, Writer: "dt2/state1"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := UpsertAssetState(ctx, pool, AssetState{AccountId: 7, GroupUid: "G", AssetUid: "A", State: map[string]any{"status": "OK", "mode": "manual"}, Writer: "dt2/state1"}); err != nil {
+	if err := UpsertAssetState(ctx, pool, AssetState{AccountId: account7, GroupUid: "G", AssetUid: "A", State: map[string]any{"status": "OK", "mode": "manual"}, Writer: "dt2/state1"}); err != nil {
 		t.Fatal(err)
 	}
 	want := []stateHistoryRow{{"status_change", "Alarm", "Warning", "dt1/alarm1"}, {"status_change", "OK", "Alarm", "dt2/state1"}}
@@ -246,8 +248,8 @@ func TestAssetStateHistory(t *testing.T) {
 
 	// every row says its account
 	var others int
-	if err := pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM iot_data.asset_state_history WHERE account_id <> 7) +
-		(SELECT count(*) FROM iot_data.assetState WHERE account_id <> 7)`).Scan(&others); err != nil || others != 0 {
+	if err := pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM iot_data.asset_state_history WHERE account_id <> '`+account7+`') +
+		(SELECT count(*) FROM iot_data.assetState WHERE account_id <> '`+account7+`')`).Scan(&others); err != nil || others != 0 {
 		t.Fatalf("rows of another account: %d %v", others, err)
 	}
 
@@ -278,7 +280,7 @@ func TestAssetStateHistory(t *testing.T) {
 func TestAssetStateHistoryConcurrentWriters(t *testing.T) {
 	pool := assetStateTestPool(t)
 	ctx := context.Background()
-	if err := MergeAssetState(ctx, pool, 7, "G", "A", map[string]any{"status": "OK"}, "", nil); err != nil {
+	if err := MergeAssetState(ctx, pool, account7, "G", "A", map[string]any{"status": "OK"}, "", nil); err != nil {
 		t.Fatal(err)
 	}
 	setHistory(t, pool, true, 0)
@@ -290,7 +292,7 @@ func TestAssetStateHistoryConcurrentWriters(t *testing.T) {
 			defer wg.Done()
 			for i := 0; i < 30; i++ {
 				status := statuses[(w+i)%len(statuses)]
-				if err := MergeAssetStateBy(ctx, pool, 7, "G", "A", map[string]any{"status": status}, "", nil, fmt.Sprintf("w%d", w)); err != nil {
+				if err := MergeAssetStateBy(ctx, pool, account7, "G", "A", map[string]any{"status": status}, "", nil, fmt.Sprintf("w%d", w)); err != nil {
 					t.Error(err)
 					return
 				}

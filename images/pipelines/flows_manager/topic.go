@@ -3,7 +3,6 @@ package flows_manager
 import (
 	"pipelines/common"
 	"regexp"
-	"strconv"
 )
 
 // References of the topics of an asset (assetTopicsRef.json): dev2pdb_n (measurements), dev2dtm_n (device -> digital
@@ -26,35 +25,35 @@ func (fm *FlowsManager) GetTopics() []*common.Topic {
 	return topics
 }
 
-func (fm *FlowsManager) GetTopic(topicId int) *common.Topic {
-	if topic, ok := fm.Topics.Load(strconv.Itoa(topicId)); ok {
+func (fm *FlowsManager) GetTopic(topicId string) *common.Topic {
+	if topic, ok := fm.Topics.Load(topicId); ok {
 		return topic.(*common.Topic)
 	}
 	return nil
 }
 
 func (fm *FlowsManager) AddTopic(topic *common.Topic) {
-	topicIdStr := strconv.Itoa(topic.Id)
+	topicIdStr := topic.Id
 	if _, ok := fm.Topics.Load(topicIdStr); !ok {
 		fm.Topics.Store(topicIdStr, topic)
 	} else {
-		fm.log.Warnf("Topic with ID %d already exists", topic.Id)
+		fm.log.Warnf("Topic with ID %s already exists", topic.Id)
 	}
 }
 
 func (fm *FlowsManager) AddTopics(topics []*common.Topic) {
 	for _, topic := range topics {
-		topicIdStr := strconv.Itoa(topic.Id)
+		topicIdStr := topic.Id
 		if _, ok := fm.Topics.Load(topicIdStr); !ok {
 			fm.Topics.Store(topicIdStr, topic)
 		} else {
-			fm.log.Warnf("Topic with ID %d already exists", topic.Id)
+			fm.log.Warnf("Topic with ID %s already exists", topic.Id)
 		}
 	}
 }
 
-func (fm *FlowsManager) DeleteTopic(topicId int) error {
-	topicIdStr := strconv.Itoa(topicId)
+func (fm *FlowsManager) DeleteTopic(topicId string) error {
+	topicIdStr := topicId
 	if _, ok := fm.Topics.Load(topicIdStr); ok {
 		fm.Topics.Delete(topicIdStr)
 		return nil
@@ -63,7 +62,7 @@ func (fm *FlowsManager) DeleteTopic(topicId int) error {
 }
 
 func (fm *FlowsManager) UpdateTopic(topic *common.Topic) error {
-	topicIdStr := strconv.Itoa(topic.Id)
+	topicIdStr := topic.Id
 	if _, ok := fm.Topics.Load(topicIdStr); ok {
 		fm.Topics.Store(topicIdStr, topic)
 		return nil
@@ -71,7 +70,7 @@ func (fm *FlowsManager) UpdateTopic(topic *common.Topic) error {
 	return common.ErrNotFound
 }
 
-func (fm *FlowsManager) GetTopicByTopicRef(assetId int, digitalTwinId int, topicRef string) *common.Topic {
+func (fm *FlowsManager) GetTopicByTopicRef(assetId string, digitalTwinId string, topicRef string) *common.Topic {
 	var topic *common.Topic
 
 	if IsAssetTopicRef(topicRef) {

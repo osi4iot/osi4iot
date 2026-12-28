@@ -1,6 +1,7 @@
+import { isId, newRouter } from "../../types/id";
 import { ReadStream } from "fs";
 import { GetObjectCommand } from "@aws-sdk/client-s3";
-import { NextFunction, Response, Router } from "express";
+import { NextFunction, Response } from "express";
 import multer from "multer";
 import multerS3 from "multer-s3";
 import process_env from "../../config/api_config";
@@ -31,9 +32,9 @@ interface IRequestWithTwin extends IRequestWithGroup {
 // the asset of the route, of the route's group and with a digital twin, and the path of ?path=
 const twinOfRoute = async (req: IRequestWithTwin, res: Response, next: NextFunction): Promise<void> => {
 	try {
-		const id = Number(req.params.assetId);
-		const asset = Number.isInteger(id) ? await getAssetByPropName("id", id) : null;
-		if (!asset || Number(asset.groupId) !== Number(req.group.id)) {
+		const id = req.params.assetId;
+		const asset = isId(id) ? await getAssetByPropName("id", id) : null;
+		if (!asset || asset.groupId !== req.group.id) {
 			throw new ItemNotFoundException(req, res, "The asset", "id", req.params.assetId);
 		}
 		if ((asset.context ?? "asset") !== "asset") throw new HttpException(req, res, 400, "A control room has no file: it is made in its group");
@@ -66,7 +67,7 @@ const uploadTwinFile = multer({
 
 class AssetFileController implements IController {
 	public path = "/asset_file";
-	public router = Router();
+	public router = newRouter();
 
 	constructor() {
 		const route = "/:groupId/:assetId";
@@ -80,7 +81,7 @@ class AssetFileController implements IController {
 	// asset.json: the asset without the files of its digital twin, which it lists
 	private getAssetFile = async (req: IRequestWithTwin, res: Response, next: NextFunction): Promise<void> => {
 		try {
-			res.status(200).json(await exportAsset(Number(req.group.id), req.fileAsset, req.fileTwin));
+			res.status(200).json(await exportAsset(req.group.id, req.fileAsset, req.fileTwin));
 		} catch (error) {
 			next(error);
 		}

@@ -4,13 +4,13 @@ export interface AssetS3FolderDispatch {
 
 export interface AssetS3FolderContextProps {
 	assetS3FolderOptionToShow: string;
-	assetS3FolderIdToEdit: number;
+	assetS3FolderIdToEdit: Id;
 	assetS3FolderRowIndexToEdit: number;
 }
 
 export interface AssetS3FolderActionPayload {
 	assetS3FolderOptionToShow: string;
-	assetS3FolderIdToEdit: number;
+	assetS3FolderIdToEdit: Id;
 	assetS3FolderRowIndexToEdit: number;
 }
 
@@ -25,7 +25,7 @@ export interface IAssetS3FolderOptionToShow {
 }
 
 export interface IAssetS3FolderIdToEdit {
-	assetS3FolderIdToEdit: number;
+	assetS3FolderIdToEdit: Id;
 }
 
 export interface IAssetS3FolderRowIndexToEdit {

@@ -77,7 +77,7 @@ const ButtonsContainer = styled.div`
 `;
 
 export interface IUserProfile {
-    userId: number;
+    userId: Id;
     name: string;
     firstName: string;
     surname: string;

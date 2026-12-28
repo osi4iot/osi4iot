@@ -1,3 +1,4 @@
+import { newRouter } from "../../types/id";
 import { toMeasurements } from "../../utils/measurements/measurements";
 // Aggregated time series of sensor fields and of the states of assets (the chart panels of the Viewer page):
 //
@@ -18,7 +19,7 @@ import { toMeasurements } from "../../utils/measurements/measurements";
 //
 // Default range: the last hour. The bucket grows with the range (at most `points` buckets). The viewer is
 // opened by group administrators, so the series need the same rights.
-import { Router, NextFunction, Response } from "express";
+import { NextFunction, Response } from "express";
 import IController from "../../interfaces/controller.interface";
 import groupExists from "../../middleware/groupExists.middleware";
 import { groupViewerAuth } from "../../middleware/auth.middleware";
@@ -43,7 +44,7 @@ import { getRawSeriesPoints, getSeriesAssets, getSeriesExtent, getSeriesHistogra
 class TimeSeriesController implements IController {
 	public path = "/time_series";
 
-	public router = Router();
+	public router = newRouter();
 
 	constructor() {
 		this.router.get(`${this.path}/:groupId`, groupExists, groupViewerAuth, this.getTimeSeries);
@@ -62,14 +63,14 @@ class TimeSeriesController implements IController {
 			const bucket = bucketSeconds(range, parsePoints(req.query.points), interval);
 			const group = req.group;
 			const ids = Array.from(new Set(series.filter((s) => s.sensorId !== undefined).map((s) => s.sensorId)));
-			const sensors = ids.length ? await getSeriesSensors(Number(group.id), ids) : [];
-			const byId = new Map(sensors.map((s) => [Number(s.id), s]));
+			const sensors = ids.length ? await getSeriesSensors(group.id, ids) : [];
+			const byId = new Map(sensors.map((s) => [s.id, s]));
 			const missing = ids.filter((id) => !byId.has(id));
 			if (missing.length) {
 				throw new HttpException(req, res, 404, `Sensors not found in the group: ${missing.join(", ")}`);
 			}
 			const assetIds = Array.from(new Set(series.filter((s) => s.assetId !== undefined).map((s) => s.assetId)));
-			const assets = assetIds.length ? await getSeriesAssets(Number(group.id), group.groupUid, assetIds) : [];
+			const assets = assetIds.length ? await getSeriesAssets(group.id, group.groupUid, assetIds) : [];
 			const assetById = new Map(assets.map((a) => [a.id, a]));
 			const missingAssets = assetIds.filter((id) => !assetById.has(id));
 			if (missingAssets.length) {

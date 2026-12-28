@@ -41,7 +41,7 @@ type nodeCPU struct {
 }
 
 type twinCPU struct {
-	orgId, groupId, digitalTwinId int
+	orgId, groupId, digitalTwinId string
 	groupUid, digitalTwinUid      string
 	seconds                       float64
 	messages                      int
@@ -50,9 +50,9 @@ type twinCPU struct {
 
 var cpuUsage = struct {
 	mu    sync.Mutex
-	twins map[int]*twinCPU
+	twins map[string]*twinCPU
 	start sync.Once
-}{twins: map[int]*twinCPU{}}
+}{twins: map[string]*twinCPU{}}
 
 // measured runs handle, the work of a message of n, and adds the CPU it took to n's digital twin.
 func (n *BaseNode) measured(handle func() error) error {
@@ -110,7 +110,7 @@ func reportCPU() {
 	for now := range time.Tick(cpuReportEvery) {
 		cpuUsage.mu.Lock()
 		twins := cpuUsage.twins
-		cpuUsage.twins = map[int]*twinCPU{}
+		cpuUsage.twins = map[string]*twinCPU{}
 		cpuUsage.mu.Unlock()
 		for _, r := range cpuReports(twins, now.Sub(last).Seconds(), runtime.GOMAXPROCS(0)) {
 			pipelinelog.KeepCPU(r.fields...)
@@ -129,7 +129,7 @@ type cpuReport struct {
 }
 
 // cpuReports are the lines of the digital twins that used CPU in an interval of seconds, on cores cores.
-func cpuReports(twins map[int]*twinCPU, seconds float64, cores int) []cpuReport {
+func cpuReports(twins map[string]*twinCPU, seconds float64, cores int) []cpuReport {
 	var out []cpuReport
 	for _, t := range twins {
 		if t.seconds <= 0 || seconds <= 0 || cores <= 0 {

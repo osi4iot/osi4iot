@@ -23,14 +23,14 @@ Object.freeze(EMPTY);
 const emptyValue = <K extends TableName>(name: K): TableTypes[K] =>
     (name === "userProfile" ? INITIAL_USER_PROFILE : EMPTY) as unknown as TableTypes[K];
 
-export const tableQueryKey = (name: TableName, scope: LayerScope, orgId: number | null) => ["table", name, tablePath(name, scope, orgId)] as const;
+export const tableQueryKey = (name: TableName, scope: LayerScope, orgId: Id | null) => ["table", name, tablePath(name, scope, orgId)] as const;
 
 interface AuthInfo {
     accessToken: string;
     refreshToken: string;
     authDispatch: any;
     // the organization of the session
-    orgId: number | null;
+    orgId: Id | null;
 }
 
 const fetchTable = async <K extends TableName>(name: K, scope: LayerScope, auth: AuthInfo): Promise<TableTypes[K]> => {
@@ -112,7 +112,7 @@ export const getTableData = <K extends TableName>(name: K, scope: LayerScope = "
     (queryClient.getQueryData(tableQueryKey(name, scope, sessionOrgId())) ?? emptyValue(name)) as TableTypes[K];
 
 // Modelos de ML de un grupo
-export const useMlModelsInGroup = (groupId: number) => {
+export const useMlModelsInGroup = (groupId: Id) => {
     const mlModels = useTable("mlModels");
     return useMemo(() => mlModels.filter((model) => model.groupId === groupId), [mlModels, groupId]);
 };

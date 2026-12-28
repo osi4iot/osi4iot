@@ -1,14 +1,15 @@
+import type { Id } from "../../../types/id";
 export default interface IGroup {
-	id?: number;
-	orgId: number;
-	accountId?: number;
+	id?: Id;
+	orgId: Id;
+	accountId?: Id;
 	name: string;
 	acronym: string;
 	groupUid: string;
 	telegramInvitationLink: string;
 	telegramChatId: string;
-	emailNotificationChannelId: number;
-	telegramNotificationChannelId: number;
+	emailNotificationChannelId: Id;
+	telegramNotificationChannelId: Id;
 	isOrgDefaultGroup: boolean;
 	isAdminGroup: boolean;
 	outerBounds: number[][];

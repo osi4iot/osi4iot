@@ -1,9 +1,9 @@
 import YAML from "yaml";
-import { nanoid } from "nanoid";
+import { newUid } from "../../../../tools/newUid";
 
 // Utilidades puras para copiar/pegar e importar grupos de nodos del pipeline.
 
-export const newNodeUid = () => nanoid(20).replace(/-/g, "x").replace(/_/g, "X");
+export const newNodeUid = newUid;
 
 export const edgeOutputIndex = (edge: { sourceHandle?: string | null }) =>
     edge.sourceHandle ? parseInt(edge.sourceHandle.split("-")[1], 10) || 0 : 0;

@@ -24,14 +24,14 @@ const listed = (names: string[]): string =>
 
 interface GeoFloorProps {
     floor: GroupFloor;
-    orgId: number;
+    orgId: Id;
     places: MapPlaces;
     spots: Spots;
     // those of the organization the user sees
     groups: IGroupManaged[];
     groupSelected: IGroupManaged | null;
-    spaceSelected: number | null;
-    selectSpace: (spaceId: number | null) => void;
+    spaceSelected: Id | null;
+    selectSpace: (spaceId: Id | null) => void;
     // with a circle on the plan: the root ones
     assets: IAsset[];
     // also the subassets: for the state of the spaces
@@ -71,7 +71,7 @@ const GeoFloor: FC<GeoFloorProps> = ({
     // (the one chosen by its marker, wherever it is)
     const drawn = assets.filter((a) => seen(a) || a.id === assetSelected?.id);
 
-    const goTo = (bounds: number[][] | null | undefined, spaceId: number | null) => {
+    const goTo = (bounds: number[][] | null | undefined, spaceId: Id | null) => {
         if (bounds) map.fitBounds(bounds as LatLngTuple[]);
         selectSpace(spaceId);
         selectAsset(null);

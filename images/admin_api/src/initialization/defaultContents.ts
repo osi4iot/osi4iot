@@ -1,9 +1,9 @@
 // What the default group of an organization has from the start: the asset with the sensors of the mobile phones, with its
 // digital twin. That of the main organization has System monitoring.
+import { newUid } from "../utils/uid";
 import pointOnFeature from "@turf/point-on-feature";
 import rhumbDestination from "@turf/rhumb-destination";
 import { point, polygon } from "@turf/helpers";
-import { nanoid } from "nanoid";
 import IAsset from "../components/asset/asset.interface";
 import {
 	createNewAsset,
@@ -17,7 +17,6 @@ import { mobileAssetLook, systemMonitoringLook } from "./defaultAssetLooks";
 
 const SYSTEM_MONITORING = "System monitoring";
 
-const newUid = (): string => nanoid(20).replace(/-/g, "x").replace(/_/g, "X");
 
 // Next to the middle of the area of the group; [0, 0] when it has no floor
 const positionInGroup = async (group: IGroup): Promise<number[]> => {

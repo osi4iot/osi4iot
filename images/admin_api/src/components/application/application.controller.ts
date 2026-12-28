@@ -1,4 +1,5 @@
-import { Router, NextFunction, Request, Response } from "express";
+import { newRouter } from "../../types/id";
+import { NextFunction, Request, Response } from "express";
 import IController from "../../interfaces/controller.interface";
 import validationMiddleware from "../../middleware/validation.middleware";
 import { adminForSomeOrganizationAuth, superAdminAuth } from "../../middleware/auth.middleware";
@@ -28,7 +29,7 @@ import infoLogger from "../../utils/logger/infoLogger";
 class ApplicationController implements IController {
 	public path = "/application";
 
-	public router = Router();
+	public router = newRouter();
 
 	constructor() {
 		this.initializeRoutes();
@@ -113,9 +114,9 @@ class ApplicationController implements IController {
 
 	private getTelegramApprover = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
 		try {
-			const groupId = Number(req.params.groupId);
+			const groupId = req.params.groupId;
 			const telegramUserId = Number(req.params.telegramUserId);
-			if (!Number.isSafeInteger(groupId) || !Number.isSafeInteger(telegramUserId) || telegramUserId <= 0) {
+			if (!Number.isSafeInteger(telegramUserId) || telegramUserId <= 0) {
 				throw new HttpException(req, res, 400, "Invalid group or Telegram user id");
 			}
 			const userName = await getTelegramApprover(groupId, telegramUserId);
@@ -127,9 +128,9 @@ class ApplicationController implements IController {
 
 	private getGroupRole = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
 		try {
-			const groupId = Number(req.params.groupId);
+			const groupId = req.params.groupId;
 			const login = String(req.params.login ?? "");
-			if (!Number.isSafeInteger(groupId) || login === "" || login.length > 190) {
+			if (login === "" || login.length > 190) {
 				throw new HttpException(req, res, 400, "Invalid group or user");
 			}
 			const role = await groupRoleOfLogin(groupId, login);
@@ -141,9 +142,9 @@ class ApplicationController implements IController {
 
 	private getTelegramGroupMember = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
 		try {
-			const groupId = Number(req.params.groupId);
+			const groupId = req.params.groupId;
 			const telegramUserId = Number(req.params.telegramUserId);
-			if (!Number.isSafeInteger(groupId) || !Number.isSafeInteger(telegramUserId) || telegramUserId <= 0) {
+			if (!Number.isSafeInteger(telegramUserId) || telegramUserId <= 0) {
 				throw new HttpException(req, res, 400, "Invalid group or Telegram user id");
 			}
 			const userName = await getTelegramGroupMember(groupId, telegramUserId);

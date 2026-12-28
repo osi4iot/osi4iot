@@ -1,3 +1,4 @@
+import type { Id } from "../../types/id";
 import pool, { readQuery } from "../../config/dbconfig";
 import IMessage from "../../interfaces/message.interface";
 import { hashPassword } from "../../utils/helpers/password";
@@ -49,7 +50,7 @@ export const getUserByProp = async (
 
 // The users a user may choose from: all, for the administrator of the platform; for the others, those of the accounts they
 // administer or have an organization of theirs in. (The lists leave out the service accounts: they are nobody's)
-export const getGlobalUsers = async (user: { id: number; isPlatformAdmin?: boolean }): Promise<IUser[]> => {
+export const getGlobalUsers = async (user: { id: Id; isPlatformAdmin?: boolean }): Promise<IUser[]> => {
 	const query = `SELECT id, first_name as "firstName", surname, login, email,
 					is_platform_admin as "isPlatformAdmin", is_disabled as "isDisabled", last_seen_at as "lastSeenAt",
 					AGE(NOW(),last_seen_at) as "lastSeenAtAge"
@@ -88,7 +89,7 @@ const completeUserData = (user: CreateUserDto): void => {
 };
 
 export interface IUserOptions {
-	orgId?: number; // the organization it is added to, with its roleInOrg
+	orgId?: Id; // the organization it is added to, with its roleInOrg
 	isPlatformAdmin?: boolean;
 	isServiceAccount?: boolean;
 }
@@ -100,7 +101,7 @@ export const createUser = async (user: CreateUserDto, options: IUserOptions = {}
 	const client = await pool.connect();
 	try {
 		await client.query("BEGIN");
-		const created = await client.query<{ id: number }>(
+		const created = await client.query<{ id: Id }>(
 			`INSERT INTO platform.user (login, email, name, first_name, surname, password_hash, nats_nkey,
 				is_platform_admin, is_service_account)
 			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
@@ -139,7 +140,7 @@ export const createUser = async (user: CreateUserDto, options: IUserOptions = {}
 	}
 };
 
-const createUsers = async (usersData: CreateUserDto[], orgId?: number): Promise<IMessage[]> => {
+const createUsers = async (usersData: CreateUserDto[], orgId?: Id): Promise<IMessage[]> => {
 	const messages: IMessage[] = [];
 	for (const user of usersData) messages.push(await createUser(user, { orgId }));
 	const created = usersData.filter((_, index) => messages[index].message === "User created");
@@ -147,21 +148,21 @@ const createUsers = async (usersData: CreateUserDto[], orgId?: number): Promise<
 	return messages;
 };
 
-export const createOrganizationUsers = (orgId: number, usersData: CreateUserDto[]): Promise<IMessage[]> =>
+export const createOrganizationUsers = (orgId: Id, usersData: CreateUserDto[]): Promise<IMessage[]> =>
 	createUsers(usersData, orgId);
 
 export const createGlobalUsers = (usersData: CreateUserDto[]): Promise<IMessage[]> => createUsers(usersData);
 
-export const changeUserPassword = async (userId: number, newPassword: string): Promise<void> => {
+export const changeUserPassword = async (userId: Id, newPassword: string): Promise<void> => {
 	const passwordHash = await hashPassword(newPassword);
 	await pool.query("UPDATE platform.user SET password_hash = $1, updated = NOW() WHERE id = $2", [passwordHash, userId]);
 };
 
-export const userHasBeenSeen = async (userId: number): Promise<void> => {
+export const userHasBeenSeen = async (userId: Id): Promise<void> => {
 	await pool.query("UPDATE platform.user SET last_seen_at = NOW() WHERE id = $1", [userId]);
 };
 
-export const deleteGlobalUser = async (userId: number): Promise<void> => {
+export const deleteGlobalUser = async (userId: Id): Promise<void> => {
 	await pool.query("DELETE FROM platform.user WHERE id = $1", [userId]);
 };
 
@@ -185,10 +186,10 @@ export const getPlatformStatistics = async (): Promise<IPlatformStatistics> => {
 };
 
 // Users that exist, added to an organization: with their id or their email
-export const addExistingUsersToOrganization = async (orgId: number, usersData: CreateUserDto[]): Promise<IMessage[]> => {
+export const addExistingUsersToOrganization = async (orgId: Id, usersData: CreateUserDto[]): Promise<IMessage[]> => {
 	const messages: IMessage[] = [];
 	for (const user of usersData) {
-		const found = await pool.query<{ id: number }>("SELECT id FROM platform.user WHERE lower(email) = lower($1)", [user.email]);
+		const found = await pool.query<{ id: Id }>("SELECT id FROM platform.user WHERE lower(email) = lower($1)", [user.email]);
 		if (found.rows.length === 0) {
 			messages.push({ orgId, message: "User not found" });
 			continue;
@@ -204,7 +205,7 @@ export const addExistingUsersToOrganization = async (orgId: number, usersData: C
 	return messages;
 };
 
-export const changeUserRoleInOrganization = async (orgId: number, userId: number, role: string): Promise<void> => {
+export const changeUserRoleInOrganization = async (orgId: Id, userId: Id, role: string): Promise<void> => {
 	await pool.query("UPDATE platform.org_member SET role = $1, updated = NOW() WHERE org_id = $2 AND user_id = $3", [
 		role,
 		orgId,
@@ -213,17 +214,17 @@ export const changeUserRoleInOrganization = async (orgId: number, userId: number
 };
 
 // Out of the organization. The users stay in its account, until its administrator takes them out (accountDAL.ts)
-export const removeUsersFromOrganization = async (orgId: number, userIds: number[]): Promise<void> => {
-	await pool.query("DELETE FROM platform.org_member WHERE org_id = $1 AND user_id = ANY($2::bigint[])", [orgId, userIds]);
+export const removeUsersFromOrganization = async (orgId: Id, userIds: Id[]): Promise<void> => {
+	await pool.query("DELETE FROM platform.org_member WHERE org_id = $1 AND user_id = ANY($2::uuid[])", [orgId, userIds]);
 };
 
 // (the administrators of its account too: the view org_admin)
-export const isThisUserOrgAdmin = async (userId: number, orgId: number): Promise<boolean> => {
+export const isThisUserOrgAdmin = async (userId: Id, orgId: Id): Promise<boolean> => {
 	const result = await readQuery("SELECT 1 FROM platform.org_admin WHERE user_id = $1 AND org_id = $2", [userId, orgId]);
 	return result.rows.length !== 0;
 };
 
-export const isThisUserAdminOfSomeOrg = async (userId: number): Promise<boolean> => {
+export const isThisUserAdminOfSomeOrg = async (userId: Id): Promise<boolean> => {
 	// (that of an account, before it has any organization)
 	const result = await readQuery(
 		`SELECT 1 FROM platform.org_admin WHERE user_id = $1
@@ -234,7 +235,7 @@ export const isThisUserAdminOfSomeOrg = async (userId: number): Promise<boolean>
 };
 
 export const getOrganizationUsers = async (
-	orgId: number
+	orgId: Id
 ): Promise<IUserInOrg[]> => {
 	const query = `SELECT platform.user.id as "userId", first_name AS "firstName", surname, login, email,
 					platform.org_member.org_id as "orgId", role as "roleInOrg",
@@ -248,21 +249,21 @@ export const getOrganizationUsers = async (
 };
 
 export const getOrganizationUsersForOrgIdsArray = async (
-	orgIdsArray: number[]
+	orgIdsArray: Id[]
 ): Promise<IUserInOrg[]> => {
 	const query = `SELECT platform.user.id as "userId", first_name AS "firstName", surname, login, email,
 					platform.org_member.org_id as "orgId", role as "roleInOrg",
 					last_seen_at as "lastSeenAt", AGE(NOW(),last_seen_at) as "lastSeenAtAge"
 					FROM platform.user
 					INNER JOIN platform.org_member ON platform.org_member.user_id = platform.user.id
-					WHERE platform.org_member.org_id = ANY($1::bigint[]) AND NOT is_service_account
+					WHERE platform.org_member.org_id = ANY($1::uuid[]) AND NOT is_service_account
 					ORDER BY platform.user.id ASC, platform.org_member.org_id ASC`;
 	const result = await readQuery(query, [orgIdsArray]);
 	return result.rows as IUserInOrg[];
 };
 
 export const getOrganizationUsersWithPlatformAdmin = async (
-	orgId: number
+	orgId: Id
 ): Promise<IUserInOrg[]> => {
 	const query = `SELECT platform.user.id as "userId", first_name AS "firstName", surname,  login, email,
 					platform.org_member.org_id as "orgId", role as "roleInOrg", is_platform_admin as "isPlatformAdmin",
@@ -277,7 +278,7 @@ export const getOrganizationUsersWithPlatformAdmin = async (
 };
 
 export const getOrganizationUserWithPlatformAdminByProp = async (
-	orgId: number,
+	orgId: Id,
 	propName: string,
 	propValue: string | number
 ): Promise<IUserInOrg> => {
@@ -292,7 +293,7 @@ export const getOrganizationUserWithPlatformAdminByProp = async (
 };
 
 export const getOrganizationUserByProp = async (
-	orgId: number,
+	orgId: Id,
 	propName: string,
 	propValue: string | number
 ): Promise<IUserInOrg> => {
@@ -308,7 +309,7 @@ export const getOrganizationUserByProp = async (
 };
 
 export const getOrganizationUsersByEmailArray = async (
-	orgId: number,
+	orgId: Id,
 	emailsArray: string[]
 ): Promise<IUserInOrg[]> => {
 	const query = `SELECT platform.user.id as "userId", first_name AS "firstName", surname, login, email,
@@ -355,7 +356,7 @@ export const updateGlobalUser = async (userData: IUser) => {
 };
 
 // The user's default time zone (IANA name; "": the browser's).
-export const updateUserTimezoneById = async (userId: number, timezone: string): Promise<void> => {
+export const updateUserTimezoneById = async (userId: Id, timezone: string): Promise<void> => {
 	await pool.query(`UPDATE platform.user SET timezone = $1 WHERE id = $2`, [timezone, userId]);
 };
 

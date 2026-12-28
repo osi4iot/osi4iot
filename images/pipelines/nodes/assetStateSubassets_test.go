@@ -12,7 +12,7 @@ type subassetsManager struct {
 	calls int
 }
 
-func (m *subassetsManager) GetSubassets(ctx context.Context, groupId, assetId int) ([]common.Subasset, error) {
+func (m *subassetsManager) GetSubassets(ctx context.Context, groupId, assetId string) ([]common.Subasset, error) {
 	m.calls++
 	return []common.Subasset{
 		{AssetUid: "a_t1", Description: "Taxi 01"},
@@ -22,8 +22,8 @@ func (m *subassetsManager) GetSubassets(ctx context.Context, groupId, assetId in
 
 type subassetsPipeline struct{ common.Pipeline }
 
-func (subassetsPipeline) GetGroupId() int { return 7 }
-func (subassetsPipeline) GetAssetId() int { return 1 }
+func (subassetsPipeline) GetGroupId() string { return "7" }
+func (subassetsPipeline) GetAssetId() string { return "1" }
 
 // A subasset is named by its uid or, by a pipeline that simulates a fleet, by its description
 func TestSubassetUid(t *testing.T) {

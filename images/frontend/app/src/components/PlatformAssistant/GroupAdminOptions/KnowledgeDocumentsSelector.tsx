@@ -92,7 +92,7 @@ const Actions = styled.div`
 const FILTER_FROM = 8;
 
 interface KnowledgeDocumentsSelectorProps {
-    groupId: number | null;
+    groupId: Id | null;
     // The knowledge base is enabled for the organization and the group.
     ragEnabled: boolean;
     selected: string[];

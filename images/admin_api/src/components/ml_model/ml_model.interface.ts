@@ -1,7 +1,8 @@
+import type { Id } from "../../types/id";
 export default interface IMLModel {
-	id?: number;
-	orgId?: number;
-	groupId: number;
+	id?: Id;
+	orgId?: Id;
+	groupId: Id;
 	mlModelUid: string;
 	description: string;
 	created?: string;

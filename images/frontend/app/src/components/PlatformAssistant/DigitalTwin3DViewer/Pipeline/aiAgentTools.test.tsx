@@ -21,7 +21,7 @@ beforeEach(() => {
 const show = async (mcpServers: string[] | undefined) => {
     const changed = vi.fn();
     render(
-        <AiAgentToolsSelect groupId={group} mcpServers={mcpServers} skills={[]} onChangeMcpServers={changed} onChangeSkills={() => {}} />,
+        <AiAgentToolsSelect groupId={`${group}`} mcpServers={mcpServers} skills={[]} onChangeMcpServers={changed} onChangeSkills={() => {}} />,
     );
     await waitFor(() => screen.getByText(/fem_solver \(fem_solver\)/));
     const boxes = screen.getAllByRole("checkbox") as HTMLInputElement[];
@@ -51,7 +51,7 @@ test("a node that chose it has it", async () => {
 
 test("with fem_solver, it says that the models solved are shown by themselves", async () => {
     const view = (servers: string[]) => (
-        <AiAgentToolsSelect groupId={group} mcpServers={servers} skills={[]} onChangeMcpServers={() => {}} onChangeSkills={() => {}} />
+        <AiAgentToolsSelect groupId={`${group}`} mcpServers={servers} skills={[]} onChangeMcpServers={() => {}} onChangeSkills={() => {}} />
     );
     const { rerender } = render(view(["sensor_history"]));
     await waitFor(() => screen.getByText(/fem_solver \(fem_solver\)/));

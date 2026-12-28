@@ -1,5 +1,5 @@
 import { FC, useState, SyntheticEvent } from 'react';
-import { reloadTable } from "../../../state";
+import { reloadTable, useTable } from "../../../state";
 import styled from "styled-components";
 import { Formik, Form } from 'formik';
 import * as Yup from 'yup';
@@ -81,6 +81,7 @@ const EditGroupMember: FC<EditGroupMemberProps> = ({ groupMembers, refreshGroupM
     const authDispatch = useAuthDispatch();
     const groupMembersDispatch = useGroupMembersDispatch();
     const groupId = useGroupMemberGroupIdToEdit();
+    const group = useTable("groupsManaged").find((g) => g.id === groupId);
     const userId = useGroupMemberUserIdToEdit();
     const groupMemberRowIndex = useGroupMembeRowIndexToEdit();
 
@@ -155,8 +156,8 @@ const EditGroupMember: FC<EditGroupMemberProps> = ({ groupMembers, refreshGroupM
                                     />
                                     <DetailsSection
                                         details={[
-                                            { label: "User id", value: userId },
-                                            { label: "Group id", value: groupId },
+                                            { label: "User id", value: userId, copy: true },
+                                            { label: "Group", value: group?.name },
                                         ]}
                                     />
                                 </ControlsContainer>

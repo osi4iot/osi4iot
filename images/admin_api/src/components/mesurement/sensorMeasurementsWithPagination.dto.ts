@@ -1,7 +1,8 @@
+import { IsId } from "../../utils/validators/isId";
 import { IsString, IsNumber, IsOptional } from "class-validator";
 
 class SensorMeasurementsWithPaginationDto {
-	@IsNumber()
+	@IsId()
 	public sensorId: string;
 
 	@IsString()

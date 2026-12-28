@@ -21,8 +21,8 @@ export const CHART_RANGE_INFO: Record<ChartRange, ChartRangeInfo> = {
 };
 
 export interface ChartSensor {
-    id: number;
-    assetId: number;
+    id: Id;
+    assetId: Id;
     sensorRef: string;
     description: string;
     measurements: unknown;
@@ -31,7 +31,7 @@ export interface ChartSensor {
 // a field that can be a series: everything a chart needs to show and ask for it
 export interface ChartSeriesOption extends ChartSeriesRef {
     key: string;
-    sensorId: number;
+    sensorId: Id;
     sensorDescription: string;
     label: string;
     units: string;
@@ -41,7 +41,7 @@ export interface ChartSeriesOption extends ChartSeriesRef {
 // ("battery.voltage", a JSON Pointer); an array field gives one option per item of its label ("Ax,Ay,Az")
 export const chartSeriesOptions = (
     sensors: ChartSensor[],
-    assetId: number | undefined,
+    assetId: Id | undefined,
 ): ChartSeriesOption[] => {
     const options: ChartSeriesOption[] = [];
     for (const sensor of sensors) {
@@ -72,7 +72,7 @@ export const sourceSeriesOption = (ref: ChartSeriesRef): ChartSeriesOption => {
     return {
         ...base,
         key: seriesKey(base),
-        sensorId: 0,
+        sensorId: "",
         sensorDescription: topic === null ? "Asset state" : `Live ${topic}`,
         label: sourceSeriesLabel(ref.index === undefined ? ref.field : `${ref.field}.${ref.index}`),
         units: "-",
@@ -118,9 +118,9 @@ export interface TimeSeriesResponse {
     raw?: boolean;
     // a point per interval: [t, mean, min, max, count, sum, last, first]
     series: {
-        sensorId: number;
+        sensorId: Id;
         // a field of the state of an asset (its history), and whether the history is off
-        assetId?: number;
+        assetId?: Id;
         historyOff?: boolean;
         // values of a topic since the viewer was opened
         live?: boolean;

@@ -3,24 +3,24 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { useUiStore } from "../../../state/uiStore";
 import PlaceBox from "./PlaceBox";
 
-const floor = (id: number, buildingId: number, floorNumber: number, spaces: object[] = []) => ({
+const floor = (id: Id, buildingId: Id, floorNumber: number, spaces: object[] = []) => ({
     site: { id: buildingId },
     floor: { id, buildingId, floorNumber },
     whole: true,
     spaces,
 });
-const hall = { id: 1, name: "Hall", kind: "building" };
-const yard = { id: 2, name: "Yard", kind: "land" };
+const hall = { id: "1", name: "Hall", kind: "building" };
+const yard = { id: "2", name: "Yard", kind: "land" };
 const own = {
-    org: { id: 1 },
+    org: { id: "1" },
     sites: [hall, yard],
-    floors: [floor(10, 1, 0, [{ id: 100, name: "Lab" }, { id: 101, name: "Store" }]), floor(11, 1, 1), floor(20, 2, 0)],
+    floors: [floor("10", "1", 0, [{ id: "100", name: "Lab" }, { id: "101", name: "Store" }]), floor("11", "1", 1), floor("20", "2", 0)],
 };
 const assets = [
-    { id: 5, description: "Pump", assetUid: "p" },
-    { id: 6, description: "Fan", assetUid: "f" },
+    { id: "5", description: "Pump", assetUid: "p" },
+    { id: "6", description: "Fan", assetUid: "f" },
 ];
-const spots = { 5: { siteId: 1, floorId: 10, spaceId: 100 }, 6: { siteId: 1, floorId: 10, spaceId: 101 } };
+const spots = { 5: { siteId: "1", floorId: "10", spaceId: "100" }, 6: { siteId: "1", floorId: "10", spaceId: "101" } };
 
 const show = (chosen: object = {}) => {
     const calls = { selectPlace: vi.fn(), selectSpace: vi.fn(), selectAsset: vi.fn() };
@@ -50,11 +50,11 @@ describe("the place on the map", () => {
         expect(fields()).toEqual(["Site", "Floor", "Space", "Asset"]);
         expect(options("Asset")).toEqual(["Choose an asset", "Pump (alerting)", "Fan"]);
         fireEvent.change(screen.getByRole("combobox", { name: "Space" }), { target: { value: "101" } });
-        expect(selectSpace).toHaveBeenCalledWith(101);
+        expect(selectSpace).toHaveBeenCalledWith("101");
     });
 
     it("with a space, only its assets", () => {
-        const { selectAsset } = show({ site: hall, floor: own.floors[0].floor, spaceId: 101 });
+        const { selectAsset } = show({ site: hall, floor: own.floors[0].floor, spaceId: "101" });
         expect(options("Asset")).toEqual(["Choose an asset", "Fan"]);
         fireEvent.change(screen.getByRole("combobox", { name: "Asset" }), { target: { value: "6" } });
         expect(selectAsset).toHaveBeenCalledWith(assets[1]);
@@ -66,7 +66,7 @@ describe("the place on the map", () => {
     });
 
     it("folds in a button that says where it is", () => {
-        show({ site: hall, floor: own.floors[0].floor, spaceId: 100 });
+        show({ site: hall, floor: own.floors[0].floor, spaceId: "100" });
         fireEvent.click(screen.getByRole("button", { name: "Fold" }));
         expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
         expect(screen.getByRole("button", { name: "Lab" })).toHaveAttribute("aria-expanded", "false");

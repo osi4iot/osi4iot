@@ -36,7 +36,7 @@ interface IMeasurementColumn extends IMeasurement {
 }
 
 interface DeleteMeasurementModalProps {
-    groupId: number;
+    groupId: Id;
     topic: string;
     payloadKey: string;
     rowIndex: number;
@@ -135,7 +135,7 @@ const EditMeasurement: FC<EditMeasurementProps> = ({ rowIndex, timestamp }) => {
 
 export const Create_MEASUREMENTS_COLUMNS =
     (
-        groupId: number,
+        groupId: Id,
         measurementTopic: string,
         payloadKey: string,
         refreshMeasurements: () => void

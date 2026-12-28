@@ -124,10 +124,10 @@ func TestGeoScript(t *testing.T) {
 // geoSlideNode is a node of the digital twin 3 of the group 2 of the organization 1
 type geoSlideNode struct{ libraryNode }
 
-func (geoSlideNode) GetOrgId() int         { return 1 }
-func (geoSlideNode) GetGroupId() int       { return 2 }
-func (geoSlideNode) GetDigitalTwinId() int { return 3 }
-func (geoSlideNode) GetAssetId() int       { return 4 }
+func (geoSlideNode) GetOrgId() string         { return "1" }
+func (geoSlideNode) GetGroupId() string       { return "2" }
+func (geoSlideNode) GetDigitalTwinId() string { return "3" }
+func (geoSlideNode) GetAssetId() string       { return "4" }
 
 func TestGeoReadFromSlide(t *testing.T) {
 	dir := t.TempDir()

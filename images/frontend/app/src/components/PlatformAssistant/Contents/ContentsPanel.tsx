@@ -152,11 +152,11 @@ const ContentsPanel: FC<ContentsPanelProps> = ({ groups, assets, digitalTwins, o
     const [open, setOpen] = usePersistentState<boolean>("home.contentsOpen", false);
     const [expanded, setExpanded] = usePersistentState<string[]>("home.contentsExpanded", []);
     const [query, setQuery] = useState("");
-    const [graphs, setGraphs] = useState<ReadonlyMap<number, AssetGraph>>(new Map());
+    const [graphs, setGraphs] = useState<ReadonlyMap<Id, AssetGraph>>(new Map());
 
     const conceptual = useMemo(() => assets.filter(isConceptualAsset), [assets]);
     // the groups with conceptual assets, and a key that changes when those assets do
-    const groupIds = useMemo(() => [...new Set(conceptual.map((a) => a.groupId))].sort((a, b) => a - b), [conceptual]);
+    const groupIds = useMemo(() => [...new Set(conceptual.map((a) => a.groupId))].sort(), [conceptual]);
     const assetsKey = useMemo(() => conceptual.map((a) => `${a.id}:${a.parentAssetId ?? ""}`).join(","), [conceptual]);
 
     // the graph of each of those groups, when the panel is open (its folders: the course and its blocks)
@@ -173,7 +173,7 @@ const ContentsPanel: FC<ContentsPanelProps> = ({ groups, assets, digitalTwins, o
             ),
         ).then((answers) => {
             if (!live) return;
-            const next = new Map<number, AssetGraph>();
+            const next = new Map<Id, AssetGraph>();
             for (const answer of answers) if (answer && Array.isArray(answer[1]?.nodes)) next.set(answer[0], answer[1]);
             setGraphs(next);
         });

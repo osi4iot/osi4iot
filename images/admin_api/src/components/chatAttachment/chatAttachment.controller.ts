@@ -1,4 +1,5 @@
-import { Router, NextFunction, Response } from "express";
+import { newRouter } from "../../types/id";
+import { NextFunction, Response } from "express";
 import multer from "multer";
 import type { Readable } from "stream";
 import { GetObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
@@ -66,7 +67,7 @@ const receiveFile = (req: IRequestChatAttachment, res: Response, next: NextFunct
 class ChatAttachmentController implements IController {
 	public path = "/chat_attachment";
 
-	public router = Router();
+	public router = newRouter();
 
 	constructor() {
 		this.initializeRoutes();

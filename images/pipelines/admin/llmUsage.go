@@ -33,7 +33,7 @@ func (a *Admin) PostLlmUsage(ctx context.Context, records []llmusage.Record) ([]
 }
 
 // GetLlmBlockedGroups are the groups that reached their monthly token limit (GET /llm_usage_blocked_groups).
-func (a *Admin) GetLlmBlockedGroups(ctx context.Context) ([]int, error) {
+func (a *Admin) GetLlmBlockedGroups(ctx context.Context) ([]string, error) {
 	a.mutex.RLock()
 	token := a.accessToken
 	a.mutex.RUnlock()
@@ -42,7 +42,7 @@ func (a *Admin) GetLlmBlockedGroups(ctx context.Context) ([]int, error) {
 		return nil, err
 	}
 	var answer struct {
-		Groups []int `json:"groups"`
+		Groups []string `json:"groups"`
 	}
 	if err := json.Unmarshal(body, &answer); err != nil {
 		return nil, fmt.Errorf("unexpected answer of admin_api: %w", err)

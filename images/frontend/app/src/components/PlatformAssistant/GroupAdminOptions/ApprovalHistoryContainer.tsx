@@ -11,7 +11,7 @@ import { EventHistoryView, formatEventTime, formatSeconds, viewColumn } from "./
 export interface IApprovalHistoryEvent {
     time: string;
     eventId: string;
-    digitalTwinId: number | null;
+    digitalTwinId: Id | null;
     digitalTwinUid: string;
     digitalTwinDescription: string;
     assetUid: string;

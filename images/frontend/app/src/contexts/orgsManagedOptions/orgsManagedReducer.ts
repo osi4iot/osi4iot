@@ -7,8 +7,8 @@ import {
 
 export const initialState = {
     orgsManagedOptionToShow: ORGS_MANAGED_OPTIONS.TABLE,
-    orgManagedIdToCreateOrgUsers: 0,
-    orgManagedIdToRemoveAllOrgUsers: 0,
+    orgManagedIdToCreateOrgUsers: "",
+    orgManagedIdToRemoveAllOrgUsers: "",
     orgManagedRowIndex: 0,
 };
 

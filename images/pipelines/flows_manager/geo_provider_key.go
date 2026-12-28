@@ -24,8 +24,8 @@ var (
 	geoKeys   = map[string]geoKeyEntry{}
 )
 
-func (fm *FlowsManager) GetGeoProviderKey(ctx context.Context, orgId int, provider string) (string, error) {
-	cacheKey := fmt.Sprintf("%d/%s", orgId, provider)
+func (fm *FlowsManager) GetGeoProviderKey(ctx context.Context, orgId string, provider string) (string, error) {
+	cacheKey := fmt.Sprintf("%s/%s", orgId, provider)
 	geoKeysMu.Lock()
 	entry, ok := geoKeys[cacheKey]
 	geoKeysMu.Unlock()
@@ -38,7 +38,7 @@ func (fm *FlowsManager) GetGeoProviderKey(ctx context.Context, orgId int, provid
 	}
 	key := ""
 	if encrypted != "" {
-		context := fmt.Sprintf("org:%d:geo:%s", orgId, provider)
+		context := fmt.Sprintf("org:%s:geo:%s", orgId, provider)
 		key, err = utils.DecryptWithContext(encrypted, fm.EncryptionSecretKey, &context)
 		if err != nil {
 			return "", fmt.Errorf("the key of %s could not be decrypted: %w", provider, err)

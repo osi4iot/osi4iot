@@ -21,8 +21,8 @@ import axiosErrorHandler from "../../../tools/axiosErrorHandler";
 import { AxiosResponse, AxiosError } from "axios";
 
 export interface IGroup {
-    id: number;
-    orgId: number;
+    id: Id;
+    orgId: Id;
     name: string;
     acronym: string;
     groupUid: string;
@@ -44,8 +44,8 @@ export interface IGroup {
 
 interface DeleteGroupModalProps {
     rowIndex: number;
-    orgId: number;
-    groupId: number;
+    orgId: Id;
+    groupId: Id;
     refreshGroups: () => void;
 }
 
@@ -106,7 +106,7 @@ export const DeleteGroupModal: FC<DeleteGroupModalProps> = ({ rowIndex, orgId, g
 
 interface EditGroupProps {
     rowIndex: number;
-    groupId: number;
+    groupId: Id;
     groupInputData: IGroupInputData;
 }
 

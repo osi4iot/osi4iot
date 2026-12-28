@@ -15,7 +15,9 @@
 //   GET    /places_of_groups/user_viewable/         those of each group of the user (group.controller.ts)
 //
 // What would leave something in use without its place is refused (409, with what it is) unless confirm is true.
-import { NextFunction, Request, Response, Router } from "express";
+import { type Id, isId } from "../../types/id";
+import { newRouter } from "../../types/id";
+import { NextFunction, Request, Response } from "express";
 import IController from "../../interfaces/controller.interface";
 import IRequestWithUser from "../../interfaces/requestWithUser.interface";
 import HttpException from "../../exceptions/HttpException";
@@ -49,15 +51,12 @@ import {
 } from "./placeDAL";
 import { ISiteFile, parseFloorFile, parseSiteFile } from "./placeGeometry";
 
-const idOf = (value: unknown): number | null => {
-	const n = typeof value === "string" ? Number(value) : value;
-	return typeof n === "number" && Number.isInteger(n) && n > 0 && n <= 2147483647 ? n : null;
-};
+const idOf = (value: unknown): Id | null => (isId(value) ? value : null);
 
 class PlaceController implements IController {
 	public path = "/building_spaces";
 
-	public router = Router();
+	public router = newRouter();
 
 	constructor() {
 		this.router
@@ -125,7 +124,7 @@ class PlaceController implements IController {
 	};
 
 	private getBuildings = async (req: Request, res: Response): Promise<void> => {
-		res.status(200).json(await getOrgBuildings(Number(req.params.orgId)));
+		res.status(200).json(await getOrgBuildings(req.params.orgId));
 	};
 
 	private putBuildings = async (req: Request, res: Response): Promise<void> => {
@@ -135,21 +134,21 @@ class PlaceController implements IController {
 		// (without sites there is no main one)
 		const none = Array.isArray(body.buildingIds) && ids.length === 0 && (body.mainBuildingId ?? null) === null;
 		if ((main === null && !none) || ids.includes(null)) throw new PlaceRefused(400, "buildingIds and mainBuildingId are required");
-		const orgId = Number(req.params.orgId);
+		const orgId = req.params.orgId;
 		await setOrgBuildings(orgId, ids, main, body.confirm === true);
 		await natsClient.jsPublish("org", "update", orgId);
 		this.done(req, res, "The sites of the organization have been updated");
 	};
 
 	private getPlaces = async (req: Request, res: Response): Promise<void> => {
-		res.status(200).json(await getGroupPlaces(Number(req.params.groupId)));
+		res.status(200).json(await getGroupPlaces(req.params.groupId));
 	};
 
 	private putPlaces = async (req: Request, res: Response): Promise<void> => {
 		const group = (req as IRequestWithGroup).group;
-		if (Number(group.orgId) !== Number(req.params.orgId)) throw new PlaceRefused(404, "The group is not of the organization");
+		if (group.orgId !== req.params.orgId) throw new PlaceRefused(404, "The group is not of the organization");
 		const wanted = placesOfBody(req.body);
-		await setGroupPlaces(Number(group.id), wanted, (req.body as { confirm?: unknown }).confirm === true);
+		await setGroupPlaces(group.id, wanted, (req.body as { confirm?: unknown }).confirm === true);
 		await natsClient.jsPublish("group", "update", group.id);
 		this.done(req, res, "The places of the group have been updated");
 	};

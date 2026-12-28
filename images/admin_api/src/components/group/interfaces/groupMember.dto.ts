@@ -1,8 +1,9 @@
+import type { Id } from "../../../types/id";
 import { IsString, IsEmail, IsEnum } from "class-validator";
 import { RoleInGroupOption, RoleInGroupOptions } from "./RoleInGroupOptions";
 
 class CreateGroupMemberDto {
-	public userId?: number;
+	public userId?: Id;
 
 	@IsString()
 	public firstName: string;

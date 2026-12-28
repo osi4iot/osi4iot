@@ -1,4 +1,5 @@
-import { Router, NextFunction, Request, Response } from "express";
+import { newRouter } from "../../types/id";
+import { NextFunction, Request, Response } from "express";
 import multer from "multer";
 import multerS3 from "multer-s3";
 import { ReadStream } from "fs";
@@ -60,7 +61,7 @@ const uploadMLModelFile = multer({
 class MLModelController implements IController {
 	public path = "/ml_model";
 
-	public router = Router();
+	public router = newRouter();
 
 	constructor() {
 		this.initializeRoutes();

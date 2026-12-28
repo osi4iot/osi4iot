@@ -15,8 +15,8 @@ import (
 
 // GroupStatus is admin_api's answer for each group with a limit of a batch.
 type GroupStatus struct {
-	GroupID           int    `json:"groupId"`
-	OrgID             int    `json:"orgId"`
+	GroupID           string `json:"groupId"`
+	OrgID             string `json:"orgId"`
 	Month             string `json:"month"`
 	MonthTokens       int64  `json:"monthTokens"`
 	MonthlyTokenLimit int64  `json:"monthlyTokenLimit"`
@@ -32,7 +32,7 @@ type GroupNotifier func(status GroupStatus, logSubjects []string)
 
 var (
 	groupsMu      sync.RWMutex
-	blockedGroups = map[int]bool{}
+	blockedGroups = map[string]bool{}
 	groupNotifier GroupNotifier
 )
 
@@ -44,15 +44,15 @@ func OnGroupThreshold(notify GroupNotifier) {
 }
 
 // GroupBlocked says whether a group reached its monthly token limit.
-func GroupBlocked(groupID int) bool {
+func GroupBlocked(groupID string) bool {
 	groupsMu.RLock()
 	defer groupsMu.RUnlock()
 	return blockedGroups[groupID]
 }
 
 // SetBlockedGroups replaces the blocked groups (all of them, as admin_api says).
-func SetBlockedGroups(groupIDs []int) {
-	next := make(map[int]bool, len(groupIDs))
+func SetBlockedGroups(groupIDs []string) {
+	next := make(map[string]bool, len(groupIDs))
 	for _, id := range groupIDs {
 		next[id] = true
 	}

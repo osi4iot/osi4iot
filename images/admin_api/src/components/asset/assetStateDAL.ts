@@ -1,6 +1,7 @@
 // The row of each asset in the IoT DB's iot_data.assetState (patroni_metrics): created with the asset, with the
 // default state, and removed with it. The nodes of pipelines (Alarm, Machine state, Asset state) and the AI
 // agents read and update it; SQL queries can rely on every asset having its row.
+import type { Id } from "../../types/id";
 import timescaledb_pool from "../../config/timescaledb_config";
 import pool from "../../config/dbconfig";
 import { logger } from "../../config/winston";
@@ -14,7 +15,7 @@ export const DEFAULT_ASSET_STATE = {
 const describe = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
 // The row of an asset with the default state; an existing row is kept
-export const createAssetStateRow = async (accountId: number, groupUid: string, assetUid: string): Promise<void> => {
+export const createAssetStateRow = async (accountId: Id, groupUid: string, assetUid: string): Promise<void> => {
 	await timescaledb_pool.query(
 		`INSERT INTO iot_data.assetState (group_uid, asset_uid, state, last_updated, account_id)
 		 VALUES ($1, $2, $3::jsonb, NOW(), $4)
@@ -25,10 +26,10 @@ export const createAssetStateRow = async (accountId: number, groupUid: string, a
 
 interface GroupRow {
 	groupUid: string;
-	accountId: number;
+	accountId: Id;
 }
 
-const groupOf = async (where: "id" | "group_uid", value: number | string): Promise<GroupRow | null> => {
+const groupOf = async (where: "id" | "group_uid", value: string): Promise<GroupRow | null> => {
 	const result = await pool.query<GroupRow>(
 		`SELECT group_uid AS "groupUid", account_id AS "accountId" FROM platform.group WHERE ${where} = $1`,
 		[value]
@@ -38,7 +39,7 @@ const groupOf = async (where: "id" | "group_uid", value: number | string): Promi
 
 // For a new asset: a failure is logged and does not undo the asset (pipelines also creates the row the first
 // time it writes it)
-export const createAssetStateRowOfAsset = async (groupId: number, assetUid: string): Promise<void> => {
+export const createAssetStateRowOfAsset = async (groupId: Id, assetUid: string): Promise<void> => {
 	try {
 		const group = await groupOf("id", groupId);
 		if (!group) throw new Error(`group ${groupId} not found`);
@@ -48,7 +49,7 @@ export const createAssetStateRowOfAsset = async (groupId: number, assetUid: stri
 	}
 };
 
-export const deleteAssetStateRowOfAsset = async (groupId: number, assetUid: string): Promise<void> => {
+export const deleteAssetStateRowOfAsset = async (groupId: Id, assetUid: string): Promise<void> => {
 	try {
 		const groupUid = (await groupOf("id", groupId))?.groupUid;
 		if (!groupUid) return;

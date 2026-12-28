@@ -92,8 +92,8 @@ func main() {
 	var prefix string
 	kb := &knowledgeClient{}
 	flag.StringVar(&prefix, "prefix", "", "S3 prefix of the group's knowledge base (…/group_<id>/knowledge/)")
-	flag.IntVar(&kb.groupID, "group_id", 0, "Group of the digital twin")
-	flag.IntVar(&kb.digitalTwinID, "digital_twin_id", 0, "Digital twin whose documents are read")
+	flag.StringVar(&kb.groupID, "group_id", "", "Group of the digital twin")
+	flag.StringVar(&kb.digitalTwinID, "digital_twin_id", "", "Digital twin whose documents are read")
 	flag.StringVar(&kb.url, "knowledge_url", "", "pipelines' knowledge endpoint (…/v1/knowledge)")
 	flag.StringVar(&kb.token, "knowledge_token", "", "Token for the digital twin's documents (default: $OSI4IOT_KNOWLEDGE_TOKEN)")
 	flag.Parse()
@@ -103,7 +103,7 @@ func main() {
 	if prefix == "" {
 		log.Fatal("--prefix is required")
 	}
-	if kb.url == "" || kb.token == "" || kb.groupID <= 0 || kb.digitalTwinID <= 0 {
+	if kb.url == "" || kb.token == "" || kb.groupID == "" || kb.digitalTwinID == "" {
 		log.Fatal("--group_id, --digital_twin_id, --knowledge_url and the token ($OSI4IOT_KNOWLEDGE_TOKEN) are required")
 	}
 	kb.url = strings.TrimSuffix(kb.url, "/")
@@ -381,8 +381,8 @@ func humanSize(n int64) string {
 // knowledgeClient calls pipelines' knowledge endpoint for the digital
 // twin's documents.
 type knowledgeClient struct {
-	groupID       int
-	digitalTwinID int
+	groupID       string
+	digitalTwinID string
 	url           string
 	token         string
 }

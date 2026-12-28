@@ -6,7 +6,7 @@ package common
 // (Path), its fixed position (its base), the position kept in its state and
 // the NATS subjects of its geolocation sensors.
 type Subasset struct {
-	AssetId         int               `json:"assetId"`
+	AssetId         string            `json:"assetId"`
 	AssetUid        string            `json:"assetUid"`
 	Description     string            `json:"description"`
 	AssetType       string            `json:"assetType"`

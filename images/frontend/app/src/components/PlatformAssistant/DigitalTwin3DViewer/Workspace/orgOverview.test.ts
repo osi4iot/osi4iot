@@ -25,7 +25,7 @@ import {
 import { defaultWorkspaceLayout, panelTitle, sanitizeWorkspaceLayout } from "./workspaceLayout";
 
 const group = (over: Partial<OrgOverviewGroup>): OrgOverviewGroup => ({
-    id: 1,
+    id: "1",
     name: "G",
     assets: 4,
     assetsWithHistory: 2,
@@ -79,11 +79,11 @@ describe("Organization overview", () => {
 
     it("puts first the groups that need attention", () => {
         const sorted = sortGroupsByAttention([
-            group({ id: 1, name: "Calm", availability: 0.999 }),
-            group({ id: 2, name: "Warned", activeAlarms: 1, activeAlarmsByLevel: { Warning: 1 } }),
-            group({ id: 3, name: "Alarmed", activeAlarms: 1, activeAlarmsByLevel: { Alarm: 1 } }),
-            group({ id: 4, name: "Low", availability: 0.9 }),
-            group({ id: 5, name: "Unmeasured", availability: null }),
+            group({ id: "1", name: "Calm", availability: 0.999 }),
+            group({ id: "2", name: "Warned", activeAlarms: 1, activeAlarmsByLevel: { Warning: 1 } }),
+            group({ id: "3", name: "Alarmed", activeAlarms: 1, activeAlarmsByLevel: { Alarm: 1 } }),
+            group({ id: "4", name: "Low", availability: 0.9 }),
+            group({ id: "5", name: "Unmeasured", availability: null }),
         ]);
         expect(sorted.map((g) => g.name)).toEqual(["Alarmed", "Warned", "Low", "Calm", "Unmeasured"]);
     });
@@ -96,7 +96,7 @@ describe("Organization overview", () => {
         expect(sanitizeOrgOverviewSettings({ period: "2y" })).toEqual({});
         expect(orgOverviewSettingsProblems({ unavailableStatuses: ["Alarm", "alarm"] })).toEqual(["A status is repeated"]);
         expect(orgOverviewSettingsProblems({ unavailableStatuses: ["a/b"] })).toHaveLength(1);
-        expect(orgOverviewUrl(5, 9, "12m", ["Alarm", "Fault"])).toMatch(/organization_overview\/5\/9\?period=12m&unavailable=Alarm%2CFault$/);
+        expect(orgOverviewUrl("5", "9", "12m", ["Alarm", "Fault"])).toMatch(/organization_overview\/5\/9\?period=12m&unavailable=Alarm%2CFault$/);
     });
 
     it("draws the charts of the series", () => {
@@ -146,7 +146,7 @@ describe("Organization overview", () => {
         expect(panelTitle(panels[0])).toBe("Organization overview");
     });
     it("counts the pipelines by the status they say, and the tokens against the limit", () => {
-        const subjects = [{ digitalTwinId: 1 }, { digitalTwinId: 2 }, { digitalTwinId: 3 }, { digitalTwinId: 4 }];
+        const subjects = [{ digitalTwinId: "1" }, { digitalTwinId: "2" }, { digitalTwinId: "3" }, { digitalTwinId: "4" }];
         const now = 100_000;
         const seen = { 1: { status: "running", at: now - 1000 }, 2: { status: "error", at: now - 2000 }, 3: { status: "running", at: now - 60_000 } };
         const c = pipelineCounts(subjects, seen, now, 0);

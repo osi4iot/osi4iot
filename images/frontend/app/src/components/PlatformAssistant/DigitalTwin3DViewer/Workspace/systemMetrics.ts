@@ -68,8 +68,8 @@ export interface SystemMetricsData {
 }
 
 export const systemMetricsUrl = (
-    groupId: number,
-    digitalTwinId: number,
+    groupId: Id,
+    digitalTwinId: Id,
     view: SystemMetricsView,
     from: number,
     to: number,
@@ -86,8 +86,8 @@ export const systemMetricsUrl = (
 };
 
 export type SystemMetricsLoader = (
-    groupId: number,
-    digitalTwinId: number,
+    groupId: Id,
+    digitalTwinId: Id,
     view: SystemMetricsView,
     from: number,
     to: number,

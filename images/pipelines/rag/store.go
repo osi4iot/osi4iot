@@ -29,9 +29,9 @@ type Store struct {
 
 // Document is a row of rag.documents.
 type Document struct {
-	ID           int64
-	OrgID        int
-	GroupID      int
+	ID           string
+	OrgID        string
+	GroupID      string
 	S3Key        string
 	FileName     string
 	LastModified string
@@ -58,9 +58,9 @@ type SearchResult struct {
 
 const schemaSQL = `
 CREATE TABLE IF NOT EXISTS rag.documents (
-    id            bigserial PRIMARY KEY,
-    org_id        integer     NOT NULL,
-    group_id      integer     NOT NULL,
+    id            uuid PRIMARY KEY DEFAULT uuidv7(),
+    org_id        uuid        NOT NULL,
+    group_id      uuid        NOT NULL,
     s3_key        text        NOT NULL UNIQUE,
     file_name     text        NOT NULL,
     last_modified text        NOT NULL,
@@ -72,9 +72,9 @@ CREATE TABLE IF NOT EXISTS rag.documents (
 CREATE INDEX IF NOT EXISTS documents_group_idx ON rag.documents (group_id);
 
 CREATE TABLE IF NOT EXISTS rag.chunks (
-    id          bigserial PRIMARY KEY,
-    document_id bigint  NOT NULL REFERENCES rag.documents (id) ON DELETE CASCADE,
-    group_id    integer NOT NULL,
+    id          uuid PRIMARY KEY DEFAULT uuidv7(),
+    document_id uuid    NOT NULL REFERENCES rag.documents (id) ON DELETE CASCADE,
+    group_id    uuid    NOT NULL,
     chunk_index integer NOT NULL,
     location    text,
     content     text    NOT NULL,
@@ -152,7 +152,7 @@ func (s *Store) GetDocument(ctx context.Context, s3Key string) (*Document, error
 }
 
 // GroupDocuments returns the S3 keys of a group's documents.
-func (s *Store) GroupDocuments(ctx context.Context, groupID int) ([]string, error) {
+func (s *Store) GroupDocuments(ctx context.Context, groupID string) ([]string, error) {
 	rows, err := s.pool.Query(ctx, `SELECT s3_key FROM rag.documents WHERE group_id = $1`, groupID)
 	if err != nil {
 		return nil, err
@@ -161,8 +161,8 @@ func (s *Store) GroupDocuments(ctx context.Context, groupID int) ([]string, erro
 }
 
 // MarkIndexing creates or resets the document's row before indexing.
-func (s *Store) MarkIndexing(ctx context.Context, d Document) (int64, error) {
-	var id int64
+func (s *Store) MarkIndexing(ctx context.Context, d Document) (string, error) {
+	var id string
 	err := s.pool.QueryRow(ctx, `INSERT INTO rag.documents (org_id, group_id, s3_key, file_name, last_modified, status)
 		VALUES ($1, $2, $3, $4, $5, $6)
 		ON CONFLICT (s3_key) DO UPDATE SET last_modified = EXCLUDED.last_modified, status = EXCLUDED.status,
@@ -172,7 +172,7 @@ func (s *Store) MarkIndexing(ctx context.Context, d Document) (int64, error) {
 }
 
 // MarkError records why a document could not be indexed.
-func (s *Store) MarkError(ctx context.Context, docID int64, cause error) error {
+func (s *Store) MarkError(ctx context.Context, docID string, cause error) error {
 	_, err := s.pool.Exec(ctx, `UPDATE rag.documents SET status = $2, error = $3, num_chunks = 0, updated_at = now()
 		WHERE id = $1`, docID, StatusError, cause.Error())
 	return err
@@ -180,7 +180,7 @@ func (s *Store) MarkError(ctx context.Context, docID int64, cause error) error {
 
 // ReplaceChunks replaces a document's chunks and marks it ready, in one
 // transaction: searches see either the old chunks or the new ones.
-func (s *Store) ReplaceChunks(ctx context.Context, docID int64, groupID int, chunks []Chunk, vectors [][]float32) error {
+func (s *Store) ReplaceChunks(ctx context.Context, docID string, groupID string, chunks []Chunk, vectors [][]float32) error {
 	if len(chunks) != len(vectors) {
 		return fmt.Errorf("%d chunks but %d embeddings", len(chunks), len(vectors))
 	}
@@ -216,19 +216,16 @@ func (s *Store) DeleteDocument(ctx context.Context, s3Key string) error {
 }
 
 // DeleteGroup removes a group's knowledge base.
-func (s *Store) DeleteGroup(ctx context.Context, groupID int) error {
+func (s *Store) DeleteGroup(ctx context.Context, groupID string) error {
 	_, err := s.pool.Exec(ctx, `DELETE FROM rag.documents WHERE group_id = $1`, groupID)
 	return err
 }
 
 // DeleteGroupsNotIn removes the knowledge bases of groups that no longer
 // exist.
-func (s *Store) DeleteGroupsNotIn(ctx context.Context, groupIDs []int) (int64, error) {
-	ids := make([]int32, len(groupIDs))
-	for i, id := range groupIDs {
-		ids[i] = int32(id)
-	}
-	tag, err := s.pool.Exec(ctx, `DELETE FROM rag.documents WHERE NOT (group_id = ANY($1))`, ids)
+func (s *Store) DeleteGroupsNotIn(ctx context.Context, groupIDs []string) (int64, error) {
+	ids := append([]string{}, groupIDs...) // never nil: no group left is an empty list, not a NULL
+	tag, err := s.pool.Exec(ctx, `DELETE FROM rag.documents WHERE NOT (group_id = ANY($1::uuid[]))`, ids)
 	return tag.RowsAffected(), err
 }
 
@@ -243,7 +240,7 @@ WITH semantic AS (
     FROM (
         SELECT id, embedding <=> $1::vector AS distance
         FROM rag.chunks
-        WHERE group_id = $2 AND document_id = ANY($6::bigint[])
+        WHERE group_id = $2 AND document_id = ANY($6::uuid[])
         ORDER BY embedding <=> $1::vector
         LIMIT $4
     ) s
@@ -255,7 +252,7 @@ keyword AS (
     FROM (
         SELECT id, content <@> to_bm25query($3, 'rag.chunks_content_bm25_idx') AS score
         FROM rag.chunks
-        WHERE group_id = $2 AND document_id = ANY($6::bigint[])
+        WHERE group_id = $2 AND document_id = ANY($6::uuid[])
         ORDER BY content <@> to_bm25query($3, 'rag.chunks_content_bm25_idx')
         LIMIT $4
     ) k
@@ -277,7 +274,7 @@ LIMIT $5`
 
 // Search returns the best chunks for a question among some documents of a
 // group (rag.documents ids).
-func (s *Store) Search(ctx context.Context, groupID int, documentIDs []int64, query string, queryVector []float32, topK int) ([]SearchResult, error) {
+func (s *Store) Search(ctx context.Context, groupID string, documentIDs []string, query string, queryVector []float32, topK int) ([]SearchResult, error) {
 	if len(documentIDs) == 0 {
 		return nil, nil
 	}
@@ -318,7 +315,7 @@ type AllowedDocument struct {
 	Title      string `json:"title"`
 	Status     string `json:"status"` // pending (not indexed yet), indexing, ready, error
 	NumChunks  int    `json:"chunks"`
-	DocumentID int64  `json:"-"` // rag.documents id; 0 when not indexed
+	DocumentID string `json:"-"` // rag.documents id; "" when not indexed
 }
 
 // allowedDocumentsSQL reads admin_api's tables (SELECT granted to this
@@ -329,7 +326,7 @@ SELECT dk.file_name,
        COALESCE(NULLIF(kd.title, ''), dk.file_name),
        COALESCE(d.status, 'pending'),
        COALESCE(d.num_chunks, 0),
-       COALESCE(d.id, 0)
+       COALESCE(d.id::text, '')
 FROM platform.digital_twin_knowledge_document dk
 JOIN platform.knowledge_document kd
      ON kd.group_id = dk.group_id AND kd.file_name = dk.file_name
@@ -340,10 +337,10 @@ ORDER BY 2, 1`
 
 // DigitalTwinDocuments returns the documents of its group a digital
 // twin's agents may read: none unless chosen in the digital twin.
-func (s *Store) DigitalTwinDocuments(ctx context.Context, groupID, digitalTwinID int) ([]AllowedDocument, error) {
+func (s *Store) DigitalTwinDocuments(ctx context.Context, groupID, digitalTwinID string) ([]AllowedDocument, error) {
 	rows, err := s.pool.Query(ctx, allowedDocumentsSQL, digitalTwinID, groupID)
 	if err != nil {
-		return nil, fmt.Errorf("error reading the documents of digital twin %d (does admin_api grant SELECT on platform.knowledge_document to this role?): %w", digitalTwinID, err)
+		return nil, fmt.Errorf("error reading the documents of digital twin %s (does admin_api grant SELECT on platform.knowledge_document to this role?): %w", digitalTwinID, err)
 	}
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (AllowedDocument, error) {
 		var d AllowedDocument

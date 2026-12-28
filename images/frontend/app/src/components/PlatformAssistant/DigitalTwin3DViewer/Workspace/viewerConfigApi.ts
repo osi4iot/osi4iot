@@ -15,8 +15,8 @@ import { uploadViewerImages } from "./viewerImagesApi";
 
 // true when everything the file brings was saved
 export const applyViewerConfig = async (
-    groupId: number,
-    digitalTwinId: number,
+    groupId: Id,
+    digitalTwinId: Id,
     config: ParsedViewerConfig,
     currentViewerSettings: Record<string, unknown> | null | undefined,
     auth: ApiAuth,

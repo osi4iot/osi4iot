@@ -25,10 +25,10 @@ import { AxiosResponse, AxiosError } from 'axios';
 import { ControlsContainer, StaticFormContainer } from '../../Tools/FormTools';
 
 const groupManagedInitInputFormData = {
-    groupId: 0,
+    groupId: "",
     name: "",
     acronym: "",
-    orgId: 0,
+    orgId: "",
     telegramInvitationLink: "",
     telegramChatId: "",
 }

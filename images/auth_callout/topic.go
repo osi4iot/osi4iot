@@ -8,18 +8,18 @@ import (
 // (payload_json_schema, the dropped S3 ones...) may change without touching
 // this service.
 type Topic struct {
-	ID                int64  `json:"id"`
-	GroupID           int64  `json:"group_id"`
+	ID                string `json:"id"`
+	GroupID           string `json:"group_id"`
 	TopicType         string `json:"topic_type"`
 	TopicUID          string `json:"topic_uid"`
 	NATSAccessControl string `json:"nats_access_control"`
 }
 
-func (m *AuthModel) GetDenyTopicsByGroupId(groupIdArray []int64) ([]*Topic, error) {
+func (m *AuthModel) GetDenyTopicsByGroupId(groupIdArray []string) ([]*Topic, error) {
 	var topics []*Topic
 	queryString := `SELECT platform.topic.id, platform.topic.group_id,
 	platform.topic.topic_type, platform.topic.topic_uid, platform.topic.nats_access_control
-	FROM platform.topic WHERE (platform.topic.group_id = ANY($1::bigint[])) AND
+	FROM platform.topic WHERE (platform.topic.group_id = ANY($1::uuid[])) AND
 	platform.topic.nats_access_control IN ('None', 'Pub', 'Sub')`
 	rows, err := m.db.Query(context.Background(), queryString, groupIdArray)
 	if err != nil {

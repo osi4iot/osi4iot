@@ -6,8 +6,8 @@ import {
 
 export const initialState = {
     groupMembersOptionToShow: GROUP_MEMBERS_OPTIONS.TABLE,
-    groupMemberGroupIdToEdit: 0,
-    groupMemberUserIdToEdit: 0,
+    groupMemberGroupIdToEdit: "",
+    groupMemberUserIdToEdit: "",
     groupMemberRowIndexToEdit: 0
 };
 

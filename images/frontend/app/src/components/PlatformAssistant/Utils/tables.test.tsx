@@ -10,8 +10,8 @@ vi.mock("./SensorSelection", () => ({ default: () => null }));
 vi.mock("./TimeRangeSelection", () => ({ TimeRangeSelection: () => null }));
 
 interface ITopicRow {
-    id: number;
-    groupId: number;
+    id: Id;
+    groupId: Id;
     description: string;
     geoJsonData: string;
     edit: string;
@@ -19,15 +19,15 @@ interface ITopicRow {
 
 const makeRows = (n: number): ITopicRow[] =>
     Array.from({ length: n }, (_, i) => ({
-        id: i + 1,
-        groupId: (i % 3) + 1,
+        id: `${i + 1}`,
+        groupId: `${(i % 3) + 1}`,
         description: `Topic ${String.fromCharCode(65 + (i % 26))}${i}`,
         geoJsonData: i === 7 ? "secret-geo" : "geo",
         edit: "",
     }));
 
 // Columnas con el mismo estilo que las de TableColumns/ (formato react-table v7)
-const makeColumns = (onEdit: (id: number) => void): Column<ITopicRow>[] => [
+const makeColumns = (onEdit: (id: Id) => void): Column<ITopicRow>[] => [
     { Header: "TopicId", accessor: "id", filter: "equals" },
     { Header: "GroupId", accessor: "groupId", filter: "equals" },
     { Header: "Description", accessor: "description" },
@@ -73,7 +73,7 @@ describe("TableWithPagination (TanStack v9 con columnas formato v7)", () => {
         const onEdit = vi.fn();
         render(<TableWithPagination dataTable={makeRows(5)} columnsTable={makeColumns(onEdit)} componentName="" />);
         fireEvent.click(screen.getByText("edit-3"));
-        expect(onEdit).toHaveBeenCalledWith(3);
+        expect(onEdit).toHaveBeenCalledWith("3");
     });
 
     it("filtro 'equals' compara con == y el filtro por defecto es 'contiene' sin mayúsculas", () => {
@@ -132,7 +132,7 @@ describe("TableWithPagination (TanStack v9 con columnas formato v7)", () => {
                     <span onClick={() => setCounter((c) => c + 1)}>rerender</span>
                     <TableWithPagination
                         dataTable={rows}
-                        columnsTable={makeColumns((id) => calls.push(id * 100 + counter))}
+                        columnsTable={makeColumns((id) => calls.push(Number(id) * 100 + counter))}
                         componentName=""
                     />
                 </>

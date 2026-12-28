@@ -25,6 +25,7 @@
 //
 // The files of a slide are removed when the group's layout is saved without it, or without its 3D Model panel
 // (removedModelSlides), and copied when a slide is duplicated (copySlideFiles).
+import type { Id } from "../../types/id";
 import { CopyObjectCommand, DeleteObjectsCommand, ListObjectsV2Command } from "@aws-sdk/client-s3";
 import pool, { readQuery } from "../../config/dbconfig";
 import process_env from "../../config/api_config";
@@ -111,7 +112,7 @@ export interface ISlideModelRow {
 	sensorsRef: string[];
 }
 
-export const getSlideModelRows = async (digitalTwinId: number): Promise<ISlideModelRow[]> => {
+export const getSlideModelRows = async (digitalTwinId: Id): Promise<ISlideModelRow[]> => {
 	const result = await readQuery<ISlideModelRow>(
 		`SELECT slide_id AS "slideId", file_name AS "fileName", sensors_ref AS "sensorsRef"
 		FROM platform.digital_twin_slide_model WHERE digital_twin_id = $1 ORDER BY slide_id`,
@@ -276,7 +277,7 @@ export const refreshTwinFromModels = async (digitalTwin: IDigitalTwin): Promise<
 	const rows = await getSlideModelRows(digitalTwin.id);
 	const refs = new Set(rows.flatMap((r) => r.sensorsRef ?? []));
 	const sensors = await getSensorsByAssetId(digitalTwin.assetId);
-	const ids = sensors.filter((s) => refs.has(s.sensorRef)).map((s) => Number(s.id));
+	const ids = sensors.filter((s) => refs.has(s.sensorRef)).map((s) => s.id);
 	const type = modelTypeOf(rows.find((r) => r.fileName)?.fileName ?? "");
 	const client = await pool.connect();
 	try {
@@ -300,7 +301,7 @@ export const refreshTwinFromModels = async (digitalTwin: IDigitalTwin): Promise<
 	await natsClient.jsPublish("digitalTwin", "update", digitalTwin.id, { groupId: digitalTwin.groupId });
 };
 
-export const setSlideModelRow = async (digitalTwinId: number, slideId: string, fileName: string, sensorsRef: string[]): Promise<void> => {
+export const setSlideModelRow = async (digitalTwinId: Id, slideId: string, fileName: string, sensorsRef: string[]): Promise<void> => {
 	await pool.query(
 		`INSERT INTO platform.digital_twin_slide_model (digital_twin_id, slide_id, file_name, sensors_ref, updated_at)
 		VALUES ($1, $2, $3, $4, NOW())
@@ -310,7 +311,7 @@ export const setSlideModelRow = async (digitalTwinId: number, slideId: string, f
 	);
 };
 
-const deleteSlideModelRows = async (digitalTwinId: number, slideIds: string[]): Promise<void> => {
+const deleteSlideModelRows = async (digitalTwinId: Id, slideIds: string[]): Promise<void> => {
 	if (slideIds.length === 0) return;
 	await pool.query("DELETE FROM platform.digital_twin_slide_model WHERE digital_twin_id = $1 AND slide_id = ANY($2)", [
 		digitalTwinId,

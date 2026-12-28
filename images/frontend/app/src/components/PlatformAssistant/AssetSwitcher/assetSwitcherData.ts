@@ -187,7 +187,7 @@ export const readRecentTwins = (storage: Storage | null = safeLocalStorage()): R
 // Remembers that a twin was opened; keeps only the latest RECENT_TWINS_MAX twins.
 export const rememberTwin = (
     recent: RecentTwins,
-    digitalTwinId: number,
+    digitalTwinId: Id,
     at: number,
     storage: Storage | null = safeLocalStorage(),
 ): RecentTwins => {

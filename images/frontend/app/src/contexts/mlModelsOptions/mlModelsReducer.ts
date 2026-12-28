@@ -6,7 +6,7 @@ import {
 
 export const initialState = {
     mlModelsOptionToShow: ML_MODELS_OPTIONS.TABLE,
-    mlModelIdToEdit: 0,
+    mlModelIdToEdit: "",
     mlModelRowIndexToEdit: 0
 };
 

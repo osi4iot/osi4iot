@@ -1251,7 +1251,8 @@
 					"in": "path",
 					"required": true,
 					"description": "Organization id",
-					"type": "number"
+					"type": "string",
+					"format": "uuid"
 				}
 			],
 			"get": {
@@ -1349,7 +1350,8 @@
 					"in": "path",
 					"required": true,
 					"description": "Organization id",
-					"type": "number"
+					"type": "string",
+					"format": "uuid"
 				}
 			],
 			"post": {
@@ -1409,7 +1411,8 @@
 					"in": "path",
 					"required": true,
 					"description": "Organization id",
-					"type": "number"
+					"type": "string",
+					"format": "uuid"
 				},
 				{
 					"name": "propName",
@@ -1568,7 +1571,8 @@
 					"in": "path",
 					"required": true,
 					"description": "Organization id",
-					"type": "number"
+					"type": "string",
+					"format": "uuid"
 				},
 				{
 					"name": "whoToRemove",
@@ -1694,7 +1698,8 @@
 					"in": "path",
 					"required": true,
 					"description": "Building id",
-					"type": "number"
+					"type": "string",
+					"format": "uuid"
 				}
 			],
 			"get": {
@@ -1871,7 +1876,8 @@
 					"in": "path",
 					"required": true,
 					"description": "Building floor id",
-					"type": "number"
+					"type": "string",
+					"format": "uuid"
 				}
 			],
 			"get": {
@@ -2018,7 +2024,8 @@
 					"in": "path",
 					"required": true,
 					"description": "Organization id",
-					"type": "number"
+					"type": "string",
+					"format": "uuid"
 				}
 			],
 			"get": {
@@ -2157,7 +2164,8 @@
 					"in": "path",
 					"required": true,
 					"description": "Organization id",
-					"type": "number"
+					"type": "string",
+					"format": "uuid"
 				}
 			],
 			"post": {
@@ -2227,7 +2235,8 @@
 					"in": "path",
 					"required": true,
 					"description": "Organization id",
-					"type": "number"
+					"type": "string",
+					"format": "uuid"
 				},
 				{
 					"name": "propName",
@@ -2407,7 +2416,8 @@
 					"in": "path",
 					"required": true,
 					"description": "Group id",
-					"type": "number"
+					"type": "string",
+					"format": "uuid"
 				}
 			],
 			"post": {
@@ -2467,7 +2477,8 @@
 					"in": "path",
 					"required": true,
 					"description": "Group id",
-					"type": "number"
+					"type": "string",
+					"format": "uuid"
 				}
 			],
 			"post": {
@@ -2652,7 +2663,8 @@
 					"in": "path",
 					"required": true,
 					"description": "Group id",
-					"type": "number"
+					"type": "string",
+					"format": "uuid"
 				}
 			],
 			"get": {
@@ -2701,7 +2713,8 @@
 					"in": "path",
 					"required": true,
 					"description": "Group id",
-					"type": "number"
+					"type": "string",
+					"format": "uuid"
 				},
 				{
 					"name": "propName",
@@ -2851,7 +2864,8 @@
 					"in": "path",
 					"required": true,
 					"description": "Group id",
-					"type": "number"
+					"type": "string",
+					"format": "uuid"
 				}
 			],
 			"patch": {
@@ -2900,7 +2914,8 @@
 					"in": "path",
 					"required": true,
 					"description": "Group id",
-					"type": "number"
+					"type": "string",
+					"format": "uuid"
 				}
 			],
 			"get": {
@@ -2941,7 +2956,7 @@
 					}
 				}
 			}
-		},		
+		},
 		"/topics/user_managed": {
 			"get": {
 				"tags": [
@@ -3009,7 +3024,8 @@
 					"in": "path",
 					"required": true,
 					"description": "Organization id",
-					"type": "number"
+					"type": "string",
+					"format": "uuid"
 				}
 			],
 			"get": {
@@ -3058,7 +3074,8 @@
 					"in": "path",
 					"required": true,
 					"description": "Group id",
-					"type": "number"
+					"type": "string",
+					"format": "uuid"
 				}
 			],
 			"get": {
@@ -3107,7 +3124,8 @@
 					"in": "path",
 					"required": true,
 					"description": "Group id",
-					"type": "number"
+					"type": "string",
+					"format": "uuid"
 				},
 				{
 					"name": "propName",
@@ -3170,14 +3188,16 @@
 					"in": "path",
 					"required": true,
 					"description": "Group id",
-					"type": "number"
+					"type": "string",
+					"format": "uuid"
 				},
 				{
 					"name": "topicId",
 					"in": "path",
 					"required": true,
 					"description": "Topic id",
-					"type": "number"
+					"type": "string",
+					"format": "uuid"
 				}
 			],
 			"patch": {
@@ -3275,7 +3295,8 @@
 					"in": "path",
 					"required": true,
 					"description": "Group id",
-					"type": "number"
+					"type": "string",
+					"format": "uuid"
 				},
 				{
 					"name": "TopicId",
@@ -3343,14 +3364,16 @@
 					"in": "path",
 					"required": true,
 					"description": "Group id",
-					"type": "number"
+					"type": "string",
+					"format": "uuid"
 				},
 				{
 					"name": "topicId",
 					"in": "path",
 					"required": true,
 					"description": "Topic id",
-					"type": "number"
+					"type": "string",
+					"format": "uuid"
 				}
 			],
 			"patch": {
@@ -3399,7 +3422,8 @@
 					"in": "path",
 					"required": true,
 					"description": "Group id",
-					"type": "number"
+					"type": "string",
+					"format": "uuid"
 				}
 			],
 			"post": {
@@ -3459,7 +3483,8 @@
 					"in": "path",
 					"required": true,
 					"description": "Group id",
-					"type": "number"
+					"type": "string",
+					"format": "uuid"
 				}
 			],
 			"post": {
@@ -3617,7 +3642,8 @@
 					"in": "path",
 					"required": true,
 					"description": "Group id",
-					"type": "number"
+					"type": "string",
+					"format": "uuid"
 				}
 			],
 			"post": {
@@ -3677,7 +3703,8 @@
 					"in": "path",
 					"required": true,
 					"description": "Group id",
-					"type": "number"
+					"type": "string",
+					"format": "uuid"
 				}
 			],
 			"post": {
@@ -3737,7 +3764,8 @@
 					"in": "path",
 					"required": true,
 					"description": "Group id",
-					"type": "number"
+					"type": "string",
+					"format": "uuid"
 				}
 			],
 			"post": {
@@ -3797,7 +3825,8 @@
 					"in": "path",
 					"required": true,
 					"description": "Group id",
-					"type": "number"
+					"type": "string",
+					"format": "uuid"
 				}
 			],
 			"delete": {
@@ -3917,7 +3946,8 @@
 					"in": "path",
 					"required": true,
 					"description": "Group id",
-					"type": "number"
+					"type": "string",
+					"format": "uuid"
 				}
 			],
 			"get": {
@@ -3966,7 +3996,8 @@
 					"in": "path",
 					"required": true,
 					"description": "Organization id",
-					"type": "number"
+					"type": "string",
+					"format": "uuid"
 				}
 			],
 			"get": {
@@ -4015,7 +4046,8 @@
 					"in": "path",
 					"required": true,
 					"description": "Group id",
-					"type": "number"
+					"type": "string",
+					"format": "uuid"
 				}
 			],
 			"get": {
@@ -4064,7 +4096,8 @@
 					"in": "path",
 					"required": true,
 					"description": "Group id",
-					"type": "number"
+					"type": "string",
+					"format": "uuid"
 				},
 				{
 					"name": "propName",
@@ -4127,14 +4160,16 @@
 					"in": "path",
 					"required": true,
 					"description": "Group id",
-					"type": "number"
+					"type": "string",
+					"format": "uuid"
 				},
 				{
 					"name": "digitalTwinId",
 					"in": "path",
 					"required": true,
 					"description": "Digital twin id",
-					"type": "number"
+					"type": "string",
+					"format": "uuid"
 				}
 			],
 			"patch": {
@@ -4232,7 +4267,8 @@
 					"in": "path",
 					"required": true,
 					"description": "Group id",
-					"type": "number"
+					"type": "string",
+					"format": "uuid"
 				}
 			],
 			"post": {
@@ -4292,14 +4328,16 @@
 					"in": "path",
 					"required": true,
 					"description": "Group id",
-					"type": "number"
+					"type": "string",
+					"format": "uuid"
 				},
 				{
 					"name": "digitalTwinId",
 					"in": "path",
 					"required": true,
 					"description": "Digital twin id",
-					"type": "number"
+					"type": "string",
+					"format": "uuid"
 				}
 			],
 			"get": {
@@ -4348,14 +4386,16 @@
 					"in": "path",
 					"required": true,
 					"description": "Group id",
-					"type": "number"
+					"type": "string",
+					"format": "uuid"
 				},
 				{
 					"name": "digitalTwinId",
 					"in": "path",
 					"required": true,
 					"description": "Digital twin id",
-					"type": "number"
+					"type": "string",
+					"format": "uuid"
 				},
 				{
 					"name": "folder",
@@ -4370,7 +4410,7 @@
 					"required": true,
 					"description": "S3 bucket file name",
 					"type": "string"
-				}								
+				}
 			],
 			"post": {
 				"tags": [
@@ -4429,14 +4469,16 @@
 					"in": "path",
 					"required": true,
 					"description": "Group id",
-					"type": "number"
+					"type": "string",
+					"format": "uuid"
 				},
 				{
 					"name": "digitalTwinId",
 					"in": "path",
 					"required": true,
 					"description": "Digital twin id",
-					"type": "number"
+					"type": "string",
+					"format": "uuid"
 				},
 				{
 					"name": "folder",
@@ -4451,7 +4493,7 @@
 					"required": true,
 					"description": "S3 bucket file name",
 					"type": "string"
-				}					
+				}
 			],
 			"get": {
 				"tags": [
@@ -4499,14 +4541,16 @@
 					"in": "path",
 					"required": true,
 					"description": "Group id",
-					"type": "number"
+					"type": "string",
+					"format": "uuid"
 				},
 				{
 					"name": "digitalTwinId",
 					"in": "path",
 					"required": true,
 					"description": "Digital twin id",
-					"type": "number"
+					"type": "string",
+					"format": "uuid"
 				},
 				{
 					"name": "folder",
@@ -4514,7 +4558,7 @@
 					"required": true,
 					"description": "S3 bucket folder",
 					"type": "string"
-				}					
+				}
 			],
 			"get": {
 				"tags": [
@@ -4562,14 +4606,16 @@
 					"in": "path",
 					"required": true,
 					"description": "Group id",
-					"type": "number"
+					"type": "string",
+					"format": "uuid"
 				},
 				{
 					"name": "digitalTwinId",
 					"in": "path",
 					"required": true,
 					"description": "Digital twin id",
-					"type": "number"
+					"type": "string",
+					"format": "uuid"
 				},
 				{
 					"name": "folder",
@@ -4584,7 +4630,7 @@
 					"required": true,
 					"description": "S3 bucket file name",
 					"type": "string"
-				}					
+				}
 			],
 			"delete": {
 				"tags": [
@@ -4624,7 +4670,7 @@
 					}
 				}
 			}
-		},					
+		},
 		"/dashboards/user_managed": {
 			"get": {
 				"tags": [
@@ -4662,7 +4708,8 @@
 					"in": "path",
 					"required": true,
 					"description": "Group id",
-					"type": "number"
+					"type": "string",
+					"format": "uuid"
 				},
 				{
 					"name": "dashboardId",
@@ -4748,7 +4795,8 @@
 					"in": "path",
 					"required": true,
 					"description": "Organization id",
-					"type": "number"
+					"type": "string",
+					"format": "uuid"
 				}
 			],
 			"get": {
@@ -4797,7 +4845,8 @@
 					"in": "path",
 					"required": true,
 					"description": "Group id",
-					"type": "number"
+					"type": "string",
+					"format": "uuid"
 				}
 			],
 			"get": {
@@ -4846,7 +4895,8 @@
 					"in": "path",
 					"required": true,
 					"description": "Group id",
-					"type": "number"
+					"type": "string",
+					"format": "uuid"
 				},
 				{
 					"name": "propName",
@@ -4958,7 +5008,8 @@
 					"in": "path",
 					"required": true,
 					"description": "ML model id",
-					"type": "number"
+					"type": "string",
+					"format": "uuid"
 				}
 			],
 			"delete": {
@@ -4997,7 +5048,8 @@
 					"in": "path",
 					"required": true,
 					"description": "Group id",
-					"type": "number"
+					"type": "string",
+					"format": "uuid"
 				}
 			],
 			"post": {
@@ -5057,7 +5109,8 @@
 					"in": "path",
 					"required": true,
 					"description": "Group id",
-					"type": "number"
+					"type": "string",
+					"format": "uuid"
 				},
 				{
 					"name": "mlModelId",
@@ -5113,7 +5166,8 @@
 					"in": "path",
 					"required": true,
 					"description": "Group id",
-					"type": "number"
+					"type": "string",
+					"format": "uuid"
 				},
 				{
 					"name": "mlModelId",
@@ -5193,7 +5247,8 @@
 					"in": "path",
 					"required": true,
 					"description": "Group id",
-					"type": "number"
+					"type": "string",
+					"format": "uuid"
 				},
 				{
 					"name": "mlModelId",
@@ -5274,7 +5329,8 @@
 					"in": "path",
 					"required": true,
 					"description": "Group id",
-					"type": "number"
+					"type": "string",
+					"format": "uuid"
 				},
 				{
 					"name": "mlModelId",
@@ -5329,7 +5385,7 @@
 					}
 				}
 			}
-		}		
+		}
 	},
 	"definitions": {
 		"UserRegister": {
@@ -5356,7 +5412,8 @@
 			"type": "object",
 			"properties": {
 				"userId": {
-					"type": "number"
+					"type": "string",
+					"format": "uuid"
 				},
 				"firstName": {
 					"type": "string"
@@ -5418,10 +5475,12 @@
 			"type": "object",
 			"properties": {
 				"id": {
-					"type": "number"
+					"type": "string",
+					"format": "uuid"
 				},
 				"userId": {
-					"type": "number"
+					"type": "string",
+					"format": "uuid"
 				},
 				"token": {
 					"type": "string"
@@ -5489,7 +5548,7 @@
 				},
 				"numMLModlesManaged": {
 					"type": "number"
-				}									
+				}
 			}
 		},
 		"Message": {
@@ -5587,7 +5646,7 @@
 				},
 				"role": {
 					"type": "string"
-				},				
+				},
 				"address": {
 					"type": "string"
 				},
@@ -5604,7 +5663,8 @@
 					"type": "string"
 				},
 				"buildingId": {
-					"type": "number"
+					"type": "string",
+					"format": "uuid"
 				},
 				"orgHash": {
 					"type": "string"
@@ -5637,7 +5697,7 @@
 				},
 				"role": {
 					"type": "string"
-				},				
+				},
 				"address": {
 					"type": "string"
 				},
@@ -5654,7 +5714,8 @@
 					"type": "string"
 				},
 				"buildingId": {
-					"type": "number"
+					"type": "string",
+					"format": "uuid"
 				},
 				"orgHash": {
 					"type": "string"
@@ -5687,8 +5748,8 @@
 			"type": "object",
 			"properties": {
 				"id": {
-					"type": "number",
-					"default": 1
+					"type": "string",
+					"format": "uuid"
 				},
 				"name": {
 					"type": "string"
@@ -5698,7 +5759,7 @@
 				},
 				"role": {
 					"type": "string"
-				},				
+				},
 				"address": {
 					"type": "string"
 				},
@@ -5715,7 +5776,8 @@
 					"type": "string"
 				},
 				"buildingId": {
-					"type": "number"
+					"type": "string",
+					"format": "uuid"
 				},
 				"orgHash": {
 					"type": "string"
@@ -5735,8 +5797,8 @@
 			"type": "object",
 			"properties": {
 				"id": {
-					"type": "number",
-					"default": 1
+					"type": "string",
+					"format": "uuid"
 				},
 				"name": {
 					"type": "string"
@@ -5760,7 +5822,8 @@
 					"type": "string"
 				},
 				"buildingId": {
-					"type": "number"
+					"type": "string",
+					"format": "uuid"
 				},
 				"roleInOrg": {
 					"type": "string"
@@ -5806,8 +5869,8 @@
 		"BuildingOutput": {
 			"properties": {
 				"id": {
-					"type": "number",
-					"default": 1
+					"type": "string",
+					"format": "uuid"
 				},
 				"name": {
 					"type": "string"
@@ -5841,7 +5904,8 @@
 		"FloorInput": {
 			"properties": {
 				"buildingId": {
-					"type": "number"
+					"type": "string",
+					"format": "uuid"
 				},
 				"floorNumber": {
 					"type": "number"
@@ -5854,11 +5918,12 @@
 		"FloorOutput": {
 			"properties": {
 				"id": {
-					"type": "number",
-					"default": 1
+					"type": "string",
+					"format": "uuid"
 				},
 				"buildingId": {
-					"type": "number"
+					"type": "string",
+					"format": "uuid"
 				},
 				"buildingName": {
 					"type": "string"
@@ -5917,12 +5982,12 @@
 		"UserOutput": {
 			"properties": {
 				"orgId": {
-					"type": "number",
-					"default": 1
+					"type": "string",
+					"format": "uuid"
 				},
 				"userId": {
-					"type": "number",
-					"default": 1
+					"type": "string",
+					"format": "uuid"
 				},
 				"firstName": {
 					"type": "string"
@@ -6027,8 +6092,8 @@
 		"GlobalUserOutput": {
 			"properties": {
 				"id": {
-					"type": "number",
-					"default": 1
+					"type": "string",
+					"format": "uuid"
 				},
 				"firstName": {
 					"type": "string"
@@ -6249,10 +6314,12 @@
 			"type": "object",
 			"properties": {
 				"id": {
-					"type": "number"
+					"type": "string",
+					"format": "uuid"
 				},
 				"orgId": {
-					"type": "number"
+					"type": "string",
+					"format": "uuid"
 				},
 				"teamId": {
 					"type": "number"
@@ -6325,10 +6392,12 @@
 			"type": "object",
 			"properties": {
 				"groupId": {
-					"type": "number"
+					"type": "string",
+					"format": "uuid"
 				},
 				"orgId": {
-					"type": "number"
+					"type": "string",
+					"format": "uuid"
 				},
 				"name": {
 					"type": "string"
@@ -6411,13 +6480,16 @@
 		"TopicOutput": {
 			"properties": {
 				"id": {
-					"type": "number"
+					"type": "string",
+					"format": "uuid"
 				},
 				"orgId": {
-					"type": "number"
+					"type": "string",
+					"format": "uuid"
 				},
 				"groupId": {
-					"type": "number"
+					"type": "string",
+					"format": "uuid"
 				},
 				"topicType": {
 					"type": "string"
@@ -6451,7 +6523,8 @@
 		"TopicInMobileOutput": {
 			"properties": {
 				"id": {
-					"type": "number"
+					"type": "string",
+					"format": "uuid"
 				},
 				"orgAcronym": {
 					"type": "string"
@@ -6467,7 +6540,7 @@
 				},
 				"groupUid": {
 					"type": "string"
-				},								
+				},
 				"topicUid": {
 					"type": "string"
 				},
@@ -6546,7 +6619,8 @@
 				"topicsIdArray": {
 					"type": "array",
 					"items": {
-						"type": "number"
+						"type": "string",
+						"format": "uuid"
 					}
 				}
 			}
@@ -6605,16 +6679,19 @@
 		"DigitalTwinOutput": {
 			"properties": {
 				"id": {
-					"type": "number"
+					"type": "string",
+					"format": "uuid"
 				},
 				"orgId": {
-					"type": "number"
+					"type": "string",
+					"format": "uuid"
 				},
 				"groupId": {
-					"type": "number"
+					"type": "string",
+					"format": "uuid"
 				},
 				"digitalTwinUid": {
-					"type": "number"
+					"type": "string"
 				},
 				"description": {
 					"type": "string"
@@ -6645,12 +6722,13 @@
 		"MqttTopicDataShort": {
 			"properties": {
 				"topicId": {
-					"type": "number"
+					"type": "string",
+					"format": "uuid"
 				},
 				"topicType": {
 					"type": "string"
 				},
-				"mqttTopic":  {
+				"mqttTopic": {
 					"type": "string"
 				},
 				"lastMeasurement": {
@@ -6661,14 +6739,15 @@
 		"DigitalTwinGltfDataOutput": {
 			"properties": {
 				"id": {
-					"type": "number"
+					"type": "string",
+					"format": "uuid"
 				},
 				"gltfData": {
 					"type": "string"
 				},
 				"digitalTwinSimulationFormat": {
 					"type": "string"
-				},				
+				},
 				"mqttTopicsData": {
 					"$ref": "#/definitions/MqttTopicDataShort"
 				}
@@ -6683,13 +6762,16 @@
 		"DigitalTwinStateOutput": {
 			"properties": {
 				"digitalTwinId": {
-					"type": "number"
+					"type": "string",
+					"format": "uuid"
 				},
 				"orgId": {
-					"type": "number"
+					"type": "string",
+					"format": "uuid"
 				},
 				"groupId": {
-					"type": "number"
+					"type": "string",
+					"format": "uuid"
 				},
 				"state": {
 					"type": "string"
@@ -6742,7 +6824,7 @@
 						},
 						"dtm2pdb": {
 							"type": "string"
-						}						
+						}
 					}
 				}
 			}
@@ -6780,13 +6862,16 @@
 		"DashboardOutput": {
 			"properties": {
 				"id": {
-					"type": "number"
+					"type": "string",
+					"format": "uuid"
 				},
 				"orgId": {
-					"type": "number"
+					"type": "string",
+					"format": "uuid"
 				},
 				"groupId": {
-					"type": "number"
+					"type": "string",
+					"format": "uuid"
 				},
 				"slug": {
 					"type": "string"
@@ -6816,7 +6901,7 @@
 			"items": {
 				"$ref": "#/definitions/MLModelOutput"
 			}
-		},		
+		},
 		"MLModelInput": {
 			"properties": {
 				"mlModelUid": {
@@ -6825,7 +6910,7 @@
 				"description": {
 					"type": "string"
 				}
-			}			
+			}
 		},
 		"MLModelUpdate": {
 			"properties": {
@@ -6835,32 +6920,35 @@
 				"areMlModelFilesModified": {
 					"type": "boolean"
 				}
-			}			
-		},		
+			}
+		},
 		"MLModelOutput": {
 			"properties": {
 				"id": {
-					"type": "number"
+					"type": "string",
+					"format": "uuid"
 				},
 				"orgId": {
-					"type": "number"
+					"type": "string",
+					"format": "uuid"
 				},
 				"groupId": {
-					"type": "number"
+					"type": "string",
+					"format": "uuid"
 				},
 				"mlModelUid": {
 					"type": "string"
 				},
 				"description": {
 					"type": "string"
-				},							
+				},
 				"created": {
 					"type": "string"
 				},
 				"updated": {
 					"type": "string"
-				}				
-			}			
-		}		
+				}
+			}
+		}
 	}
 }

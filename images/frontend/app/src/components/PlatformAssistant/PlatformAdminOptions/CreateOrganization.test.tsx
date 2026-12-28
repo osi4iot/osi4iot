@@ -7,7 +7,7 @@ vi.mock("../../../contexts/authContext", () => ({ useAuthState: () => ({ accessT
 vi.mock("../../../contexts/orgsOptions", () => ({ useOrgsDispatch: () => vi.fn(), setOrgsOptionToShow: vi.fn() }));
 vi.mock("react-toastify", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("./SelectGlobalUsers", () => ({ default: () => null }));
-const MAIN = { id: 1, name: "Main Account", isMain: true };
+const MAIN = { id: "1", name: "Main Account", isMain: true };
 const tables: Record<string, unknown[]> = {};
 vi.mock("../../../state", async () => {
     const { usePersistentState } = await vi.importActual<typeof import("../../../state/uiStore")>("../../../state/uiStore");
@@ -35,13 +35,13 @@ const submit = () => act(async () => void fireEvent.submit(document.querySelecto
 beforeEach(() => {
     useUiStore.getState().reset();
     http.post.mockReset().mockResolvedValue({ data: { message: "ok" } });
-    tables.accounts = [MAIN, { id: 2, name: "Acme" }, { id: 3, name: "Umbrella" }];
-    tables.buildings = [{ id: 20, accountId: 2, name: "Yard" }, { id: 30, accountId: 3, name: "Tower" }];
+    tables.accounts = [MAIN, { id: "acc-2", name: "Acme" }, { id: "acc-3", name: "Umbrella" }];
+    tables.buildings = [{ id: "20", accountId: "acc-2", name: "Yard" }, { id: "30", accountId: "acc-3", name: "Tower" }];
 });
 
 describe("the account of a new organization", () => {
     it("is said also when there is only one, which may have no sites: the organization is made without them", async () => {
-        tables.accounts = [MAIN, { id: 2, name: "Acme" }];
+        tables.accounts = [MAIN, { id: "acc-2", name: "Acme" }];
         tables.buildings = [];
         show();
         expect(screen.getByText("Account")).toBeTruthy();
@@ -51,10 +51,10 @@ describe("the account of a new organization", () => {
         write("acronym", "IDEAS");
         await submit();
         await waitFor(() => expect(http.post).toHaveBeenCalled());
-        expect(http.post.mock.calls[0][1]).toMatchObject({ accountId: 2, buildingId: null, buildingIds: [] });
+        expect(http.post.mock.calls[0][1]).toMatchObject({ accountId: "acc-2", buildingId: null, buildingIds: [] });
     });
     it("may have sites that the organization does not take", async () => {
-        useUiStore.getState().setValue("account.chosen", 2);
+        useUiStore.getState().setValue("account.chosen", "acc-2");
         show();
         write("name", "Ideas");
         write("acronym", "IDEAS");
@@ -62,7 +62,7 @@ describe("the account of a new organization", () => {
         expect(await screen.findByText(/Without a site/)).toBeTruthy();
         await submit();
         await waitFor(() => expect(http.post).toHaveBeenCalled());
-        expect(http.post.mock.calls[0][1]).toMatchObject({ accountId: 2, buildingId: null, buildingIds: [] });
+        expect(http.post.mock.calls[0][1]).toMatchObject({ accountId: "acc-2", buildingId: null, buildingIds: [] });
     });
     it("is asked with several, and gives its sites", async () => {
         show();
@@ -78,11 +78,11 @@ describe("the account of a new organization", () => {
         expect(screen.queryByText("Yard")).toBeNull();
         await submit();
         await waitFor(() => expect(http.post).toHaveBeenCalled());
-        expect(http.post.mock.calls[0][1]).toMatchObject({ name: "Plant", accountId: 3, buildingId: 30, buildingIds: [30] });
+        expect(http.post.mock.calls[0][1]).toMatchObject({ name: "Plant", accountId: "acc-3", buildingId: "30", buildingIds: ["30"] });
         expect(http.post.mock.calls[0][1].role).toBeUndefined();
     });
     it("is the one chosen in the other pages of the layer", () => {
-        useUiStore.getState().setValue("account.chosen", 2);
+        useUiStore.getState().setValue("account.chosen", "acc-2");
         show();
         expect(screen.getByText("Acme")).toBeTruthy();
         expect(screen.getByText("Yard")).toBeTruthy();

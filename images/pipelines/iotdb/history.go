@@ -26,14 +26,14 @@ const MaxTriggerBytes = 16 * 1024
 // HistoryContext is where an event happened: the node and its digital twin,
 // asset and group (names as they were then, for reading the history).
 type HistoryContext struct {
-	AccountId              int
-	OrgId                  int
-	GroupId                int
+	AccountId              string
+	OrgId                  string
+	GroupId                string
 	GroupUid               string
-	AssetId                int
+	AssetId                string
 	AssetUid               string
 	AssetDescription       string
-	DigitalTwinId          int
+	DigitalTwinId          string
 	DigitalTwinUid         string
 	DigitalTwinDescription string
 	NodeUid                string
@@ -174,9 +174,17 @@ func nonEmptyTime(t time.Time) time.Time {
 	return t
 }
 
+// idOrNil: an id that is not known is a NULL (it is a uuid: "" is not one).
+func idOrNil(id string) any {
+	if id == "" {
+		return nil
+	}
+	return id
+}
+
 func contextArgs(c HistoryContext) []any {
-	return []any{c.AccountId, c.OrgId, c.GroupId, c.GroupUid, c.AssetId, c.AssetUid, clip(c.AssetDescription, 190),
-		c.DigitalTwinId, c.DigitalTwinUid, clip(c.DigitalTwinDescription, 190), c.NodeUid, clip(c.NodeName, 190)}
+	return []any{c.AccountId, c.OrgId, c.GroupId, c.GroupUid, idOrNil(c.AssetId), c.AssetUid, clip(c.AssetDescription, 190),
+		idOrNil(c.DigitalTwinId), c.DigitalTwinUid, clip(c.DigitalTwinDescription, 190), c.NodeUid, clip(c.NodeName, 190)}
 }
 
 var contextColumns = []string{"account_id", "org_id", "group_id", "group_uid", "asset_id", "asset_uid", "asset_description",

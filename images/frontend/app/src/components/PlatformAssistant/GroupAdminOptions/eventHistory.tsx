@@ -40,13 +40,13 @@ export const historyRangeProblem = (from: string, to: string): string => {
     return "";
 };
 
-export const historyQuery = (from: string, to: string, digitalTwinId: number | null, extra: Record<string, string> = {}) => {
+export const historyQuery = (from: string, to: string, digitalTwinId: Id | null, extra: Record<string, string> = {}) => {
     const params = new URLSearchParams({ from, to, ...extra });
     if (digitalTwinId) params.set("digitalTwinId", String(digitalTwinId));
     return params.toString();
 };
 
-export const historyUrl = (kind: HistoryKind, suffix: "" | "_event" | "_export", groupId: number, rest = "") =>
+export const historyUrl = (kind: HistoryKind, suffix: "" | "_event" | "_export", groupId: Id, rest = "") =>
     `${getProtocol()}://${getDomainName()}/admin_api/${kind}_history${suffix}/${groupId}${rest}`;
 
 // A time of an event, local and readable ("" none)
@@ -228,11 +228,11 @@ export function EventHistoryView<E extends { eventId: string }>({
 }: EventHistoryViewProps<E>) {
     const { accessToken, refreshToken } = useAuthState();
     const authDispatch = useAuthDispatch();
-    const [groupId, setGroupId] = useState<number | null>(groupsManaged.length ? groupsManaged[0].id : null);
+    const [groupId, setGroupId] = useState<Id | null>(groupsManaged.length ? groupsManaged[0].id : null);
     const [range, setRange] = useState(defaultHistoryRange);
-    const [digitalTwinId, setDigitalTwinId] = useState<number | null>(null);
+    const [digitalTwinId, setDigitalTwinId] = useState<Id | null>(null);
     // the filter of the table shown (changes only with "Show")
-    const [applied, setApplied] = useState<{ from: string; to: string; digitalTwinId: number | null } | null>(null);
+    const [applied, setApplied] = useState<{ from: string; to: string; digitalTwinId: Id | null } | null>(null);
     const [events, setEvents] = useState<E[]>([]);
     const [truncated, setTruncated] = useState(false);
     const [loading, setLoading] = useState(false);
@@ -240,13 +240,13 @@ export function EventHistoryView<E extends { eventId: string }>({
     const [detail, setDetail] = useState<any | null>(null);
 
     const groupDigitalTwins = useMemo(
-        () => digitalTwins.filter((dt) => Number(dt.groupId) === groupId),
+        () => digitalTwins.filter((dt) => dt.groupId === groupId),
         [digitalTwins, groupId],
     );
     const problem = historyRangeProblem(range.from, range.to);
 
     const load = useCallback(
-        (filter: { from: string; to: string; digitalTwinId: number | null }) => {
+        (filter: { from: string; to: string; digitalTwinId: Id | null }) => {
             if (groupId === null) return;
             setLoading(true);
             setDetail(null);
@@ -331,10 +331,10 @@ export function EventHistoryView<E extends { eventId: string }>({
             <HeaderContainer>
                 <Label>
                     Group:
-                    <Select value={groupId ?? ""} onChange={(e) => setGroupId(parseInt(e.target.value, 10))}>
+                    <Select value={groupId ?? ""} onChange={(e) => setGroupId(e.target.value)}>
                         {groupsManaged.map((group) => (
                             <option key={group.id} value={group.id}>
-                                {group.name} ({group.acronym}) - Id: {group.id}
+                                {group.name} ({group.acronym})
                             </option>
                         ))}
                     </Select>
@@ -344,7 +344,7 @@ export function EventHistoryView<E extends { eventId: string }>({
                     <Select
                         aria-label="Digital twin"
                         value={digitalTwinId ?? ""}
-                        onChange={(e) => setDigitalTwinId(e.target.value ? parseInt(e.target.value, 10) : null)}
+                        onChange={(e) => setDigitalTwinId(e.target.value ? e.target.value : null)}
                     >
                         <option value="">All</option>
                         {groupDigitalTwins.map((dt) => (

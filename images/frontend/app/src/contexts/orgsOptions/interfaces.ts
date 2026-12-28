@@ -4,13 +4,13 @@ export interface OrgsDispatch {
 
 export interface OrgsContextProps {
 	orgsOptionToShow: string;
-	orgIdToEdit: number;
+	orgIdToEdit: Id;
 	orgRowIndexToEdit: number;
 }
 
 export interface OrgsActionPayload {
 	orgsOptionToShow: string;
-	orgIdToEdit: number;
+	orgIdToEdit: Id;
 	orgRowIndexToEdit: number;
 }
 
@@ -26,7 +26,7 @@ export interface IOrgsOptionToShow {
 }
 
 export interface IOrgIdToEdit {
-	orgIdToEdit: number;
+	orgIdToEdit: Id;
 }
 
 export interface IOrgRowIndexToEdit {

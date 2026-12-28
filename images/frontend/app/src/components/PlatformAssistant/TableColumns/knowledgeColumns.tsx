@@ -85,11 +85,11 @@ const TitleEditInput = styled.input`
     outline: none;
 `;
 
-const knowledgeFileUrl = (action: string, groupId: number, fileName: string) =>
+const knowledgeFileUrl = (action: string, groupId: Id, fileName: string) =>
     `${protocol}://${domainName}/admin_api/group_knowledge_${action}/${groupId}/${encodeURIComponent(fileName)}`;
 
 interface EditableTitleProps {
-    groupId: number;
+    groupId: Id;
     fileName: string;
     title: string;
     refreshKnowledgeFiles: () => void;
@@ -158,7 +158,7 @@ export const EditableTitle: FC<EditableTitleProps> = ({ groupId, fileName, title
 };
 
 interface DownloadKnowledgeFileProps {
-    groupId: number;
+    groupId: Id;
     fileName: string;
 }
 
@@ -192,7 +192,7 @@ export const DownloadKnowledgeFile: FC<DownloadKnowledgeFileProps> = ({ groupId,
 
 interface DeleteKnowledgeFileModalProps {
     rowIndex: number;
-    groupId: number;
+    groupId: Id;
     fileName: string;
     refreshKnowledgeFiles: () => void;
 }

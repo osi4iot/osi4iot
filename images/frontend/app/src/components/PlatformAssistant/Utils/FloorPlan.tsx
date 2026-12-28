@@ -10,7 +10,7 @@ import { panelColors as c } from "../DigitalTwin3DViewer/AssistantPanel/controls
 import { areaOf, labelFits, PlaceShape, pointIn } from "../../../tools/placeGeometry";
 
 export interface PlanSpace {
-    id: number;
+    id: Id;
     name: string;
     geometry: PlaceShape;
 }
@@ -111,17 +111,17 @@ const FloorPlan: FC<{
     // its first feature is the outline
     plan: FeatureCollection;
     spaces: PlanSpace[];
-    selected?: ReadonlySet<number>;
-    onSelect?: (spaceId: number) => void;
+    selected?: ReadonlySet<Id>;
+    onSelect?: (spaceId: Id) => void;
     // the others are drawn dim (all, if it is not said)
-    available?: ReadonlySet<number>;
+    available?: ReadonlySet<Id>;
     // points it shows when it is opened, [latitude, longitude], besides the outline
     include?: [number, number][];
     height?: number | string;
     // what the names of the spaces are not written over
     avoid?: PlanCircle[];
     // the colour of each space: the plan is drawn as a blueprint, in colour (elsewhere the colour is only what is chosen)
-    colorOfSpace?: (spaceId: number) => string;
+    colorOfSpace?: (spaceId: Id) => string;
     children?: ReactNode;
 }> = ({ plan, spaces, selected, onSelect, available, include, height = "100%", avoid, colorOfSpace, children }) => {
     // the largest first: a hall may surround rooms, which are clicked over it

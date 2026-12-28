@@ -239,7 +239,7 @@ const PlatformAssistantHomeOptions: FC<{}> = () => {
     const groupsManagedTable = useTable("groupsViewable");
     const assetsOfOrg = useTable("assets");
     // the group chosen in the menu: everything here is only of it
-    const [groupId, setGroupId] = usePersistentState<number | null>(HOME_GROUP_KEY, null);
+    const [groupId, setGroupId] = usePersistentState<Id | null>(HOME_GROUP_KEY, null);
     const groupSelected = useMemo(() => groupsManagedTable.find((group) => group.id === groupId) ?? null, [groupsManagedTable, groupId]);
     const groupsShown = useMemo(() => (groupSelected ? [groupSelected] : groupsManagedTable), [groupSelected, groupsManagedTable]);
     const allAssetsTable = useMemo(
@@ -331,7 +331,7 @@ const PlatformAssistantHomeOptions: FC<{}> = () => {
     const [initialOuterBounds, setInitialOuterBounds] = usePersistentState("home.initialOuterBounds", computedOuterBounds);
     const [buildingSelected, setBuildingSelected] = usePersistentState<IBuilding | null>("home.buildingSelected", null);
     const [floorSelected, setFloorSelected] = usePersistentState<IFloor | null>("home.floorSelected", null);
-    const [spaceSelected, setSpaceSelected] = usePersistentState<number | null>("home.spaceSelected", null);
+    const [spaceSelected, setSpaceSelected] = usePersistentState<Id | null>("home.spaceSelected", null);
     const [assetSelected, setAssetSelected] = usePersistentState<IAsset | null>("home.assetSelected", null);
     const [digitalTwinSelected, setDigitalTwinSelected] = usePersistentState<IDigitalTwin | null>(
         "home.digitalTwinSelected",
@@ -508,7 +508,7 @@ const PlatformAssistantHomeOptions: FC<{}> = () => {
     };
 
     // a digital twin asked to open from another page (Assets management's Open, stage G4b): opened as from Contents
-    const [openTwinRequest, setOpenTwinRequest] = usePersistentState<{ assetId: number; digitalTwinId: number } | null>(
+    const [openTwinRequest, setOpenTwinRequest] = usePersistentState<{ assetId: Id; digitalTwinId: Id } | null>(
         OPEN_TWIN_REQUEST_KEY,
         null,
     );
@@ -549,7 +549,7 @@ const PlatformAssistantHomeOptions: FC<{}> = () => {
         setAssetMarkerSelected(false);
     };
 
-    const selectSpace = (spaceId: number | null) => {
+    const selectSpace = (spaceId: Id | null) => {
         setSpaceSelected(spaceId);
         setAssetSelected(null);
         setAssetMarkerSelected(false);

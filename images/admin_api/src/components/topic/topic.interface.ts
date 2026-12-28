@@ -1,7 +1,8 @@
+import type { Id } from "../../types/id";
 export default interface ITopic {
-	id?: number;
-	orgId: number;
-	groupId: number;
+	id?: Id;
+	orgId: Id;
+	groupId: Id;
 	groupUid: string;
 	topicType: string;
 	topicName: string;

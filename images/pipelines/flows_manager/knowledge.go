@@ -26,7 +26,7 @@ import (
 // one is alive.
 
 // groupRagAllowed applies the knowledge bases' policy to a group.
-func (fm *FlowsManager) groupRagAllowed(groupID int) bool {
+func (fm *FlowsManager) groupRagAllowed(groupID string) bool {
 	group := fm.GetGroup(groupID)
 	if group == nil {
 		return false
@@ -34,17 +34,17 @@ func (fm *FlowsManager) groupRagAllowed(groupID int) bool {
 	return common.RagAllowed(fm.GetOrg(group.OrgId), group)
 }
 
-func (fm *FlowsManager) groupIDs() []int {
+func (fm *FlowsManager) groupIDs() []string {
 	groups := fm.GetGroups()
-	ids := make([]int, 0, len(groups))
+	ids := make([]string, 0, len(groups))
 	for _, g := range groups {
 		ids = append(ids, g.Id)
 	}
 	return ids
 }
 
-func (fm *FlowsManager) groupIDsInOrg(orgID int) []int {
-	var ids []int
+func (fm *FlowsManager) groupIDsInOrg(orgID string) []string {
+	var ids []string
 	for _, g := range fm.GetGroups() {
 		if g.OrgId == orgID {
 			ids = append(ids, g.Id)
@@ -57,7 +57,7 @@ func (fm *FlowsManager) groupIDsInOrg(orgID int) []int {
 // base being enabled or disabled: every replica loads the embedding model
 // if it now needs it; replica 1 indexes the documents of the groups
 // enabled and removes the index of the groups disabled.
-func (fm *FlowsManager) applyRagPolicyChange(ctx context.Context, groupIDs []int) {
+func (fm *FlowsManager) applyRagPolicyChange(ctx context.Context, groupIDs []string) {
 	if fm.Knowledge == nil || len(groupIDs) == 0 {
 		return
 	}
@@ -74,15 +74,15 @@ func (fm *FlowsManager) applyRagPolicyChange(ctx context.Context, groupIDs []int
 				continue
 			}
 			if fm.groupRagAllowed(id) {
-				fm.log.Infof("Knowledge base of group %d enabled: indexing its documents", id)
+				fm.log.Infof("Knowledge base of group %s enabled: indexing its documents", id)
 				lock := func(key string) (func(), bool) { return fm.lockKnowledgeDocument(ctx, key) }
 				if err := fm.Knowledge.ReconcileGroup(ctx, group.OrgId, id, lock); err != nil {
-					fm.log.Errorf("Knowledge base of group %d: %v", id, err)
+					fm.log.Errorf("Knowledge base of group %s: %v", id, err)
 				}
 			} else {
-				fm.log.Infof("Knowledge base of group %d disabled: removing its index", id)
+				fm.log.Infof("Knowledge base of group %s disabled: removing its index", id)
 				if err := fm.Knowledge.DeleteGroup(ctx, id); err != nil {
-					fm.log.Errorf("Knowledge base of group %d: %v", id, err)
+					fm.log.Errorf("Knowledge base of group %s: %v", id, err)
 				}
 			}
 		}
@@ -91,13 +91,13 @@ func (fm *FlowsManager) applyRagPolicyChange(ctx context.Context, groupIDs []int
 
 // knowledgeFileMessage handles admin_api's knowledgeFile create/delete:
 // a document uploaded to, or deleted from, a group's knowledge base.
-func (fm *FlowsManager) knowledgeFileMessage(ctx context.Context, action string, groupID int, fileName string) {
+func (fm *FlowsManager) knowledgeFileMessage(ctx context.Context, action string, groupID string, fileName string) {
 	if fm.Knowledge == nil || fileName == "" {
 		return
 	}
 	group := fm.GetGroup(groupID)
 	if group == nil {
-		fm.log.Errorf("Knowledge base: group %d not found", groupID)
+		fm.log.Errorf("Knowledge base: group %s not found", groupID)
 		return
 	}
 	key := rag.KnowledgePrefix(group.OrgId, groupID) + fileName
@@ -125,23 +125,23 @@ func (fm *FlowsManager) knowledgeFileMessage(ctx context.Context, action string,
 		switch action {
 		case "create":
 			if _, err := fm.Knowledge.IndexDocument(ctx, group.OrgId, groupID, fileName); err != nil {
-				fm.log.Errorf("Knowledge base of group %d: %s: %v", groupID, fileName, err)
+				fm.log.Errorf("Knowledge base of group %s: %s: %v", groupID, fileName, err)
 			}
 		case "delete":
 			if err := fm.Knowledge.DeleteDocument(ctx, group.OrgId, groupID, fileName); err != nil {
-				fm.log.Errorf("Knowledge base of group %d: removing %s: %v", groupID, fileName, err)
+				fm.log.Errorf("Knowledge base of group %s: removing %s: %v", groupID, fileName, err)
 			}
 		}
 	}()
 }
 
 // deleteKnowledgeBase removes a deleted group's knowledge base.
-func (fm *FlowsManager) deleteKnowledgeBase(ctx context.Context, groupID int) {
+func (fm *FlowsManager) deleteKnowledgeBase(ctx context.Context, groupID string) {
 	if fm.Knowledge == nil {
 		return
 	}
 	if err := fm.Knowledge.DeleteGroup(ctx, groupID); err != nil {
-		fm.log.Errorf("Knowledge base of group %d: %v", groupID, err)
+		fm.log.Errorf("Knowledge base of group %s: %v", groupID, err)
 	}
 }
 
@@ -171,7 +171,7 @@ func (fm *FlowsManager) reconcileKnowledgeBases(ctx context.Context) {
 		}
 
 		groups := fm.GetGroups()
-		ids := make([]int, 0, len(groups))
+		ids := make([]string, 0, len(groups))
 		for _, g := range groups {
 			if !fm.groupRagAllowed(g.Id) {
 				continue
@@ -179,7 +179,7 @@ func (fm *FlowsManager) reconcileKnowledgeBases(ctx context.Context) {
 			ids = append(ids, g.Id)
 			lock := func(key string) (func(), bool) { return fm.lockKnowledgeDocument(ctx, key) }
 			if err := fm.Knowledge.ReconcileGroup(ctx, g.OrgId, g.Id, lock); err != nil {
-				fm.log.Errorf("Knowledge base of group %d: %v", g.Id, err)
+				fm.log.Errorf("Knowledge base of group %s: %v", g.Id, err)
 			}
 		}
 		if err := fm.Knowledge.DeleteGroupsNotIn(ctx, ids); err != nil {
@@ -206,7 +206,7 @@ func (fm *FlowsManager) lockKnowledgeDocument(ctx context.Context, s3Key string)
 // KnowledgeS3Prefix is the bucket folder of a group's knowledge base,
 // where admin_api stores its documents; the agents' doc_info server
 // lists and reads them there.
-func (fm *FlowsManager) KnowledgeS3Prefix(orgId, groupId int) string {
+func (fm *FlowsManager) KnowledgeS3Prefix(orgId, groupId string) string {
 	return rag.KnowledgePrefix(orgId, groupId)
 }
 
@@ -214,7 +214,7 @@ func (fm *FlowsManager) KnowledgeS3Prefix(orgId, groupId int) string {
 // list and search the documents the digital twin may read: the endpoint
 // and the digital twin's token. ok is false when the knowledge bases are
 // off or the group's is not enabled.
-func (fm *FlowsManager) KnowledgeAccess(groupID, digitalTwinID int) (url string, token string, ok bool) {
+func (fm *FlowsManager) KnowledgeAccess(groupID, digitalTwinID string) (url string, token string, ok bool) {
 	if fm.Knowledge == nil || !fm.Knowledge.Enabled(groupID) {
 		return "", "", false
 	}
@@ -225,7 +225,7 @@ func (fm *FlowsManager) KnowledgeAccess(groupID, digitalTwinID int) (url string,
 // twin may read (their file names; the titles are read when listed): an
 // AI agent restarts its tools when it changes. "" when it may read none
 // (or the group's knowledge base is not enabled).
-func (fm *FlowsManager) KnowledgeDocumentsVersion(ctx context.Context, groupID, digitalTwinID int) (string, error) {
+func (fm *FlowsManager) KnowledgeDocumentsVersion(ctx context.Context, groupID, digitalTwinID string) (string, error) {
 	if fm.Knowledge == nil {
 		return "", nil
 	}

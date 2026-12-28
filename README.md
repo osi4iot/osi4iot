@@ -535,6 +535,8 @@ A platform serves several customers, each one an **account** with its users, sit
 
 The data of every account have its id (`account_id`), also the time series.
 
+The ids of the platform's data are uuids (v7, made by PostgreSQL 18), which are not repeated between platforms, and the API takes and gives them as text. The names used in NATS and in the bucket (`Group_<uid>`, `Topic_<uid>`, `Asset_<uid>`…) have a uid of their own, 32 hexadecimal digits at random.
+
 ## Permissions
 
 Who may do what in a group follows one principle: **the Admin decides which resources the group has** (who is in it, which expensive services are enabled), **the Editor works with what there is** (it changes everything that is built and uses the services the Admin enabled, but enlarges nothing) and **the Viewer looks**.

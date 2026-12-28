@@ -21,8 +21,8 @@ import { CanvasScene, sanitizeCanvasScene } from "./canvas/canvasScene";
 import { saveSlideCanvas } from "./canvas/canvasApi";
 
 export interface TwinRef {
-    groupId: number;
-    digitalTwinId: number;
+    groupId: Id;
+    digitalTwinId: Id;
 }
 
 // a slide of the twin's Viewer: each one has its own 3D model and FEM results (admin_api slideModels.ts)

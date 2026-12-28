@@ -6,13 +6,13 @@ import { ControlRoomData } from "./controlRoom";
 const now = Date.now();
 const data: ControlRoomData = {
     context: "group",
-    groupId: 3,
+    groupId: "3",
     groupUid: "g3",
     lastDataDays: 7,
     canSeeLogs: true,
     assets: [
         {
-            id: 1,
+            id: "1",
             assetUid: "a1",
             description: "Boiler",
             assetType: "Machine",
@@ -23,11 +23,11 @@ const data: ControlRoomData = {
                 { deviceUid: "dv1", name: "Boiler · device", lastMessage: new Date(now - 30_000).toISOString() },
                 { deviceUid: "dv2", name: "Old PLC", isDisabled: true, lastMessage: null },
             ],
-            digitalTwins: [{ id: 11, digitalTwinUid: "dt11", description: "Boiler twin", type: "Gltf 3D model", hasPipeline: true, statusSubject: "state2sim.Group_g3.Topic_s11", logSubject: "dtmlog.Group_g3.Topic_l11" }],
+            digitalTwins: [{ id: "11", digitalTwinUid: "dt11", description: "Boiler twin", type: "Gltf 3D model", hasPipeline: true, statusSubject: "state2sim.Group_g3.Topic_s11", logSubject: "dtmlog.Group_g3.Topic_l11" }],
             s3: { folders: 1, bytes: 2048, lastStorage: null },
         },
         {
-            id: 2,
+            id: "2",
             assetUid: "a2",
             description: "Pump",
             assetType: "Machine",
@@ -60,7 +60,7 @@ describe("Control room panels", () => {
             handlers[subject] = on;
             return () => delete handlers[subject];
         });
-        render(<HealthPanel groupId={3} digitalTwinId={99} load={vi.fn().mockResolvedValue(data)} live={{ groupUid: "g3", listen }} />);
+        render(<HealthPanel groupId="3" digitalTwinId="99" load={vi.fn().mockResolvedValue(data)} live={{ groupUid: "g3", listen }} />);
         await screen.findByText("Boiler twin");
         expect(listen).toHaveBeenCalledWith("assetstate.Group_g3.*", expect.any(Function));
         await waitFor(() => expect(handlers).toHaveProperty(["state2sim.Group_g3.Topic_s11"])); // it listens once it has the data
@@ -80,7 +80,7 @@ describe("Control room panels", () => {
             handlers[subject] = on;
             return () => delete handlers[subject];
         };
-        render(<PipelineLogsPanel groupId={3} digitalTwinId={99} load={vi.fn().mockResolvedValue(data)} live={{ groupUid: "g3", listen }} />);
+        render(<PipelineLogsPanel groupId="3" digitalTwinId="99" load={vi.fn().mockResolvedValue(data)} live={{ groupUid: "g3", listen }} />);
         await screen.findByText(/Nothing logged/);
         await act(async () => {
             handlers["dtmlog.Group_g3.Topic_l11"]?.({ level: "info", component: "pipeline", name: "DT: Boiler", message: "Started" });
@@ -104,27 +104,27 @@ describe("Control room panels", () => {
         const loadLogs = vi.fn().mockImplementation(async (_g: number, _d: number, levels: string) => ({
             days: 7,
             events: [
-                { id: -1, at: Date.parse(at), digitalTwinId: 11, digitalTwin: "Boiler twin", asset: "Boiler", level: "warning", component: "node", name: "Fn", message: "Kept warning" },
+                { id: -1, at: Date.parse(at), digitalTwinId: "11", digitalTwin: "Boiler twin", asset: "Boiler", level: "warning", component: "node", name: "Fn", message: "Kept warning" },
                 ...(levels === "all"
-                    ? [{ id: -2, at: Date.parse(at) - 1000, digitalTwinId: 11, digitalTwin: "Boiler twin", asset: "Boiler", level: "info", component: "node", name: "Fn", message: "Kept info" }]
+                    ? [{ id: -2, at: Date.parse(at) - 1000, digitalTwinId: "11", digitalTwin: "Boiler twin", asset: "Boiler", level: "info", component: "node", name: "Fn", message: "Kept info" }]
                     : []),
             ],
         }));
-        render(<PipelineLogsPanel groupId={3} digitalTwinId={99} load={vi.fn().mockResolvedValue(data)} loadLogs={loadLogs} />);
+        render(<PipelineLogsPanel groupId="3" digitalTwinId="99" load={vi.fn().mockResolvedValue(data)} loadLogs={loadLogs} />);
         expect(await screen.findByText("Kept warning")).toBeInTheDocument();
         expect(screen.getByText(/in the last 7 days/)).toBeInTheDocument();
-        expect(loadLogs).toHaveBeenLastCalledWith(3, 99, "important", expect.anything());
+        expect(loadLogs).toHaveBeenLastCalledWith("3", "99", "important", expect.anything());
         fireEvent.change(screen.getByLabelText("Level"), { target: { value: "all" } });
         expect(await screen.findByText("Kept info")).toBeInTheDocument();
-        expect(loadLogs).toHaveBeenLastCalledWith(3, 99, "all", expect.anything());
+        expect(loadLogs).toHaveBeenLastCalledWith("3", "99", "all", expect.anything());
     });
 
     it("tells a viewer that the logs are for editors and administrators", async () => {
         const loadLogs = vi.fn();
         render(
             <PipelineLogsPanel
-                groupId={3}
-                digitalTwinId={99}
+                groupId="3"
+                digitalTwinId="99"
                 load={vi.fn().mockResolvedValue({ ...data, canSeeLogs: false })}
                 loadLogs={loadLogs}
             />,
@@ -137,8 +137,8 @@ describe("Control room panels", () => {
         const { container } = render(
             <GroupAssetStateEditor
                 panel={{ id: "p1", type: "assetState", x: 0, y: 0, w: 6, h: 4 } as any}
-                groupId={3}
-                digitalTwinId={99}
+                groupId="3"
+                digitalTwinId="99"
                 load={vi.fn().mockResolvedValue(data)}
                 onApply={onApply}
                 onDiscard={() => {}}

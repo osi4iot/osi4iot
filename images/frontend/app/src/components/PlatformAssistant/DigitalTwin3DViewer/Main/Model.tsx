@@ -72,14 +72,14 @@ export interface IMeasurement {
 }
 
 export interface IMqttTopicData {
-    topicId: number;
+    topicId: Id;
     topicRef: string;
     mqttTopic: string;
     lastMeasurement: IMeasurement | null;
 }
 
 export interface INatsSubjectData {
-    topicId: number;
+    topicId: Id;
     topicRef: string;
     natsSubject: string;
     lastMeasurement: IMeasurement | null;
@@ -107,7 +107,7 @@ interface ModelProps {
     initialGenericObjectsState: Record<string, GenericObjectState>;
     genericObjectsVisibilityState: Record<string, ObjectVisibilityState>;
     natsSubjectsData: INatsSubjectData[];
-    topicIdBySensorRef: Record<string, number>;
+    topicIdBySensorRef: Record<string, Id>;
     sensorsOpacity: number;
     highlightAllSensors: boolean;
     showAllSensorsMarker: boolean;

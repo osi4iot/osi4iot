@@ -12,16 +12,16 @@ import { defaultHistoryRange, formatSeconds, historyQuery, historyRangeProblem }
 import AlarmHistoryContainer, { alarmHistoryRow } from "./AlarmHistoryContainer";
 import ApprovalHistoryContainer, { approvalHistoryRow } from "./ApprovalHistoryContainer";
 
-const groups = [{ id: 3, name: "Pumps", acronym: "PMP" }] as any[];
+const groups = [{ id: "3", name: "Pumps", acronym: "PMP" }] as any[];
 const twins = [
-    { id: 7, groupId: 3, description: "Pump twin", digitalTwinUid: "DT7" },
-    { id: 8, groupId: 4, description: "Other group's twin", digitalTwinUid: "DT8" },
+    { id: "7", groupId: "3", description: "Pump twin", digitalTwinUid: "DT7" },
+    { id: "8", groupId: "4", description: "Other group's twin", digitalTwinUid: "DT8" },
 ] as any[];
 
 const alarmEvent = {
     time: "2026-11-01T10:00:00.000Z",
     eventId: "44f26636-29a1-4b2a-8d22-d04468eff9f9",
-    digitalTwinId: 7,
+    digitalTwinId: "7",
     digitalTwinUid: "DT7",
     digitalTwinDescription: "Pump twin",
     assetUid: "A5",
@@ -51,7 +51,7 @@ describe("event history helpers", () => {
         expect(historyRangeProblem("2024-01-01", "2026-11-30")).toMatch(/730/);
         expect(historyRangeProblem("", "2026-11-30")).toMatch(/both/);
         expect(defaultHistoryRange(new Date("2026-11-08T10:00:00Z"))).toEqual({ from: "2026-10-10", to: "2026-11-08" });
-        expect(historyQuery("2026-11-01", "2026-11-30", 7, { format: "csv" })).toBe(
+        expect(historyQuery("2026-11-01", "2026-11-30", "7", { format: "csv" })).toBe(
             "from=2026-11-01&to=2026-11-30&format=csv&digitalTwinId=7",
         );
         expect(formatSeconds(45)).toBe("45 s");

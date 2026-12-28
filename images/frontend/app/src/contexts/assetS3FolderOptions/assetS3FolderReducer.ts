@@ -5,7 +5,7 @@ import {
 
 export const initialState = {
     assetS3FolderOptionToShow: ASSET_S3_FOLDER_OPTIONS.TABLE,
-    assetS3FolderIdToEdit: 0,
+    assetS3FolderIdToEdit: "",
     assetS3FolderRowIndexToEdit: 0
 };
 

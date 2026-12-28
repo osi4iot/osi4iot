@@ -15,7 +15,7 @@ import { useSessionStore } from "./sessionStore";
 import { useSessionOrgStore } from "./sessionOrg";
 import { sortObjects } from "../components/PlatformAssistant/DigitalTwin3DViewer/ViewerTools/ViewerUtils";
 
-const ORG = { id: 4, name: "Org", acronym: "O", isMain: false, accountId: 1, accountName: "A" };
+const ORG = { id: "4", name: "Org", acronym: "O", isMain: false, accountId: "1", accountName: "A" };
 
 // sesión iniciada antes de cargar authContext (lee localStorage al importarse)
 vi.hoisted(() => {
@@ -62,7 +62,7 @@ describe("tablas con TanStack Query", () => {
 
     it("pide cada tabla una vez, la comparte entre componentes y la prepara (edificios)", async () => {
         const get = vi.spyOn(axios, "get").mockResolvedValue({
-            data: [{ id: 1, createdAtAge: "1 days", updatedAtAge: "2 days", geoJsonData: {} }],
+            data: [{ id: "1", createdAtAge: "1 days", updatedAtAge: "2 days", geoJsonData: {} }],
         });
         const { result } = renderHook(
             () => ({ a: useTable("buildings"), b: useTable("buildings"), pending: useTablesPending(["buildings"]) }),
@@ -87,7 +87,7 @@ describe("tablas con TanStack Query", () => {
         const get = vi.spyOn(axios, "get").mockImplementation(async (url) => ({ data: [{ id: url }] }));
         const { result } = renderHook(() => ({ assets: useTable("assets"), pending: useTablesPending(["assets"]) }), { wrapper: wrapper() });
         await waitFor(() => expect(result.current.assets[0]?.id).toMatch(/assets\/user_managed\?orgId=4$/));
-        act(() => useSessionOrgStore.setState({ org: { ...ORG, id: 5 } }));
+        act(() => useSessionOrgStore.setState({ org: { ...ORG, id: "5" } }));
         await waitFor(() => expect(result.current.assets[0]?.id).toMatch(/orgId=5$/));
         act(() => useSessionOrgStore.setState({ org: null }));
         expect(result.current).toEqual({ assets: [], pending: false });

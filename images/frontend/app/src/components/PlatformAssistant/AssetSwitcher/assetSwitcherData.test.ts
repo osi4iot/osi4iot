@@ -28,28 +28,28 @@ const memoryStorage = (): Storage => {
 
 const tables = (): SwitcherTables => ({
     assets: [
-        { id: 1, orgId: 10, groupId: 100, floorId: 50, spaceId: 500, assetUid: "a1", description: "OC4 tower", assetType: "Wind turbine" },
-        { id: 2, orgId: 10, groupId: 100, floorId: 50, assetUid: "a2", description: "Cámara puerta", assetType: "Mobile" },
-        { id: 3, orgId: 10, groupId: 101, floorId: 51, assetUid: "a3", description: "Bomba", assetType: "Pump" },
+        { id: "1", orgId: "10", groupId: "100", floorId: "50", spaceId: "500", assetUid: "a1", description: "OC4 tower", assetType: "Wind turbine" },
+        { id: "2", orgId: "10", groupId: "100", floorId: "50", assetUid: "a2", description: "Cámara puerta", assetType: "Mobile" },
+        { id: "3", orgId: "10", groupId: "101", floorId: "51", assetUid: "a3", description: "Bomba", assetType: "Pump" },
     ] as any,
     digitalTwins: [
-        { id: 11, assetId: 1, description: "OC4 floating turbine", digitalTwinUid: "dt11", type: "Glb 3D model" },
-        { id: 12, assetId: 1, description: "OC4 rotor study", digitalTwinUid: "dt12", type: "Gltf 3D model" },
-        { id: 21, assetId: 2, description: "Door camera", digitalTwinUid: "dt21", type: "No 3D model" },
+        { id: "11", assetId: "1", description: "OC4 floating turbine", digitalTwinUid: "dt11", type: "Glb 3D model" },
+        { id: "12", assetId: "1", description: "OC4 rotor study", digitalTwinUid: "dt12", type: "Gltf 3D model" },
+        { id: "21", assetId: "2", description: "Door camera", digitalTwinUid: "dt21", type: "No 3D model" },
     ] as any,
     groups: [
-        { id: 100, name: "Wind lab", acronym: "WL", orgId: 10, floorNumber: 0 },
-        { id: 101, name: "Hydraulics", acronym: "HY", orgId: 10, floorNumber: 1 },
+        { id: "100", name: "Wind lab", acronym: "WL", orgId: "10", floorNumber: 0 },
+        { id: "101", name: "Hydraulics", acronym: "HY", orgId: "10", floorNumber: 1 },
     ] as any,
-    orgs: [{ id: 10, name: "Lab", acronym: "LAB", buildingId: 5 }] as any,
-    buildings: [{ id: 5, name: "Main building" }] as any,
+    orgs: [{ id: "10", name: "Lab", acronym: "LAB", buildingId: "5" }] as any,
+    buildings: [{ id: "5", name: "Main building" }] as any,
     floors: [
-        { id: 50, buildingId: 5, floorNumber: 0 },
-        { id: 51, buildingId: 5, floorNumber: 1 },
+        { id: "50", buildingId: "5", floorNumber: 0 },
+        { id: "51", buildingId: "5", floorNumber: 1 },
     ] as any,
-    spaces: [{ id: 500, floorId: 50, name: "Tank room" }] as any,
-    digitalTwinsState: [{ orgId: 10, groupId: 101, assetId: 3, digitalTwinId: 99, state: "alerting" }],
-    sensorsState: [{ orgId: 10, groupId: 100, assetId: 2, sensorId: 7, state: "pending" }],
+    spaces: [{ id: "500", floorId: "50", name: "Tank room" }] as any,
+    digitalTwinsState: [{ orgId: "10", groupId: "101", assetId: "3", digitalTwinId: "99", state: "alerting" }],
+    sensorsState: [{ orgId: "10", groupId: "100", assetId: "2", sensorId: "7", state: "pending" }],
 });
 
 describe("asset switcher data", () => {
@@ -66,43 +66,43 @@ describe("asset switcher data", () => {
 
     it("puts the last used twin first", () => {
         const entries = buildSwitcherEntries(tables(), { "12": 2000, "11": 1000 });
-        const tower = entries.find((e) => e.asset.id === 1)!;
-        expect(tower.twins.map((t) => t.digitalTwin.id)).toEqual([12, 11]);
+        const tower = entries.find((e) => e.asset.id === "1")!;
+        expect(tower.twins.map((t) => t.digitalTwin.id)).toEqual(["12", "11"]);
         expect(tower.lastUsedAt).toBe(2000);
     });
 
     it("searches without accents, by every word, also in groups and twins", () => {
         const entries = buildSwitcherEntries(tables(), {});
         expect(normalizeText("  Cámara ")).toBe("camara");
-        expect(filterEntries(entries, "camara", "all").map((e) => e.asset.id)).toEqual([2]);
-        expect(filterEntries(entries, "rotor", "all").map((e) => e.asset.id)).toEqual([1]);
-        expect(filterEntries(entries, "hydraulics", "all").map((e) => e.asset.id)).toEqual([3]);
-        expect(filterEntries(entries, "oc4 study", "all").map((e) => e.asset.id)).toEqual([1]);
-        expect(filterEntries(entries, "tank", "all").map((e) => e.asset.id)).toEqual([1]);
+        expect(filterEntries(entries, "camara", "all").map((e) => e.asset.id)).toEqual(["2"]);
+        expect(filterEntries(entries, "rotor", "all").map((e) => e.asset.id)).toEqual(["1"]);
+        expect(filterEntries(entries, "hydraulics", "all").map((e) => e.asset.id)).toEqual(["3"]);
+        expect(filterEntries(entries, "oc4 study", "all").map((e) => e.asset.id)).toEqual(["1"]);
+        expect(filterEntries(entries, "tank", "all").map((e) => e.asset.id)).toEqual(["1"]);
         expect(filterEntries(entries, "oc4 pump", "all")).toHaveLength(0);
     });
 
     it("filters by alarms and by recent use", () => {
         const entries = buildSwitcherEntries(tables(), { "21": 5000, "11": 9000 });
-        expect(filterEntries(entries, "", "alarms").map((e) => e.asset.id).sort()).toEqual([2, 3]);
-        expect(filterEntries(entries, "", "recent").map((e) => e.asset.id)).toEqual([1, 2]);
+        expect(filterEntries(entries, "", "alarms").map((e) => e.asset.id).sort()).toEqual(["2", "3"]);
+        expect(filterEntries(entries, "", "recent").map((e) => e.asset.id)).toEqual(["1", "2"]);
     });
 
     it("groups by place with alarms first, and recent as one list", () => {
         const entries = buildSwitcherEntries(tables(), { "21": 5000 });
         const sections = groupByPlace(filterEntries(entries, "", "all"), "all");
         expect(sections.map((s) => s.place)).toEqual(["Main building · Floor 0", "Main building · Floor 1"]);
-        expect(sections[0].entries.map((e) => e.asset.id)).toEqual([2, 1]);
+        expect(sections[0].entries.map((e) => e.asset.id)).toEqual(["2", "1"]);
         const recent = groupByPlace(filterEntries(entries, "", "recent"), "recent");
         expect(recent).toHaveLength(1);
-        expect(recent[0].entries.map((e) => e.asset.id)).toEqual([2]);
+        expect(recent[0].entries.map((e) => e.asset.id)).toEqual(["2"]);
     });
 
     it("remembers the recent twins in the storage, keeping the latest ones", () => {
         const storage = memoryStorage();
         let recent = readRecentTwins(storage);
         expect(recent).toEqual({});
-        for (let i = 0; i < RECENT_TWINS_MAX + 5; i++) recent = rememberTwin(recent, i, 1000 + i, storage);
+        for (let i = 0; i < RECENT_TWINS_MAX + 5; i++) recent = rememberTwin(recent, `${i}`, 1000 + i, storage);
         expect(Object.keys(recent)).toHaveLength(RECENT_TWINS_MAX);
         expect(recent["0"]).toBeUndefined();
         expect(readRecentTwins(storage)).toEqual(recent);

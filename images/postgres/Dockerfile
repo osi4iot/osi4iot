@@ -1,4 +1,4 @@
-FROM postgres:14.6-alpine
+FROM postgres:18.4-alpine
 ARG POSTGRES_DB=iot_platform_db
 ENV POSTGRES_DB=${POSTGRES_DB}
 COPY entry_script.sh /src/scripts/entry_script.sh

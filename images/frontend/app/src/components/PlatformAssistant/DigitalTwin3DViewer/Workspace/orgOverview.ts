@@ -58,7 +58,7 @@ export const orgOverviewSettingsProblems = (s: OrgOverviewSettings): string[] =>
 };
 
 export interface OrgOverviewGroup {
-    id: number;
+    id: Id;
     name: string;
     // the physical assets (availability, MTBF, MTTR and the time without data are theirs) and, apart, the conceptual
     // ones (docs/grafo_assets.md §18); older servers do not send them
@@ -85,14 +85,14 @@ export interface OrgOverviewGroup {
         nodeErrors: number;
         // the CPU seconds their nodes used in the kept logs (absent from an older admin_api)
         cpuSeconds?: number;
-        statusSubjects: { digitalTwinId: number; description: string; subject: string }[];
+        statusSubjects: { digitalTwinId: Id; description: string; subject: string }[];
     };
 }
 
 export interface OrgOverviewTwinCpu {
-    digitalTwinId: number;
+    digitalTwinId: Id;
     description: string;
-    groupId: number;
+    groupId: Id;
     group: string;
     cpuSeconds: number;
     // the most of its pipelines replica's cores it used in a minute (%), and the minutes it used more than half
@@ -123,7 +123,7 @@ export interface OrgOverviewAi {
 }
 
 export interface OrgOverviewData {
-    orgId: number;
+    orgId: Id;
     period: OrgOverviewPeriod;
     from: string;
     to: string;
@@ -140,16 +140,16 @@ export interface OrgOverviewData {
     pipelineCpu?: OrgOverviewTwinCpu[];
     groups: OrgOverviewGroup[];
     series: { start: string; availability: number | null; alarms: Record<string, number> }[];
-    topAlarms: { groupId: number; group: string; name: string; asset: string; node: string; count: number }[];
+    topAlarms: { groupId: Id; group: string; name: string; asset: string; node: string; count: number }[];
 }
 
-export const orgOverviewUrl = (groupId: number, digitalTwinId: number, period: OrgOverviewPeriod, unavailable: string[]) =>
+export const orgOverviewUrl = (groupId: Id, digitalTwinId: Id, period: OrgOverviewPeriod, unavailable: string[]) =>
     `${PROTOCOL}://${DOMAIN_NAME}/admin_api/organization_overview/${groupId}/${digitalTwinId}?period=${period}` +
     `&unavailable=${encodeURIComponent(unavailable.join(","))}`;
 
 export type OrgOverviewLoader = (
-    groupId: number,
-    digitalTwinId: number,
+    groupId: Id,
+    digitalTwinId: Id,
     period: OrgOverviewPeriod,
     unavailable: string[],
     signal?: AbortSignal,
@@ -359,8 +359,8 @@ export type PipelineCounts = { running: number; error: number; notRunning: numbe
 // how the pipelines of a list are now: running, in error, not running (silent or stopped), or still waiting for their
 // first status (just opened)
 export const pipelineCounts = (
-    subjects: { digitalTwinId: number }[],
-    seen: Record<number, PipelineSeen>,
+    subjects: { digitalTwinId: Id }[],
+    seen: Record<Id, PipelineSeen>,
     now: number,
     since: number,
 ): PipelineCounts => {

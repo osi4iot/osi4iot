@@ -24,14 +24,14 @@ import { canAddPanelType, defaultWorkspaceLayout, sanitizeWorkspaceLayout } from
 describe("Control room", () => {
     it("knows the scope of a digital twin by its asset", () => {
         const assets = [
-            { id: 1, context: "asset" },
-            { id: 2, context: "group" },
-            { id: 3, context: "organization" },
+            { id: "1", context: "asset" },
+            { id: "2", context: "group" },
+            { id: "3", context: "organization" },
         ];
-        expect(scopeOfDigitalTwin({ assetId: 2 }, assets)).toBe("group");
-        expect(scopeOfDigitalTwin({ assetId: 3 }, assets)).toBe("organization");
-        expect(scopeOfDigitalTwin({ assetId: 1 }, assets)).toBe("asset");
-        expect(scopeOfDigitalTwin({ assetId: 9 }, assets)).toBe("asset");
+        expect(scopeOfDigitalTwin({ assetId: "2" }, assets)).toBe("group");
+        expect(scopeOfDigitalTwin({ assetId: "3" }, assets)).toBe("organization");
+        expect(scopeOfDigitalTwin({ assetId: "1" }, assets)).toBe("asset");
+        expect(scopeOfDigitalTwin({ assetId: "9" }, assets)).toBe("asset");
         expect(scopeOfDigitalTwin(null, assets)).toBe("asset");
     });
 
@@ -70,7 +70,7 @@ describe("Control room", () => {
     });
 
     it("keeps the pipeline logs, newest first", () => {
-        const twin = { id: 7, description: "Pump twin" };
+        const twin = { id: "7", description: "Pump twin" };
         const e1 = logEventOf({ level: "error", name: "Agent", message: "No GPU" }, twin, "Pump", 1, 10)!;
         expect(e1).toMatchObject({ level: "error", name: "Agent", message: "No GPU", digitalTwin: "Pump twin", asset: "Pump" });
         expect(logEventOf("text", twin, "Pump", 2, 11)).toBeNull();
@@ -97,13 +97,13 @@ describe("Control room", () => {
 
     it("reads the kept logs and merges them with the live ones", () => {
         const kept = keptLogEvents([
-            { at: "2026-11-20T10:00:00.000Z", level: "warning", component: "node", name: "Fn", message: "slow", digitalTwinId: 7, digitalTwin: "Pump twin", asset: "Pump" },
+            { at: "2026-11-20T10:00:00.000Z", level: "warning", component: "node", name: "Fn", message: "slow", digitalTwinId: "7", digitalTwin: "Pump twin", asset: "Pump" },
             { at: "not a date", level: "error", message: "lost" },
             null,
             { at: "2026-11-20T09:00:00.000Z", message: "x".repeat(800) },
         ]);
         expect(kept).toHaveLength(2);
-        expect(kept[0]).toMatchObject({ level: "warning", component: "node", digitalTwinId: 7, digitalTwin: "Pump twin" });
+        expect(kept[0]).toMatchObject({ level: "warning", component: "node", digitalTwinId: "7", digitalTwin: "Pump twin" });
         expect(kept[0].id).toBeLessThan(0);
         expect(kept[1].level).toBe("info");
         expect(kept[1].message.length).toBe(500);
@@ -111,14 +111,14 @@ describe("Control room", () => {
         const live = { ...kept[0], id: 1, at: Date.parse("2026-11-21T10:00:00Z"), message: "now" };
         const merged = mergeLogEvents([live], kept);
         expect(merged.map((e) => e.message)).toEqual(["now", "slow", "x".repeat(499) + "…"]);
-        expect(controlRoomLogsUrl(3, 9, "all")).toMatch(/\/admin_api\/control_room_logs\/3\/9\?levels=all$/);
+        expect(controlRoomLogsUrl("3", "9", "all")).toMatch(/\/admin_api\/control_room_logs\/3\/9\?levels=all$/);
     });
 
     it("asks the alarms and approvals of the whole group", () => {
-        expect(nowUrl("alarms", 3, 0)).toMatch(/alarm_history_active\/3$/);
-        expect(nowUrl("alarms", 3, 7)).toMatch(/alarm_history_active\/3\?digitalTwinId=7$/);
-        expect(eventsUrl("approvals", 3, 0, 50)).toMatch(/approval_history\/3\?limit=50$/);
-        expect(eventsUrl("approvals", 3, 7, 50)).toMatch(/approval_history\/3\?digitalTwinId=7&limit=50$/);
+        expect(nowUrl("alarms", "3", "")).toMatch(/alarm_history_active\/3$/);
+        expect(nowUrl("alarms", "3", "7")).toMatch(/alarm_history_active\/3\?digitalTwinId=7$/);
+        expect(eventsUrl("approvals", "3", "", 50)).toMatch(/approval_history\/3\?limit=50$/);
+        expect(eventsUrl("approvals", "3", "7", 50)).toMatch(/approval_history\/3\?digitalTwinId=7&limit=50$/);
     });
 
     it("has its own automatic layout and panels, one of each per slide", () => {

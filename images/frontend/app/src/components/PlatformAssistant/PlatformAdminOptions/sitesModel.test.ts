@@ -2,14 +2,14 @@ import { describe, expect, it } from "vitest";
 import { areaOf, contains, labelFits, PlaceShape, pointIn } from "../../../tools/placeGeometry";
 import { fileSummary, floorLabel, reportLines, sitesOf } from "./sitesModel";
 
-const site = (id: number, name: string) => ({ id, name, kind: "building" }) as never;
-const floor = (id: number, buildingId: number, floorNumber: number, name: string | null = null) => ({ id, buildingId, floorNumber, name }) as never;
+const site = (id: Id, name: string) => ({ id, name, kind: "building" }) as never;
+const floor = (id: Id, buildingId: Id, floorNumber: number, name: string | null = null) => ({ id, buildingId, floorNumber, name }) as never;
 const file = (...properties: object[]) => JSON.stringify({ type: "FeatureCollection", features: properties.map((p) => ({ type: "Feature", properties: p })) });
 
 describe("the sites of the platform", () => {
-    const sites = [site(2, "Yard"), site(1, "Main hall")];
-    const floors = [floor(10, 1, 0, "Ground"), floor(11, 1, 2), floor(12, 1, -1)];
-    const spaces = [{ id: 5, floorId: 11, name: "Laboratory 3" }] as never;
+    const sites = [site("2", "Yard"), site("1", "Main hall")];
+    const floors = [floor("10", "1", 0, "Ground"), floor("11", "1", 2), floor("12", "1", -1)];
+    const spaces = [{ id: 5, floorId: "11", name: "Laboratory 3" }] as never;
 
     it("lists them by name, with the highest floor first", () => {
         expect(sitesOf(sites, floors, spaces).map((n) => [n.site.name, n.floors.map((f) => f.floorNumber)])).toEqual([

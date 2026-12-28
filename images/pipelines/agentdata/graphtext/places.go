@@ -19,8 +19,8 @@ type Places struct {
 
 // PlaceFloor is a floor the group has: whole, or only these spaces of it.
 type PlaceFloor struct {
-	FloorId     int          `json:"floorId"`
-	SiteId      int          `json:"siteId"`
+	FloorId     string       `json:"floorId"`
+	SiteId      string       `json:"siteId"`
 	Site        string       `json:"site"`
 	SiteKind    string       `json:"siteKind"` // building or land (a land has only one floor: the ground)
 	FloorNumber int          `json:"floorNumber"`
@@ -31,20 +31,20 @@ type PlaceFloor struct {
 
 // PlaceSpace is a named space of a floor: a room, a yard, a plot.
 type PlaceSpace struct {
-	Id   int    `json:"id"`
+	Id   string `json:"id"`
 	Name string `json:"name"`
 }
 
 // PlaceAsset says the floor of an asset and its space (0: out of the spaces, a corridor).
 type PlaceAsset struct {
-	AssetId int  `json:"assetId"`
-	FloorId int  `json:"floorId"`
-	SpaceId *int `json:"spaceId"`
+	AssetId string  `json:"assetId"`
+	FloorId string  `json:"floorId"`
+	SpaceId *string `json:"spaceId"`
 }
 
 // Place is a site (FloorId 0), a floor (SpaceId 0) or a space.
 type Place struct {
-	SiteId, FloorId, SpaceId int
+	SiteId, FloorId, SpaceId string
 	names                    []string // from the site down
 }
 
@@ -74,7 +74,7 @@ func (p *Places) all() []*Place {
 		return nil
 	}
 	var out []*Place
-	sites := map[int]bool{}
+	sites := map[string]bool{}
 	for i := range p.Floors {
 		f := &p.Floors[i]
 		if !sites[f.SiteId] {
@@ -104,7 +104,7 @@ func (p *Place) answers(level int, asked string) int {
 	if name == asked {
 		return 3
 	}
-	if p.FloorId != 0 && level == 1 && len(p.names) > 1 {
+	if p.FloorId != "" && level == 1 && len(p.names) > 1 {
 		for _, part := range strings.Split(name, " · ") {
 			if part == asked {
 				return 2
@@ -178,22 +178,22 @@ func FindPlace(g *Graph, ref string) (*Place, error) {
 	return nil, fmt.Errorf("several places answer to %q: %s. Give the path of one", ref, strings.Join(names, "; "))
 }
 
-func (p *Place) holds(floor *PlaceFloor, spaceId int) bool {
-	return floor.SiteId == p.SiteId && (p.FloorId == 0 || p.FloorId == floor.FloorId) && (p.SpaceId == 0 || p.SpaceId == spaceId)
+func (p *Place) holds(floor *PlaceFloor, spaceId string) bool {
+	return floor.SiteId == p.SiteId && (p.FloorId == "" || p.FloorId == floor.FloorId) && (p.SpaceId == "" || p.SpaceId == spaceId)
 }
 
 type spot struct {
 	floor   *PlaceFloor
-	spaceId int
+	spaceId string
 }
 
 // where each asset is, by its id
-func (p *Places) spots() map[int]spot {
-	out := map[int]spot{}
+func (p *Places) spots() map[string]spot {
+	out := map[string]spot{}
 	if p == nil {
 		return out
 	}
-	floors := map[int]*PlaceFloor{}
+	floors := map[string]*PlaceFloor{}
 	for i := range p.Floors {
 		floors[p.Floors[i].FloorId] = &p.Floors[i]
 	}
@@ -242,7 +242,7 @@ func ListPlaces(g *Graph, in *Place, limit int) string {
 		return "The group has no sites, floors or spaces of its own.\n"
 	}
 	spots := g.Places.spots()
-	here := map[int]map[int][]*Node{} // floor, space (0: out of them)
+	here := map[string]map[string][]*Node{} // floor, space ("": out of them)
 	var nowhere []*Node
 	for i := range g.Nodes {
 		n := &g.Nodes[i]
@@ -254,14 +254,14 @@ func ListPlaces(g *Graph, in *Place, limit int) string {
 			nowhere = append(nowhere, n)
 			continue
 		}
-		space := 0
+		space := ""
 		for _, sp := range s.floor.Spaces {
 			if sp.Id == s.spaceId {
 				space = sp.Id
 			}
 		}
 		if here[s.floor.FloorId] == nil {
-			here[s.floor.FloorId] = map[int][]*Node{}
+			here[s.floor.FloorId] = map[string][]*Node{}
 		}
 		here[s.floor.FloorId][space] = append(here[s.floor.FloorId][space], n)
 	}
@@ -286,7 +286,7 @@ func ListPlaces(g *Graph, in *Place, limit int) string {
 	}
 	for i := range g.Places.Floors {
 		f := &g.Places.Floors[i]
-		if in != nil && !(f.SiteId == in.SiteId && (in.FloorId == 0 || in.FloorId == f.FloorId)) {
+		if in != nil && !(f.SiteId == in.SiteId && (in.FloorId == "" || in.FloorId == f.FloorId)) {
 			continue
 		}
 		what := "all of it"
@@ -299,13 +299,13 @@ func ListPlaces(g *Graph, in *Place, limit int) string {
 			if in != nil && !in.holds(f, sp.Id) {
 				continue
 			}
-			if list := here[f.FloorId][sp.Id]; len(list) > 0 || (in != nil && in.SpaceId != 0) {
+			if list := here[f.FloorId][sp.Id]; len(list) > 0 || (in != nil && in.SpaceId != "") {
 				write(fmt.Sprintf("  assets in %q", sp.Name), list)
 			} else {
 				empty = append(empty, sp.Name)
 			}
 		}
-		if list := here[f.FloorId][0]; len(list) > 0 && (in == nil || in.SpaceId == 0) {
+		if list := here[f.FloorId][""]; len(list) > 0 && (in == nil || in.SpaceId == "") {
 			write("  assets out of its spaces", list)
 		}
 		if n := len(empty); n > 0 {
@@ -335,7 +335,7 @@ func placesLine(g *Graph) string {
 		return ""
 	}
 	var sites []string
-	seen := map[int]bool{}
+	seen := map[string]bool{}
 	spaces := 0
 	for i := range g.Places.Floors {
 		f := &g.Places.Floors[i]

@@ -1,7 +1,8 @@
+import type { Id } from "../../types/id";
 import { IsString, IsEmail, Matches } from "class-validator";
 
 class UserRegisterDto {
-	userId?: number;
+	userId?: Id;
 
 	@IsString()
 	public firstName: string;

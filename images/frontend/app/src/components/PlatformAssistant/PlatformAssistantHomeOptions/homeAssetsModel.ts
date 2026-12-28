@@ -7,11 +7,11 @@ import { AssetGraph, GraphNode, ancestors, treeRows } from "../GroupAdminOptions
 import { AssetPlaces, withPlaces } from "../GroupAdminOptions/assetGraphPlaces";
 
 export interface HomeGroup {
-    id: number;
+    id: Id;
     name: string;
 }
 
-export const homeGraph = (groups: HomeGroup[], graphs: ReadonlyMap<number, AssetGraph>, places: AssetPlaces): AssetGraph => {
+export const homeGraph = (groups: HomeGroup[], graphs: ReadonlyMap<Id, AssetGraph>, places: AssetPlaces): AssetGraph => {
     const parts = groups.flatMap((group) => {
         const graph = graphs.get(group.id);
         if (!graph) return [];
@@ -28,7 +28,7 @@ export const homeGraph = (groups: HomeGroup[], graphs: ReadonlyMap<number, Asset
         const edges = graph.edges.filter((e) => e.relation === "contains" && holds.has(e.parentUid) && holds.has(e.childUid));
         return [{ group, graph: withPlaces({ groupId: group.id, nodes, edges }, places) }];
     });
-    if (parts.length <= 1) return parts[0]?.graph ?? { groupId: 0, nodes: [], edges: [] };
+    if (parts.length <= 1) return parts[0]?.graph ?? { groupId: "", nodes: [], edges: [] };
     const nodes: GraphNode[] = [];
     const edges: AssetGraph["edges"] = [];
     parts
@@ -49,7 +49,7 @@ export const homeGraph = (groups: HomeGroup[], graphs: ReadonlyMap<number, Asset
                 }),
             );
         });
-    return { groupId: 0, nodes, edges };
+    return { groupId: "", nodes, edges };
 };
 
 // The root asset of an asset, whose digital twin is opened: a subasset has none of its own
@@ -62,21 +62,21 @@ const RANK: Record<string, number> = { ok: 0, pending: 1, alerting: 2 };
 
 // The state of each node: that of an asset or the worst of what it holds, so that an alarm is seen in a closed node
 export const statusOfNodes = (graph: AssetGraph, twins: IDigitalTwinState[], sensors: ISensorState[]): Map<string, string> => {
-    const byAsset = new Map<number, { twins: IDigitalTwinState[]; sensors: ISensorState[] }>();
-    const of = (id: number) => {
+    const byAsset = new Map<Id, { twins: IDigitalTwinState[]; sensors: ISensorState[] }>();
+    const of = (id: Id) => {
         const had = byAsset.get(id) ?? { twins: [], sensors: [] };
         byAsset.set(id, had);
         return had;
     };
-    for (const t of twins) of(Number(t.assetId)).twins.push(t);
-    for (const s of sensors) of(Number(s.assetId)).sensors.push(s);
+    for (const t of twins) of(t.assetId).twins.push(t);
+    for (const s of sensors) of(s.assetId).sensors.push(s);
     const out = new Map<string, string>();
     const worst = (uid: string, status: string) => {
         if ((RANK[status] ?? 0) >= (RANK[out.get(uid) ?? "ok"] ?? 0)) out.set(uid, status);
     };
     // from the last row up: the children before their parent
     for (const { node } of treeRows(graph, new Set()).reverse()) {
-        const states = node.assetId === undefined ? undefined : byAsset.get(Number(node.assetId));
+        const states = node.assetId === undefined ? undefined : byAsset.get(node.assetId);
         worst(node.nodeUid, states ? findOutStatus(states.twins, states.sensors) : "ok");
         if (node.parentUid) worst(node.parentUid, out.get(node.nodeUid) ?? "ok");
     }

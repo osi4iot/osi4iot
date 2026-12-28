@@ -1,4 +1,6 @@
-import { Router, NextFunction, Request, Response } from "express";
+import { newUid } from "../../utils/uid";
+import { newRouter } from "../../types/id";
+import { NextFunction, Request, Response } from "express";
 import { virtualAssetSensorProblem } from "../asset/controlRoom";
 import { conceptualAssetSensorProblem } from "../asset/assetDAL";
 import { announceAssetGraph, syncAssetGraph } from "../assetGraph/assetGraphDAL";
@@ -27,7 +29,6 @@ import {
 	getStateOfSensorsByGroupsIdArray,
 	updateSensorByPropName
 } from "./sensorDAL";
-import { nanoid } from "nanoid";
 import { isSensorSource } from "../../utils/sensorLook";
 import { iconProblem, normalizedIcon } from "../../utils/svgIcon";
 import infoLogger from "../../utils/logger/infoLogger";
@@ -40,7 +41,7 @@ import UpdateSensorDto from "./sensorUpdate.dto";
 class SensorController implements IController {
 	public path = "/sensor";
 
-	public router = Router();
+	public router = newRouter();
 
 	constructor() {
 		this.initializeRoutes();
@@ -165,7 +166,7 @@ class SensorController implements IController {
 		next: NextFunction
 	): Promise<void> => {
 		try {
-			const assetId = parseInt(req.params.assetId, 10);
+			const assetId = req.params.assetId;
 			const sensors = await getSensorsByAssetId(assetId);
 			res.status(200).send(sensors);
 		} catch (error) {
@@ -199,13 +200,13 @@ class SensorController implements IController {
 			const { propName, propValue } = req.params;
 			if (!this.isValidSensorPropName(propName)) throw new InvalidPropNameExeception(req, res, propName);
 			const sensor = await getSensorByPropName(propName, propValue);
-			if (!sensor || Number(sensor.groupId) !== Number(req.group.id)) {
+			if (!sensor || sensor.groupId !== req.group.id) {
 				throw new ItemNotFoundException(req, res, "The sensor", propName, propValue);
 			}
 			// anyone: confirming that its stored measurements are left without a sensor to name them
-			await checkDeletion(req, res, "this sensor", noExpensiveResources, () => topicOfId(Number(sensor.topicId)));
+			await checkDeletion(req, res, "this sensor", noExpensiveResources, () => topicOfId(sensor.topicId));
 			await deleteSensorByPropName(propName, propValue);
-			await announceAssetGraph(Number(req.group.id));
+			await announceAssetGraph(req.group.id);
 			const message = { message: "Sensor deleted successfully" }
 			res.status(200).json(message);
 		} catch (error) {
@@ -251,15 +252,15 @@ class SensorController implements IController {
 			if (!sensor) throw new ItemNotFoundException(req, res, "The sensor", propName, propValue);
 			const look = this.iconOf(req, res, sensor, sensorData);
 			sensor = { ...sensor, ...sensorData };
-			const virtualProblem = await virtualAssetSensorProblem(Number(sensor.assetId), sensor.topicId);
+			const virtualProblem = await virtualAssetSensorProblem(sensor.assetId, sensor.topicId);
 			if (virtualProblem) throw new HttpException(req, res, 400, virtualProblem);
 			const conceptualProblem = await conceptualAssetSensorProblem(
-				Number(sensor.assetId),
+				sensor.assetId,
 				sensorData.measurements ?? sensorData.payloadJsonSchema ?? sensor.measurements
 			);
 			if (conceptualProblem) throw new HttpException(req, res, 400, conceptualProblem);
 			await updateSensorByPropName(propName, propValue, sensor, look);
-			await announceAssetGraph(Number(req.group.id));
+			await announceAssetGraph(req.group.id);
 			const message = { message: "Sensor updated successfully" }
 			res.status(200).json(message);
 		} catch (error) {
@@ -273,19 +274,19 @@ class SensorController implements IController {
 		next: NextFunction
 	): Promise<void> => {
 		try {
-			const assetId = parseInt(req.params.assetId, 10);
+			const assetId = req.params.assetId;
 			const sensorData: CreateSensorDto = req.body;
 			this.checkMeasurements(req, res, (req.body.measurements ?? req.body.payloadJsonSchema) as unknown);
 			const virtualProblem = await virtualAssetSensorProblem(assetId, sensorData.topicId);
 			if (virtualProblem) throw new HttpException(req, res, 400, virtualProblem);
 			const conceptualProblem = await conceptualAssetSensorProblem(assetId, sensorData.measurements ?? sensorData.payloadJsonSchema);
 			if (conceptualProblem) throw new HttpException(req, res, 400, conceptualProblem);
-			const sensorUid = nanoid(20).replace(/-/g, "x").replace(/_/g, "X");
+			const sensorUid = newUid();
 			// without a Grafana dashboard of its own (docs/grafo_assets.md, G2c): its data are seen in the digital twin
 			const look = this.iconOf(req, res, null, sensorData);
 			await createNewSensor(assetId, { ...sensorData, ...look }, sensorUid);
 			// its node in the asset graph, under its topic, measuring its asset
-			await syncAssetGraph(Number(req.group.id));
+			await syncAssetGraph(req.group.id);
 			const message = { message: `A new sensor has been created` };
 			infoLogger(req, res, 200, message.message);
 			res.status(200).send(message);

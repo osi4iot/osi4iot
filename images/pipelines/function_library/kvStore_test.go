@@ -70,7 +70,7 @@ type kvNode struct{ common.Node }
 
 func (kvNode) GetOrgHash() string              { return "o" }
 func (kvNode) GetDigitalTwinUid() string       { return "t" }
-func (kvNode) GetDigitalTwinId() int           { return 7 }
+func (kvNode) GetDigitalTwinId() string        { return "7" }
 func (kvNode) GetUid() string                  { return "n" }
 func (kvNode) GetNodeContext() context.Context { return context.Background() }
 
@@ -79,8 +79,8 @@ type kvManager struct {
 	store *nats_pkg.KVStore
 }
 
-func (m kvManager) GetDigitalTwinKvStore(id int) *nats_pkg.KVStore {
-	if id != 7 {
+func (m kvManager) GetDigitalTwinKvStore(id string) *nats_pkg.KVStore {
+	if id != "7" {
 		return nil
 	}
 	return m.store

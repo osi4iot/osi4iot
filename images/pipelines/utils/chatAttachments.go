@@ -95,18 +95,18 @@ func ChatAttachmentUserFolder(login string) string {
 
 // ChatAttachmentsDigitalTwinPrefix is the folder of the attachments of the chat of a digital twin (of all its
 // users), with the final slash.
-func ChatAttachmentsDigitalTwinPrefix(orgId, groupId, digitalTwinId int) string {
-	return fmt.Sprintf("org_data/org_%d/group_%d/chat_attachments/dt_%d/", orgId, groupId, digitalTwinId)
+func ChatAttachmentsDigitalTwinPrefix(orgId, groupId, digitalTwinId string) string {
+	return fmt.Sprintf("org_data/org_%s/group_%s/chat_attachments/dt_%s/", orgId, groupId, digitalTwinId)
 }
 
 // ChatAttachmentsUserPrefix is the folder of a user's attachments in the chat of a digital twin, with the
 // final slash.
-func ChatAttachmentsUserPrefix(orgId, groupId, digitalTwinId int, login string) string {
+func ChatAttachmentsUserPrefix(orgId, groupId, digitalTwinId string, login string) string {
 	return ChatAttachmentsDigitalTwinPrefix(orgId, groupId, digitalTwinId) + ChatAttachmentUserFolder(login) + "/"
 }
 
 // ChatAttachmentKey is the key of an attachment of a user, or an error when file is not a valid attachment name.
-func ChatAttachmentKey(orgId, groupId, digitalTwinId int, login, file string) (string, error) {
+func ChatAttachmentKey(orgId, groupId, digitalTwinId string, login, file string) (string, error) {
 	if login == "" {
 		return "", fmt.Errorf("an attachment needs a user")
 	}
@@ -209,7 +209,7 @@ func ParseChatAttachments(value any) []ChatAttachment {
 
 // PutChatAttachment stores a file of a user (e.g. a photo or a PDF sent to Telegram) as an attachment of the chat
 // of a digital twin and returns it.
-func PutChatAttachment(ctx context.Context, c *s3.Client, bucket string, orgId, groupId, digitalTwinId int,
+func PutChatAttachment(ctx context.Context, c *s3.Client, bucket string, orgId, groupId, digitalTwinId string,
 	login, name string, data []byte) (ChatAttachment, error) {
 	if c == nil || bucket == "" {
 		return ChatAttachment{}, fmt.Errorf("no S3 bucket")

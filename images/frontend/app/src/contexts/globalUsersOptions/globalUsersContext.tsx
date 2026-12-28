@@ -19,7 +19,7 @@ export const useGlobalUsersOptionToShow = (): string => {
 	return useGlobalUsersStore((state) => state.globalUsersOptionToShow);
 }
 
-export const useGlobalUserIdToEdit = (): number => {
+export const useGlobalUserIdToEdit = (): Id => {
 	return useGlobalUsersStore((state) => state.globalUserIdToEdit);
 }
 

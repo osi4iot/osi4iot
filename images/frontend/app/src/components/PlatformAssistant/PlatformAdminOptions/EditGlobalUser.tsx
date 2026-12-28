@@ -153,7 +153,7 @@ const EditGlobalUser: FC<EditGlobalUserProps> = ({ globalUsers, backToTable, ref
                                     />
                                     <DetailsSection
                                         details={[
-                                            { label: "Id", value: globalUserId },
+                                            { label: "Id", value: globalUserId, copy: true },
                                             { label: "Last seen", value: globalUsers[globalUserRowIndex].lastSeenAtAge },
                                         ]}
                                     />

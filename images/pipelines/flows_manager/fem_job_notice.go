@@ -29,8 +29,8 @@ type FemJobNotice struct {
 	State         string  `json:"state"`
 	Source        string  `json:"source"`
 	UserName      string  `json:"userName"`
-	GroupId       int     `json:"groupId"`
-	DigitalTwinId int     `json:"digitalTwinId"`
+	GroupId       string  `json:"groupId"`
+	DigitalTwinId string  `json:"digitalTwinId"`
 	Slide         string  `json:"slide"`
 	Fem           string  `json:"fem"`
 	CpuSeconds    float64 `json:"cpuSeconds"`
@@ -109,7 +109,7 @@ func FemJobNoticeText(n FemJobNotice) string {
 func (fm *FlowsManager) StartFemJobNotices(ctx context.Context) {
 	sub, err := fm.NatsQueueSubscribe(femJobNoticeSubject, femJobNoticeQueue, func(msg *nats.Msg) {
 		var n FemJobNotice
-		if err := json.Unmarshal(msg.Data, &n); err != nil || n.UserName == "" || n.DigitalTwinId == 0 {
+		if err := json.Unmarshal(msg.Data, &n); err != nil || n.UserName == "" || n.DigitalTwinId == "" {
 			return
 		}
 		noticeCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
@@ -131,13 +131,13 @@ func (fm *FlowsManager) StartFemJobNotices(ctx context.Context) {
 func (fm *FlowsManager) femJobNotice(ctx context.Context, n FemJobNotice) error {
 	dt := fm.GetDigitalTwin(n.DigitalTwinId)
 	if dt == nil || dt.GroupId != n.GroupId {
-		return fmt.Errorf("the digital twin %d is not known", n.DigitalTwinId)
+		return fmt.Errorf("the digital twin %s is not known", n.DigitalTwinId)
 	}
 	org := fm.GetOrg(dt.OrgId)
 	kv := fm.GetDigitalTwinKvStore(dt.Id)
 	llm2sim := fm.dtSubject(dt, "llm2sim")
 	if org == nil || kv == nil || llm2sim == "" {
-		return fmt.Errorf("the digital twin %d has no chat", dt.Id)
+		return fmt.Errorf("the digital twin %s has no chat", dt.Id)
 	}
 	text := FemJobNoticeText(n)
 	err := utils.SaveChatMessages(ctx, fm.log, kv, n.UserName, org.OrgHash, dt.DigitalTwinUid, fm.GetMaxChatMessagesPerUser(),

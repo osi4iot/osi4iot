@@ -7,6 +7,7 @@
 // The type of a twin ("Glb 3D model", "Gltf 3D model", "No 3D model") is no longer chosen in its forms: it says
 // whether it has a 3D model, and of which kind, and it follows the model loaded (modelTypeOf). It is kept for
 // what still reads it.
+import type { Id } from "../../types/id";
 import pool from "../../config/dbconfig";
 import natsClient from "../../config/natsConfig";
 import IGroup from "../group/interfaces/Group.interface";
@@ -36,7 +37,7 @@ export const modelTypeOf = (fileName: string | null | undefined): string => {
 };
 
 // the sensor references of a model that its asset does not have (a model may only point at the asset's sensors)
-export const missingSensorsRef = async (assetId: number, sensorsRef: string[]): Promise<string[]> => {
+export const missingSensorsRef = async (assetId: Id, sensorsRef: string[]): Promise<string[]> => {
 	if (sensorsRef.length === 0) return [];
 	const sensors = await getSensorsByAssetId(assetId);
 	const known = new Set(sensors.map((s) => s.sensorRef));

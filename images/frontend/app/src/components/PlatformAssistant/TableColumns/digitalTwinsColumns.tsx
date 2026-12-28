@@ -1,8 +1,8 @@
 export interface IDigitalTwin {
-    id: number;
-    orgId: number;
-    groupId: number;
-    assetId: number;
+    id: Id;
+    orgId: Id;
+    groupId: Id;
+    assetId: Id;
     digitalTwinUid: string;
     description: string;
     type: string;

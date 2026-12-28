@@ -95,17 +95,17 @@ func TestMeterSendsRequeuesAndNotifies(t *testing.T) {
 			return nil, context.DeadlineExceeded
 		}
 		sent = append(sent, records...)
-		return []OrgStatus{{OrgID: 1, MonthTokens: 900, MonthlyTokenLimit: 1000, WarningPercent: 80, Notify: "warning"}, {OrgID: 2}}, nil
+		return []OrgStatus{{OrgID: "1", MonthTokens: 900, MonthlyTokenLimit: 1000, WarningPercent: 80, Notify: "warning"}, {OrgID: "2"}}, nil
 	}
 	var notified []string
 	m := &Meter{post: post, notify: func(s OrgStatus, subjects []string) {
 		notified = append(notified, s.Notify)
 		notified = append(notified, subjects...)
 	}}
-	m.Add(Attribution{OrgID: 1, Source: SourceAIAgent, LogSubject: "log.a"}, Usage{Requests: 2, InputTokens: 10})
-	m.Add(Attribution{OrgID: 1, Source: SourceTranslator, LogSubject: "log.a"}, Usage{InputTokens: 5})
-	m.Add(Attribution{OrgID: 2, Source: SourceText2Speech, LogSubject: "log.b"}, Usage{Characters: 40})
-	m.Add(Attribution{OrgID: 2, Source: SourceText2Speech}, Usage{}) // nothing consumed: not kept
+	m.Add(Attribution{OrgID: "1", Source: SourceAIAgent, LogSubject: "log.a"}, Usage{Requests: 2, InputTokens: 10})
+	m.Add(Attribution{OrgID: "1", Source: SourceTranslator, LogSubject: "log.a"}, Usage{InputTokens: 5})
+	m.Add(Attribution{OrgID: "2", Source: SourceText2Speech, LogSubject: "log.b"}, Usage{Characters: 40})
+	m.Add(Attribution{OrgID: "2", Source: SourceText2Speech}, Usage{}) // nothing consumed: not kept
 	m.Flush(context.Background())
 	if len(sent) != 0 || len(m.pending) != 3 {
 		t.Fatalf("after a failure: sent %d pending %d", len(sent), len(m.pending))

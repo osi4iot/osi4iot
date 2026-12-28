@@ -13,10 +13,10 @@ beforeAll(() => {
 
 const options = chartSeriesOptions(
     [
-        { id: 1, assetId: 7, sensorRef: "sensor_1", description: "Rotor", measurements: { rpm: { type: "number", label: "Rotor speed", units: "rpm" } } },
-        { id: 2, assetId: 7, sensorRef: "sensor_2", description: "Tower", measurements: { acc: { type: "array", label: "Ax,Ay", units: "m/s^2" } } },
+        { id: "1", assetId: "7", sensorRef: "sensor_1", description: "Rotor", measurements: { rpm: { type: "number", label: "Rotor speed", units: "rpm" } } },
+        { id: "2", assetId: "7", sensorRef: "sensor_2", description: "Tower", measurements: { acc: { type: "array", label: "Ax,Ay", units: "m/s^2" } } },
     ],
-    7,
+    "7",
 );
 const NOW = Date.parse("2026-11-09T12:00:00Z");
 const panel: any = { id: "chart-1", type: "chart", title: "Rotor", series: [{ sensor: "sensor_1", field: "rpm" }], x: 0, y: 0, w: 6, h: 5 };
@@ -24,9 +24,9 @@ const panel: any = { id: "chart-1", type: "chart", title: "Rotor", series: [{ se
 const setup = async () => {
     const onApply = vi.fn();
     const onDiscard = vi.fn();
-    const fetchSeries = vi.fn().mockResolvedValue({ from: "", to: "", bucketSeconds: 10, series: [{ sensorId: 1, field: "rpm", label: "Rotor speed", units: "rpm", sensor: "Rotor", points: [[NOW, 12, 11, 13, 4, 48, 12, 11]] }] });
+    const fetchSeries = vi.fn().mockResolvedValue({ from: "", to: "", bucketSeconds: 10, series: [{ sensorId: "1", field: "rpm", label: "Rotor speed", units: "rpm", sensor: "Rotor", points: [[NOW, 12, 11, 13, 4, 48, 12, 11]] }] });
     await act(async () => {
-        render(<PanelEditor panel={panel} groupId={3} chartOptions={options} fetchSeries={fetchSeries} pageRange={{ from: NOW - 3600_000, to: NOW }} refreshTick={0} onApply={onApply} onDiscard={onDiscard} now={() => NOW} />);
+        render(<PanelEditor panel={panel} groupId="3" chartOptions={options} fetchSeries={fetchSeries} pageRange={{ from: NOW - 3600_000, to: NOW }} refreshTick={0} onApply={onApply} onDiscard={onDiscard} now={() => NOW} />);
     });
     return { onApply, onDiscard, fetchSeries };
 };

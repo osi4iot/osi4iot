@@ -8,11 +8,11 @@ import { useUiStore } from "./uiStore";
 
 // (admin_api: auth/session_organizations)
 export interface SessionOrg {
-    id: number;
+    id: Id;
     name: string;
     acronym: string;
     isMain: boolean;
-    accountId: number;
+    accountId: Id;
     accountName: string;
 }
 

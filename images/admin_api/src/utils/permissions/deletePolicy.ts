@@ -7,6 +7,7 @@
 //  - Whoever deletes it, a sensor, topic, asset or digital twin whose topics have stored measurements needs an
 //    explicit confirmation (?confirmDataLoss=true): without it the answer is 409 with how many measurements would
 //    be lost (they stay in the IoT database, but nothing names them any more).
+import type { Id } from "../../types/id";
 import { Response } from "express";
 import { readQuery } from "../../config/dbconfig";
 import { timescaledbReadQuery } from "../../config/timescaledb_config";
@@ -48,7 +49,7 @@ export const paidAiServicesOfPipeline = (pipelineFileData: unknown): string[] =>
 };
 
 // Why a digital twin holds expensive resources (empty: it does not)
-export const expensiveResourcesOfDigitalTwin = async (digitalTwinId: number): Promise<string[]> => {
+export const expensiveResourcesOfDigitalTwin = async (digitalTwinId: Id): Promise<string[]> => {
 	const result = await readQuery(
 		`SELECT description, pipeline_requires_gpu AS "requiresGpu", pipeline_file_data AS "pipeline",
 		(SELECT COUNT(*) FROM platform.digital_twin_knowledge_document dk WHERE dk.digital_twin_id = $1) AS "documents"
@@ -76,7 +77,7 @@ export const expensiveResourcesOfDigitalTwin = async (digitalTwinId: number): Pr
 };
 
 // Why an asset holds expensive resources (its S3 archives, its digital twins)
-export const expensiveResourcesOfAsset = async (assetId: number): Promise<string[]> => {
+export const expensiveResourcesOfAsset = async (assetId: Id): Promise<string[]> => {
 	const reasons: string[] = [];
 	// the virtual asset of a control room (controlRoom.ts): only the group's administrators delete it
 	const kind = await readQuery(`SELECT context FROM platform.asset WHERE id = $1`, [assetId]);
@@ -86,15 +87,15 @@ export const expensiveResourcesOfAsset = async (assetId: number): Promise<string
 	const archives = Number((folders.rows[0] as { count?: number } | undefined)?.count ?? 0);
 	if (archives > 0) reasons.push(`the asset keeps archives in S3 (${archives} folder(s))`);
 	const twins = await readQuery(`SELECT id FROM platform.digital_twin WHERE asset_id = $1`, [assetId]);
-	for (const twin of twins.rows as { id: number }[]) {
-		reasons.push(...(await expensiveResourcesOfDigitalTwin(Number(twin.id))));
+	for (const twin of twins.rows as { id: Id }[]) {
+		reasons.push(...(await expensiveResourcesOfDigitalTwin(twin.id)));
 	}
 	return reasons;
 };
 
 // The topics (Topic_<uid>, as the IoT database names them) of a digital twin, an asset (with its digital twins'),
 // a sensor or a topic
-export const topicsOfDigitalTwin = async (digitalTwinId: number): Promise<string[]> => {
+export const topicsOfDigitalTwin = async (digitalTwinId: Id): Promise<string[]> => {
 	const result = await readQuery(
 		`SELECT t.topic_uid AS "topicUid" FROM platform.digital_twin_topic dtt
 		INNER JOIN platform.topic t ON t.id = dtt.topic_id WHERE dtt.digital_twin_id = $1`,
@@ -103,7 +104,7 @@ export const topicsOfDigitalTwin = async (digitalTwinId: number): Promise<string
 	return (result.rows as { topicUid: string }[]).map((r) => `Topic_${r.topicUid}`);
 };
 
-export const topicsOfAsset = async (assetId: number): Promise<string[]> => {
+export const topicsOfAsset = async (assetId: Id): Promise<string[]> => {
 	const result = await readQuery(
 		`SELECT t.topic_uid AS "topicUid" FROM platform.asset_topic at
 		INNER JOIN platform.topic t ON t.id = at.topic_id WHERE at.asset_id = $1`,
@@ -111,11 +112,11 @@ export const topicsOfAsset = async (assetId: number): Promise<string[]> => {
 	);
 	const topics = (result.rows as { topicUid: string }[]).map((r) => `Topic_${r.topicUid}`);
 	const twins = await readQuery(`SELECT id FROM platform.digital_twin WHERE asset_id = $1`, [assetId]);
-	for (const twin of twins.rows as { id: number }[]) topics.push(...(await topicsOfDigitalTwin(Number(twin.id))));
+	for (const twin of twins.rows as { id: Id }[]) topics.push(...(await topicsOfDigitalTwin(twin.id)));
 	return Array.from(new Set(topics));
 };
 
-export const topicOfId = async (topicId: number): Promise<string[]> => {
+export const topicOfId = async (topicId: Id): Promise<string[]> => {
 	const result = await readQuery(`SELECT topic_uid AS "topicUid" FROM platform.topic WHERE id = $1`, [topicId]);
 	return (result.rows as { topicUid: string }[]).map((r) => `Topic_${r.topicUid}`);
 };

@@ -12,8 +12,8 @@ export type DigitalTwinScope = "asset" | "group" | "organization";
 
 // the scope of a digital twin: the context of its asset
 export const scopeOfDigitalTwin = (
-    digitalTwin: { assetId?: number } | null | undefined,
-    assets: { id: number; context?: string }[],
+    digitalTwin: { assetId?: Id } | null | undefined,
+    assets: { id: Id; context?: string }[],
 ): DigitalTwinScope => {
     const context = assets.find((a) => a.id === digitalTwin?.assetId)?.context;
     return context === "group" || context === "organization" ? context : "asset";
@@ -37,7 +37,7 @@ export interface ControlRoomDevice {
 }
 
 export interface ControlRoomDigitalTwin {
-    id: number;
+    id: Id;
     digitalTwinUid: string;
     description: string;
     type: string;
@@ -47,7 +47,7 @@ export interface ControlRoomDigitalTwin {
 }
 
 export interface ControlRoomAsset {
-    id: number;
+    id: Id;
     assetUid: string;
     description: string;
     assetType: string;
@@ -63,7 +63,7 @@ export interface ControlRoomAsset {
 
 export interface ControlRoomData {
     context: "group";
-    groupId: number;
+    groupId: Id;
     groupUid: string;
     lastDataDays: number;
     // the user may see the pipeline logs (an editor or administrator of the group); else the twins have no logSubject
@@ -71,10 +71,10 @@ export interface ControlRoomData {
     assets: ControlRoomAsset[];
 }
 
-export const controlRoomUrl = (groupId: number, digitalTwinId: number) =>
+export const controlRoomUrl = (groupId: Id, digitalTwinId: Id) =>
     `${PROTOCOL}://${DOMAIN_NAME}/admin_api/control_room/${groupId}/${digitalTwinId}`;
 
-export type ControlRoomLoader = (groupId: number, digitalTwinId: number, signal?: AbortSignal) => Promise<ControlRoomData>;
+export type ControlRoomLoader = (groupId: Id, digitalTwinId: Id, signal?: AbortSignal) => Promise<ControlRoomData>;
 
 export const controlRoomApi = (auth: ApiAuth): ControlRoomLoader => async (groupId, digitalTwinId, signal) => {
     const config = { ...(axiosAuth(auth.accessToken) as object), signal };
@@ -82,7 +82,7 @@ export const controlRoomApi = (auth: ApiAuth): ControlRoomLoader => async (group
     const data = response.data as Partial<ControlRoomData> | undefined;
     return {
         context: "group",
-        groupId: Number(data?.groupId ?? groupId),
+        groupId: data?.groupId ?? groupId,
         groupUid: String(data?.groupUid ?? ""),
         lastDataDays: Number(data?.lastDataDays ?? 7),
         canSeeLogs: data?.canSeeLogs === true,
@@ -181,7 +181,7 @@ export const devicesSummary = (devices: ControlRoomDevice[], now: number): strin
 export interface PipelineLogEvent {
     id: number;
     at: number;
-    digitalTwinId: number;
+    digitalTwinId: Id;
     digitalTwin: string;
     asset: string;
     level: string;
@@ -253,12 +253,12 @@ export interface ControlRoomLogs {
     events: PipelineLogEvent[];
 }
 
-export const controlRoomLogsUrl = (groupId: number, digitalTwinId: number, levels: "important" | "all") =>
+export const controlRoomLogsUrl = (groupId: Id, digitalTwinId: Id, levels: "important" | "all") =>
     `${PROTOCOL}://${DOMAIN_NAME}/admin_api/control_room_logs/${groupId}/${digitalTwinId}?levels=${levels}`;
 
 export type ControlRoomLogsLoader = (
-    groupId: number,
-    digitalTwinId: number,
+    groupId: Id,
+    digitalTwinId: Id,
     levels: "important" | "all",
     signal?: AbortSignal,
 ) => Promise<ControlRoomLogs>;
@@ -276,7 +276,7 @@ export const keptLogEvents = (logs: unknown): PipelineLogEvent[] => {
             return {
                 id: -(i + 1),
                 at,
-                digitalTwinId: Number(r.digitalTwinId) || 0,
+                digitalTwinId: text(r.digitalTwinId),
                 digitalTwin: text(r.digitalTwin),
                 asset: text(r.asset),
                 level: text(r.level) || "info",

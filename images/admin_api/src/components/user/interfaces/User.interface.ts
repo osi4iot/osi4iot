@@ -1,5 +1,6 @@
+import type { Id } from "../../../types/id";
 export default interface IUser {
-	id: number;
+	id: Id;
 	name: string;
 	firstName: string;
 	surname: string;

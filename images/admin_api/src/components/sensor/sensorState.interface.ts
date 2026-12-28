@@ -1,7 +1,8 @@
+import type { Id } from "../../types/id";
 export default interface ISensorState {
-	orgId: number;
-	groupId: number;
-	assetId: number;
-	sensorId: number;
+	orgId: Id;
+	groupId: Id;
+	assetId: Id;
+	sensorId: Id;
 	state: string;
 }

@@ -13,6 +13,7 @@
 // They may be sent to the organization's LLM provider only when the group allows it
 // (group.chat_attachments_enabled, off by default) and the LLM is enabled for the organization and the group.
 // They are deleted after CHAT_ATTACHMENTS_RETENTION_DAYS (30 by default).
+import type { Id } from "../../types/id";
 import crypto from "crypto";
 import { DeleteObjectCommand, ListObjectsV2Command, ListObjectsV2CommandOutput } from "@aws-sdk/client-s3";
 import pool from "../../config/dbconfig";
@@ -59,10 +60,10 @@ export const chatAttachmentsRetentionDays = (): number => {
 export const chatAttachmentUserFolder = (login: string): string =>
 	`user_${crypto.createHash("sha256").update(login, "utf8").digest("hex").slice(0, 24)}`;
 
-export const chatAttachmentsGroupFolder = (orgId: number, groupId: number): string =>
+export const chatAttachmentsGroupFolder = (orgId: Id, groupId: Id): string =>
 	`org_data/org_${orgId}/group_${groupId}/chat_attachments`;
 
-export const chatAttachmentsUserFolder = (orgId: number, groupId: number, digitalTwinId: number, login: string): string =>
+export const chatAttachmentsUserFolder = (orgId: Id, groupId: Id, digitalTwinId: Id, login: string): string =>
 	`${chatAttachmentsGroupFolder(orgId, groupId)}/dt_${digitalTwinId}/${chatAttachmentUserFolder(login)}`;
 
 // "<YYYY-MM-DD>/<id>.<ext>": the only part of the key a message carries
@@ -129,7 +130,7 @@ export const areChatAttachmentsAllowed = async (group: IGroup): Promise<boolean>
 
 // Deletes the attachments older than the retention period, in every group. Returns how many it deleted.
 export const deleteExpiredChatAttachments = async (retentionDays: number): Promise<number> => {
-	const groups = await pool.query<{ id: number; org_id: number }>("SELECT id, org_id FROM platform.group");
+	const groups = await pool.query<{ id: Id; org_id: Id }>("SELECT id, org_id FROM platform.group");
 	const cutoff = Date.now() - retentionDays * 24 * 3600 * 1000;
 	let deleted = 0;
 	for (const group of groups.rows) {

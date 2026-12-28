@@ -3,6 +3,7 @@
 // does not decrypt. The organization's administrator sets and removes them and sees only whether they are set and
 // their last 4 characters; pipelines reads the encrypted value with its service account and decrypts it with the
 // platform's secret.
+import type { Id } from "../../types/id";
 import pool, { readQuery } from "../../config/dbconfig";
 import { encrypt } from "../../utils/encryptAndDecrypt/encryptAndDecrypt";
 
@@ -22,7 +23,7 @@ export const isGeoProvider = (value: string): value is GeoProvider =>
 	(GEO_PROVIDERS as readonly string[]).includes(value);
 
 // the associated data of a key: admin_api and pipelines must use the same one
-export const geoKeyContext = (orgId: number, provider: GeoProvider): string => `org:${orgId}:geo:${provider}`;
+export const geoKeyContext = (orgId: Id, provider: GeoProvider): string => `org:${orgId}:geo:${provider}`;
 
 export interface IGeoProviderKeyInfo {
 	provider: GeoProvider;
@@ -34,7 +35,7 @@ export interface IGeoProviderKeyInfo {
 }
 
 // what the administrator sees: every provider, and whether it has a key
-export const listGeoProviderKeys = async (orgId: number): Promise<IGeoProviderKeyInfo[]> => {
+export const listGeoProviderKeys = async (orgId: Id): Promise<IGeoProviderKeyInfo[]> => {
 	const result = await readQuery<{ provider: string; keyEnd: string; updatedBy: string; updatedAt: Date }>(
 		`SELECT provider, key_end AS "keyEnd", updated_by AS "updatedBy", updated_at AS "updatedAt"
 		FROM platform.geo_provider_key WHERE org_id = $1`,
@@ -64,7 +65,7 @@ export const geoKeyProblem = (key: unknown): string | null => {
 };
 
 export const saveGeoProviderKey = async (
-	orgId: number,
+	orgId: Id,
 	provider: GeoProvider,
 	key: string,
 	updatedBy: string
@@ -79,7 +80,7 @@ export const saveGeoProviderKey = async (
 	);
 };
 
-export const removeGeoProviderKey = async (orgId: number, provider: GeoProvider): Promise<boolean> => {
+export const removeGeoProviderKey = async (orgId: Id, provider: GeoProvider): Promise<boolean> => {
 	const result = await pool.query(`DELETE FROM platform.geo_provider_key WHERE org_id = $1 AND provider = $2`, [
 		orgId,
 		provider,
@@ -88,7 +89,7 @@ export const removeGeoProviderKey = async (orgId: number, provider: GeoProvider)
 };
 
 // the encrypted key, for pipelines (the write pool: a key just saved must be read)
-export const getEncryptedGeoProviderKey = async (orgId: number, provider: GeoProvider): Promise<string | null> => {
+export const getEncryptedGeoProviderKey = async (orgId: Id, provider: GeoProvider): Promise<string | null> => {
 	const result = await pool.query<{ encryptedKey: string }>(
 		`SELECT encrypted_key AS "encryptedKey" FROM platform.geo_provider_key WHERE org_id = $1 AND provider = $2`,
 		[orgId, provider]

@@ -1,6 +1,7 @@
 // The history of the alarms and approvals in the IoT database (patroni_metrics, iot_data_db): the hypertables
 // iot_data.alarm and iot_data.approval, one row per event, written by pipelines (iotdb/history.go) and kept
 // HISTORY_RETENTION_DAYS. Their tables are made with the cluster, by patroni_metrics/templates/init_metrics.sql.template.
+import { type Id, isId } from "../../types/id";
 import timescaledb_pool from "../../config/timescaledb_config";
 import { logger } from "../../config/winston";
 import { FEM_RUNNER_USAGE_RETENTION_DAYS } from "../../components/femJob/femJobDAL";
@@ -13,10 +14,10 @@ export const HISTORY_LIST_MAX_ROWS = 10000;
 export const HISTORY_EXPORT_MAX_ROWS = 200000;
 
 export interface IHistoryFilter {
-	groupId: number;
+	groupId: Id;
 	from: Date;
 	to: Date;
-	digitalTwinId?: number;
+	digitalTwinId?: Id;
 }
 
 // The WHERE of a filter, with its parameters
@@ -91,15 +92,15 @@ export const toCsv = (rows: Record<string, unknown>[], columns: string[]): strin
 	[columns.join(","), ...rows.map((row) => columns.map((c) => csvCell(row[c])).join(","))].join("\r\n") + "\r\n";
 
 // The filter of a request: ?from=YYYY-MM-DD&to=YYYY-MM-DD&digitalTwinId=n (a text with what is wrong otherwise)
-export const historyFilterOf = (groupId: number, query: Record<string, unknown>): IHistoryFilter | string => {
+export const historyFilterOf = (groupId: Id, query: Record<string, unknown>): IHistoryFilter | string => {
 	const range = historyRange(query.from, query.to);
 	if (!range) {
 		return `from and to must be days (YYYY-MM-DD), from not after to, at most ${HISTORY_RETENTION_DAYS} days apart`;
 	}
 	const filter: IHistoryFilter = { groupId, ...range };
 	if (query.digitalTwinId !== undefined && query.digitalTwinId !== "") {
-		const id = Number(query.digitalTwinId);
-		if (!Number.isInteger(id) || id <= 0) return "digitalTwinId must be a digital twin id";
+		const id = query.digitalTwinId;
+		if (!isId(id)) return "digitalTwinId must be a digital twin id";
 		filter.digitalTwinId = id;
 	}
 	return filter;
@@ -117,12 +118,12 @@ export const PANEL_DAYS = 30;
 export const PANEL_MAX_ROWS = 200;
 
 export interface IPanelFilter {
-	groupId: number;
+	groupId: Id;
 	days: number;
-	digitalTwinId?: number;
+	digitalTwinId?: Id;
 }
 
-export const panelFilterOf = (groupId: number, query: Record<string, unknown>): IPanelFilter | string => {
+export const panelFilterOf = (groupId: Id, query: Record<string, unknown>): IPanelFilter | string => {
 	const filter: IPanelFilter = { groupId, days: PANEL_DAYS };
 	if (query.days !== undefined && query.days !== "") {
 		const days = Number(query.days);
@@ -132,8 +133,8 @@ export const panelFilterOf = (groupId: number, query: Record<string, unknown>): 
 		filter.days = days;
 	}
 	if (query.digitalTwinId !== undefined && query.digitalTwinId !== "") {
-		const id = Number(query.digitalTwinId);
-		if (!Number.isInteger(id) || id <= 0) return "digitalTwinId must be a digital twin id";
+		const id = query.digitalTwinId;
+		if (!isId(id)) return "digitalTwinId must be a digital twin id";
 		filter.digitalTwinId = id;
 	}
 	return filter;
@@ -154,7 +155,7 @@ export const EVENT_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4
 
 // The history of a group goes with it (deleted group), and that of all the groups of a deleted organization.
 // A failure is logged and does not stop the deletion (the rows would go anyway with the retention).
-const deleteHistoryWhere = async (column: "group_id" | "org_id", id: number, what: string): Promise<void> => {
+const deleteHistoryWhere = async (column: "group_id" | "org_id", id: Id, what: string): Promise<void> => {
 	for (const table of ["iot_data.alarm", "iot_data.approval"]) {
 		try {
 			await timescaledb_pool.query(`DELETE FROM ${table} WHERE ${column} = $1`, [id]);
@@ -165,6 +166,6 @@ const deleteHistoryWhere = async (column: "group_id" | "org_id", id: number, wha
 	}
 };
 
-export const deleteHistoryOfGroup = (groupId: number): Promise<void> => deleteHistoryWhere("group_id", groupId, `group ${groupId}`);
+export const deleteHistoryOfGroup = (groupId: Id): Promise<void> => deleteHistoryWhere("group_id", groupId, `group ${groupId}`);
 
-export const deleteHistoryOfOrg = (orgId: number): Promise<void> => deleteHistoryWhere("org_id", orgId, `organization ${orgId}`);
+export const deleteHistoryOfOrg = (orgId: Id): Promise<void> => deleteHistoryWhere("org_id", orgId, `organization ${orgId}`);

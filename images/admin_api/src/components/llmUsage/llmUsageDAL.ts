@@ -5,6 +5,7 @@
 // percentage and which threshold was already notified this month. Crossing the warning percentage and
 // the limit is notified once per month (pipelines tells the users in the logs and the chat); nothing is
 // blocked.
+import { type Id, isId } from "../../types/id";
 import pool, { readQuery } from "../../config/dbconfig";
 import timescaledb_pool, { timescaledbReadQuery } from "../../config/timescaledb_config";
 
@@ -24,9 +25,9 @@ export type LlmUsageSource = (typeof LLM_USAGE_SOURCES)[number];
 
 export interface ILlmUsageRecord {
 	time?: string; // ISO date of the operation; now when missing
-	orgId: number;
-	groupId?: number | null;
-	digitalTwinId?: number | null;
+	orgId: Id;
+	groupId?: Id | null;
+	digitalTwinId?: Id | null;
 	digitalTwinUid?: string;
 	nodeUid?: string;
 	nodeName?: string;
@@ -46,7 +47,7 @@ export interface ILlmUsageRecord {
 }
 
 export interface IOrgTokenStatus {
-	orgId: number;
+	orgId: Id;
 	month: string; // YYYY-MM (UTC)
 	monthTokens: number;
 	monthlyTokenLimit: number; // 0: no limit
@@ -66,10 +67,7 @@ const positive = (value: unknown): number => {
 	const n = Number(value);
 	return Number.isFinite(n) && n > 0 ? n : 0;
 };
-const id = (value: unknown): number | null => {
-	const n = Number(value);
-	return Number.isInteger(n) && n > 0 ? n : null;
-};
+const id = (value: unknown): Id | null => (isId(value) ? value : null);
 
 // Validated copy of a record sent by pipelines; null when it cannot be stored
 export const normalizeUsageRecord = (raw: unknown): ILlmUsageRecord | null => {
@@ -127,9 +125,9 @@ const COLUMNS = [
 	"characters",
 ];
 
-const accountsOfOrgs = async (orgIds: number[]): Promise<Map<number, number>> => {
-	const result = await readQuery<{ id: number; accountId: number }>(
-		`SELECT id, account_id AS "accountId" FROM platform.org WHERE id = ANY($1::bigint[])`,
+const accountsOfOrgs = async (orgIds: Id[]): Promise<Map<Id, Id>> => {
+	const result = await readQuery<{ id: Id; accountId: Id }>(
+		`SELECT id, account_id AS "accountId" FROM platform.org WHERE id = ANY($1::uuid[])`,
 		[[...new Set(orgIds)]]
 	);
 	return new Map(result.rows.map((row) => [row.id, row.accountId]));
@@ -177,21 +175,21 @@ const MONTH_START_SQL = "date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME Z
 
 // Tokens of the current month (UTC) of some organizations, from the metrics database (its primary: the
 // rows just written must count)
-const monthTokensByOrg = async (orgIds: number[]): Promise<Map<number, number>> => {
+const monthTokensByOrg = async (orgIds: Id[]): Promise<Map<Id, number>> => {
 	const totals = await timescaledb_pool.query(
 		`SELECT org_id, COALESCE(SUM(input_tokens + output_tokens), 0) AS tokens
 		 FROM iot_data.llm_usage
-		 WHERE org_id = ANY($1::bigint[]) AND created_at >= ${MONTH_START_SQL}
+		 WHERE org_id = ANY($1::uuid[]) AND created_at >= ${MONTH_START_SQL}
 		 GROUP BY org_id;`,
 		[orgIds]
 	);
-	return new Map<number, number>(totals.rows.map((row) => [Number(row.org_id), Number(row.tokens)]));
+	return new Map<Id, number>(totals.rows.map((row) => [row.org_id, Number(row.tokens)]));
 };
 
 // Tokens of the current month (UTC) for each organization, with their limit settings. The organizations'
 // rows are locked while the thresholds are checked and the notification recorded, so that with several
 // pipelines replicas posting at the same time each threshold is notified only once.
-export const updateOrgTokenStatus = async (orgIds: number[]): Promise<IOrgTokenStatus[]> => {
+export const updateOrgTokenStatus = async (orgIds: Id[]): Promise<IOrgTokenStatus[]> => {
 	if (orgIds.length === 0) return [];
 	const month = monthOf();
 	const client = await pool.connect();
@@ -199,13 +197,13 @@ export const updateOrgTokenStatus = async (orgIds: number[]): Promise<IOrgTokenS
 		await client.query("BEGIN");
 		const orgs = await client.query(
 			`SELECT id, llm_monthly_token_limit, llm_token_warning_percent, llm_token_notified
-			 FROM platform.org WHERE id = ANY($1::bigint[]) FOR UPDATE;`,
+			 FROM platform.org WHERE id = ANY($1::uuid[]) FOR UPDATE;`,
 			[orgIds]
 		);
 		const tokensByOrg = await monthTokensByOrg(orgIds);
 		const status: IOrgTokenStatus[] = [];
 		for (const org of orgs.rows) {
-			const orgId = Number(org.id);
+			const orgId = org.id;
 			const monthTokens = tokensByOrg.get(orgId) ?? 0;
 			const limit = Number(org.llm_monthly_token_limit) || 0;
 			const warningPercent = Number(org.llm_token_warning_percent) || 80;
@@ -236,7 +234,7 @@ export const updateOrgTokenStatus = async (orgIds: number[]): Promise<IOrgTokenS
 	}
 };
 
-export const getOrgTokenLimit = async (orgId: number): Promise<{ monthlyTokenLimit: number; warningPercent: number }> => {
+export const getOrgTokenLimit = async (orgId: Id): Promise<{ monthlyTokenLimit: number; warningPercent: number }> => {
 	const result = await readQuery(
 		"SELECT llm_monthly_token_limit, llm_token_warning_percent FROM platform.org WHERE id = $1;",
 		[orgId]
@@ -250,7 +248,7 @@ export const getOrgTokenLimit = async (orgId: number): Promise<{ monthlyTokenLim
 
 // A new limit (or warning percentage) is notified again when it is crossed: the month's notification
 // is cleared.
-export const updateOrgTokenLimit = async (orgId: number, monthlyTokenLimit: number, warningPercent: number): Promise<void> => {
+export const updateOrgTokenLimit = async (orgId: Id, monthlyTokenLimit: number, warningPercent: number): Promise<void> => {
 	await pool.query(
 		`UPDATE platform.org SET llm_monthly_token_limit = $1, llm_token_warning_percent = $2, llm_token_notified = ''
 		 WHERE id = $3;`,
@@ -291,7 +289,7 @@ export interface IUsageSummary {
 	totals: IUsageTotals;
 	byProviderModel: (IUsageTotals & { providerType: string; providerHost: string; model: string })[];
 	bySource: (IUsageTotals & { source: string })[];
-	byGroup: (IUsageTotals & { groupId: number | null; groupName: string })[];
+	byGroup: (IUsageTotals & { groupId: Id | null; groupName: string })[];
 	byDigitalTwin: (IUsageTotals & { digitalTwinUid: string; digitalTwinName: string; groupName: string })[];
 	byNode: (IUsageTotals & { nodeUid: string; nodeName: string; nodeType: string; digitalTwinUid: string })[];
 	byUser: (IUsageTotals & { userName: string })[];
@@ -299,7 +297,7 @@ export interface IUsageSummary {
 }
 
 // Usage of an organization between two instants (from inclusive, to exclusive)
-export const getUsageSummary = async (orgId: number, from: Date, to: Date): Promise<IUsageSummary> => {
+export const getUsageSummary = async (orgId: Id, from: Date, to: Date): Promise<IUsageSummary> => {
 	const where = "u.org_id = $1 AND u.created_at >= $2 AND u.created_at < $3";
 	const params = [orgId, from.toISOString(), to.toISOString()];
 	const query = timescaledbReadQuery;
@@ -321,7 +319,7 @@ export const getUsageSummary = async (orgId: number, from: Date, to: Date): Prom
 			params
 		),
 		query(
-			`SELECT digital_twin_uid, MAX(group_id) AS group_id, ${TOTALS_SQL}
+			`SELECT digital_twin_uid, MAX(group_id::text) AS group_id, ${TOTALS_SQL}
 			 FROM iot_data.llm_usage u WHERE ${where} AND digital_twin_uid <> ''
 			 GROUP BY digital_twin_uid ORDER BY SUM(input_tokens + output_tokens) DESC LIMIT 100;`,
 			params
@@ -347,18 +345,18 @@ export const getUsageSummary = async (orgId: number, from: Date, to: Date): Prom
 	// The names of the groups and digital twins are in the admin database (they may have changed or been
 	// deleted since: then the id or uid is shown)
 	const groupIds = Array.from(
-		new Set([...byGroup.rows, ...byDigitalTwin.rows].map((row) => Number(row.group_id)).filter((n) => n > 0))
+		new Set([...byGroup.rows, ...byDigitalTwin.rows].map((row) => row.group_id as Id).filter(Boolean))
 	);
 	const dtUids = byDigitalTwin.rows.map((row) => String(row.digital_twin_uid));
 	const [groupNames, dtNames] = await Promise.all([
 		groupIds.length
-			? readQuery("SELECT id, name FROM platform.group WHERE id = ANY($1::bigint[]);", [groupIds])
+			? readQuery("SELECT id, name FROM platform.group WHERE id = ANY($1::uuid[]);", [groupIds])
 			: Promise.resolve({ rows: [] as Record<string, unknown>[] }),
 		dtUids.length
 			? readQuery("SELECT digital_twin_uid, description FROM platform.digital_twin WHERE digital_twin_uid = ANY($1::text[]);", [dtUids])
 			: Promise.resolve({ rows: [] as Record<string, unknown>[] }),
 	]);
-	const groupName = new Map(groupNames.rows.map((row) => [Number(row.id), String(row.name ?? "")]));
+	const groupName = new Map(groupNames.rows.map((row) => [row.id, String(row.name ?? "")]));
 	const dtName = new Map(dtNames.rows.map((row) => [String(row.digital_twin_uid), String(row.description ?? "")]));
 	return {
 		from: from.toISOString(),
@@ -373,14 +371,14 @@ export const getUsageSummary = async (orgId: number, from: Date, to: Date): Prom
 		bySource: bySource.rows.map((row) => ({ ...totalsOf(row), source: String(row.source ?? "") })),
 		byGroup: byGroup.rows.map((row) => ({
 			...totalsOf(row),
-			groupId: row.group_id === null ? null : Number(row.group_id),
-			groupName: groupName.get(Number(row.group_id)) ?? "",
+			groupId: row.group_id === null ? null : row.group_id,
+			groupName: groupName.get(row.group_id) ?? "",
 		})),
 		byDigitalTwin: byDigitalTwin.rows.map((row) => ({
 			...totalsOf(row),
 			digitalTwinUid: String(row.digital_twin_uid ?? ""),
 			digitalTwinName: dtName.get(String(row.digital_twin_uid)) ?? "",
-			groupName: groupName.get(Number(row.group_id)) ?? "",
+			groupName: groupName.get(row.group_id) ?? "",
 		})),
 		byNode: byNode.rows.map((row) => ({
 			...totalsOf(row),
@@ -395,7 +393,7 @@ export const getUsageSummary = async (orgId: number, from: Date, to: Date): Prom
 };
 
 // Tokens of the current month (UTC) of one organization
-export const getMonthTokens = async (orgId: number): Promise<number> => {
+export const getMonthTokens = async (orgId: Id): Promise<number> => {
 	const result = await timescaledbReadQuery(
 		`SELECT COALESCE(SUM(input_tokens + output_tokens), 0) AS tokens FROM iot_data.llm_usage
 		 WHERE org_id = $1 AND created_at >= ${MONTH_START_SQL};`,
@@ -411,7 +409,7 @@ export interface IUsageTrendMonth extends IUsageTotals {
 }
 
 // Monthly totals of an organization over the trend's retention, oldest first
-export const getUsageTrend = async (orgId: number): Promise<IUsageTrendMonth[]> => {
+export const getUsageTrend = async (orgId: Id): Promise<IUsageTrendMonth[]> => {
 	const result = await timescaledbReadQuery(
 		`SELECT to_char(month AT TIME ZONE 'UTC', 'YYYY-MM') AS month, source, provider_type, provider_host, model,
 			operations, requests, input_tokens, output_tokens, cache_read_tokens, reasoning_tokens, audio_seconds, characters
@@ -482,8 +480,8 @@ export const getUsageTrend = async (orgId: number): Promise<IUsageTrendMonth[]> 
 // translations, transcriptions, voices). The warning percentage is the organization's.
 
 export interface IGroupTokenStatus {
-	groupId: number;
-	orgId: number;
+	groupId: Id;
+	orgId: Id;
 	month: string; // YYYY-MM (UTC)
 	monthTokens: number;
 	monthlyTokenLimit: number; // 0: no limit
@@ -493,21 +491,21 @@ export interface IGroupTokenStatus {
 	notify: "warning" | "limit" | null;
 }
 
-const monthTokensByGroup = async (groupIds: number[]): Promise<Map<number, number>> => {
+const monthTokensByGroup = async (groupIds: Id[]): Promise<Map<Id, number>> => {
 	if (groupIds.length === 0) return new Map();
 	const totals = await timescaledb_pool.query(
 		`SELECT group_id, COALESCE(SUM(input_tokens + output_tokens), 0) AS tokens
 		 FROM iot_data.llm_usage
-		 WHERE group_id = ANY($1::bigint[]) AND created_at >= ${MONTH_START_SQL}
+		 WHERE group_id = ANY($1::uuid[]) AND created_at >= ${MONTH_START_SQL}
 		 GROUP BY group_id;`,
 		[groupIds]
 	);
-	return new Map<number, number>(totals.rows.map((row) => [Number(row.group_id), Number(row.tokens)]));
+	return new Map<Id, number>(totals.rows.map((row) => [row.group_id, Number(row.tokens)]));
 };
 
 // The status of the groups with a limit among groupIds (all the groups with a limit when groupIds is null), and
 // the thresholds crossed now (notified once per month, the groups' rows locked as for the organizations)
-export const updateGroupTokenStatus = async (groupIds: number[] | null): Promise<IGroupTokenStatus[]> => {
+export const updateGroupTokenStatus = async (groupIds: Id[] | null): Promise<IGroupTokenStatus[]> => {
 	if (groupIds !== null && groupIds.length === 0) return [];
 	const month = monthOf();
 	const client = await pool.connect();
@@ -516,15 +514,15 @@ export const updateGroupTokenStatus = async (groupIds: number[] | null): Promise
 		const groups = await client.query(
 			`SELECT g.id, g.org_id, g.llm_monthly_token_limit, g.llm_token_notified, o.llm_token_warning_percent
 			 FROM platform.group g INNER JOIN platform.org o ON o.id = g.org_id
-			 WHERE g.llm_monthly_token_limit > 0 AND ($1::bigint[] IS NULL OR g.id = ANY($1::bigint[]))
+			 WHERE g.llm_monthly_token_limit > 0 AND ($1::uuid[] IS NULL OR g.id = ANY($1::uuid[]))
 			 FOR UPDATE OF g;`,
 			[groupIds]
 		);
-		const ids = groups.rows.map((row) => Number(row.id));
+		const ids = groups.rows.map((row) => row.id as Id);
 		const tokens = await monthTokensByGroup(ids);
 		const status: IGroupTokenStatus[] = [];
 		for (const group of groups.rows) {
-			const groupId = Number(group.id);
+			const groupId = group.id;
 			const monthTokens = tokens.get(groupId) ?? 0;
 			const limit = Number(group.llm_monthly_token_limit) || 0;
 			const warningPercent = Number(group.llm_token_warning_percent) || 80;
@@ -538,7 +536,7 @@ export const updateGroupTokenStatus = async (groupIds: number[] | null): Promise
 			}
 			status.push({
 				groupId,
-				orgId: Number(group.org_id),
+				orgId: group.org_id,
 				month,
 				monthTokens,
 				monthlyTokenLimit: limit,
@@ -558,7 +556,7 @@ export const updateGroupTokenStatus = async (groupIds: number[] | null): Promise
 };
 
 export interface IGroupTokenUsage {
-	groupId: number;
+	groupId: Id;
 	name: string;
 	acronym: string;
 	monthTokens: number;
@@ -566,25 +564,25 @@ export interface IGroupTokenUsage {
 }
 
 // The groups of an organization with their tokens this month and their limits (or one group)
-export const getGroupsTokenUsage = async (orgId: number, groupId?: number): Promise<IGroupTokenUsage[]> => {
+export const getGroupsTokenUsage = async (orgId: Id, groupId?: Id): Promise<IGroupTokenUsage[]> => {
 	const groups = await readQuery(
 		`SELECT id, name, acronym, llm_monthly_token_limit FROM platform.group
-		 WHERE org_id = $1 AND ($2::bigint IS NULL OR id = $2) ORDER BY name;`,
+		 WHERE org_id = $1 AND ($2::uuid IS NULL OR id = $2) ORDER BY name;`,
 		[orgId, groupId ?? null]
 	);
-	const ids = groups.rows.map((row) => Number(row.id));
+	const ids = groups.rows.map((row) => row.id as Id);
 	const tokens = await monthTokensByGroup(ids);
 	return groups.rows.map((row) => ({
-		groupId: Number(row.id),
+		groupId: row.id,
 		name: String(row.name),
 		acronym: String(row.acronym),
-		monthTokens: tokens.get(Number(row.id)) ?? 0,
+		monthTokens: tokens.get(row.id) ?? 0,
 		monthlyTokenLimit: Number(row.llm_monthly_token_limit) || 0,
 	}));
 };
 
 // A new limit is notified again when it is crossed: the month's notification is cleared
-export const updateGroupTokenLimit = async (orgId: number, groupId: number, monthlyTokenLimit: number): Promise<boolean> => {
+export const updateGroupTokenLimit = async (orgId: Id, groupId: Id, monthlyTokenLimit: number): Promise<boolean> => {
 	const result = await pool.query(
 		`UPDATE platform.group SET llm_monthly_token_limit = $1, llm_token_notified = '' WHERE id = $2 AND org_id = $3;`,
 		[monthlyTokenLimit, groupId, orgId]

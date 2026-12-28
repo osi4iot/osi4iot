@@ -1,7 +1,7 @@
 export interface IAsset {
-    id: number;
-    orgId: number;
-    groupId: number;
+    id: Id;
+    orgId: Id;
+    groupId: Id;
     assetUid: string;
     // the template it was made with (null: it was deleted; the asset keeps its copy)
     description: string;
@@ -15,12 +15,12 @@ export interface IAsset {
     longitude: number;
     geolocationMode: string;
     // the floor and the space it is in (docs/lugares_y_espacios.md; null: none)
-    floorId?: number | null;
-    spaceId?: number | null;
+    floorId?: Id | null;
+    spaceId?: Id | null;
     // asset: a real one; group / organization: the virtual asset of a control room (ControlRoomButton)
     context?: "asset" | "group" | "organization";
     // the asset above it in the asset graph (null: a root asset; docs/grafo_assets.md)
-    parentAssetId?: number | null;
+    parentAssetId?: Id | null;
     // physical: a thing in a place; conceptual: the frame of a content (a topic of a course), without position (§18)
     nature?: AssetNature;
 }

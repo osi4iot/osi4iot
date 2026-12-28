@@ -8,6 +8,7 @@
 //
 // Pipelines makes them. The Viewer gets those of the account of its group, each one with a presigned URL of its archive,
 // signed by windows (femResultsAccess.ts) so that the browser keeps what it already read.
+import type { Id } from "../../types/id";
 import { GetObjectCommand, ListObjectsV2Command, ListObjectsV2CommandOutput } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import process_env from "../../config/api_config";
@@ -15,7 +16,7 @@ import s3Client, { s3BrowserClient } from "../../config/s3Config";
 import { signingWindow } from "../digitalTwin/femResultsAccess";
 
 // (with its last "/": account_1 is not account_12)
-export const baseMapsFolder = (accountId: number): string => `org_data/maps/account_${accountId}/`;
+export const baseMapsFolder = (accountId: Id): string => `org_data/maps/account_${accountId}/`;
 export const BASE_MAP_NAME = /^[a-z0-9][a-z0-9_-]{0,39}$/;
 
 export interface IBaseMap {
@@ -79,7 +80,7 @@ export const keysOfFolder = async (folder: string, ending: string): Promise<stri
 	return keys;
 };
 
-export const readBaseMaps = async (accountId: number): Promise<BaseMapDescription[]> => {
+export const readBaseMaps = async (accountId: Id): Promise<BaseMapDescription[]> => {
 	const folder = baseMapsFolder(accountId);
 	const maps: BaseMapDescription[] = [];
 	for (const key of await keysOfFolder(folder, ".json")) {
@@ -97,10 +98,10 @@ export const readBaseMaps = async (accountId: number): Promise<BaseMapDescriptio
 
 // the viewers read them again after a minute at most
 const LIST_TTL_MS = 60 * 1000;
-const cached = new Map<number, { at: number; maps: BaseMapDescription[] }>();
-export const forgetBaseMaps = (accountId: number): void => void cached.delete(accountId);
+const cached = new Map<Id, { at: number; maps: BaseMapDescription[] }>();
+export const forgetBaseMaps = (accountId: Id): void => void cached.delete(accountId);
 
-export const getBaseMaps = async (accountId: number): Promise<IBaseMaps> => {
+export const getBaseMaps = async (accountId: Id): Promise<IBaseMaps> => {
 	let entry = cached.get(accountId);
 	if (!entry || Date.now() - entry.at >= LIST_TTL_MS) {
 		entry = { at: Date.now(), maps: await readBaseMaps(accountId) };

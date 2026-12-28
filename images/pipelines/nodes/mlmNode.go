@@ -22,7 +22,7 @@ type DynTensor struct {
 
 type MlmNode struct {
 	BaseNode
-	MlModelId int
+	MlModelId string
 	BatchSize int64
 	// ExecutionProvider is the provider the session actually runs on
 	// (cpu, cuda, tensorrt), after any fallback.
@@ -109,19 +109,14 @@ func ReadDynTensor[T ort.TensorData](dt *DynTensor) ([]T, error) {
 }
 
 func CreateMlmNode(node common.NodeData, fm common.Manager, p common.Pipeline) (*MlmNode, error) {
-	mlModelIdFloat, ok := node.Settings["mlModelId"].(float64)
-	if !ok {
-		return nil, fmt.Errorf("mlModelId setting is required and must be a number")
-	}
-
-	mlModelId := int(mlModelIdFloat)
-	if mlModelId <= 0 {
-		return nil, fmt.Errorf("mlModelId must be a positive integer, got %d", mlModelId)
+	mlModelId, _ := node.Settings["mlModelId"].(string)
+	if mlModelId == "" {
+		return nil, fmt.Errorf("mlModelId setting is required: the id of an ML model")
 	}
 
 	mlModel := fm.GetMlModel(mlModelId)
 	if mlModel == nil {
-		return nil, fmt.Errorf("ML model with ID %d not found", mlModelId)
+		return nil, fmt.Errorf("ML model with ID %s not found", mlModelId)
 	}
 
 	var batchSize int64 = 1
@@ -298,7 +293,7 @@ func (n *MlmNode) createSession(log *logger.Logger) error {
 	// may use the GPU. Without that permission the model runs on CPU even
 	// on a replica with a GPU, whatever the node or the service asks for.
 	if requested != ProviderCPU && !common.GpuUsageAllowed(n.Fm.GetOrg(n.GetOrgId()), n.Fm.GetGroup(n.GetGroupId())) {
-		log.Infof("MlModel %s: GPU usage not enabled for org %d / group %d, running on CPU",
+		log.Infof("MlModel %s: GPU usage not enabled for org %s / group %s, running on CPU",
 			n.NodeUid, n.GetOrgId(), n.GetGroupId())
 		requested = ProviderCPU
 	}

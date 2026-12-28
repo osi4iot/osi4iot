@@ -1,8 +1,9 @@
+import type { Id } from "../../../types/id";
 import { RoleInGroupOption } from "./RoleInGroupOptions";
 
 export default interface IGroupMember {
-	groupId: number;
-	userId: number;
+	groupId: Id;
+	userId: Id;
 	firstName: string;
 	surname: string;
 	email: string;

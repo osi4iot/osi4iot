@@ -1,3 +1,4 @@
+import type { Id } from "../../types/id";
 import pool, { readQuery } from "../../config/dbconfig";
 import CreateSensorDto from "./sensor.dto";
 import ISensor from "./sensor.interface";
@@ -59,7 +60,7 @@ export const updateSensorByPropName = async (
 };
 
 export const deleteSensorByPropName = async (propName: string, propValue: string | number): Promise<void> => {
-	const result = await pool.query<{ id: number; topicId: number; groupId: number }>(
+	const result = await pool.query<{ id: Id; topicId: Id; groupId: Id }>(
 		`DELETE FROM platform.sensor WHERE ${propName} = $1
 		RETURNING id, topic_id AS "topicId",
 		(SELECT platform.asset.group_id FROM platform.asset WHERE platform.asset.id = platform.sensor.asset_id) AS "groupId"`,
@@ -75,7 +76,7 @@ export const deleteSensorByPropName = async (propName: string, propValue: string
 };
 
 export const createNewSensor = async (
-	assetId: number,
+	assetId: Id,
 	sensorData: Partial<CreateSensorDto>,
 	sensorUid: string
 ): Promise<ISensor> => {
@@ -147,7 +148,7 @@ export const getNumSensors = async (): Promise<number> => {
 	return parseInt(result.rows[0].count, 10);
 };
 
-export const getSensorsByGroupId = async (groupId: number): Promise<ISensor[]> => {
+export const getSensorsByGroupId = async (groupId: Id): Promise<ISensor[]> => {
 	const response = await readQuery(
 		`SELECT platform.sensor.id, 
 		platform.group.org_id AS "orgId",
@@ -178,7 +179,7 @@ export const getSensorsByGroupId = async (groupId: number): Promise<ISensor[]> =
 	return response.rows as ISensor[];
 };
 
-export const getSensorsByAssetId = async (assetId: number): Promise<ISensor[]> => {
+export const getSensorsByAssetId = async (assetId: Id): Promise<ISensor[]> => {
 	const response = await readQuery(
 		`SELECT platform.sensor.id, 
 		platform.group.org_id AS "orgId",
@@ -209,7 +210,7 @@ export const getSensorsByAssetId = async (assetId: number): Promise<ISensor[]> =
 	return response.rows as ISensor[];
 };
 
-export const getSensorsByGroupsIdArray = async (groupsIdArray: number[]): Promise<ISensor[]> => {
+export const getSensorsByGroupsIdArray = async (groupsIdArray: Id[]): Promise<ISensor[]> => {
 	const response = await readQuery(
 		`SELECT platform.sensor.id, 
 		platform.group.org_id AS "orgId",
@@ -232,7 +233,7 @@ export const getSensorsByGroupsIdArray = async (groupsIdArray: number[]): Promis
 		INNER JOIN platform.group ON platform.asset.group_id = platform.group.id
 		INNER JOIN platform.topic ON platform.topic.id = platform.sensor.topic_id
 		INNER JOIN platform.asset_topic ON platform.topic.id = platform.asset_topic.topic_id
-		WHERE platform.asset.group_id = ANY($1::bigint[])
+		WHERE platform.asset.group_id = ANY($1::uuid[])
 		ORDER BY platform.sensor.asset_id ASC,
 		platform.sensor.sensor_ref ASC;`,
 		[groupsIdArray]
@@ -240,7 +241,7 @@ export const getSensorsByGroupsIdArray = async (groupsIdArray: number[]): Promis
 	return response.rows as ISensor[];
 };
 
-export const getSensorsByOrgId = async (orgId: number): Promise<ISensor[]> => {
+export const getSensorsByOrgId = async (orgId: Id): Promise<ISensor[]> => {
 	const response = await readQuery(
 		`SELECT platform.sensor.id, 
 		platform.group.org_id AS "orgId",
@@ -304,7 +305,7 @@ export const getAllGeolocationSensors = async (): Promise<ISensor[]> => {
 	return response.rows as ISensor[];
 };
 
-export const getGeolocationSensorsByGroupsIdArray = async (groupsIdArray: number[]): Promise<ISensor[]> => {
+export const getGeolocationSensorsByGroupsIdArray = async (groupsIdArray: Id[]): Promise<ISensor[]> => {
 	const response = await readQuery(
 		`SELECT platform.sensor.id, 
 		platform.group.org_id AS "orgId",
@@ -328,7 +329,7 @@ export const getGeolocationSensorsByGroupsIdArray = async (groupsIdArray: number
 		INNER JOIN platform.group ON platform.asset.group_id = platform.group.id
 		INNER JOIN platform.topic ON platform.topic.id = platform.sensor.topic_id
 		INNER JOIN platform.asset_topic ON platform.topic.id = platform.asset_topic.topic_id
-		WHERE platform.asset.group_id = ANY($1::bigint[]) AND
+		WHERE platform.asset.group_id = ANY($1::uuid[]) AND
 		platform.asset.geolocation_mode = $2 AND 
 		${measuresPositionSql("platform.sensor")}
 		ORDER BY platform.sensor.asset_id ASC,
@@ -339,7 +340,7 @@ export const getGeolocationSensorsByGroupsIdArray = async (groupsIdArray: number
 };
 
 // The geolocation sensors of some assets (the subassets of an asset: asset graph)
-export const getGeolocationSensorsOfAssets = async (assetIds: number[]): Promise<ISensor[]> => {
+export const getGeolocationSensorsOfAssets = async (assetIds: Id[]): Promise<ISensor[]> => {
 	const response = await readQuery(
 		`SELECT platform.sensor.id, 
 		platform.group.org_id AS "orgId",
@@ -363,7 +364,7 @@ export const getGeolocationSensorsOfAssets = async (assetIds: number[]): Promise
 		INNER JOIN platform.group ON platform.asset.group_id = platform.group.id
 		INNER JOIN platform.topic ON platform.topic.id = platform.sensor.topic_id
 		INNER JOIN platform.asset_topic ON platform.topic.id = platform.asset_topic.topic_id
-		WHERE platform.asset.id = ANY($1::bigint[]) AND
+		WHERE platform.asset.id = ANY($1::uuid[]) AND
 		platform.asset.geolocation_mode = $2 AND 
 		${measuresPositionSql("platform.sensor")}
 		ORDER BY platform.sensor.asset_id ASC,
@@ -373,11 +374,11 @@ export const getGeolocationSensorsOfAssets = async (assetIds: number[]): Promise
 	return response.rows as ISensor[];
 };
 
-export const getNumSensorsByGroupsIdArray = async (groupsIdArray: number[]): Promise<number> => {
+export const getNumSensorsByGroupsIdArray = async (groupsIdArray: Id[]): Promise<number> => {
 	const result = await readQuery(
 		`SELECT COUNT(*) FROM platform.sensor
 		INNER JOIN platform.asset ON platform.sensor.asset_id = platform.asset.id
-		WHERE platform.asset.group_id = ANY($1::bigint[])`,
+		WHERE platform.asset.group_id = ANY($1::uuid[])`,
 		[groupsIdArray]
 	);
 	return parseInt(result.rows[0].count, 10);
@@ -398,7 +399,7 @@ export const getStateOfAllSensors = async (): Promise<ISensorState[]> => {
 	return response.rows as ISensorState[];
 };
 
-export const getStateOfSensorsByGroupsIdArray = async (groupsIdArray: number[]): Promise<ISensorState[]> => {
+export const getStateOfSensorsByGroupsIdArray = async (groupsIdArray: Id[]): Promise<ISensorState[]> => {
 	const response = await readQuery(
 		`SELECT platform.sensor.id AS "sensorId", platform.group.org_id AS "orgId",
 		platform.group.id AS "groupId", platform.sensor.asset_id AS "assetId",
@@ -406,7 +407,7 @@ export const getStateOfSensorsByGroupsIdArray = async (groupsIdArray: number[]):
 		FROM platform.sensor
 		INNER JOIN platform.asset ON platform.sensor.asset_id = platform.asset.id
 		INNER JOIN platform.group ON platform.asset.group_id = platform.group.id
-		WHERE platform.asset.group_id = ANY($1::bigint[])
+		WHERE platform.asset.group_id = ANY($1::uuid[])
 		ORDER BY platform.group.org_id ASC,
 		platform.asset.group_id ASC,
 		platform.sensor.id ASC;`,

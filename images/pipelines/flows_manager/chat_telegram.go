@@ -35,7 +35,7 @@ type chatTelegramPending struct {
 }
 
 type chatTelegramChannel struct {
-	digitalTwinId int
+	digitalTwinId string
 	chatId        int64
 	botToken      string
 	llm2sim       string
@@ -59,7 +59,7 @@ func (fm *FlowsManager) SyncChatTelegramChannel(ctx context.Context, dt *common.
 	if dt.ChatAssistantEnabled && strings.TrimSpace(dt.ChatTelegramChatId) != "" {
 		id, err := strconv.ParseInt(strings.TrimSpace(dt.ChatTelegramChatId), 10, 64)
 		if err != nil {
-			fm.log.Warnf("Digital twin %d: invalid Telegram chat id %q for the chat", dt.Id, dt.ChatTelegramChatId)
+			fm.log.Warnf("Digital twin %s: invalid Telegram chat id %q for the chat", dt.Id, dt.ChatTelegramChatId)
 		} else {
 			chatId = id
 		}
@@ -75,7 +75,7 @@ func (fm *FlowsManager) SyncChatTelegramChannel(ctx context.Context, dt *common.
 	}
 	org := fm.GetOrg(dt.OrgId)
 	if org == nil || !org.TelegramEnabled || org.TelegramListener == nil || org.TelegramBotToken == "" {
-		fm.log.Warnf("Digital twin %d: its chat has the Telegram chat %d, but Telegram is not enabled for organization %d",
+		fm.log.Warnf("Digital twin %s: its chat has the Telegram chat %d, but Telegram is not enabled for organization %s",
 			dt.Id, chatId, dt.OrgId)
 		return
 	}
@@ -84,7 +84,7 @@ func (fm *FlowsManager) SyncChatTelegramChannel(ctx context.Context, dt *common.
 		llm2sim = utils.TopicToNatsSubject(topic.TopicType, topic.GroupUid, topic.TopicUid)
 	}
 	if llm2sim == "" {
-		fm.log.Warnf("Digital twin %d: no llm2sim topic, the chat cannot answer in Telegram", dt.Id)
+		fm.log.Warnf("Digital twin %s: no llm2sim topic, the chat cannot answer in Telegram", dt.Id)
 		return
 	}
 	channelCtx, cancel := context.WithCancel(ctx)
@@ -114,11 +114,11 @@ func (fm *FlowsManager) SyncChatTelegramChannel(ctx context.Context, dt *common.
 			}
 		}
 	}()
-	fm.log.Infof("Digital twin %d: the messages of the Telegram chat %d go to its chat", dt.Id, chatId)
+	fm.log.Infof("Digital twin %s: the messages of the Telegram chat %d go to its chat", dt.Id, chatId)
 }
 
 // StopChatTelegramChannel stops the Telegram channel of a digital twin
-func (fm *FlowsManager) StopChatTelegramChannel(digitalTwinId int) {
+func (fm *FlowsManager) StopChatTelegramChannel(digitalTwinId string) {
 	entry, ok := chatTelegramChannels.LoadAndDelete(digitalTwinId)
 	if !ok {
 		return
@@ -132,7 +132,7 @@ func (fm *FlowsManager) StopChatTelegramChannel(digitalTwinId int) {
 	}
 	channel.inboxes = map[string]*nats.Subscription{}
 	channel.mu.Unlock()
-	fm.log.Infof("Digital twin %d: the Telegram chat %d no longer goes to its chat", digitalTwinId, channel.chatId)
+	fm.log.Infof("Digital twin %s: the Telegram chat %d no longer goes to its chat", digitalTwinId, channel.chatId)
 }
 
 func (fm *FlowsManager) chatTelegramReply(channel *chatTelegramChannel, text string, htmlText bool) {
@@ -141,7 +141,7 @@ func (fm *FlowsManager) chatTelegramReply(channel *chatTelegramChannel, text str
 		opts = append(opts, telegram.WithParseMode(telegram.ParseModeHTML))
 	}
 	if err := telegram.SendTelegramMessage(channel.botToken, channel.chatId, text, fm.log, opts...); err != nil {
-		fm.log.Errorf("Digital twin %d: answering in the Telegram chat %d: %v", channel.digitalTwinId, channel.chatId, err)
+		fm.log.Errorf("Digital twin %s: answering in the Telegram chat %d: %v", channel.digitalTwinId, channel.chatId, err)
 	}
 }
 
@@ -175,7 +175,7 @@ func (fm *FlowsManager) handleChatTelegramMessage(ctx context.Context, channel *
 	}
 	userName, err := fm.Admin.GetTelegramGroupMember(lookupCtx, dt.GroupId, msg.UserID)
 	if err != nil {
-		fm.log.Errorf("Digital twin %d: who is the Telegram user %d: %v", dt.Id, msg.UserID, err)
+		fm.log.Errorf("Digital twin %s: who is the Telegram user %d: %v", dt.Id, msg.UserID, err)
 		fm.chatTelegramReply(channel, "The message could not be sent to the chat now: try again later.", false)
 		return
 	}
@@ -210,7 +210,7 @@ func (fm *FlowsManager) handleChatTelegramMessage(ctx context.Context, channel *
 		}
 		fileData, _, err := telegram.DownloadFile(channel.botToken, fileId)
 		if err != nil {
-			fm.log.Errorf("Digital twin %d: file of %s not downloaded from Telegram: %v", dt.Id, userName, err)
+			fm.log.Errorf("Digital twin %s: file of %s not downloaded from Telegram: %v", dt.Id, userName, err)
 			fm.chatTelegramReply(channel, "The file could not be read.", false)
 			return
 		}
@@ -219,7 +219,7 @@ func (fm *FlowsManager) handleChatTelegramMessage(ctx context.Context, channel *
 			dt.Id, userName, name, fileData)
 		putCancel()
 		if err != nil {
-			fm.log.Errorf("Digital twin %d: file of %s not stored: %v", dt.Id, userName, err)
+			fm.log.Errorf("Digital twin %s: file of %s not stored: %v", dt.Id, userName, err)
 			fm.chatTelegramReply(channel, "The file could not be stored: only images (JPEG, PNG, WebP) and documents (PDF, "+
 				"Word .docx, UTF-8 .txt, .md or .json) and tables (CSV, Excel .xlsx) can be sent, of up to 10 MB (1 MB a text).", false)
 			return
@@ -244,13 +244,13 @@ func (fm *FlowsManager) handleChatTelegramMessage(ctx context.Context, channel *
 		}
 		audio, _, err := telegram.DownloadFile(channel.botToken, fileId)
 		if err != nil {
-			fm.log.Errorf("Digital twin %d: voice note of %s not downloaded: %v", dt.Id, userName, err)
+			fm.log.Errorf("Digital twin %s: voice note of %s not downloaded: %v", dt.Id, userName, err)
 			fm.chatTelegramReply(channel, "The voice note could not be read.", false)
 			return
 		}
 		text, err = nodes.TranscribeChatAudio(ctx, fm, dt, userName, audio, mime, "")
 		if err != nil {
-			fm.log.Errorf("Digital twin %d: voice note of %s not transcribed: %v", dt.Id, userName, err)
+			fm.log.Errorf("Digital twin %s: voice note of %s not transcribed: %v", dt.Id, userName, err)
 			fm.chatTelegramReply(channel, "The voice note could not be transcribed.", false)
 			return
 		}
@@ -266,14 +266,14 @@ func (fm *FlowsManager) handleChatTelegramMessage(ctx context.Context, channel *
 	}
 
 	if err := fm.chatTelegramWaitAnswer(channel, userName); err != nil {
-		fm.log.Errorf("Digital twin %d: the answer for %s would not reach Telegram: %v", dt.Id, userName, err)
+		fm.log.Errorf("Digital twin %s: the answer for %s would not reach Telegram: %v", dt.Id, userName, err)
 	}
 	if err := nodes.AskChatAsUserWithAttachments(fm, dt, userName, text, "telegram", attachments); err != nil {
-		fm.log.Errorf("Digital twin %d: the Telegram message of %s not sent to the chat: %v", dt.Id, userName, err)
+		fm.log.Errorf("Digital twin %s: the Telegram message of %s not sent to the chat: %v", dt.Id, userName, err)
 		fm.chatTelegramReply(channel, "The message could not be sent to the chat.", false)
 		return
 	}
-	fm.log.Infof("Digital twin %d: Telegram message of %s sent to the chat", dt.Id, userName)
+	fm.log.Infof("Digital twin %s: Telegram message of %s sent to the chat", dt.Id, userName)
 }
 
 // chatTelegramWaitAnswer waits for the next answer of the AI agent to the user (in the user's inbox) to send it

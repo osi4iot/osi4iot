@@ -14,7 +14,7 @@ import (
 )
 
 type IJwtPayload struct {
-	ID     int32  `json:"id"`
+	ID     string `json:"id"`
 	Email  string `json:"email"`
 	Action string `json:"action"`
 	jwt_rc.RegisteredClaims

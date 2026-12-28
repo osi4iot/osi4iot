@@ -14,12 +14,12 @@ func TestFemResultsParquetPrefix(t *testing.T) {
 		"s1:Fr_a9": "org_data/org_1/group_2/digitalTwin_3/slides/s1/frames/Fr_a9/femResParquet",
 	}
 	for scope, want := range cases {
-		if got := femResultsParquetPrefix(1, 2, 3, scope, ""); got != want {
+		if got := femResultsParquetPrefix("1", "2", "3", scope, ""); got != want {
 			t.Errorf("scope %q: got %q, want %q", scope, got, want)
 		}
 	}
 	// those of a FEM model of the slide
-	if got := femResultsParquetPrefix(1, 2, 3, "s1:Fr_a9", "portico"); got != "org_data/org_1/group_2/digitalTwin_3/slides/s1/frames/Fr_a9/femModels/portico/femResParquet" {
+	if got := femResultsParquetPrefix("1", "2", "3", "s1:Fr_a9", "portico"); got != "org_data/org_1/group_2/digitalTwin_3/slides/s1/frames/Fr_a9/femModels/portico/femResParquet" {
 		t.Error(got)
 	}
 }

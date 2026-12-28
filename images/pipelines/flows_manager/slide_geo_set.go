@@ -24,13 +24,13 @@ import (
 const geoIncomingFolder = "geoIncoming"
 
 // SaveSlideGeoSet: see common.Manager.
-func (fm *FlowsManager) SaveSlideGeoSet(ctx context.Context, groupId, digitalTwinId int, slideId, name, version, dir string) (bool, error) {
+func (fm *FlowsManager) SaveSlideGeoSet(ctx context.Context, groupId, digitalTwinId string, slideId, name, version, dir string) (bool, error) {
 	if fm.Admin == nil {
 		return false, fmt.Errorf("the platform administration is not available")
 	}
 	digitalTwin := fm.GetDigitalTwin(digitalTwinId)
 	if digitalTwin == nil {
-		return false, fmt.Errorf("the digital twin %d is not known", digitalTwinId)
+		return false, fmt.Errorf("the digital twin %s is not known", digitalTwinId)
 	}
 	if fm.S3Client == nil || fm.S3BucketName == "" {
 		return false, fmt.Errorf("the storage of the platform is not available")
@@ -40,7 +40,7 @@ func (fm *FlowsManager) SaveSlideGeoSet(ctx context.Context, groupId, digitalTwi
 		return false, err
 	}
 	incoming := fmt.Sprintf("%d_%s", time.Now().Unix(), hex.EncodeToString(random))
-	root := fmt.Sprintf("org_data/org_%d/group_%d/digitalTwin_%d/%s/", digitalTwin.OrgId, groupId, digitalTwinId, geoIncomingFolder)
+	root := fmt.Sprintf("org_data/org_%s/group_%s/digitalTwin_%s/%s/", digitalTwin.OrgId, groupId, digitalTwinId, geoIncomingFolder)
 	defer func() {
 		// also when the script was stopped meanwhile; and what a replica that stopped left
 		c, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
@@ -85,7 +85,7 @@ func (fm *FlowsManager) SaveSlideGeoSet(ctx context.Context, groupId, digitalTwi
 }
 
 // RemoveSlideGeoSet: see common.Manager.
-func (fm *FlowsManager) RemoveSlideGeoSet(ctx context.Context, groupId, digitalTwinId int, slideId, name string) (bool, error) {
+func (fm *FlowsManager) RemoveSlideGeoSet(ctx context.Context, groupId, digitalTwinId string, slideId, name string) (bool, error) {
 	if fm.Admin == nil {
 		return false, fmt.Errorf("the platform administration is not available")
 	}

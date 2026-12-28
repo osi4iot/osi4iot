@@ -14,7 +14,8 @@
 //       detail): { months: [{ month, ...totals, byModel, bySource }], retentionYears }.
 //   PUT /llm_usage_limit/:orgId
 //       { monthlyTokenLimit, warningPercent }: 0 = no limit. Only a warning: nothing is blocked.
-import { Router, NextFunction, Request, Response } from "express";
+import { type Id, newRouter } from "../../types/id";
+import { NextFunction, Request, Response } from "express";
 import IController from "../../interfaces/controller.interface";
 import organizationExists from "../../middleware/organizationExists.middleware";
 import { groupAdminAuth, organizationAdminAuth, superAdminAuth } from "../../middleware/auth.middleware";
@@ -63,7 +64,7 @@ export const usageRange = (fromDay: unknown, toDay: unknown, now = new Date()): 
 class LlmUsageController implements IController {
 	public path = "/llm_usage";
 
-	public router = Router();
+	public router = newRouter();
 
 	constructor() {
 		this.initializeRoutes();
@@ -106,7 +107,7 @@ class LlmUsageController implements IController {
 			}
 			const orgIds = Array.from(new Set(records.map((r) => r.orgId)));
 			const orgs = await updateOrgTokenStatus(orgIds);
-			const groupIds = Array.from(new Set(records.map((r) => Number(r.groupId)).filter((id) => id > 0)));
+			const groupIds = Array.from(new Set(records.map((r) => r.groupId).filter((id): id is Id => !!id)));
 			const groups = await updateGroupTokenStatus(groupIds);
 			res.status(200).send({ stored: records.length, orgs, groups });
 		} catch (error) {
@@ -116,7 +117,7 @@ class LlmUsageController implements IController {
 
 	private getGroupsUsage = async (req: IRequestWithOrganization, res: Response, next: NextFunction): Promise<void> => {
 		try {
-			res.status(200).send(await getGroupsTokenUsage(Number(req.organization.id)));
+			res.status(200).send(await getGroupsTokenUsage(req.organization.id));
 		} catch (error) {
 			next(error);
 		}
@@ -124,12 +125,12 @@ class LlmUsageController implements IController {
 
 	private putGroupLimit = async (req: IRequestWithOrganization, res: Response, next: NextFunction): Promise<void> => {
 		try {
-			const groupId = Number(req.params.groupId);
+			const groupId = req.params.groupId;
 			const limit = Number((req.body as { monthlyTokenLimit?: unknown })?.monthlyTokenLimit);
-			if (!Number.isSafeInteger(groupId) || !Number.isSafeInteger(limit) || limit < 0) {
+			if (!Number.isSafeInteger(limit) || limit < 0) {
 				throw new HttpException(req, res, 400, "monthlyTokenLimit must be a whole number of tokens (0: no limit)");
 			}
-			const updated = await updateGroupTokenLimit(Number(req.organization.id), groupId, limit);
+			const updated = await updateGroupTokenLimit(req.organization.id, groupId, limit);
 			if (!updated) throw new HttpException(req, res, 404, "The group is not in this organization");
 			res.status(200).send({ message: "Monthly token limit of the group updated" });
 		} catch (error) {
@@ -142,8 +143,8 @@ class LlmUsageController implements IController {
 			// with the organization's warning percentage and the state of the month: what the group's
 			// administrator sees (Group admin → AI usage)
 			const [[usage], orgLimit] = await Promise.all([
-				getGroupsTokenUsage(Number(req.group.orgId), Number(req.group.id)),
-				getOrgTokenLimit(Number(req.group.orgId)),
+				getGroupsTokenUsage(req.group.orgId, req.group.id),
+				getOrgTokenLimit(req.group.orgId),
 			]);
 			if (!usage) {
 				res.status(200).send(null);
@@ -182,7 +183,7 @@ class LlmUsageController implements IController {
 					`from and to must be days (YYYY-MM-DD), from not after to, at most ${MAX_RANGE_DAYS} days apart`
 				);
 			}
-			const orgId = Number(req.organization.id);
+			const orgId = req.organization.id;
 			const [summary, limit, monthTokens] = await Promise.all([
 				getUsageSummary(orgId, range.from, range.to),
 				getOrgTokenLimit(orgId),
@@ -202,7 +203,7 @@ class LlmUsageController implements IController {
 
 	private getTrend = async (req: IRequestWithOrganization, res: Response, next: NextFunction): Promise<void> => {
 		try {
-			const months = await getUsageTrend(Number(req.organization.id));
+			const months = await getUsageTrend(req.organization.id);
 			res.status(200).send({ months, retentionYears: LLM_USAGE_TREND_RETENTION_YEARS });
 		} catch (error) {
 			next(error);
@@ -220,7 +221,7 @@ class LlmUsageController implements IController {
 			if (!Number.isInteger(percent) || percent < 1 || percent > 100) {
 				throw new HttpException(req, res, 400, "warningPercent must be a whole number between 1 and 100");
 			}
-			const orgId = Number(req.organization.id);
+			const orgId = req.organization.id;
 			await updateOrgTokenLimit(orgId, limit, percent);
 			res.status(200).send({ monthlyTokenLimit: limit, warningPercent: percent });
 		} catch (error) {

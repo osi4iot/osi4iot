@@ -6,7 +6,7 @@ import {
 
 export const initialState = {
     globalUsersOptionToShow: GLOBAL_USERS_OPTIONS.TABLE,
-    globalUserIdToEdit: 0,
+    globalUserIdToEdit: "",
     globalUserRowIndexToEdit: 0
 };
 

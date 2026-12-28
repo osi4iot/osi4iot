@@ -1,4 +1,5 @@
-import { Router, NextFunction, Response } from "express";
+import { newRouter } from "../../types/id";
+import { NextFunction, Response } from "express";
 import IController from "../../interfaces/controller.interface";
 import validationMiddleware from "../../middleware/validation.middleware";
 import { groupAdminAuth, organizationAdminAuth, userAuth, groupViewerAuth } from "../../middleware/auth.middleware";
@@ -41,7 +42,7 @@ import UpdateS3FolderParquetStatsDto from "./s3_folderParquetStatsUpdate.dto";
 class S3FolderController implements IController {
 	public path = "/asset_s3_folder";
 
-	public router = Router();
+	public router = newRouter();
 
 	constructor() {
 		this.initializeRoutes();
@@ -141,9 +142,7 @@ class S3FolderController implements IController {
 	): Promise<void> => {
 		try {
 			const orgId = req.params.orgId;
-			const orgIdNum = parseInt(orgId, 10);
-			if (isNaN(orgIdNum)) throw new InvalidPropNameExeception(req, res, "orgId");
-			const s3Folders = await getS3FoldersByOrgId(orgIdNum);
+			const s3Folders = await getS3FoldersByOrgId(orgId);
 			res.status(200).send(s3Folders);
 		} catch (error) {
 			next(error);
@@ -153,8 +152,7 @@ class S3FolderController implements IController {
 	private getS3FoldersInGroup = async (req: IRequestWithGroup, res: Response, next: NextFunction): Promise<void> => {
 		try {
 			const groupId = req.params.groupId;
-			const groupIdNum = parseInt(groupId, 10);
-			const s3Folders = await getS3FoldersByGroupId(groupIdNum);
+			const s3Folders = await getS3FoldersByGroupId(groupId);
 			res.status(200).send(s3Folders);
 		} catch (error) {
 			next(error);
@@ -164,11 +162,8 @@ class S3FolderController implements IController {
 	private getS3FoldersInAsset = async (req: IRequestWithGroup, res: Response, next: NextFunction): Promise<void> => {
 		try {
 			const { assetId } = req.params;
-			const assetIdNum = parseInt(assetId, 10);
-			if (isNaN(assetIdNum)) throw new InvalidPropNameExeception(req, res, "assetId");
 			const groupId = req.params.groupId;
-			const groupIdNum = parseInt(groupId, 10);
-			const s3Folders = await getS3FoldersByAssetId(groupIdNum, assetIdNum);
+			const s3Folders = await getS3FoldersByAssetId(groupId, assetId);
 			res.status(200).send(s3Folders);
 		} catch (error) {
 			next(error);
@@ -178,10 +173,8 @@ class S3FolderController implements IController {
 	private getS3FolderByProp = async (req: IRequestWithGroup, res: Response, next: NextFunction): Promise<void> => {
 		try {
 			const { assetId, propName, propValue } = req.params;
-			const assetIdNum = parseInt(assetId, 10);
-			if (isNaN(assetIdNum)) throw new InvalidPropNameExeception(req, res, "assetId");
 			if (!this.isValidS3FolderPropName(propName)) throw new InvalidPropNameExeception(req, res, propName);
-			const s3Folder = await getS3FolderByProp(assetIdNum, propName, propValue);
+			const s3Folder = await getS3FolderByProp(assetId, propName, propValue);
 			if (!s3Folder) throw new ItemNotFoundException(req, res, "The S3 folder", propName, propValue);
 			res.status(200).json(s3Folder);
 		} catch (error) {
@@ -203,7 +196,7 @@ class S3FolderController implements IController {
 			const group = req.group;
 			const s3FolderHistory: IS3Folder[] = await getS3FolderHistoryByName(
 				group.id,
-				parseInt(assetId, 10),
+				assetId,
 				folderName
 			);
 
@@ -225,7 +218,7 @@ class S3FolderController implements IController {
 			const token = generateS3StorageToken(
 				userId,
 				groupId,
-				parseInt(assetId, 10),
+				assetId,
 				folderName,
 				initDate,
 				finalDate
@@ -251,7 +244,7 @@ class S3FolderController implements IController {
 			const group = req.group;
 			const s3FolderHistory: IS3Folder[] = await getS3FolderHistoryByName(
 				group.id,
-				parseInt(assetId, 10),
+				assetId,
 				folderName
 			);
 
@@ -291,15 +284,12 @@ class S3FolderController implements IController {
 	): Promise<void> => {
 		try {
 			const { assetId, folderName } = req.params;
-			const assetIdNum = parseInt(assetId, 10);
-			if (isNaN(assetIdNum)) throw new InvalidPropNameExeception(req, res, "assetId");
 			const groupId = req.params.groupId;
-			const groupIdNum = parseInt(groupId, 10);
-			const s3Folders = await getS3FolderHistoryByName(groupIdNum, assetIdNum, folderName);
+			const s3Folders = await getS3FolderHistoryByName(groupId, assetId, folderName);
 			if (!s3Folders || s3Folders.length === 0)
 				throw new ItemNotFoundException(req, res, "The S3 folder", "folderName", folderName);
 			await deleteFoldersInS3Bucket(s3Folders);
-			await deleteS3FoldersByName(groupIdNum, assetIdNum, folderName);
+			await deleteS3FoldersByName(groupId, assetId, folderName);
 			const message = { message: "S3 folder deleted successfully" };
 			res.status(200).json(message);
 		} catch (error) {
@@ -315,9 +305,7 @@ class S3FolderController implements IController {
 		try {
 			const s3FolderData = req.body;
 			const { assetId, folderName } = req.params;
-			const assetIdNum = parseInt(assetId, 10);
-			if (isNaN(assetIdNum)) throw new InvalidPropNameExeception(req, res, "assetId");
-			const s3Folder = await getS3FolderByProp(assetIdNum, "folderName", folderName);
+			const s3Folder = await getS3FolderByProp(assetId, "folderName", folderName);
 			if (!s3Folder) throw new ItemNotFoundException(req, res, "The S3 folder", "folderName", folderName);
 			await updateS3FolderParquetSchemaById(s3Folder.id, s3FolderData);
 			const message = { message: "S3 folder updated successfully" };
@@ -335,9 +323,7 @@ class S3FolderController implements IController {
 		try {
 			const s3FolderData = req.body;
 			const { assetId, folderName } = req.params;
-			const assetIdNum = parseInt(assetId, 10);
-			if (isNaN(assetIdNum)) throw new InvalidPropNameExeception(req, res, "assetId");
-			const s3Folder = await getS3FolderByProp(assetIdNum, "folderName", folderName);
+			const s3Folder = await getS3FolderByProp(assetId, "folderName", folderName);
 			if (!s3Folder) throw new ItemNotFoundException(req, res, "The S3 folder", "folderName", folderName);
 			await updateS3FolderParquetStatsById(s3Folder.id, s3FolderData);
 			const message = { message: "S3 folder stats updated successfully" };
@@ -352,9 +338,7 @@ class S3FolderController implements IController {
 			const s3FolderData: CreateS3FolderDto = req.body;
 			const groupId = req.group.id;
 			const { assetId } = req.params;
-			const assetIdNum = parseInt(assetId, 10);
-			if (isNaN(assetIdNum)) throw new InvalidPropNameExeception(req, res, "assetId");
-			const s3Folder = await getS3FolderByProp(assetIdNum, "folderName", s3FolderData.folderName);
+			const s3Folder = await getS3FolderByProp(assetId, "folderName", s3FolderData.folderName);
 			if (s3Folder)
 				throw new ItemNotFoundException(
 					req,
@@ -363,7 +347,7 @@ class S3FolderController implements IController {
 					"folderName",
 					s3FolderData.folderName
 				);
-			await insertS3Folder(groupId, assetIdNum, s3FolderData);
+			await insertS3Folder(groupId, assetId, s3FolderData);
 			const message = { message: `A new S3 folder has been created` };
 			infoLogger(req, res, 200, message.message);
 			res.status(200).send(message);

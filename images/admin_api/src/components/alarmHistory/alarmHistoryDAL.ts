@@ -1,5 +1,6 @@
 // The history of the Alarm nodes of a group: the table iot_data.alarm of the IoT database (one row per event,
 // see utils/eventHistory/eventHistory.ts).
+import type { Id } from "../../types/id";
 import { timescaledbReadQuery } from "../../config/timescaledb_config";
 import {
 	historyWhere,
@@ -39,7 +40,7 @@ export const getAlarmHistory = async (f: IHistoryFilter, limit: number): Promise
 };
 
 // One event, with the copy of the message that caused it
-export const getAlarmEvent = async (groupId: number, eventId: string): Promise<any | null> => {
+export const getAlarmEvent = async (groupId: Id, eventId: string): Promise<any | null> => {
 	const result = await timescaledbReadQuery(
 		`SELECT ${DETAIL_COLUMNS} FROM iot_data.alarm WHERE group_id = $1 AND event_id = $2 LIMIT 1`,
 		[groupId, eventId]

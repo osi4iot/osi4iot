@@ -62,8 +62,8 @@ export const ORG_OVERVIEW_REFRESH_MS = 5 * 60_000;
 
 export const useOrgOverview = (
     load: OrgOverviewLoader | undefined,
-    groupId: number,
-    digitalTwinId: number,
+    groupId: Id,
+    digitalTwinId: Id,
     period: OrgOverviewPeriod,
     unavailable: string[],
     paused = false,
@@ -115,7 +115,7 @@ export const useOrgOverview = (
 
 // The live status of the pipelines of the organization (state2sim of each digital twin with a pipeline)
 export const usePipelineStatuses = (data: OrgOverviewData | null, listen: SubjectListener | undefined, paused = false) => {
-    const [seen, setSeen] = useState<Record<number, PipelineSeen>>({});
+    const [seen, setSeen] = useState<Record<Id, PipelineSeen>>({});
     const since = useRef(Date.now());
     const subjects = useMemo(() => (data?.groups ?? []).flatMap((g) => g.pipelines.statusSubjects), [data]);
     const key = subjects.map((s) => `${s.digitalTwinId}=${s.subject}`).join("|");
@@ -1091,12 +1091,12 @@ export const OrgOverviewContent: FC<{
     error?: string | null;
     // the pipelines' status, when it is listened to
     pipelines?: {
-        seen: Record<number, PipelineSeen>;
+        seen: Record<Id, PipelineSeen>;
         since: number;
         now: number;
     } | null;
 }> = ({ data, period, onPeriod, loading = false, error, pipelines = null }) => {
-    const countsOf = (subjects: { digitalTwinId: number }[]) =>
+    const countsOf = (subjects: { digitalTwinId: Id }[]) =>
         pipelines ? pipelineCounts(subjects, pipelines.seen, pipelines.now, pipelines.since) : null;
     const all = countsOf(data.groups.flatMap((g) => g.pipelines.statusSubjects));
     return (
@@ -1138,8 +1138,8 @@ export const OrgOverviewContent: FC<{
 
 export interface OrgOverviewPanelProps {
     panel: WorkspacePanel;
-    groupId: number;
-    digitalTwinId: number;
+    groupId: Id;
+    digitalTwinId: Id;
     load: OrgOverviewLoader;
     paused?: boolean;
     // listens to the pipelines' status (NATS)

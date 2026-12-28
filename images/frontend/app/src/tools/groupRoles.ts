@@ -4,7 +4,7 @@
 export type GroupRole = "Viewer" | "Editor" | "Admin";
 
 interface IGroupWithRole {
-    id: number;
+    id: Id;
     roleInGroup?: string;
 }
 

@@ -1,5 +1,6 @@
+import type { Id } from "../../types/id";
 export default interface IMobileTopic {
-	id: number;
+	id: Id;
 	orgAcronym: string;
 	groupAcronym: string;
 	assetDescription: string;

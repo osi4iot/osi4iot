@@ -19,7 +19,7 @@ export const useGroupsOptionToShow = (): string => {
 	return useGroupsStore((state) => state.groupsOptionToShow);
 }
 
-export const useGroupIdToEdit = (): number => {
+export const useGroupIdToEdit = (): Id => {
 	return useGroupsStore((state) => state.groupIdToEdit);
 }
 

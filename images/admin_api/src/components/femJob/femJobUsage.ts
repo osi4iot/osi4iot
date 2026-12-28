@@ -1,5 +1,6 @@
 // What the FEM jobs of an organization consumed in a period (docs/fem_runner.md, 6.2): iot_data.fem_runner_usage, one
 // row per job that ended, by day, group, asset, digital twin, user, kind and source. GET /fem_runner_usage/:orgId.
+import type { Id } from "../../types/id";
 import { readQuery } from "../../config/dbconfig";
 import { timescaledbReadQuery } from "../../config/timescaledb_config";
 
@@ -16,9 +17,9 @@ export interface IFemUsageSummary {
 	from: string;
 	to: string;
 	totals: IFemUsageTotals;
-	byGroup: (IFemUsageTotals & { groupId: number; groupName: string })[];
-	byAsset: (IFemUsageTotals & { assetId: number; assetName: string; groupName: string })[];
-	byDigitalTwin: (IFemUsageTotals & { digitalTwinId: number; digitalTwinName: string; groupName: string })[];
+	byGroup: (IFemUsageTotals & { groupId: Id; groupName: string })[];
+	byAsset: (IFemUsageTotals & { assetId: Id; assetName: string; groupName: string })[];
+	byDigitalTwin: (IFemUsageTotals & { digitalTwinId: Id; digitalTwinName: string; groupName: string })[];
 	byUser: (IFemUsageTotals & { userName: string })[];
 	byKind: (IFemUsageTotals & { kind: string })[];
 	bySource: (IFemUsageTotals & { source: string })[];
@@ -39,13 +40,13 @@ export const femTotalsOf = (row: Record<string, unknown>): IFemUsageTotals => ({
 	resultBytes: Number(row.result_bytes ?? 0),
 });
 
-const namesOf = async (sql: string, ids: number[]): Promise<Map<number, string>> => {
+const namesOf = async (sql: string, ids: Id[]): Promise<Map<Id, string>> => {
 	if (ids.length === 0) return new Map();
 	const result = await readQuery(sql, [ids]);
-	return new Map(result.rows.map((row) => [Number(row.id), String(row.name ?? "")]));
+	return new Map(result.rows.map((row) => [row.id as Id, String(row.name ?? "")]));
 };
 
-export const getFemUsageSummary = async (orgId: number, from: Date, to: Date): Promise<IFemUsageSummary> => {
+export const getFemUsageSummary = async (orgId: Id, from: Date, to: Date): Promise<IFemUsageSummary> => {
 	const where = "org_id = $1 AND time >= $2 AND time < $3";
 	const params = [orgId, from.toISOString(), to.toISOString()];
 	const by = (columns: string, extra = "", limit = "") =>
@@ -57,8 +58,8 @@ export const getFemUsageSummary = async (orgId: number, from: Date, to: Date): P
 	const [totals, byGroup, byAsset, byDigitalTwin, byUser, byKind, bySource, byPool, daily] = await Promise.all([
 		timescaledbReadQuery(`SELECT ${TOTALS_SQL} FROM iot_data.fem_runner_usage WHERE ${where};`, params),
 		by("group_id"),
-		by("asset_id, MAX(group_id) AS group_id", "AND asset_id IS NOT NULL", "LIMIT 100"),
-		by("digital_twin_id, MAX(group_id) AS group_id", "AND digital_twin_id IS NOT NULL", "LIMIT 100"),
+		by("asset_id, MAX(group_id::text) AS group_id", "AND asset_id IS NOT NULL", "LIMIT 100"),
+		by("digital_twin_id, MAX(group_id::text) AS group_id", "AND digital_twin_id IS NOT NULL", "LIMIT 100"),
 		by("user_name", "AND user_name <> ''", "LIMIT 100"),
 		by("kind"),
 		by("source"),
@@ -73,19 +74,19 @@ export const getFemUsageSummary = async (orgId: number, from: Date, to: Date): P
 	const groupIds = Array.from(
 		new Set(
 			[...byGroup.rows, ...byAsset.rows, ...byDigitalTwin.rows]
-				.map((row) => Number(row.group_id))
-				.filter((n) => n > 0)
+				.map((row) => row.group_id as Id)
+				.filter(Boolean)
 		)
 	);
 	const [groupName, assetName, dtName] = await Promise.all([
-		namesOf("SELECT id, name FROM platform.group WHERE id = ANY($1::bigint[]);", groupIds),
+		namesOf("SELECT id, name FROM platform.group WHERE id = ANY($1::uuid[]);", groupIds),
 		namesOf(
-			"SELECT id, description AS name FROM platform.asset WHERE id = ANY($1::bigint[]);",
-			byAsset.rows.map((row) => Number(row.asset_id))
+			"SELECT id, description AS name FROM platform.asset WHERE id = ANY($1::uuid[]);",
+			byAsset.rows.map((row) => row.asset_id as Id)
 		),
 		namesOf(
-			"SELECT id, description AS name FROM platform.digital_twin WHERE id = ANY($1::bigint[]);",
-			byDigitalTwin.rows.map((row) => Number(row.digital_twin_id))
+			"SELECT id, description AS name FROM platform.digital_twin WHERE id = ANY($1::uuid[]);",
+			byDigitalTwin.rows.map((row) => row.digital_twin_id as Id)
 		),
 	]);
 	return {
@@ -94,20 +95,20 @@ export const getFemUsageSummary = async (orgId: number, from: Date, to: Date): P
 		totals: femTotalsOf(totals.rows[0] ?? {}),
 		byGroup: byGroup.rows.map((row) => ({
 			...femTotalsOf(row),
-			groupId: Number(row.group_id),
-			groupName: groupName.get(Number(row.group_id)) ?? "",
+			groupId: row.group_id,
+			groupName: groupName.get(row.group_id) ?? "",
 		})),
 		byAsset: byAsset.rows.map((row) => ({
 			...femTotalsOf(row),
-			assetId: Number(row.asset_id),
-			assetName: assetName.get(Number(row.asset_id)) ?? "",
-			groupName: groupName.get(Number(row.group_id)) ?? "",
+			assetId: row.asset_id,
+			assetName: assetName.get(row.asset_id as Id) ?? "",
+			groupName: groupName.get(row.group_id) ?? "",
 		})),
 		byDigitalTwin: byDigitalTwin.rows.map((row) => ({
 			...femTotalsOf(row),
-			digitalTwinId: Number(row.digital_twin_id),
-			digitalTwinName: dtName.get(Number(row.digital_twin_id)) ?? "",
-			groupName: groupName.get(Number(row.group_id)) ?? "",
+			digitalTwinId: row.digital_twin_id,
+			digitalTwinName: dtName.get(row.digital_twin_id as Id) ?? "",
+			groupName: groupName.get(row.group_id) ?? "",
 		})),
 		byUser: byUser.rows.map((row) => ({ ...femTotalsOf(row), userName: String(row.user_name ?? "") })),
 		byKind: byKind.rows.map((row) => ({ ...femTotalsOf(row), kind: String(row.kind ?? "") })),

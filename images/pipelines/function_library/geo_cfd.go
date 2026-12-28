@@ -51,7 +51,7 @@ type CfdLoadResult struct {
 }
 
 func (g *Geo) cfdCacheBase() string {
-	return fmt.Sprintf("org_data/org_%d/group_%d/digitalTwin_%d/cfd_cache/", g.node.GetOrgId(), g.node.GetGroupId(), g.node.GetDigitalTwinId())
+	return fmt.Sprintf("org_data/org_%s/group_%s/digitalTwin_%s/cfd_cache/", g.node.GetOrgId(), g.node.GetGroupId(), g.node.GetDigitalTwinId())
 }
 
 func (g *Geo) listBucket(ctx context.Context, prefix string) ([]string, error) {

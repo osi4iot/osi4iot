@@ -1,6 +1,7 @@
+import type { Id } from "../../types/id";
 export default interface IFloor {
-	id?: number;
-	buildingId: number;
+	id?: Id;
+	buildingId: Id;
 	buildingName?: string;
 	floorNumber: number;
 	// "Ground floor"; null: only its number

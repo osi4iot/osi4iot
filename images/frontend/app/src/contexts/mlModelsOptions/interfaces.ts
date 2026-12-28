@@ -4,13 +4,13 @@ export interface MlModelsDispatch {
 
 export interface MlModelsContextProps {
 	mlModelsOptionToShow: string;
-	mlModelIdToEdit: number;
+	mlModelIdToEdit: Id;
 	mlModelRowIndexToEdit: number;
 }
 
 export interface MlModelsActionPayload {
 	mlModelsOptionToShow: string;
-	mlModelIdToEdit: number;
+	mlModelIdToEdit: Id;
 	mlModelRowIndexToEdit: number;
 }
 
@@ -25,7 +25,7 @@ export interface IMlModelsOptionToShow {
 }
 
 export interface IMlModelIdToEdit {
-	mlModelIdToEdit: number;
+	mlModelIdToEdit: Id;
 }
 
 export interface IMlModelRowIndexToEdit {

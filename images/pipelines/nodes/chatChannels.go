@@ -53,7 +53,7 @@ func AskChatAsUserWithAttachments(fm common.Manager, dt *common.DigitalTwin, use
 	sim2llm := chatTopicSubject(fm, dt, "sim2llm")
 	llm2sim := chatTopicSubject(fm, dt, "llm2sim")
 	if sim2llm == "" || llm2sim == "" {
-		return fmt.Errorf("the digital twin %d has no sim2llm or llm2sim topic", dt.Id)
+		return fmt.Errorf("the digital twin %s has no sim2llm or llm2sim topic", dt.Id)
 	}
 	shownMsg := map[string]any{"transcription": text, "userName": userName, "via": via}
 	askedMsg := map[string]any{"message": text, "via": via}
