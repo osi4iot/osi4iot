@@ -935,3 +935,7 @@ versión 1: hay que instalar la plataforma de cero.
 
 CLI 2.0.94 (2026-12-28): admin_api 2.0.42 y frontend 2.0.60: al geolocalizar un asset vuelven a salir las plantas y los
 espacios de su grupo. Las demás imágenes son las de la 2.0.93.
+
+CLI 2.0.95 (2026-12-28): admin_api 2.0.43 y frontend 2.0.61, que van juntas: cuenta y organización de la sesión, «Select
+group» en Home y la caja del mapa (`docs/arquitectura_cuentas.md` §14.4). Las demás imágenes son las de la 2.0.94 y no hay
+que reinstalar la plataforma.
