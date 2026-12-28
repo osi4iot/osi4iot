@@ -388,12 +388,55 @@ VDI 3783: acierto (|P − O| ≤ 0,25 |O| o ≤ 0,05), FAC2 (entre la mitad y el
     a 0,66 en el conjunto, su correlación en 0 D y 1 D es menor que la del SST con la entrada actual y deja las
     velocidades un 13–20 % bajas: el sentido peligroso para el confort. **No se cambia el modelo de la plataforma.**
   - **El perfil de entrada es lento cerca del suelo**: a 2 m da 0,59 U_D y el túnel 0,67; con z0 = 0,02 m daría 0,67
-    (a 5 m, 0,80, como el túnel). Puede explicar parte de esas velocidades bajas: es lo siguiente que hay que probar.
+    (a 5 m, 0,80, como el túnel). Podía explicar parte de esas velocidades bajas: se prueba a continuación.
+- **Paso 2, el perfil de entrada del túnel** (2026-12-28): z0 = 0,02 m en la entrada en lugar de 0,08, con la misma k
+  (0,048 U_D²); lo demás, igual que arriba (acierto / FAC2 / r / media).
+
+  | Modelo | 0 D (medida 0,44) | 1 D (0,44) | 2 D (0,48) | Acierto medio (con z0 0,08) |
+  |---|---|---|---|---|
+  | RNG | 0,62 / 0,94 / 0,76 / 0,39 | 0,53 / 0,88 / 0,74 / 0,36 | 0,69 / 0,95 / 0,89 / 0,40 | 0,61 (0,61) |
+  | SST | 0,43 / 0,98 / 0,76 / 0,46 | 0,38 / 0,92 / 0,80 / 0,42 | 0,54 / 0,91 / 0,87 / 0,39 | 0,45 (0,53) |
+
+  **No era la causa**: el RNG no cambia (la media sube 0,01) y el SST empeora. La velocidad entre los edificios depende
+  poco del viento de entrada cerca del suelo. Ningún modelo estacionario probado llega a 0,66 en el conjunto: se pasa a
+  un cálculo no estacionario.
+- **Paso 3, un cálculo transitorio (LES)** (2026-12-28): pimpleFoam con el modelo WALE, celdas de 1 m entre los edificios
+  y de 2 m desde la entrada, 3600 s con pasos de 0,4 s (se descartan los primeros 600 s). Entra el viento medido en el
+  túnel (velocidad y turbulencia a 16 alturas) con turbulencia sintética; la turbulencia lateral y vertical y el
+  tamaño de los remolinos no están medidos: son supuestos. Entre 0,66 y 0,83 millones de celdas y unas 1–1,2 h por caso con
+  8 núcleos. Acierto / FAC2 / r / media, con las dos velocidades:
+
+  | Caso a 0° | Módulo de la velocidad media (como la prueba) | Velocidad escalar (la media de \|u\|) |
+  |---|---|---|
+  | 0 D (medida 0,44) | 0,78 / 0,90 / 0,92 / 0,40 | 0,62 / 0,99 / 0,95 / 0,53 |
+  | 1 D (0,44) | 0,74 / 0,89 / 0,87 / 0,39 | 0,46 / 1,00 / 0,94 / 0,55 |
+  | 2 D (0,48) | 0,75 / 0,93 / 0,89 / 0,42 | 0,52 / 1,00 / 0,94 / 0,59 |
+  | 1 D con 0,5 m junto al suelo | 0,70 / 0,95 / 0,86 / 0,44 | 0,22 / 1,00 / 0,92 / 0,58 |
+
+  - **Acierta mucho mejor el reparto del viento** que cualquier cálculo estacionario: r 0,92–0,95 con la velocidad
+    escalar (antes 0,72–0,89) y casi todos los puntos dentro del doble y la mitad.
+  - **Con el módulo de la velocidad media pasa de 0,66 en los tres casos**; el cálculo actual da ahí de 0,26 a 0,39.
+  - **Con la velocidad escalar, que es la que los datos dicen medir, no llega**: sale un 21–25 % alta, casi un desfase
+    fijo de +0,1 U_D, y con celdas más finas junto al suelo el exceso sube al 33 %. No es, por tanto, un error de malla.
+    La medida queda entre las dos velocidades en 251 de los 360 puntos.
+  - **Causas posibles, sin comprobar**: la rugosidad del suelo entre los cubos (0,01 m, elegida por nosotros), la
+    turbulencia lateral y vertical supuesta, y cómo responde el sensor del túnel a las rachas.
+  - **Conclusión**: es el mejor cálculo que tenemos y el que menos subestima el viento, pero **no está validado** mientras
+    no se explique ese exceso. Tampoco es independiente de la malla: la media en 1 D sube de 0,39 a 0,44 con la fina.
+- **La opción en fem_go_lib** (2026-12-28): `cases.method: "les"` (`cfd/les.go`), sin ella todo sigue igual y los casos
+  ya calculados valen. Entrada con el perfil de `roughness` y la turbulencia típica de una capa límite neutra; el viento
+  que devuelve es la velocidad media, y su k, la de las rachas calculadas. Las direcciones van una a una, con todos los
+  procesos en cada una. No admite terreno ni presiones. **No está en la plataforma**: ni el nodo FEM Runner ni el
+  fem_runner la ofrecen, y falta probar mpirun en la imagen `fem_runner_cfd`. Con 12 direcciones y un grupo como el del
+  ensayo serían unas 8–10 h de 8 núcleos.
+  **Comprobada con el caso 1 D a 0°** (`CFD_AIJ=C CFD_AIJ_C=1D:0 CFD_AIJ_METHOD=les CFD_CPUS=8 CFD_MEMORY=8g`; 0,53 M de
+  celdas, 42 min con 8 núcleos): acierto 0,69, FAC2 0,88, r 0,86, media 0,37 (medida 0,44), con el módulo de la
+  velocidad media. Algo por debajo del 0,74 del estudio, que entraba con el viento medido.
 - **Pendiente: mejorar el cálculo del caso C** (cálculos largos, de noche, uno a la vez), por este orden:
   1. Hecho (arriba). Falta llevar a la prueba la velocidad escalar y el promedio de las iteraciones.
-  2. Hecho (arriba). Falta el perfil de entrada del túnel (z0 = 0,02 m) con el RNG y el SST en los tres casos y, si
-     alguno mejora los tres, los vientos oblicuos y el caso H antes de cambiar la plataforma.
-  3. Un cálculo no estacionario (URANS o LES) promediado en el tiempo para las calles y las estelas, mucho más caro.
+  2. Hecho (arriba): ninguno mejora los tres casos.
+  3. Hecho (arriba). Falta explicar el exceso de la velocidad escalar (rugosidad del suelo entre los cubos y turbulencia
+     lateral), y probar el LES con los vientos oblicuos y el caso H.
   Objetivo: el acierto de la VDI 3783-9 (0,66), sin garantía de llegar.
 
 - **Sin validar**: los Cp (los ensayos miden velocidades, no presiones; solo se han contrastado con los valores típicos
