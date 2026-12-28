@@ -55,10 +55,7 @@ func PostgresService(
 				Target: "/var/lib/postgresql/data",
 			},
 		}).
-		WithResources(
-			svcResources.NanoCPUs,
-			svcResources.MemoryBytes,
-		).
+		WithAmounts(svcResources.Amounts).
 		WithPlacement(constraints).
 		WithModeReplicated(svcResources.ReplicasPtr).
 		WithNetworks([]swarm.NetworkAttachmentConfig{

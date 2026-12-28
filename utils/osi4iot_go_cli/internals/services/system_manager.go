@@ -100,10 +100,7 @@ func SystemManagerService(
 		WithSecrets(secrets).
 		WithMounts(mounts).
 		WithPlacement(placement).
-		WithResources(
-			svcResources.NanoCPUs,
-			svcResources.MemoryBytes,
-		).
+		WithAmounts(svcResources.Amounts).
 		WithHealthCheckOptions(
 			[]string{"CMD-SHELL", "curl -sf http://localhost:8090/health || exit 1"},
 			30*time.Second,

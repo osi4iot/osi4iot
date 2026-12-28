@@ -76,12 +76,7 @@ func Pgadmin4Service(
 				Target: "/var/lib/pgadmin",
 			},
 		}).
-		WithBurstableResources(
-			svcResources.NanoCPUs,
-			svcResources.MemoryBytes,
-			svcResources.NanoCPUs*4,
-			svcResources.MemoryBytes*4,
-		).
+		WithAmounts(svcResources.Amounts).
 		WithPlacement(constraints).
 		WithModeReplicated(svcResources.ReplicasPtr).
 		WithNetworks([]swarm.NetworkAttachmentConfig{

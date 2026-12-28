@@ -73,10 +73,7 @@ func TimescaledbService(
 				Target: "/var/lib/postgresql_wal",
 			},
 		}).
-		WithResources(
-			svcResources.NanoCPUs,
-			svcResources.MemoryBytes,
-		).
+		WithAmounts(svcResources.Amounts).
 		WithPorts(ports).
 		WithPlacement(constraints).
 		WithModeReplicated(svcResources.ReplicasPtr).

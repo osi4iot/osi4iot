@@ -11,7 +11,6 @@ import (
 	"github.com/docker/docker/api/types/swarm"
 
 	"github.com/osi4iot/osi4iot/utils/osi4iot/internals/resources"
-	"github.com/osi4iot/osi4iot/utils/osi4iot/internals/services"
 	pt "github.com/osi4iot/osi4iot/utils/osi4iot/internals/types"
 	"github.com/osi4iot/osi4iot/utils/osi4iot/internals/utils"
 )
@@ -46,18 +45,10 @@ func changedServiceData(svc pt.ServiceData, change ServiceResourcesChange) (pt.S
 }
 
 // resourcesOf is what the state file gives a service, as an update.
-func resourcesOf(pd *pt.PlatformData, entry string) *ResourcesUpdateConfig {
-	cpu, memory := resources.GetNanoCPU(pd, entry), resources.GetMemoryBytes(pd, entry)
-	reservedCPU, reservedMemory := cpu, memory
-	if entry == "pipelines" {
-		// it reserves less than its configured values (see services.PipelinesReservations)
-		reservedCPU, reservedMemory = services.PipelinesReservations(cpu, memory)
-	}
+func resourcesOf(a resources.Amounts) *ResourcesUpdateConfig {
 	return &ResourcesUpdateConfig{
-		CPULimit:          resources.GetCPULimit(pd, entry),
-		CPUReservation:    reservedCPU,
-		MemoryLimit:       memory,
-		MemoryReservation: reservedMemory,
+		All:      true,
+		CPULimit: a.CPULimit, CPUReservation: a.ReservedCPU, MemoryLimit: a.MemoryLimit, MemoryReservation: a.ReservedMemory,
 	}
 }
 
@@ -108,7 +99,7 @@ func UpdateSwarmServiceResources(pd *pt.PlatformData, dc *pt.DockerClient, entry
 	pd.PlatformInfo.ServicesData[idx] = after
 	warnings := ""
 	for i := range targets {
-		result, err := ServiceUpdate(pd, dc, &targets[i], targets[i].Spec.Name, ServiceUpdateOptions{Resources: resourcesOf(pd, entry)})
+		result, err := ServiceUpdate(pd, dc, &targets[i], targets[i].Spec.Name, ServiceUpdateOptions{Resources: resourcesOf(resources.AmountsFor(pd, entry))})
 		if err != nil {
 			pd.PlatformInfo.ServicesData[idx] = before
 			return "", fmt.Errorf("error updating the resources of %s: %w", targets[i].Spec.Name, err)
@@ -121,45 +112,43 @@ func UpdateSwarmServiceResources(pd *pt.PlatformData, dc *pt.DockerClient, entry
 	return warnings, nil
 }
 
-// CPULimitChange is a running service whose CPU limit is not the one the platform gives it now.
-type CPULimitChange struct {
-	Service swarm.Service
-	From    int64 // nanocpus; 0: without limit
-	To      int64
+// ResourcesChange is a running service whose resources are not those the platform gives it now.
+type ResourcesChange struct {
+	Service  swarm.Service
+	From, To resources.Amounts
 }
 
-// PlanCPULimits looks for the running services whose CPU limit is not that of the state file: those created before the
-// limits were above the reservations, or on nodes of another size.
-func PlanCPULimits(pd *pt.PlatformData, dc *pt.DockerClient) ([]CPULimitChange, error) {
-	var changes []CPULimitChange
-	for _, entry := range resources.BurstServices() {
-		if _, _, err := utils.FindServiceDataByName(pd, entry); err != nil {
-			continue // (this platform does not have it)
-		}
+// PlanResources looks for the running services whose resources are not those of the state file: those created with an
+// earlier CLI, or on nodes of another size.
+func PlanResources(pd *pt.PlatformData, dc *pt.DockerClient) ([]ResourcesChange, error) {
+	var changes []ResourcesChange
+	for _, entry := range resources.ManagedServices(pd) {
 		running, err := platformServicesOf(dc, entry)
 		if err != nil {
 			return nil, err
 		}
-		limit := resources.GetCPULimit(pd, entry)
+		to := resources.AmountsFor(pd, entry)
 		for _, svc := range running {
-			if now := cpuLimitOf(svc.Spec.TaskTemplate.Resources); now != limit {
-				changes = append(changes, CPULimitChange{Service: svc, From: now, To: limit})
+			if from := amountsOf(svc.Spec.TaskTemplate.Resources); from != to {
+				changes = append(changes, ResourcesChange{Service: svc, From: from, To: to})
 			}
 		}
 	}
 	return changes, nil
 }
 
-func cpuLimitOf(r *swarm.ResourceRequirements) int64 {
-	if r == nil || r.Limits == nil {
-		return 0
+func amountsOf(r *swarm.ResourceRequirements) (a resources.Amounts) {
+	if r != nil && r.Limits != nil {
+		a.CPULimit, a.MemoryLimit = r.Limits.NanoCPUs, r.Limits.MemoryBytes
 	}
-	return r.Limits.NanoCPUs
+	if r != nil && r.Reservations != nil {
+		a.ReservedCPU, a.ReservedMemory = r.Reservations.NanoCPUs, r.Reservations.MemoryBytes
+	}
+	return a
 }
 
-// ApplyCPULimit changes only the CPU limit of a running service, and waits for its update.
-func ApplyCPULimit(pd *pt.PlatformData, dc *pt.DockerClient, change CPULimitChange) (string, error) {
-	result, err := ServiceUpdate(pd, dc, &change.Service, change.Service.Spec.Name,
-		ServiceUpdateOptions{Resources: &ResourcesUpdateConfig{CPULimit: change.To}})
+// ApplyResources changes the resources of a running service, and waits for its update.
+func ApplyResources(pd *pt.PlatformData, dc *pt.DockerClient, change ResourcesChange) (string, error) {
+	result, err := ServiceUpdate(pd, dc, &change.Service, change.Service.Spec.Name, ServiceUpdateOptions{Resources: resourcesOf(change.To)})
 	return result.Warnings, err
 }

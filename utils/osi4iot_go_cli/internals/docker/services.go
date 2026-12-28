@@ -82,6 +82,7 @@ type ConfigUpdateConfig struct {
 
 // ResourcesConfig contains the resource configuration for the service
 type ResourcesUpdateConfig struct {
+	All               bool  // sets the four of them: without it, those that are 0 stay as they are
 	CPULimit          int64 // CPU limit in nanocpus (1 CPU = 1000000000)
 	CPUReservation    int64 // CPU reservation in nanocpus
 	MemoryLimit       int64 // Memory limit in bytes
@@ -265,7 +266,21 @@ func ServiceUpdate(
 	}
 
 	// 4. Resources
-	if options.Resources != nil {
+	if options.Resources != nil && options.Resources.All {
+		r := options.Resources
+		if service.Spec.TaskTemplate.Resources == nil {
+			service.Spec.TaskTemplate.Resources = &swarm.ResourceRequirements{}
+		}
+		spec := service.Spec.TaskTemplate.Resources
+		if spec.Limits == nil {
+			spec.Limits = &swarm.Limit{}
+		}
+		if spec.Reservations == nil {
+			spec.Reservations = &swarm.Resources{}
+		}
+		spec.Limits.NanoCPUs, spec.Limits.MemoryBytes = r.CPULimit, r.MemoryLimit
+		spec.Reservations.NanoCPUs, spec.Reservations.MemoryBytes = r.CPUReservation, r.MemoryReservation
+	} else if options.Resources != nil {
 		if service.Spec.TaskTemplate.Resources == nil {
 			service.Spec.TaskTemplate.Resources = &swarm.ResourceRequirements{}
 		}
@@ -1311,12 +1326,8 @@ func CreateNatsService(pd *pt.PlatformData, dc *pt.DockerClient, replica int, nu
 	sd.Volumes[volumeName] = *natsVolume
 
 	replicasValue := uint64(1)
-	natsSvcResources := resources.SvcResources{
-		MemoryBytes: resources.GetMemoryBytes(pd, "nats"),
-		NanoCPUs:    resources.GetNanoCPU(pd, "nats"),
-		CPULimit:    resources.GetCPULimit(pd, "nats"),
-		ReplicasPtr: &replicasValue,
-	}
+	natsSvcResources := resources.For(pd, "nats")
+	natsSvcResources.ReplicasPtr = &replicasValue
 	nodeRoleNumMap := resources.GetNodeRoleNumMap(pd)
 
 	natsService := services.NatsService(

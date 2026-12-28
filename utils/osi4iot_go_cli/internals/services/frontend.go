@@ -60,12 +60,7 @@ func FrontendService(
 		WithImage(image).
 		WithAnnotationsLabels(annotationsLabels).
 		WithConfigs(configs).
-		WithBurstableResources(
-			svcResources.NanoCPUs,
-			svcResources.MemoryBytes,
-			svcResources.LimitCPUs(),
-			svcResources.MemoryBytes,
-		).
+		WithAmounts(svcResources.Amounts).
 		WithPlacement(constraints).
 		WithModeReplicated(svcResources.ReplicasPtr).
 		WithNetworks([]swarm.NetworkAttachmentConfig{

@@ -1,6 +1,7 @@
 package resources
 
 import (
+	"slices"
 	"testing"
 
 	pt "github.com/osi4iot/osi4iot/utils/osi4iot/internals/types"
@@ -39,12 +40,10 @@ func TestGetCPULimit(t *testing.T) {
 			t.Errorf("%s: %s has a limit of %v CPUs, not %v", c.name, c.service, float64(got)/1e9, c.want)
 		}
 	}
-	if len(BurstServices()) != len(burstCPUs) {
-		t.Error("BurstServices does not name every service of burstCPUs")
-	}
-	for _, service := range BurstServices() {
-		if burstCPUs[service] == 0 {
-			t.Errorf("%s has no peak in burstCPUs", service)
+	managed := ManagedServices(&pt.PlatformData{})
+	for service := range burstCPUs {
+		if !slices.Contains(managed, service) {
+			t.Errorf("--apply does not change %s", service)
 		}
 	}
 }

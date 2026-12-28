@@ -140,12 +140,7 @@ func NatsService(
 				Target: "/data/nats",
 			},
 		}).
-		WithBurstableResources(
-			svcResources.NanoCPUs,
-			svcResources.MemoryBytes,
-			svcResources.LimitCPUs(),
-			svcResources.MemoryBytes,
-		).
+		WithAmounts(svcResources.Amounts).
 		WithPlacement(constraints).
 		WithStopSignal("SIGUSR2").
 		WithStopGracePeriod(3*time.Minute).

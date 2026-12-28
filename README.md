@@ -50,6 +50,7 @@ The OSI4IOT platform is a web-based IOT platform for monitoring in real time ind
 ### Requirements
 
 In order to have the OSI4IOT platform running correctly, the following requirements must be met:
+-	A machine with at least 4 CPUs, 8 GB of RAM and some 40 GB of disk, for a platform on a single node. The optional services of calculation need more: `fem_runner` reserves 4 CPUs and 8 GB, and `fem_runner_cfd` 8 CPUs and 16 GB; better on nodes of their own (role `FEM worker`).
 -	Docker installed on every machine of the platform. Please read: [![Link:Docker](https://img.shields.io/badge/Docker-Manual-blue?style=flat&logo=GitBook&logoColor=blue&link=LINK)](./docs/docker.md).
     -	The `osi4iot` CLI joins the machines into a Docker Swarm itself; there is nothing to set up by hand.
 -	For a cluster deployment, SSH access to every machine from the one running the CLI:
@@ -115,7 +116,7 @@ Every platform lives in its own directory, which holds its state file (`osi4iot_
 
 It works from 40 x 12 characters. In consoles without the signs it draws it uses only ASCII (`OSI4IOT_ASCII=1` forces it), and `NO_COLOR=1` removes the colours.
 
-Every service starts with 0.25 CPU reserved and 500 MB (it may use more CPU at its peaks: see [the CPU limits](#cpu-limits)), and `pipelines` with one instance: `osi4iot service resources SERVICE=CPU-MEM` and `osi4iot service scale SERVICE=REPLICAS` change them afterwards. The map of the home page shows the whole world until there are sites.
+Most services start with a size of 0.25 CPU and 500 MB (see [what they reserve and their limits](#cpu-limits)), and `pipelines` with one instance: `osi4iot service resources SERVICE=CPU-MEM` and `osi4iot service scale SERVICE=REPLICAS` change them afterwards. The map of the home page shows the whole world until there are sites.
 
 A new platform has its **main account**, only with the main organization, its default group and the asset *System monitoring*: no sites. The customers, with their sites and organizations, are the other accounts: see [Accounts](#accounts).
 
@@ -290,7 +291,7 @@ For each instance it shows the Swarm task and the service's own view: NATS route
     osi4iot service rebalance garage
     osi4iot service resources admin_api=0.50CPU-1000Mb
     osi4iot service resources admin_api=0.50CPU-1000Mb --cpu-limit 2   # its CPU limit by hand (0: the platform's own)
-    osi4iot service resources --apply             # give the running services the CPU limits of this version of the CLI
+    osi4iot service resources --apply             # give the running services the resources of this version of the CLI
     osi4iot service image admin_api=ghcr.io/osi4iot/admin_api_nats:1.3.0
     osi4iot service gpu_mode                      # show how pipelines uses the GPU nodes
     osi4iot service gpu_mode gpu_only             # auto | gpu_only | off (see GPU nodes)
@@ -299,9 +300,9 @@ For each instance it shows the Swarm task and the service's own view: NATS route
     osi4iot service fem_pool add acme --replicas 4  # an exclusive pool of fem_runner (add | set | remove; no argument lists them)
     osi4iot service fem_cfd on                    # the wind around buildings with OpenFOAM, fem_runner_cfd (on | off; --max-seconds N)
 
-`service resources` sets the memory of a service, both its limit and its reservation, and the CPU it reserves. `pipelines` reserves half of both, so that its memory limit can cover the peaks (a model warming up on CUDA, a FEM results conversion) without reserving them permanently.
+`service resources` sets the size of a service: the CPU and memory it reserves, and its memory limit. With its default size, a service reserves only what it really uses (`admin_api`, for instance, 0.15 CPU and 200 MB; the list is `realUse` in `internals/resources/amounts.go`): the whole platform on a node, without the optional services, reserves some 1.3 CPUs and 2.4 GB. `pipelines` reserves half of both, so that its memory limit can cover the peaks (a model warming up on CUDA, a FEM results conversion) without reserving them permanently.
 
-<a name="cpu-limits"></a>**CPU limits.** The services everything goes through may use more CPU than they reserve, for the tenths of a second in which they need it: `haproxy_patroni`, `auth_callout`, `frontend` and `traefik` up to 0.5 CPU; `admin_api`, `nats` and `garage` up to 1; `pipelines` up to 4. None of them passes a quarter of the CPUs of the smallest node where it may run, nor goes below what is configured. When all the CPUs of a node are in use, Linux shares them equally among the containers that ask for them. The other services have their reservation as limit (`fem_runner` calculates with all its CPUs), and the databases of Patroni have none. A platform deployed with a CLI earlier than 2.0.96 gets these limits with `osi4iot service resources --apply`, which restarts those services one at a time. `CORES=4 utils/test_platform/run.sh load` measures them under load, on containers that share that number of CPUs.
+<a name="cpu-limits"></a>**CPU limits.** The services everything goes through may use more CPU than they reserve, for the tenths of a second in which they need it: `haproxy_patroni`, `auth_callout`, `frontend` and `traefik` up to 0.5 CPU; `admin_api`, `nats` and `garage` up to 1; `pipelines` up to 4. None of them passes a quarter of the CPUs of the smallest node where it may run, nor goes below what is configured. When all the CPUs of a node are in use, Linux shares them equally among the containers that ask for them. The other services have their size as limit (`fem_runner` calculates with all its CPUs). The databases reserve their size and have no limits, neither of CPU nor of memory. A platform deployed with a CLI earlier than 2.0.97 gets these reservations and limits with `osi4iot service resources --apply`, which restarts those services one at a time, the databases too. `CORES=4 utils/test_platform/run.sh load` measures them under load, on containers that share that number of CPUs.
 
 `service image pipelines=...` keeps the version you give and deploys its CPU or GPU flavor (`pipelines:X` / `pipelines:X-gpu`) as the GPU mode requires.
 

@@ -73,12 +73,7 @@ func AuthCalloutService(
 			),
 		}).
 		WithSecrets(natSecret).
-		WithBurstableResources(
-			svcResources.NanoCPUs,
-			svcResources.MemoryBytes,
-			svcResources.LimitCPUs(),
-			svcResources.MemoryBytes,
-		).
+		WithAmounts(svcResources.Amounts).
 		WithPlacement(constraints).
 		WithModeReplicated(svcResources.ReplicasPtr).
 		WithPorts([]swarm.PortConfig{

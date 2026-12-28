@@ -152,12 +152,7 @@ func GarageService(
 			15*time.Second, 10*time.Second, 30*time.Second, 5,
 		).
 		WithHealthCheckStartInterval(60*time.Second, 2*time.Second).
-		WithBurstableResources(
-			svcResources.NanoCPUs,
-			svcResources.MemoryBytes,
-			svcResources.LimitCPUs(),
-			svcResources.MemoryBytes,
-		).
+		WithAmounts(svcResources.Amounts).
 		WithDNSRoundRobin().
 		WithPorts(ports).
 		WithPlacement([]string{"node.labels." + utils.GarageInstanceLabel(inst.ID) + "==true"}).

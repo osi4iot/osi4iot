@@ -202,6 +202,11 @@ func (b *ServiceBuilder) WithBurstableResources(reservedCPUs, reservedMem, limit
 	return b
 }
 
+// WithAmounts sets the reservations and limits of a service of the platform (resources.AmountsFor).
+func (b *ServiceBuilder) WithAmounts(a resources.Amounts) *ServiceBuilder {
+	return b.WithBurstableResources(a.ReservedCPU, a.ReservedMemory, a.CPULimit, a.MemoryLimit)
+}
+
 // WithMode sets the service mode.
 func (b *ServiceBuilder) WithMode(mode swarm.ServiceMode) *ServiceBuilder {
 	b.svc.Mode = mode
@@ -454,8 +459,8 @@ func GenerateServices(pd *pt.PlatformData, sd pt.SwarmData) map[string]pt.Servic
 
 	if pd.PlatformInfo.UsePatroniTool {
 		services["haproxy_patroni"] = HaproxyPatroniService(pd, sd, svcResourcesMap["haproxy_patroni"])
-		maps.Copy(services, PatroniAdminServices(pd, sd, svcResourcesMap["patroni_admin"]))
-		maps.Copy(services, PatroniMetricsServices(pd, sd, svcResourcesMap["patroni_metrics"]))
+		maps.Copy(services, PatroniAdminServices(pd, sd))
+		maps.Copy(services, PatroniMetricsServices(pd, sd))
 	} else {
 		services["postgres"] = PostgresService(pd, sd, svcResourcesMap["postgres"], nodeRoleNumMap)
 		services["timescaledb"] = TimescaledbService(pd, sd, svcResourcesMap["timescaledb"], nodeRoleNumMap)

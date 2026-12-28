@@ -9,12 +9,19 @@ import (
 type SvcResources struct {
 	MemoryBytes int64
 	NanoCPUs    int64
-	CPULimit    int64 // see GetCPULimit; below NanoCPUs (0, say) it is NanoCPUs
 	ReplicasPtr *uint64
+	Amounts     // what it reserves and may use, from its size (MemoryBytes and NanoCPUs)
 }
 
-// LimitCPUs is the most the service may use, in nanocpus.
-func (r SvcResources) LimitCPUs() int64 { return max(r.CPULimit, r.NanoCPUs) }
+// For returns the resources of a service, by its name in SERVICES_DATA.
+func For(pd *pt.PlatformData, service string) SvcResources {
+	return SvcResources{
+		MemoryBytes: GetMemoryBytes(pd, service),
+		NanoCPUs:    GetNanoCPU(pd, service),
+		ReplicasPtr: getServiceReplicasPtr(pd, service),
+		Amounts:     AmountsFor(pd, service),
+	}
+}
 
 func GetNodeRoleNumMap(platformData *pt.PlatformData) map[string]int {
 	roleNumMap := make(map[string]int)
@@ -106,13 +113,7 @@ func NewSvcResourcesMap(pd *pt.PlatformData) map[string]SvcResources {
 	}
 
 	for _, svcName := range serviceList {
-		svcResources := SvcResources{
-			MemoryBytes: GetMemoryBytes(pd, svcName),
-			NanoCPUs:    GetNanoCPU(pd, svcName),
-			CPULimit:    GetCPULimit(pd, svcName),
-			ReplicasPtr: getServiceReplicasPtr(pd, svcName),
-		}
-		svcResourcesMap[svcName] = svcResources
+		svcResourcesMap[svcName] = For(pd, svcName)
 	}
 
 	return svcResourcesMap

@@ -530,18 +530,22 @@ Where:
   CPU      is expressed in cores (e.g. 0.50)
   MEM      is expressed in megabytes (e.g. 1000Mb)
 
-The memory is both the limit and the reservation. The CPU is what the
-service reserves: the ones everything goes through (haproxy_patroni,
-auth_callout, frontend, traefik, admin_api, nats, garage, pipelines) may
-use more at their peaks, up to a quarter of the CPUs of the smallest
-node where they may run. --cpu-limit sets that limit by hand.
+The service reserves them, and the memory is also its limit. The ones
+everything goes through (haproxy_patroni, auth_callout, frontend,
+traefik, admin_api, nats, garage, pipelines) may use more CPU at their
+peaks, up to a quarter of the CPUs of the smallest node where they may
+run. --cpu-limit sets that limit by hand. The databases have no limits.
+
+With its default size (0.25CPU-500Mb for most of them), a service
+reserves only what it really uses.
 
 pipelines reserves half of both: an ONNX model on CUDA needs a few GB of
 memory when it warms up, so its limit has to be generous, and reserving
 all of it would take most of a GPU node.
 
---apply gives the running services the CPU limits of this version of the
-CLI, for a platform deployed with an earlier one. Each service restarts.
+--apply gives the running services the resources of this version of the
+CLI, for a platform deployed with an earlier one. Each one restarts, the
+databases too.
 'osi4iot node resources' shows what the nodes have left.
 
 Examples:
@@ -562,7 +566,7 @@ Examples:
 				exitWithError("--cpu-limit goes with SERVICE=CPU-MEM, not with --apply")
 			}
 			yes, _ := cmd.Flags().GetBool("yes")
-			applyCPULimits(yes)
+			applyResources(yes)
 			return
 		}
 		svcPairStr := args[0]

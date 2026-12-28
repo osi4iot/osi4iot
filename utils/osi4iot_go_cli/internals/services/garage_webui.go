@@ -82,10 +82,7 @@ func GarageWebUIService(
 			30*time.Second, 5*time.Second, 15*time.Second, 3,
 		).
 		WithHealthCheckStartInterval(15*time.Second, 2*time.Second).
-		WithResources(
-			svcResources.NanoCPUs,
-			svcResources.MemoryBytes,
-		).
+		WithAmounts(svcResources.Amounts).
 		WithPlacement([]string{"node.role==manager"}).
 		WithModeReplicated(svcResources.ReplicasPtr).
 		WithNetworks([]swarm.NetworkAttachmentConfig{

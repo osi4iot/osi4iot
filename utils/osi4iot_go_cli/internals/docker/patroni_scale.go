@@ -45,8 +45,7 @@ import (
 // patroni_admin and patroni_metrics families, so the scaling logic itself
 // (ScalePatroniFamily) is written once and shared between them.
 type patroniFamily struct {
-	// ServiceKey is used for resources.GetMemoryBytes/GetNanoCPU and for
-	// waitUntilAllContainersAreHealthy's serviceType argument.
+	// ServiceKey is used for waitUntilAllContainersAreHealthy's serviceType argument.
 	ServiceKey string
 	// NamePrefix is the swarm service name prefix: "patroni_admin" ->
 	// patroni_admin1, patroni_admin2, ...
@@ -289,11 +288,11 @@ func createPatroniNode(pd *pt.PlatformData, dc *pt.DockerClient, family patroniF
 	sd.Volumes = newVolumes
 
 	replicasValue := uint64(1)
-	svcResources := resources.SvcResources{
-		MemoryBytes: resources.GetMemoryBytes(pd, family.ServiceKey),
-		NanoCPUs:    resources.GetNanoCPU(pd, family.ServiceKey),
-		ReplicasPtr: &replicasValue,
-	}
+	// Those of the first node, as its entry of SERVICES_DATA below. (There
+	// is none for family.ServiceKey: asking for it gave the new replicas
+	// limits of 0.25 CPU and 500 MB, which the first ones do not have.)
+	svcResources := resources.For(pd, family.NamePrefix+"1")
+	svcResources.ReplicasPtr = &replicasValue
 
 	svc := family.BuildNode(replica, pd, sd, svcResources)
 
@@ -341,6 +340,7 @@ func addPatroniNodeServiceData(pd *pt.PlatformData, family patroniFamily, replic
 		Replicas:    1,
 		Cpu:         sibling.Cpu,
 		Memory:      sibling.Memory,
+		CpuLimit:    sibling.CpuLimit,
 	})
 	return nil
 }

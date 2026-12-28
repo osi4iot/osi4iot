@@ -34,7 +34,6 @@ func PipelinesService(
 	}
 
 	gpu := PipelinesGPUSpecFor(pd, nodeRoleNumMaps)
-	reservedCPUs, reservedMem := PipelinesReservations(svcResources.NanoCPUs, svcResources.MemoryBytes)
 
 	env := []string{"REPLICA={{.Task.Slot}}"}
 	env = append(env, gpu.Env...)
@@ -71,12 +70,7 @@ func PipelinesService(
 		// cache of the bucket, rebuilt by each task in its own container
 		// filesystem. A task can then move to any node — the GPU node, say
 		// — without dragging a volume along or finding an empty one there.
-		WithBurstableResources(
-			reservedCPUs,
-			reservedMem,
-			svcResources.LimitCPUs(),
-			svcResources.MemoryBytes,
-		).
+		WithAmounts(svcResources.Amounts).
 		WithPlacement(gpu.Constraints).
 		WithPlacementPreferences(gpu.Spread).
 		WithUpdateOrder(gpu.UpdateOrder).
@@ -96,24 +90,6 @@ var pipelinesGPUEnvKeys = []string{
 	"NVIDIA_VISIBLE_DEVICES",
 	"NVIDIA_DRIVER_CAPABILITIES",
 	"ORT_EXECUTION_PROVIDER",
-}
-
-// pipelinesReservationPercent is how much of its configured CPU and
-// memory pipelines reserves. The configured values are the LIMITS, the
-// hard cgroup cap: an ONNX model on CUDA needs a few GB of host memory
-// when the session warms up, and a limit sized for steady state gets the
-// container OOM-killed then. Reserving the full limit as well, as other
-// services do, made pipelines claim most of a GPU node for nothing and,
-// with a second task during a rolling update, not fit at all
-// ("insufficient resources"). The CPU limit is above the configured
-// value at its peaks: resources.GetCPULimit.
-const pipelinesReservationPercent = 50
-
-// PipelinesReservations returns what pipelines reserves for the given
-// limits (nanoCPUs, bytes). Used both when the service is built and by
-// 'osi4iot service resources pipelines=...', so the two agree.
-func PipelinesReservations(limitCPUs, limitMem int64) (cpus, mem int64) {
-	return limitCPUs * pipelinesReservationPercent / 100, limitMem * pipelinesReservationPercent / 100
 }
 
 // PipelinesGPUSpec is the GPU-dependent part of the pipelines service.
@@ -222,13 +198,13 @@ func PipelinesGPUSpecFor(pd *pt.PlatformData, nodeRoleNumMaps map[string]int) Pi
 	// controller keeps it so as they go down and come up.
 	s.Labels = map[string]string{}
 	if HasPipelinesWorkers(pd) {
-		reservedCPUs, reservedMem := PipelinesReservations(resources.GetNanoCPU(pd, "pipelines"), resources.GetMemoryBytes(pd, "pipelines"))
+		amounts := resources.AmountsFor(pd, "pipelines")
 		placement := DecidePipelinesPlacement(PipelinesPlacementInput{
 			GPUMode:             mode,
 			Workers:             pipelinesWorkersUp(pd),
 			Replicas:            utils.GetServiceReplicas(pd, "pipelines"),
-			ReservedNanoCPUs:    reservedCPUs,
-			ReservedMemoryBytes: reservedMem,
+			ReservedNanoCPUs:    amounts.ReservedCPU,
+			ReservedMemoryBytes: amounts.ReservedMemory,
 			UsesGPU:             s.UsesGPU,
 		})
 		s.Constraints = placement.Constraints

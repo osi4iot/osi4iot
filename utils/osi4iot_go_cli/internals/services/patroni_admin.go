@@ -82,10 +82,7 @@ func patroniAdminNode(
 				Target: "/data",
 			},
 		}).
-		WithResources(
-			svcResources.NanoCPUs,
-			svcResources.MemoryBytes,
-		).
+		WithAmounts(svcResources.Amounts).
 		WithPlacement(patroniAdminPlacement(replica, pd)).
 		WithHealthCheckOptions(
 			[]string{
@@ -126,7 +123,6 @@ func PatroniAdminNodeService(
 func PatroniAdminServices(
 	pd *pt.PlatformData,
 	sd pt.SwarmData,
-	svcResources resources.SvcResources,
 ) map[string]pt.Service {
 	n := pd.PlatformInfo.NumPatroniAdminNodes
 	if n == 0 {
@@ -134,7 +130,7 @@ func PatroniAdminServices(
 	}
 	svcs := make(map[string]pt.Service, n)
 	for i := 1; i <= n; i++ {
-		svc := patroniAdminNode(i, pd, sd, svcResources)
+		svc := patroniAdminNode(i, pd, sd, resources.For(pd, fmt.Sprintf("patroni_admin%d", i)))
 		svcs[svc.Name] = svc
 	}
 	return svcs

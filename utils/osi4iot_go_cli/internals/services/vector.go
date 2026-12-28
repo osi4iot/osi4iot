@@ -153,10 +153,7 @@ func VectorService(
 				Target: "/var/lib/vector",
 			},
 		}).
-		WithResources(
-			svcResources.NanoCPUs,
-			svcResources.MemoryBytes,
-		).
+		WithAmounts(svcResources.Amounts).
 		WithModeGlobal().
 		WithStatefulUpdateConfig(30 * time.Second).
 		WithNetworks([]swarm.NetworkAttachmentConfig{

@@ -53,12 +53,7 @@ func HaproxyPatroniService(
 	return NewService("haproxy_patroni", pd, sd).
 		WithImage(image).
 		WithConfigs(configs).
-		WithBurstableResources(
-			svcResources.NanoCPUs,
-			svcResources.MemoryBytes,
-			svcResources.LimitCPUs(),
-			svcResources.MemoryBytes,
-		).
+		WithAmounts(svcResources.Amounts).
 		WithPlacement([]string{
 			"node.role==manager",
 		}).

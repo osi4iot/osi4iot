@@ -84,10 +84,7 @@ func patroniMetricsNode(
 				Target: "/data",
 			},
 		}).
-		WithResources(
-			svcResources.NanoCPUs,
-			svcResources.MemoryBytes,
-		).
+		WithAmounts(svcResources.Amounts).
 		WithPlacement(patroniMetricsPlacement(replica, pd)).
 		WithHealthCheckOptions(
 			[]string{
@@ -129,7 +126,6 @@ func PatroniMetricsNodeService(
 func PatroniMetricsServices(
 	pd *pt.PlatformData,
 	sd pt.SwarmData,
-	svcResources resources.SvcResources,
 ) map[string]pt.Service {
 	n := pd.PlatformInfo.NumPatroniMetricsNodes
 	if n == 0 {
@@ -137,7 +133,7 @@ func PatroniMetricsServices(
 	}
 	svcs := make(map[string]pt.Service, n)
 	for i := 1; i <= n; i++ {
-		svc := patroniMetricsNode(i, pd, sd, svcResources)
+		svc := patroniMetricsNode(i, pd, sd, resources.For(pd, fmt.Sprintf("patroni_metrics%d", i)))
 		svcs[svc.Name] = svc
 	}
 	return svcs

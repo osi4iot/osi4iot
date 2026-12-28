@@ -9,7 +9,7 @@ import (
 
 // CPU limits above the reservations.
 //
-// The CPU of a service (ServiceData.Cpu) is what it reserves: what Swarm counts to choose a node. As its limit too, it
+// The CPU of a service (ServiceData.Cpu) was both its reservation and its limit. As a limit it
 // slowed down services that are idle nearly always and need more for some tenths of a second, on a node with free CPUs:
 // HAProxy and auth_callout, with 0.06 CPU, took 750 ms for 50 ms of work.
 //
@@ -17,7 +17,7 @@ import (
 // their reservations. The limits stop many services from asking for too much at once, so none of these passes a quarter
 // of the smallest node where it may run.
 
-// burstCPUs is how much each service may use at its peaks. Those that are not here have their reservation as limit:
+// burstCPUs is how much each service may use at its peaks. Those that are not here have their size as limit:
 // fem_runner calculates with all its CPUs, so its size is a decision about capacity.
 var burstCPUs = map[string]float64{
 	"haproxy_patroni": 0.5,
@@ -27,12 +27,16 @@ var burstCPUs = map[string]float64{
 	"admin_api":       1,
 	"nats":            1,
 	"garage":          1,
-	"pipelines":       4, // (it reserves half of its configured CPU: services.PipelinesReservations)
+	"pipelines":       4, //
 }
 
-// BurstServices are the services whose CPU limit is above their reservation, those everything goes through last.
-func BurstServices() []string {
-	return []string{"frontend", "admin_api", "pipelines", "auth_callout", "garage", "nats", "haproxy_patroni", "traefik"}
+func cpuLimitByHand(pd *pt.PlatformData, service string) bool {
+	for _, svc := range pd.PlatformInfo.ServicesData {
+		if svc.ServiceName == service {
+			return svc.CpuLimit != ""
+		}
+	}
+	return false
 }
 
 // GetCPULimit returns the CPU limit of a service, in nanocpus: the one set by hand ('service resources --cpu-limit'),
