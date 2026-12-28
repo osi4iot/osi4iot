@@ -963,3 +963,6 @@ imágenes son las de la 2.0.101.
 
 CLI 2.0.103 (2026-12-28): pipelines 2.0.43, que vuelve a hacer los mapas base de las cuentas (sus ids son uuid). Las demás
 imágenes son las de la 2.0.102.
+
+CLI 2.0.104 (2026-12-28): frontend 2.0.65 (el marcador de un sensor lo sigue cuando `customAnimation` lo mueve). Las demás
+imágenes son las de la 2.0.103.
