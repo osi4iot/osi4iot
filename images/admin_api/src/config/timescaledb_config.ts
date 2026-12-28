@@ -1,5 +1,6 @@
 import { Pool, PoolConfig, QueryResult, QueryResultRow } from 'pg';
 import process_env from './api_config';
+import { READ_LIMITS, TRANSACTION_LIMITS } from './dbconfig';
 import { logger } from './winston';
 
 // No setTypeParser calls here. They are global to the `pg` module rather
@@ -9,10 +10,9 @@ import { logger } from './winston';
 // which they never did.
 
 // ── shared connection settings ───────────────────────────────
-// max and port deliberately left out of the base: both pools override
-// them, and carrying a `max: 20` here alongside the read pool's `max: 10`
-// made the effective budget hard to read at a glance.
+// (max and port are those of each pool)
 const baseTimescaledbConfig: PoolConfig = {
+	...TRANSACTION_LIMITS,
 	user: process_env.TIMESCALE_USER,
 	host: process_env.TIMESCALE_HOST,
 	password: process_env.TIMESCALE_PASSWORD,
@@ -31,10 +31,13 @@ const readPort = parseInt(
 	10
 );
 
+// The connections and longest times of the two pools: see dbconfig.ts.
+export const hasTimescaledbReadReplicas = readPort !== writePort;
+
 // Port 5100 under Patroni -> HAProxy's metrics-primary -> always the leader.
 const timescaledb_pool = new Pool({
 	...baseTimescaledbConfig,
-	max: 20,
+	max: hasTimescaledbReadReplicas ? 20 : 12,
 	port: writePort,
 	application_name: 'admin_api_metrics_rw',
 });
@@ -43,30 +46,20 @@ timescaledb_pool.on('error', (err) =>
 	logger.log('error', `TimescaleDB pool error: ${err.message}`)
 );
 
-// Port 5101 -> metrics-replicas. See dbconfig.ts for why this aliases
-// rather than duplicates when there is no split.
-const timescaledb_read_pool: Pool =
-	readPort === writePort
-		? timescaledb_pool
-		: new Pool({
-				...baseTimescaledbConfig,
-				max: 10,
-				port: readPort,
-				application_name: 'admin_api_metrics_ro',
-		  });
+// Port 5101 -> metrics-replicas.
+const timescaledb_read_pool = new Pool({
+	...baseTimescaledbConfig,
+	...READ_LIMITS,
+	max: hasTimescaledbReadReplicas ? 10 : 8,
+	port: readPort,
+	application_name: 'admin_api_metrics_ro',
+});
 
-if (timescaledb_read_pool !== timescaledb_pool) {
-	// Was "Postgres read pool error", the exact wording dbconfig.ts uses
-	// for the admin cluster. With both files emitting the same string, a
-	// metrics failure and an admin failure were indistinguishable in the
-	// log — and it was precisely that wording that revealed reads were
-	// still going through the write pool.
-	timescaledb_read_pool.on('error', (err) =>
-		logger.log('error', `TimescaleDB read pool error: ${err.message}`)
-	);
-}
-
-export const hasTimescaledbReadReplicas = timescaledb_read_pool !== timescaledb_pool;
+// (named apart from the pools of dbconfig.ts, so that the log says which
+// database failed and by which path)
+timescaledb_read_pool.on('error', (err) =>
+	logger.log('error', `TimescaleDB read pool error: ${err.message}`)
+);
 
 const isTransientConnectionError = (err: unknown): boolean => {
 	if (!(err instanceof Error)) return false;

@@ -236,11 +236,11 @@ class App {
 		try {
 			res.json({
 				admin_write: await probe(pool),
-				admin_read: hasReadReplicas ? await probe(readPool) : "same pool as admin_write",
+				admin_read: hasReadReplicas ? await probe(readPool) : "same server as admin_write",
 				metrics_write: await probe(timescaledb_pool),
 				metrics_read: hasTimescaledbReadReplicas
 					? await probe(timescaledb_read_pool)
-					: "same pool as metrics_write",
+					: "same server as metrics_write",
 			});
 		} catch (error) {
 			const message = error instanceof Error ? error.message : String(error);

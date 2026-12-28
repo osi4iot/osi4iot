@@ -179,6 +179,31 @@ func ServicesList(services []swarm.Service) {
 
 }
 
+// ResourcesText says what a service reserves and the most it may use: a zero is a service without reservation or limit.
+func ResourcesText(r *swarm.ResourceRequirements) (reserved, limit string) {
+	text := func(nanoCPUs, memory int64) string {
+		cpu, mem := "no CPU", "no memory"
+		if nanoCPUs > 0 {
+			cpu = fmt.Sprintf("%.2f CPUs", float64(nanoCPUs)/1e9)
+		}
+		if memory > 0 {
+			mem = fmt.Sprintf("%.0f MB", float64(memory)/(1<<20))
+		}
+		if nanoCPUs <= 0 && memory <= 0 {
+			return "none"
+		}
+		return cpu + ", " + mem
+	}
+	reserved, limit = "none", "none"
+	if r != nil && r.Reservations != nil {
+		reserved = text(r.Reservations.NanoCPUs, r.Reservations.MemoryBytes)
+	}
+	if r != nil && r.Limits != nil {
+		limit = text(r.Limits.NanoCPUs, r.Limits.MemoryBytes)
+	}
+	return reserved, limit
+}
+
 func InspectService(pd *osi_types.PlatformData, service *swarm.Service, networks []network.Summary) error {
 	titleStyle := lipgloss.NewStyle().
 		Bold(true).
@@ -248,25 +273,11 @@ func InspectService(pd *osi_types.PlatformData, service *swarm.Service, networks
 		}
 	}
 
-	// Resoucures
-	if service.Spec.TaskTemplate.Resources != nil {
-		fmt.Println(sectionStyle.Render("Resources"))
-		if service.Spec.TaskTemplate.Resources.Limits != nil {
-			limits := service.Spec.TaskTemplate.Resources.Limits
-			cpu := float64(limits.NanoCPUs) / 1e9
-			memoryMB := float64(limits.MemoryBytes) / (1024 * 1024)
-			fmt.Printf("%s %s\n",
-				labelStyle.Render("CPU:"),
-				valueStyle.Render(fmt.Sprintf("%.2f CPUs", cpu)),
-			)
-			fmt.Printf("%s %s\n",
-				labelStyle.Render("Memory:"),
-				valueStyle.Render(fmt.Sprintf("%.2f MB", memoryMB)),
-			)
-		}
-	} else {
-		fmt.Printf("%s %s\n", labelStyle.Render("Resources:"), valueStyle.Render("No resource limits set"))
-	}
+	// Resources
+	fmt.Println(sectionStyle.Render("Resources"))
+	reserved, limit := ResourcesText(service.Spec.TaskTemplate.Resources)
+	fmt.Printf("%s %s\n", labelStyle.Render("Reserved:"), valueStyle.Render(reserved))
+	fmt.Printf("%s %s\n", labelStyle.Render("Limit:"), valueStyle.Render(limit))
 
 	// Environment Variables
 	if len(service.Spec.TaskTemplate.ContainerSpec.Env) > 0 {

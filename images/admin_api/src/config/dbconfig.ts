@@ -24,8 +24,22 @@ types.setTypeParser(types.builtins.NUMERIC, (value: string) => {
 	return parseFloat(value);
 });
 
+// ── longest times ────────────────────────────────────────────
+// The databases have no CPU nor memory limit: what stops a query out of
+// control is its time. Only here, not in the whole database: backups and
+// the maintenance of TimescaleDB may take longer.
+
+// a transaction left open keeps its locks and stops the vacuum
+export const TRANSACTION_LIMITS: PoolConfig = {
+	idle_in_transaction_session_timeout: 5 * 60 * 1000,
+};
+
+// the longest read (cancelled by the server, error 57014: error.middleware.ts)
+export const READ_LIMITS: PoolConfig = { statement_timeout: 60 * 1000 };
+
 // ── shared connection settings ───────────────────────────────
 const baseConfig: PoolConfig = {
+	...TRANSACTION_LIMITS,
 	user: process_env.POSTGRES_USER,
 	host: process_env.POSTGRES_HOST,
 	password: process_env.POSTGRES_PASSWORD,
@@ -49,11 +63,24 @@ const readPort = parseInt(
 	10
 );
 
-// Writes, and any read that follows a write within the same request.
+// pool: writes, and any read that follows a write within the same request.
 // Port 5000 under Patroni -> HAProxy's admin-primary -> always the leader.
+//
+// readPool: reads that tolerate replication lag. Port 5001 under Patroni ->
+// admin-replicas -> round-robin over every node passing /read-only.
+//
+// The port is the only thing that differs: both roles are reached
+// through the same host (haproxy_patroni with Patroni, postgres
+// without), so an equal port means there is no split at all.
+//
+// In that case the two pools share the 20 connections that one would
+// have (12 + 8), so as not to ask a single server for more. They are
+// still two: only the reads have a longest time (READ_LIMITS).
+export const hasReadReplicas = readPort !== writePort;
+
 const pool = new Pool({
 	...baseConfig,
-	max: 20,
+	max: hasReadReplicas ? 20 : 12,
 	port: writePort,
 	// Distinct application_name per pool: this is what makes
 	// pg_stat_activity able to answer "is this query arriving over the
@@ -66,40 +93,17 @@ pool.on('error', (err) =>
 	logger.log('error', `Postgres pool error: ${err.message}`)
 );
 
-// Reads that tolerate replication lag. Port 5001 under Patroni ->
-// admin-replicas -> round-robin over every node passing /read-only.
-//
-// The port is the only thing that differs: both roles are reached
-// through the same host (haproxy_patroni with Patroni, postgres
-// without), so an equal port means there is no split at all.
-//
-// In that case readPool is the SAME OBJECT as pool, not a copy of it.
-// That matters: two Pool instances pointing at the same server would
-// open two independent sets of connections (20 + 10) against a
-// max_connections the deployment sized for one. Aliasing keeps the
-// budget at 20 and makes every `readQuery(...)` in the DAL a plain
-// `pool.query(...)` at zero cost, so call sites never branch on topology.
-const readPool: Pool =
-	readPort === writePort
-		? pool
-		: new Pool({
-				...baseConfig,
-				max: 10,
-				port: readPort,
-				application_name: 'admin_api_ro',
-		  });
+const readPool = new Pool({
+	...baseConfig,
+	...READ_LIMITS,
+	max: hasReadReplicas ? 10 : 8,
+	port: readPort,
+	application_name: 'admin_api_ro',
+});
 
-// Guarded by the alias check: registering a second handler on the same
-// emitter would log every failover error twice.
-if (readPool !== pool) {
-	readPool.on('error', (err) =>
-		logger.log('error', `Postgres read pool error: ${err.message}`)
-	);
-}
-
-// True when reads and writes reach different backends. Lets dbConnect
-// skip probing the same pool twice, and gates the retry in readQuery.
-export const hasReadReplicas = readPool !== pool;
+readPool.on('error', (err) =>
+	logger.log('error', `Postgres read pool error: ${err.message}`)
+);
 
 /**
  * Errors that mean "this particular connection went away", as opposed to
@@ -134,7 +138,7 @@ const isTransientConnectionError = (err: unknown): boolean => {
  * committed before the connection dropped creates a duplicate.
  *
  * It is skipped entirely when there is no read/write split, because then
- * readPool is `pool`: one server, and a retry would hit the same dead
+ * there is only one server, and a retry would hit the same dead
  * backend the first attempt just failed against. With a split, the
  * retry's new connection comes out of a backend that still has other
  * nodes UP, so there is nothing to back off for and one immediate
