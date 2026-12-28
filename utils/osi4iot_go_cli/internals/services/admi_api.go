@@ -93,8 +93,10 @@ func AdminApiService(
 		WithAnnotationsLabels(annotationsLabels).
 		WithSecrets(secrets).
 		WithConfigs(configs).
-		WithResources(
+		WithBurstableResources(
 			svcResources.NanoCPUs,
+			svcResources.MemoryBytes,
+			svcResources.LimitCPUs(),
 			svcResources.MemoryBytes,
 		).
 		WithPlacement(constraints).

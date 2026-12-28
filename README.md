@@ -115,7 +115,7 @@ Every platform lives in its own directory, which holds its state file (`osi4iot_
 
 It works from 40 x 12 characters. In consoles without the signs it draws it uses only ASCII (`OSI4IOT_ASCII=1` forces it), and `NO_COLOR=1` removes the colours.
 
-Every service starts with 0.25 CPU and 500 MB, and `pipelines` with one instance: `osi4iot service resources SERVICE=CPU-MEM` and `osi4iot service scale SERVICE=REPLICAS` change them afterwards. The map of the home page shows the whole world until there are sites.
+Every service starts with 0.25 CPU reserved and 500 MB (it may use more CPU at its peaks: see [the CPU limits](#cpu-limits)), and `pipelines` with one instance: `osi4iot service resources SERVICE=CPU-MEM` and `osi4iot service scale SERVICE=REPLICAS` change them afterwards. The map of the home page shows the whole world until there are sites.
 
 A new platform has its **main account**, only with the main organization, its default group and the asset *System monitoring*: no sites. The customers, with their sites and organizations, are the other accounts: see [Accounts](#accounts).
 
@@ -289,6 +289,8 @@ For each instance it shows the Swarm task and the service's own view: NATS route
     osi4iot service scale garage=4                # 3 or more, at most one per worker (cluster only)
     osi4iot service rebalance garage
     osi4iot service resources admin_api=0.50CPU-1000Mb
+    osi4iot service resources admin_api=0.50CPU-1000Mb --cpu-limit 2   # its CPU limit by hand (0: the platform's own)
+    osi4iot service resources --apply             # give the running services the CPU limits of this version of the CLI
     osi4iot service image admin_api=ghcr.io/osi4iot/admin_api_nats:1.3.0
     osi4iot service gpu_mode                      # show how pipelines uses the GPU nodes
     osi4iot service gpu_mode gpu_only             # auto | gpu_only | off (see GPU nodes)
@@ -297,7 +299,9 @@ For each instance it shows the Swarm task and the service's own view: NATS route
     osi4iot service fem_pool add acme --replicas 4  # an exclusive pool of fem_runner (add | set | remove; no argument lists them)
     osi4iot service fem_cfd on                    # the wind around buildings with OpenFOAM, fem_runner_cfd (on | off; --max-seconds N)
 
-`service resources` sets both the limits and the reservations of a service, except for `pipelines`, which reserves half of its limits, so that its limit can cover the peaks (a model warming up on CUDA, a FEM results conversion) without reserving them permanently.
+`service resources` sets the memory of a service, both its limit and its reservation, and the CPU it reserves. `pipelines` reserves half of both, so that its memory limit can cover the peaks (a model warming up on CUDA, a FEM results conversion) without reserving them permanently.
+
+<a name="cpu-limits"></a>**CPU limits.** The services everything goes through may use more CPU than they reserve, for the tenths of a second in which they need it: `haproxy_patroni`, `auth_callout`, `frontend` and `traefik` up to 0.5 CPU; `admin_api`, `nats` and `garage` up to 1; `pipelines` up to 4. None of them passes a quarter of the CPUs of the smallest node where it may run, nor goes below what is configured. When all the CPUs of a node are in use, Linux shares them equally among the containers that ask for them. The other services have their reservation as limit (`fem_runner` calculates with all its CPUs), and the databases of Patroni have none. A platform deployed with a CLI earlier than 2.0.96 gets these limits with `osi4iot service resources --apply`, which restarts those services one at a time. `CORES=4 utils/test_platform/run.sh load` measures them under load, on containers that share that number of CPUs.
 
 `service image pipelines=...` keeps the version you give and deploys its CPU or GPU flavor (`pipelines:X` / `pipelines:X-gpu`) as the GPU mode requires.
 
@@ -316,6 +320,7 @@ Scaling NATS between 1 and 3 or more servers carries the streams over through a 
     osi4iot node ls
     osi4iot node inspect worker_1
     osi4iot node ps worker_1
+    osi4iot node resources                        # CPU and RAM of each node: used, reserved and limits, with their %
     osi4iot node add --hostname worker-3 --ip 192.168.1.14 --label worker_3 --role "Platform worker" --user osi4iot
     osi4iot node drain worker_1
     osi4iot node activate worker_1

@@ -140,8 +140,10 @@ func NatsService(
 				Target: "/data/nats",
 			},
 		}).
-		WithResources(
+		WithBurstableResources(
 			svcResources.NanoCPUs,
+			svcResources.MemoryBytes,
+			svcResources.LimitCPUs(),
 			svcResources.MemoryBytes,
 		).
 		WithPlacement(constraints).

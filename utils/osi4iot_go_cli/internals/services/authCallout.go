@@ -73,8 +73,10 @@ func AuthCalloutService(
 			),
 		}).
 		WithSecrets(natSecret).
-		WithResources(
+		WithBurstableResources(
 			svcResources.NanoCPUs,
+			svcResources.MemoryBytes,
+			svcResources.LimitCPUs(),
 			svcResources.MemoryBytes,
 		).
 		WithPlacement(constraints).

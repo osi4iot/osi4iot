@@ -5,6 +5,9 @@
 #
 #   ./run.sh          start, check and remove everything
 #   ./run.sh up       start and leave it (it says its addresses)
+#   ./run.sh load     start, measure it under load with several CPU limits (images/admin_api/scripts/loadTest.ts) and remove
+#                     everything. HAProxy is then in front of the databases, as with Patroni; CORES=4 (default) is the size
+#                     of the node: the last CPUs of this machine, so that what measures does not run on them
 #   ./run.sh down     remove it
 #
 # It needs docker, go, node, openssl, the packages of images/admin_api (pnpm install) and the images of the platform for the
@@ -15,10 +18,10 @@ R=$(cd "$HERE/../../images" && pwd)
 W=${TMPDIR:-/tmp}/osi4iot_test_platform_$(id -u)
 D=test.local
 ACTION=${1:-check}
-case "$ACTION" in check | up | down) ;; *) echo "Usage: $0 [up | down]" >&2; exit 2 ;; esac
+case "$ACTION" in check | up | load | down) ;; *) echo "Usage: $0 [up | load | down]" >&2; exit 2 ;; esac
 
 down() {
-    docker rm -f -v e2e_pgadmin e2e_pgmetrics e2e_nats e2e_garage e2e_auth e2e_admin >/dev/null 2>&1 || true
+    docker rm -f -v e2e_pgadmin e2e_pgmetrics e2e_nats e2e_garage e2e_auth e2e_admin e2e_haproxy e2e_frontend e2e_compute >/dev/null 2>&1 || true
     docker network rm e2e_net >/dev/null 2>&1 || true
     rm -rf "$W"
 }
@@ -27,6 +30,9 @@ ip() { docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end
 down
 [ "$ACTION" = down ] && exit 0
 [ "$ACTION" = up ] || trap down EXIT
+
+DB_HOST=pgadmin DB_PORT=5432 METRICS_HOST=pgmetrics METRICS_PORT=5432
+[ "$ACTION" = load ] && DB_HOST=haproxy DB_PORT=5000 METRICS_HOST=haproxy METRICS_PORT=5100
 
 docker build -q -t osi4iot-test/admin_api:local "$R/admin_api" >/dev/null &
 ADMIN_BUILD=$!
@@ -119,15 +125,15 @@ PLATFORM_ADMIN_NATS_PUBLIC=$PADMIN_PUB
 POSTGRES_USER=superadm
 POSTGRES_PASSWORD=superpass
 POSTGRES_DB=iot_platform_db
-POSTGRES_HOST=pgadmin
-POSTGRES_PORT=5432
-POSTGRES_READ_PORT=5432
+POSTGRES_HOST=$DB_HOST
+POSTGRES_PORT=$DB_PORT
+POSTGRES_READ_PORT=$DB_PORT
 TIMESCALE_USER=superadm
 TIMESCALE_PASSWORD=superpass
 TIMESCALE_DB=iot_data_db
-TIMESCALE_HOST=pgmetrics
-TIMESCALE_PORT=5432
-TIMESCALE_READ_PORT=5432
+TIMESCALE_HOST=$METRICS_HOST
+TIMESCALE_PORT=$METRICS_PORT
+TIMESCALE_READ_PORT=$METRICS_PORT
 NATS_SEED_SERVERS_URL=nats://nats1.$D:4222
 NATS_SEED=$ADMINAPI_SEED
 NOTIFICATIONS_EMAIL_USER=nobody@example.org
@@ -198,6 +204,26 @@ for _ in $(seq 60); do
     sleep 0.5
 done
 
+if [ "$ACTION" = load ]; then
+    cat >"$W/haproxy.cfg" <<EOF
+defaults
+    mode tcp
+    timeout connect 5s
+    timeout client 30m
+    timeout server 30m
+listen admin
+    bind *:5000
+    server pgadmin pgadmin:5432
+listen metrics
+    bind *:5100
+    server pgmetrics pgmetrics:5432
+EOF
+    chmod 644 "$W/haproxy.cfg"
+    start haproxy --network-alias haproxy --memory=125m -v "$W/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro" \
+        ghcr.io/osi4iot/haproxy:2.8-alpine
+    start frontend --memory=500m --entrypoint nginx ghcr.io/osi4iot/frontend_nats:2.0.61 -g "daemon off;"
+fi
+
 start auth --memory=256m -v "$W/auth.env:/auth_callout/config.env:ro" osi4iot-test/auth_callout:local
 start admin --network-alias admin_api --memory=1g -e REPLICA=1 -e NODE_EXTRA_CA_CERTS=/ca.pem \
     -v "$W/cert.pem:/ca.pem:ro" -v "$W/admin.txt:/run/secrets/admin_api.txt:ro" -v "$W/admin.conf:/run/configs/admin_api.conf:ro" \
@@ -214,6 +240,20 @@ if [ "$ACTION" = up ]; then
     echo "admin_api: http://$(ip admin):3200 (padmin / Admin-pass-1)"
     echo "administration database: $DSN"
     echo "NATS: nats://$(ip nats):4222 (its certificate: $W/cert.pem)"
+    exit 0
+fi
+
+if [ "$ACTION" = load ]; then
+    # (as pipelines calculating: more processes than CPUs, always busy)
+    start compute --memory=64m --entrypoint sh ghcr.io/osi4iot/nats:2.15.2-alpine -c 'for i in 1 2 3 4 5 6 7 8; do (while :; do :; done) & done; wait'
+    docker pause e2e_compute >/dev/null
+    cd "$R/admin_api"
+    ALL=$(nproc) CORES=${CORES:-4}
+    [ "$ALL" -gt $((CORES + 1)) ] || { echo "This machine needs more than $((CORES + 1)) CPUs" >&2; exit 1; }
+    CERT=$W/cert.pem CORES=$CORES FIRST_CORE=$((ALL - CORES)) ADMIN_API_URL=http://$(ip admin):3200 FRONTEND_URL=http://$(ip frontend) \
+        ADMIN_LOGIN=padmin ADMIN_PASSWORD=Admin-pass-1 NATS_HOST=$(ip nats) \
+        METRICS_URL=postgres://superadm:superpass@$(ip haproxy):5100/iot_data_db TEST_DATABASE_URL=$DSN \
+        taskset -c 0-$((ALL - CORES - 1)) npx ts-node --transpile-only ./scripts/loadTest.ts
     exit 0
 fi
 

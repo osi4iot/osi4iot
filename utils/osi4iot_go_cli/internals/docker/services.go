@@ -5,7 +5,6 @@ import (
 	"log"
 	"os"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -512,54 +511,6 @@ func GetNatsReplicas(dc *pt.DockerClient) (uint64, error) {
 	}
 
 	return uint64(natsReplicas), nil
-}
-
-func UpdateSwarmServiceResources(
-	pd *pt.PlatformData,
-	dc *pt.DockerClient,
-	serviceName string,
-	mem int64,
-	cpu float64,
-) (string, error) {
-	service, err := utils.GetSwarmServiceByName(dc, serviceName)
-	if err != nil {
-		return "", fmt.Errorf("error inspecting service: %v", err)
-	}
-
-	cpuNano := int64(cpu * 1e9)
-	memoryBytes := mem * 1024 * 1024
-	cpuReserved, memReserved := cpuNano, memoryBytes
-	if serviceName == "pipelines" {
-		// The configured values are pipelines' limits; it reserves less
-		// (see services.PipelinesReservations).
-		cpuReserved, memReserved = services.PipelinesReservations(cpuNano, memoryBytes)
-	}
-	updateOptions := ServiceUpdateOptions{
-		Resources: &ResourcesUpdateConfig{
-			CPULimit:          cpuNano,
-			CPUReservation:    cpuReserved,
-			MemoryLimit:       memoryBytes,
-			MemoryReservation: memReserved,
-		},
-	}
-	updateResult, err := ServiceUpdate(pd, dc, service, serviceName, updateOptions)
-	if err != nil {
-		return "", fmt.Errorf("error updating service resources: %v", err)
-	}
-
-	svcIdx, svcData, err := utils.FindServiceDataByName(pd, serviceName)
-	if err != nil {
-		return "", fmt.Errorf("error finding service data: %v", err)
-	}
-
-	svcData.Cpu = fmt.Sprintf("%sCPU", strconv.FormatFloat(cpu, 'f', 2, 64))
-	svcData.Memory = fmt.Sprintf("%sMb", strconv.FormatInt(mem, 10))
-	pd.PlatformInfo.ServicesData[svcIdx] = *svcData
-	if err := utils.WritePlatformDataToFile(pd); err != nil {
-		return "", fmt.Errorf("error writing platform data to file: %v", err)
-	}
-
-	return updateResult.Warnings, nil
 }
 
 func UpdateSwarmServiceImage(
@@ -1363,6 +1314,7 @@ func CreateNatsService(pd *pt.PlatformData, dc *pt.DockerClient, replica int, nu
 	natsSvcResources := resources.SvcResources{
 		MemoryBytes: resources.GetMemoryBytes(pd, "nats"),
 		NanoCPUs:    resources.GetNanoCPU(pd, "nats"),
+		CPULimit:    resources.GetCPULimit(pd, "nats"),
 		ReplicasPtr: &replicasValue,
 	}
 	nodeRoleNumMap := resources.GetNodeRoleNumMap(pd)

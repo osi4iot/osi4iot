@@ -159,6 +159,7 @@ func (r *realGarageCluster) CreateInstance(inst pt.GarageInstance) error {
 	res := resources.SvcResources{
 		MemoryBytes: resources.GetMemoryBytes(pd, utils.GarageServiceName),
 		NanoCPUs:    resources.GetNanoCPU(pd, utils.GarageServiceName),
+		CPULimit:    resources.GetCPULimit(pd, utils.GarageServiceName),
 		ReplicasPtr: &one,
 	}
 	// Never the primary: the cluster already has its keys and bucket.

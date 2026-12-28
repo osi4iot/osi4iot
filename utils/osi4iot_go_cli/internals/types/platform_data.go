@@ -389,6 +389,8 @@ type ServiceData struct {
 	Replicas    int
 	Cpu         string
 	Memory      string
+	// CpuLimit is the CPU limit set by hand ("1.00CPU"); empty, resources.GetCPULimit decides it.
+	CpuLimit string `json:",omitempty"`
 }
 
 type AcmeUser struct {

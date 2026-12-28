@@ -517,7 +517,7 @@ var subCmdServiceRebalance = &cobra.Command{
 }
 
 var subCmdServiceUpdateResources = &cobra.Command{
-	Use:   "resources SERVICE=CPU-MEM",
+	Use:   "resources [SERVICE=CPU-MEM | --apply]",
 	Short: "Manage resource limits for a service",
 	Long: `Set CPU and memory limits for a Docker Swarm service.
 
@@ -530,16 +530,41 @@ Where:
   CPU      is expressed in cores (e.g. 0.50)
   MEM      is expressed in megabytes (e.g. 1000Mb)
 
-They are both the limits and the reservations, except for pipelines,
-which reserves half of them: an ONNX model on CUDA needs a few GB of
+The memory is both the limit and the reservation. The CPU is what the
+service reserves: the ones everything goes through (haproxy_patroni,
+auth_callout, frontend, traefik, admin_api, nats, garage, pipelines) may
+use more at their peaks, up to a quarter of the CPUs of the smallest
+node where they may run. --cpu-limit sets that limit by hand.
+
+pipelines reserves half of both: an ONNX model on CUDA needs a few GB of
 memory when it warms up, so its limit has to be generous, and reserving
 all of it would take most of a GPU node.
 
-Example:
+--apply gives the running services the CPU limits of this version of the
+CLI, for a platform deployed with an earlier one. Each service restarts.
+'osi4iot node resources' shows what the nodes have left.
+
+Examples:
   osi4iot service resources admin_api=0.50CPU-1000Mb
+  osi4iot service resources admin_api=0.50CPU-1000Mb --cpu-limit 2
+  osi4iot service resources admin_api=0.50CPU-1000Mb --cpu-limit 0   (back to the platform's own)
+  osi4iot service resources --apply
 `,
-	Args: cobra.ExactArgs(1),
+	Args: func(cmd *cobra.Command, args []string) error {
+		if apply, _ := cmd.Flags().GetBool("apply"); apply {
+			return cobra.NoArgs(cmd, args)
+		}
+		return cobra.ExactArgs(1)(cmd, args)
+	},
 	Run: func(cmd *cobra.Command, args []string) {
+		if apply, _ := cmd.Flags().GetBool("apply"); apply {
+			if cmd.Flags().Changed("cpu-limit") {
+				exitWithError("--cpu-limit goes with SERVICE=CPU-MEM, not with --apply")
+			}
+			yes, _ := cmd.Flags().GetBool("yes")
+			applyCPULimits(yes)
+			return
+		}
 		svcPairStr := args[0]
 
 		re := regexp.MustCompile(`(?i)^([^=]+)=([0-9.]+)CPU-([0-9]+)MB$`)
@@ -569,7 +594,12 @@ Example:
 		}
 
 		pd := data.GetData()
-		warnings, err := docker.UpdateSwarmServiceResources(pd, dc, serviceName, mem, cpu)
+		change := docker.ServiceResourcesChange{CPU: cpu, MemoryMB: mem}
+		if cmd.Flags().Changed("cpu-limit") {
+			limit, _ := cmd.Flags().GetFloat64("cpu-limit")
+			change.CPULimit = &limit
+		}
+		warnings, err := docker.UpdateSwarmServiceResources(pd, dc, serviceName, change)
 		if err != nil {
 			errMsg := fmt.Sprintf("Error updating service resources: %v", err)
 			exitWithError(errMsg)

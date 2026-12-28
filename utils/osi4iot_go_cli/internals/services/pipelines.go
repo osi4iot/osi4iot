@@ -74,7 +74,7 @@ func PipelinesService(
 		WithBurstableResources(
 			reservedCPUs,
 			reservedMem,
-			svcResources.NanoCPUs,
+			svcResources.LimitCPUs(),
 			svcResources.MemoryBytes,
 		).
 		WithPlacement(gpu.Constraints).
@@ -105,7 +105,8 @@ var pipelinesGPUEnvKeys = []string{
 // container OOM-killed then. Reserving the full limit as well, as other
 // services do, made pipelines claim most of a GPU node for nothing and,
 // with a second task during a rolling update, not fit at all
-// ("insufficient resources").
+// ("insufficient resources"). The CPU limit is above the configured
+// value at its peaks: resources.GetCPULimit.
 const pipelinesReservationPercent = 50
 
 // PipelinesReservations returns what pipelines reserves for the given

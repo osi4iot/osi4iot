@@ -96,8 +96,10 @@ func TraefikService(
 		WithMounts([]mount.Mount{
 			{Type: mount.TypeBind, Source: "/var/run/docker.sock", Target: "/var/run/docker.sock", ReadOnly: true},
 		}).
-		WithResources(
+		WithBurstableResources(
 			svcResources.NanoCPUs,
+			svcResources.MemoryBytes,
+			svcResources.LimitCPUs(),
 			svcResources.MemoryBytes,
 		).
 		WithPlacement([]string{

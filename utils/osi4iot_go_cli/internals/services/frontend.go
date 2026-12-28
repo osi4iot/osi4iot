@@ -60,8 +60,10 @@ func FrontendService(
 		WithImage(image).
 		WithAnnotationsLabels(annotationsLabels).
 		WithConfigs(configs).
-		WithResources(
+		WithBurstableResources(
 			svcResources.NanoCPUs,
+			svcResources.MemoryBytes,
+			svcResources.LimitCPUs(),
 			svcResources.MemoryBytes,
 		).
 		WithPlacement(constraints).
