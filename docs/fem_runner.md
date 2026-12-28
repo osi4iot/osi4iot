@@ -939,3 +939,6 @@ espacios de su grupo. Las demás imágenes son las de la 2.0.93.
 CLI 2.0.95 (2026-12-28): admin_api 2.0.43 y frontend 2.0.61, que van juntas: cuenta y organización de la sesión, «Select
 group» en Home y la caja del mapa (`docs/arquitectura_cuentas.md` §14.4). Las demás imágenes son las de la 2.0.94 y no hay
 que reinstalar la plataforma.
+
+CLI 2.0.96 (2026-12-28): límites de CPU por encima de las reservas (`osi4iot service resources --apply` los pone en una
+plataforma en marcha) y `osi4iot node resources`. Las imágenes son las de la 2.0.95.
