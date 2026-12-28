@@ -1,0 +1,153 @@
+[
+    {
+        "sensorRef": "sensor_1",
+        "sensorType": "Generic sensor",
+        "topicRef": "dev2pdb_1",
+        "description": "Wind at the hub",
+        "payloadJsonSchema": {
+            "type": "object",
+            "properties": {
+                "windSpeed": {
+                    "type": "number",
+                    "description": "Wind speed",
+                    "units": "m/s"
+                },
+                "windDirection": {
+                    "type": "number",
+                    "description": "Where the wind comes from",
+                    "units": "°"
+                }
+            }
+        }
+    },
+    {
+        "sensorRef": "sensor_2",
+        "sensorType": "Generic sensor",
+        "topicRef": "dev2pdb_1",
+        "description": "Wave buoy",
+        "payloadJsonSchema": {
+            "type": "object",
+            "properties": {
+                "waveHeight": {
+                    "type": "number",
+                    "description": "Significant wave height",
+                    "units": "m"
+                },
+                "wavePeriod": {
+                    "type": "number",
+                    "description": "Peak period",
+                    "units": "s"
+                },
+                "waveDirection": {
+                    "type": "number",
+                    "description": "Where the waves come from",
+                    "units": "°"
+                }
+            }
+        }
+    },
+    {
+        "sensorRef": "sensor_3",
+        "sensorType": "Power",
+        "topicRef": "dev2pdb_2",
+        "description": "Controller of the turbine",
+        "payloadJsonSchema": {
+            "type": "object",
+            "properties": {
+                "power": {
+                    "type": "number",
+                    "description": "Power",
+                    "units": "kW"
+                },
+                "rotorSpeed": {
+                    "type": "number",
+                    "description": "Rotor speed",
+                    "units": "rpm"
+                },
+                "bladePitch": {
+                    "type": "number",
+                    "description": "Blade pitch",
+                    "units": "°"
+                },
+                "yaw": {
+                    "type": "number",
+                    "description": "Direction of the nacelle",
+                    "units": "°"
+                }
+            }
+        }
+    },
+    {
+        "sensorRef": "sensor_4",
+        "sensorType": "Distance",
+        "topicRef": "dev2pdb_3",
+        "description": "Position of the platform",
+        "payloadJsonSchema": {
+            "type": "object",
+            "properties": {
+                "drift": {
+                    "type": "number",
+                    "description": "Horizontal drift",
+                    "units": "m"
+                },
+                "heave": {
+                    "type": "number",
+                    "description": "Heave",
+                    "units": "m"
+                }
+            }
+        }
+    },
+    {
+        "sensorRef": "sensor_5",
+        "sensorType": "Accelerometer",
+        "topicRef": "dev2pdb_3",
+        "description": "Motion unit",
+        "payloadJsonSchema": {
+            "type": "object",
+            "properties": {
+                "lean": {
+                    "type": "number",
+                    "description": "Lean of the tower",
+                    "units": "°"
+                },
+                "acceleration": {
+                    "type": "number",
+                    "description": "Acceleration at the hub",
+                    "units": "m/s²"
+                }
+            }
+        }
+    },
+    {
+        "sensorRef": "sensor_6",
+        "sensorType": "Strain gauge",
+        "topicRef": "dev2pdb_4",
+        "description": "Strain gauges at the foot of the tower",
+        "payloadJsonSchema": {
+            "type": "object",
+            "properties": {
+                "Eps_1": {
+                    "type": "number",
+                    "description": "Strain, north side",
+                    "units": "µε"
+                },
+                "Eps_2": {
+                    "type": "number",
+                    "description": "Strain, east side",
+                    "units": "µε"
+                },
+                "Eps_3": {
+                    "type": "number",
+                    "description": "Strain, south side",
+                    "units": "µε"
+                },
+                "Eps_4": {
+                    "type": "number",
+                    "description": "Strain, west side",
+                    "units": "µε"
+                }
+            }
+        }
+    }
+]

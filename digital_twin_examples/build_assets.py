@@ -31,6 +31,7 @@ EXAMPLES = {
     "fem_solvers": ("FEM solvers", "physical", "The solvers of fem_runner on a solid and a shell"),
     "riverside_estate": ("Riverside estate", "physical", "An industrial estate beside a ravine on the Map panel"),
     "taxi_fleet": ("Taxi company", "physical", "A taxi company on the Map panel and its six taxis, its subassets"),
+    "floating_wind_turbine": ("Floating wind turbine", "physical", "A floating 5 MW turbine that moves with the wind and the waves of its site"),
     "class_dynamic_analysis": ("Class: dynamic analysis", "conceptual", "Class: dynamic analysis of a cart and of a bar"),
     "class_potential_energy": ("Class: potential energy", "conceptual", "Class: the principle of minimum total potential energy"),
     "class_thermomechanical_problems": ("Class: thermomechanical problems", "conceptual", "Class: thermal strains and thermomechanical coupling"),

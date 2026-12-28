@@ -1,0 +1,26 @@
+[
+    {
+        "topicRef": "dev2pdb_1",
+        "topicType": "dev2pdb",
+        "description": "Weather station and wave buoy",
+        "natsAccessControl": "Pub & Sub"
+    },
+    {
+        "topicRef": "dev2pdb_2",
+        "topicType": "dev2pdb",
+        "description": "Controller of the turbine",
+        "natsAccessControl": "Pub & Sub"
+    },
+    {
+        "topicRef": "dev2pdb_3",
+        "topicType": "dev2pdb",
+        "description": "Motion unit and position of the platform",
+        "natsAccessControl": "Pub & Sub"
+    },
+    {
+        "topicRef": "dev2pdb_4",
+        "topicType": "dev2pdb",
+        "description": "Strain gauges at the foot of the tower",
+        "natsAccessControl": "Pub & Sub"
+    }
+]

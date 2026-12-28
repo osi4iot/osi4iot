@@ -1,0 +1,856 @@
+{
+  "format": "osi4iot-viewer-config",
+  "version": 1,
+  "exportedAt": "2026-12-28T12:00:00.000Z",
+  "source": {
+    "description": "Floating wind turbine"
+  },
+  "layout": {
+    "version": 2,
+    "time": {
+      "from": "now-6h",
+      "to": "now",
+      "refresh": "30s"
+    },
+    "simulatorPlaced": true,
+    "slides": [
+      {
+        "id": "turbine",
+        "title": "The turbine, live",
+        "tag": "Turbine",
+        "panels": [
+          {
+            "id": "turbine-3d",
+            "type": "model",
+            "title": "Floating wind turbine",
+            "x": 0,
+            "y": 0,
+            "w": 8,
+            "h": 12
+          },
+          {
+            "id": "turbine-now",
+            "type": "markdown",
+            "title": "Now",
+            "x": 8,
+            "y": 0,
+            "w": 4,
+            "h": 5,
+            "text": "{{dtm2sim.turbine.table}}"
+          },
+          {
+            "id": "turbine-sim",
+            "type": "simulator",
+            "title": "Another weather",
+            "x": 8,
+            "y": 5,
+            "w": 4,
+            "h": 4,
+            "format": {
+              "windSpeed": {
+                "label": "Wind at the hub",
+                "units": "m/s",
+                "minValue": 0,
+                "maxValue": 35,
+                "defaultValue": 11.4,
+                "step": 0.2
+              },
+              "windDirection": {
+                "label": "Wind from (0 north, 90 east)",
+                "units": "°",
+                "minValue": 0,
+                "maxValue": 350,
+                "defaultValue": 20,
+                "step": 10
+              },
+              "waveHeight": {
+                "label": "Significant wave height",
+                "units": "m",
+                "minValue": 0,
+                "maxValue": 12,
+                "defaultValue": 3,
+                "step": 0.25
+              },
+              "wavePeriod": {
+                "label": "Peak period of the waves",
+                "units": "s",
+                "minValue": 4,
+                "maxValue": 20,
+                "defaultValue": 10,
+                "step": 0.5
+              },
+              "waveDirection": {
+                "label": "Waves from",
+                "units": "°",
+                "minValue": 0,
+                "maxValue": 350,
+                "defaultValue": 10,
+                "step": 10
+              }
+            }
+          },
+          {
+            "id": "turbine-lean",
+            "type": "chart",
+            "title": "Lean (°) and heave (m), live",
+            "x": 8,
+            "y": 9,
+            "w": 4,
+            "h": 3,
+            "viz": "timeseries",
+            "series": [
+              {
+                "sensor": "@live:dtm2sim",
+                "field": "lean",
+                "agg": "last",
+                "alias": "Lean",
+                "color": "#3274d9"
+              },
+              {
+                "sensor": "@live:dtm2sim",
+                "field": "heave",
+                "agg": "last",
+                "alias": "Heave",
+                "color": "#e8590c",
+                "axis": "right"
+              }
+            ],
+            "options": {
+              "legend": {
+                "showLegend": true
+              }
+            },
+            "fieldConfig": {
+              "defaults": {
+                "custom": {
+                  "lineWidth": 1,
+                  "showPoints": "never"
+                },
+                "decimals": 2
+              }
+            },
+            "interval": "raw",
+            "liveWindow": 120
+          }
+        ]
+      },
+      {
+        "id": "motions",
+        "title": "The platform in a sea",
+        "tag": "Motions",
+        "panels": [
+          {
+            "id": "motions-view",
+            "type": "picture",
+            "title": "Two minutes at sea (press play)",
+            "x": 0,
+            "y": 0,
+            "w": 6,
+            "h": 8,
+            "file": "side_view.svg",
+            "fit": "contain",
+            "bindings": [
+              {
+                "element": "platform",
+                "topicRef": "dtm2sim",
+                "path": "motions.play.lean",
+                "timePath": "motions.play.t",
+                "action": "rotate",
+                "cx": 450,
+                "cy": 560,
+                "inMin": -100,
+                "inMax": 100,
+                "outMin": -100,
+                "outMax": 100
+              },
+              {
+                "element": "platform",
+                "topicRef": "dtm2sim",
+                "path": "motions.play.drift",
+                "timePath": "motions.play.t",
+                "action": "translateX",
+                "inMin": -100,
+                "inMax": 100,
+                "outMin": -350.0,
+                "outMax": 350.0
+              },
+              {
+                "element": "platform",
+                "topicRef": "dtm2sim",
+                "path": "motions.play.heave",
+                "timePath": "motions.play.t",
+                "action": "translateY",
+                "inMin": -100,
+                "inMax": 100,
+                "outMin": 350.0,
+                "outMax": -350.0
+              },
+              {
+                "element": "water",
+                "topicRef": "dtm2sim",
+                "path": "motions.play.eta",
+                "timePath": "motions.play.t",
+                "action": "translateY",
+                "inMin": -100,
+                "inMax": 100,
+                "outMin": 350.0,
+                "outMax": -350.0
+              },
+              {
+                "element": "lean",
+                "topicRef": "dtm2sim",
+                "path": "motions.play.lean",
+                "timePath": "motions.play.t",
+                "action": "text",
+                "decimals": 1,
+                "suffix": "°"
+              },
+              {
+                "element": "drift",
+                "topicRef": "dtm2sim",
+                "path": "motions.play.drift",
+                "timePath": "motions.play.t",
+                "action": "text",
+                "decimals": 1,
+                "suffix": " m"
+              },
+              {
+                "element": "heave",
+                "topicRef": "dtm2sim",
+                "path": "motions.play.heave",
+                "timePath": "motions.play.t",
+                "action": "text",
+                "decimals": 2,
+                "suffix": " m"
+              },
+              {
+                "element": "eta",
+                "topicRef": "dtm2sim",
+                "path": "motions.play.eta",
+                "timePath": "motions.play.t",
+                "action": "text",
+                "decimals": 1,
+                "suffix": " m"
+              }
+            ]
+          },
+          {
+            "id": "motions-sim",
+            "type": "simulator",
+            "title": "The sea",
+            "x": 6,
+            "y": 0,
+            "w": 3,
+            "h": 4,
+            "format": {
+              "windSpeed": {
+                "label": "Wind at the hub",
+                "units": "m/s",
+                "minValue": 0,
+                "maxValue": 35,
+                "defaultValue": 11.4,
+                "step": 0.2
+              },
+              "waveHeight": {
+                "label": "Significant wave height",
+                "units": "m",
+                "minValue": 0,
+                "maxValue": 12,
+                "defaultValue": 3,
+                "step": 0.25
+              },
+              "wavePeriod": {
+                "label": "Peak period of the waves",
+                "units": "s",
+                "minValue": 4,
+                "maxValue": 20,
+                "defaultValue": 10,
+                "step": 0.5
+              }
+            }
+          },
+          {
+            "id": "motions-text",
+            "type": "markdown",
+            "title": "In a storm of 3 h",
+            "x": 9,
+            "y": 0,
+            "w": 3,
+            "h": 4,
+            "text": "{{dtm2sim.motions.text}}"
+          },
+          {
+            "id": "motions-rao",
+            "type": "dataChart",
+            "title": "Response to a wave of 1 m, by its period",
+            "x": 6,
+            "y": 4,
+            "w": 6,
+            "h": 4,
+            "data": {
+              "kind": "xy",
+              "series": [
+                {
+                  "source": "dtm2sim",
+                  "x": "motions.rao.T",
+                  "y": "motions.rao.surge",
+                  "name": "Surge (m)",
+                  "style": "line",
+                  "color": "#3274d9"
+                },
+                {
+                  "source": "dtm2sim",
+                  "x": "motions.rao.T",
+                  "y": "motions.rao.heave",
+                  "name": "Heave (m)",
+                  "style": "line",
+                  "color": "#37872d"
+                },
+                {
+                  "source": "dtm2sim",
+                  "x": "motions.rao.T",
+                  "y": "motions.rao.pitch",
+                  "name": "Pitch (°)",
+                  "style": "line",
+                  "color": "#e8590c"
+                },
+                {
+                  "source": "dtm2sim",
+                  "x": "motions.rao.T",
+                  "y": "motions.rao.sea",
+                  "name": "This sea (its energy)",
+                  "style": "area",
+                  "color": "#9fb3c8"
+                }
+              ],
+              "xLabel": "Period of the wave (s)",
+              "yLabel": "per metre of wave",
+              "legend": true,
+              "rescale": true,
+              "xMin": 4,
+              "xMax": 28
+            }
+          },
+          {
+            "id": "motions-lean",
+            "type": "dataChart",
+            "title": "Lean",
+            "x": 0,
+            "y": 8,
+            "w": 4,
+            "h": 4,
+            "data": {
+              "kind": "xy",
+              "series": [
+                {
+                  "source": "dtm2sim",
+                  "x": "motions.play.t",
+                  "y": "motions.play.lean",
+                  "name": "Lean",
+                  "style": "line",
+                  "color": "#e8590c"
+                }
+              ],
+              "xLabel": "t (s)",
+              "yLabel": "°",
+              "legend": false,
+              "rescale": true
+            }
+          },
+          {
+            "id": "motions-heave",
+            "type": "dataChart",
+            "title": "Heave and water",
+            "x": 4,
+            "y": 8,
+            "w": 4,
+            "h": 4,
+            "data": {
+              "kind": "xy",
+              "series": [
+                {
+                  "source": "dtm2sim",
+                  "x": "motions.play.t",
+                  "y": "motions.play.eta",
+                  "name": "Water",
+                  "style": "line",
+                  "color": "#9fb3c8"
+                },
+                {
+                  "source": "dtm2sim",
+                  "x": "motions.play.t",
+                  "y": "motions.play.heave",
+                  "name": "Heave",
+                  "style": "line",
+                  "color": "#37872d"
+                }
+              ],
+              "xLabel": "t (s)",
+              "yLabel": "m",
+              "legend": true,
+              "rescale": true
+            }
+          },
+          {
+            "id": "motions-drift",
+            "type": "dataChart",
+            "title": "Drift",
+            "x": 8,
+            "y": 8,
+            "w": 4,
+            "h": 4,
+            "data": {
+              "kind": "xy",
+              "series": [
+                {
+                  "source": "dtm2sim",
+                  "x": "motions.play.t",
+                  "y": "motions.play.drift",
+                  "name": "Drift",
+                  "style": "line",
+                  "color": "#3274d9"
+                }
+              ],
+              "xLabel": "t (s)",
+              "yLabel": "m",
+              "legend": false,
+              "rescale": true
+            }
+          }
+        ]
+      },
+      {
+        "id": "structure",
+        "title": "The structure at its worst moment",
+        "tag": "Structure",
+        "panels": [
+          {
+            "id": "structure-3d",
+            "type": "model",
+            "title": "Tower and platform (finite elements)",
+            "x": 0,
+            "y": 0,
+            "w": 8,
+            "h": 12,
+            "modelFromPipeline": true
+          },
+          {
+            "id": "structure-sim",
+            "type": "simulator",
+            "title": "The weather",
+            "x": 8,
+            "y": 0,
+            "w": 4,
+            "h": 5,
+            "format": {
+              "windSpeed": {
+                "label": "Wind at the hub",
+                "units": "m/s",
+                "minValue": 0,
+                "maxValue": 35,
+                "defaultValue": 11.4,
+                "step": 0.2
+              },
+              "waveHeight": {
+                "label": "Significant wave height",
+                "units": "m",
+                "minValue": 0,
+                "maxValue": 12,
+                "defaultValue": 3,
+                "step": 0.25
+              },
+              "wavePeriod": {
+                "label": "Peak period of the waves",
+                "units": "s",
+                "minValue": 4,
+                "maxValue": 20,
+                "defaultValue": 10,
+                "step": 0.5
+              },
+              "direction": {
+                "label": "Wind and waves from",
+                "units": "°",
+                "minValue": 0,
+                "maxValue": 350,
+                "defaultValue": 0,
+                "step": 10
+              },
+              "calculate": {
+                "type": "button",
+                "label": "Calculate"
+              }
+            }
+          },
+          {
+            "id": "structure-text",
+            "type": "markdown",
+            "title": "The structure",
+            "x": 8,
+            "y": 5,
+            "w": 4,
+            "h": 7,
+            "text": "{{dtm2sim.structure.text}}"
+          }
+        ]
+      },
+      {
+        "id": "site",
+        "title": "The site: the next two days",
+        "tag": "Site",
+        "panels": [
+          {
+            "id": "site-map",
+            "type": "map",
+            "title": "Off the east coast of Gran Canaria",
+            "x": 0,
+            "y": 0,
+            "w": 7,
+            "h": 12,
+            "map": {
+              "theme": "light",
+              "view": {
+                "center": [
+                  -15.3323,
+                  28.0599
+                ],
+                "zoom": 9.5,
+                "bearing": 0,
+                "pitch": 0
+              },
+              "layers": [
+                {
+                  "id": "gusts",
+                  "type": "field",
+                  "title": "Gusts at 10 m",
+                  "set": "forecast",
+                  "variable": "wind_gusts_10m",
+                  "colormap": "turbo",
+                  "opacity": 0.45,
+                  "units": "m/s"
+                },
+                {
+                  "id": "wind",
+                  "type": "vectors",
+                  "title": "Wind at 10 m (particles)",
+                  "set": "forecast",
+                  "variable": "wind_10m",
+                  "color": "#ffffff",
+                  "opacity": 0.9,
+                  "particles": 1500,
+                  "speed": 1
+                },
+                {
+                  "id": "mooring",
+                  "type": "geojson",
+                  "title": "Mooring lines",
+                  "geojson": "{\"type\": \"FeatureCollection\", \"features\": [{\"type\": \"Feature\", \"properties\": {\"name\": \"Mooring line 1\"}, \"geometry\": {\"type\": \"LineString\", \"coordinates\": [[-15.3323, 28.060269], [-15.3323, 28.06746]]}}, {\"type\": \"Feature\", \"properties\": {\"name\": \"Mooring line 2\"}, \"geometry\": {\"type\": \"LineString\", \"coordinates\": [[-15.33194, 28.059716], [-15.324922, 28.05612]]}}, {\"type\": \"Feature\", \"properties\": {\"name\": \"Mooring line 3\"}, \"geometry\": {\"type\": \"LineString\", \"coordinates\": [[-15.33266, 28.059716], [-15.339678, 28.05612]]}}]}",
+                  "color": "#e8590c",
+                  "opacity": 0.9,
+                  "label": "name"
+                },
+                {
+                  "id": "assets",
+                  "type": "assets",
+                  "title": "Assets",
+                  "scope": "twin",
+                  "color": "#e8590c"
+                }
+              ],
+              "time": {
+                "follow": "live"
+              }
+            }
+          },
+          {
+            "id": "site-text",
+            "type": "markdown",
+            "title": "Energy and access",
+            "x": 7,
+            "y": 0,
+            "w": 5,
+            "h": 4,
+            "text": "{{dtm2sim.site.text}}"
+          },
+          {
+            "id": "site-power",
+            "type": "dataChart",
+            "title": "Power",
+            "x": 7,
+            "y": 4,
+            "w": 5,
+            "h": 4,
+            "data": {
+              "kind": "xy",
+              "series": [
+                {
+                  "source": "dtm2sim",
+                  "x": "site.h",
+                  "y": "site.power",
+                  "name": "Power",
+                  "style": "area",
+                  "color": "#37872d"
+                }
+              ],
+              "xLabel": "hours from now",
+              "yLabel": "MW",
+              "legend": false,
+              "rescale": true,
+              "yMin": 0,
+              "yMax": 5.5
+            }
+          },
+          {
+            "id": "site-waves",
+            "type": "dataChart",
+            "title": "Waves",
+            "x": 7,
+            "y": 8,
+            "w": 5,
+            "h": 4,
+            "data": {
+              "kind": "xy",
+              "series": [
+                {
+                  "source": "dtm2sim",
+                  "x": "site.h",
+                  "y": "site.hs",
+                  "name": "Significant height",
+                  "style": "line",
+                  "color": "#3274d9"
+                },
+                {
+                  "source": "dtm2sim",
+                  "x": "site.h",
+                  "y": "site.limit",
+                  "name": "Access by boat",
+                  "style": "line",
+                  "color": "#e02f44"
+                }
+              ],
+              "xLabel": "hours from now",
+              "yLabel": "m",
+              "legend": true,
+              "rescale": true
+            }
+          }
+        ]
+      },
+      {
+        "id": "watch",
+        "title": "Watch",
+        "tag": "Watch",
+        "panels": [
+          {
+            "id": "watch-alarms",
+            "type": "alarms",
+            "title": "Alarms",
+            "x": 0,
+            "y": 0,
+            "w": 5,
+            "h": 6
+          },
+          {
+            "id": "watch-fatigue",
+            "type": "markdown",
+            "title": "Fatigue of the tower",
+            "x": 5,
+            "y": 0,
+            "w": 4,
+            "h": 6,
+            "text": "{{dtm2sim.fatigue.text}}"
+          },
+          {
+            "id": "watch-cycles",
+            "type": "dataChart",
+            "title": "Cycles of today",
+            "x": 9,
+            "y": 0,
+            "w": 3,
+            "h": 6,
+            "data": {
+              "kind": "xy",
+              "series": [
+                {
+                  "source": "dtm2sim",
+                  "x": "fatigue.range",
+                  "y": "fatigue.cycles",
+                  "name": "Cycles",
+                  "style": "bar",
+                  "color": "#8f3bb8"
+                }
+              ],
+              "xLabel": "Range (MPa)",
+              "yLabel": "cycles",
+              "legend": false,
+              "rescale": true,
+              "yLog": false
+            }
+          },
+          {
+            "id": "watch-power",
+            "type": "chart",
+            "title": "Wind (m/s) and power (kW)",
+            "x": 0,
+            "y": 6,
+            "w": 4,
+            "h": 6,
+            "viz": "timeseries",
+            "series": [
+              {
+                "sensor": "sensor_1",
+                "field": "windSpeed",
+                "agg": "mean",
+                "alias": "Wind",
+                "color": "#3274d9"
+              },
+              {
+                "sensor": "sensor_3",
+                "field": "power",
+                "agg": "mean",
+                "alias": "Power",
+                "color": "#e8590c",
+                "axis": "right"
+              }
+            ],
+            "options": {
+              "legend": {
+                "showLegend": true
+              }
+            },
+            "fieldConfig": {
+              "defaults": {
+                "custom": {
+                  "lineWidth": 1,
+                  "showPoints": "never"
+                },
+                "decimals": 2
+              }
+            }
+          },
+          {
+            "id": "watch-motion",
+            "type": "chart",
+            "title": "Lean (°) and waves (m)",
+            "x": 4,
+            "y": 6,
+            "w": 4,
+            "h": 6,
+            "viz": "timeseries",
+            "series": [
+              {
+                "sensor": "sensor_5",
+                "field": "lean",
+                "agg": "mean",
+                "alias": "Lean",
+                "color": "#3274d9"
+              },
+              {
+                "sensor": "sensor_2",
+                "field": "waveHeight",
+                "agg": "mean",
+                "alias": "Waves",
+                "color": "#e8590c",
+                "axis": "right"
+              }
+            ],
+            "options": {
+              "legend": {
+                "showLegend": true
+              }
+            },
+            "fieldConfig": {
+              "defaults": {
+                "custom": {
+                  "lineWidth": 1,
+                  "showPoints": "never"
+                },
+                "decimals": 2
+              }
+            }
+          },
+          {
+            "id": "watch-strain",
+            "type": "chart",
+            "title": "Strain at the foot of the tower (µε)",
+            "x": 8,
+            "y": 6,
+            "w": 4,
+            "h": 6,
+            "viz": "timeseries",
+            "series": [
+              {
+                "sensor": "sensor_6",
+                "field": "Eps_1",
+                "agg": "mean",
+                "alias": "North",
+                "color": "#3274d9"
+              },
+              {
+                "sensor": "sensor_6",
+                "field": "Eps_2",
+                "agg": "mean",
+                "alias": "East",
+                "color": "#e8590c"
+              },
+              {
+                "sensor": "sensor_6",
+                "field": "Eps_3",
+                "agg": "mean",
+                "alias": "South",
+                "color": "#37872d"
+              },
+              {
+                "sensor": "sensor_6",
+                "field": "Eps_4",
+                "agg": "mean",
+                "alias": "West",
+                "color": "#8f3bb8"
+              }
+            ],
+            "options": {
+              "legend": {
+                "showLegend": true
+              }
+            },
+            "fieldConfig": {
+              "defaults": {
+                "custom": {
+                  "lineWidth": 1,
+                  "showPoints": "never"
+                },
+                "decimals": 2
+              }
+            }
+          }
+        ]
+      },
+      {
+        "id": "about",
+        "title": "About this twin",
+        "tag": "About",
+        "panels": [
+          {
+            "id": "about-text",
+            "type": "markdown",
+            "title": "The turbine and its data",
+            "x": 0,
+            "y": 0,
+            "w": 6,
+            "h": 12,
+            "text": "**The OC4 DeepCwind semisubmersible with the NREL 5 MW turbine**, two reference designs for research, placed off the east coast of Gran Canaria. The geometry, masses, hydrostatics and moorings are those of NREL/TP-5000-60601 (Robertson et al., 2014).\n\n| | |\n|---|---|\n| Rotor and hub | 126 m, at 90 m |\n| Rated power | 5 MW from 11.4 m/s |\n| Platform | 13 473 t with its ballast, draft 20 m |\n| Columns | 12 m (24 m at their base), at 28.87 m from the axis |\n| Displaced water | 13 917 m³ |\n| Moorings | 3 catenary lines of 835.5 m |\n\n**Where the data come from.** Every half hour the pipeline asks Open-Meteo for the wind and the waves here. The twin calculates how the platform answers them, moves the scene and writes what its sensors would read every 10 s (*Virtual sensors*). With real devices, disconnect that node from the topic of each one and let them publish the same fields: with a station and a buoy (`dev2pdb_1`) the twin moves with what they measure.\n\n**The simulators.** *Another weather*, in the first slide, moves the scene with that weather while its switch is on. *Calculate*, in the structure, is the only finite element analysis and runs only with its button."
+          },
+          {
+            "id": "about-method",
+            "type": "markdown",
+            "title": "How it is calculated",
+            "x": 6,
+            "y": 0,
+            "w": 6,
+            "h": 12,
+            "text": "**Motion.** Three motions (surge, heave, pitch) in the plane of the waves and in that of the wind, added up. The mass of the water that moves along is that of the report at infinite frequency; the waves pull by Morison and Froude-Krylov on each column; the drag is made linear for each sea. It gives the own periods published for this platform: about 107 s in surge, 17 s in heave and 25 s in pitch. The sea is a JONSWAP spectrum of 40 waves, and the wind one of Kaimal with 10 % of turbulence.\n\n**Structure.** The worst moment of the tower in half an hour of that motion is taken to a model of bars (FRAME3D, go.fem) of the tower, the columns, the pontoons and the braces, with the thrust, the weight, the inertia and the push of the water in balance.\n\n**Fatigue.** The cycles of the south gauge are counted (rainflow) and compared with the curve D of DNV-RP-C203.\n\n**What it is not.** A model to see and to understand, not to certify:\n- The thrust is an approximation of the curve of the turbine, steady: no controller, no bending of the blades or of the tower in the live motion.\n- The columns are taken as slender: below 6 s of period the waves see them too large.\n- The moorings are linear; the drift with much wind is really somewhat smaller.\n- The design is for 200 m of water: check the depth here.\n- Open-Meteo does not give the peak period at this place: it is taken as 1.2 times the mean one.\n- The report says that pontoons of these walls are too slender at full scale: a real one would have them larger, and stiffeners in the columns, which are not checked."
+          }
+        ]
+      }
+    ]
+  }
+}
