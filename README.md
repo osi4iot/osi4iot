@@ -528,7 +528,7 @@ A platform serves several customers, each one an **account** with its users, sit
 - **The main account** (*Main Account*) is the platform's own. It has only the main organization with its default group, where the asset *System monitoring* is, and it admits no sites, organizations or groups besides them.
 - **The administrator of the platform** creates, changes and deletes the accounts (**Platform admin → Accounts**), names their administrators (**Account admin → Account users**), and administers all of them. The GPU and the limits of FEM calculation of an organization are only given by it.
 - **The administrators of an account** make its **sites, floors and spaces**, its organizations, with their administrators, and add users to it. They are Admin of every group of the account.
-- **A site is of a single account**, whose organizations share it. An organization needs one, so the order for a new customer is: the account, its administrators, its first site and then its organizations.
+- **A site is of a single account**, whose organizations share it. An organization may have none: its assets are conceptual or only have a position, and its groups are made without the *Mobile* asset, which is physical. Its sites can be given to it, or taken away, later (**Account admin → Organizations**); the groups it already had do not get that asset by themselves then: it is made with the template *Mobile*.
 - **A user may be of several accounts**, with a role in each. When the email of a new user is already in the platform, the account gets that user as it is: only the user, or the administrator of the platform, changes its data and password.
 
 The data of every account have its id (`account_id`), also the time series.

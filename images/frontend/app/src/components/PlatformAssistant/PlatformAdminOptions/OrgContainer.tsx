@@ -27,10 +27,10 @@ export interface IOrgAdminData {
 export interface IOrgInputData {
     name: string;
     acronym: string;
-    // (with several accounts: that of its sites)
+    // (that of its sites, if it has any)
     accountId?: number;
-    // its main site and all of them
-    buildingId: number;
+    // its main site and all of them (null: without sites)
+    buildingId: number | null;
     buildingIds?: number[];
     // The form's LLM provider fields (see CreateOrganization).
     llmProviderType?: string;
@@ -45,7 +45,7 @@ const initialOrgData = {
     name: "",
     acronym: "",
     // (the form takes the first one of the account)
-    buildingId: 0,
+    buildingId: null,
     natsAccessControl: "Pub & Sub",
     llmEnabled: false,
     llmProviderUrl: "https://api.openai.com/v1",

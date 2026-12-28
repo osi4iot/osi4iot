@@ -1,5 +1,5 @@
 import { Type } from "class-transformer";
-import { IsInt, Matches, Max, Min, IsNumber, IsString, ValidateIf, ValidateNested, IsBoolean, IsOptional, IsIn, IsArray } from "class-validator";
+import { IsInt, Matches, Max, Min, IsString, ValidateIf, ValidateNested, IsBoolean, IsOptional, IsIn, IsArray } from "class-validator";
 import { LLM_PROVIDER_TYPES } from "../llmModels";
 import CreateUserDto from "../../user/interfaces/User.dto";
 import { OrgRoleOption } from "./orgRoleOptions";
@@ -14,8 +14,15 @@ class CreateOrganizationDto {
 	// (set by admin_api: a request with it is refused)
 	public role?: OrgRoleOption;
 
-	@IsNumber()
-	public buildingId: number;
+	// its account: needed when it has no site
+	@IsOptional()
+	@IsInt()
+	public accountId?: number;
+
+	// its main site (none: all its assets are conceptual, or it is given its sites later)
+	@IsOptional()
+	@IsInt()
+	public buildingId?: number | null;
 
 	// its other sites, apart from the main one (docs/lugares_y_espacios.md)
 	@IsOptional()

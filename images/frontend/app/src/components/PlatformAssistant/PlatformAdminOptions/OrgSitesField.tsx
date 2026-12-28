@@ -7,7 +7,7 @@ import { IBuilding } from "../TableColumns/buildingsColumns";
 
 export interface OrgSitesValue {
     buildingIds: number[];
-    mainBuildingId: number;
+    mainBuildingId: number | null; // (null: it has no sites)
 }
 
 export const sameSites = (a: OrgSitesValue, b: OrgSitesValue): boolean =>
@@ -68,9 +68,12 @@ const OrgSitesField: FC<{
         ? "There are no accounts of customers yet: the administrator of the platform makes them in Platform admin → Accounts."
         : accountId === null
           ? "Choose first the account of the organization."
-          : `${account ? `The account ${account.name}` : "The account"} has no sites yet: make the first one in Account admin → Sites.`;
-    const toggle = (id: number) =>
-        onChange({ ...value, buildingIds: value.buildingIds.includes(id) ? value.buildingIds.filter((x) => x !== id) : [...value.buildingIds, id] });
+          : `${account ? `The account ${account.name}` : "The account"} has no sites yet. The organization can be made without them, and given some later.`;
+    // the first one is the main one, which is the last to be taken away
+    const toggle = (id: number) => {
+        const buildingIds = value.buildingIds.includes(id) ? value.buildingIds.filter((x) => x !== id) : [...value.buildingIds, id];
+        onChange({ buildingIds, mainBuildingId: buildingIds.length ? (value.mainBuildingId ?? id) : null });
+    };
     return (
         <Box role="group" aria-label="Sites">
             {sites.length === 0 && <p>{nothing}</p>}
@@ -81,7 +84,7 @@ const OrgSitesField: FC<{
                     return (
                         <li key={s.id}>
                             <label>
-                                <input type="checkbox" checked={has} disabled={main} onChange={() => toggle(s.id)} />
+                                <input type="checkbox" checked={has} disabled={main && value.buildingIds.length > 1} onChange={() => toggle(s.id)} />
                                 {s.name}
                                 {s.kind === "land" ? " (land)" : ""}
                             </label>
@@ -95,6 +98,9 @@ const OrgSitesField: FC<{
                     );
                 })}
             </ul>
+            {sites.length > 0 && value.buildingIds.length === 0 && (
+                <p>Without a site: its assets are conceptual or only have a position, and its new groups do not get the Mobile asset.</p>
+            )}
             {problem && (
                 <>
                     <p className="error" role="alert">

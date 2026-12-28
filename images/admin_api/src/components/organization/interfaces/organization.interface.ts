@@ -8,7 +8,7 @@ export default interface IOrganization {
 	role: OrgRoleOption;
 	city: string;
 	country: string;
-	buildingId: number | null; // (null: the main organization of the platform, which has no site)
+	buildingId: number | null; // (null: it has no site)
 	orgHash: string;
 	natsAccessControl: string;
 	llmEnabled: boolean;
@@ -34,6 +34,6 @@ export interface IOrganizationWichTheLoggedUserIsUser {
 	role: OrgRoleOption;
 	city: string;
 	country: string;
-	buildingId: number | null; // (null: the main organization of the platform, which has no site)
+	buildingId: number | null; // (null: it has no site)
 	roleInOrg: string;
 }

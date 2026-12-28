@@ -18,19 +18,19 @@ import { normalizeLlmProviderType } from "./llmModels";
 const normalizeLlmAllowedModels = (models?: string[]): string[] =>
 	Array.from(new Set((models || []).map((m) => String(m).trim()).filter((m) => m !== "")));
 
-// The names of the organizations are of their account: that of the site
-export const exitsOrganizationWithName = async (orgName: string, buildingId: number): Promise<boolean> => {
+// The names of the organizations are of their account
+export const exitsOrganizationWithName = async (orgName: string, accountId: number): Promise<boolean> => {
 	const result = await pool.query(
-		"SELECT 1 FROM platform.org WHERE name = $1 AND account_id = (SELECT account_id FROM platform.building WHERE id = $2)",
-		[orgName, buildingId]
+		"SELECT 1 FROM platform.org WHERE name = $1 AND account_id = $2",
+		[orgName, accountId]
 	);
 	return result.rows.length !== 0;
 };
 
-export const exitsOrganizationWithAcronym = async (orgAcronym: string, buildingId: number): Promise<boolean> => {
+export const exitsOrganizationWithAcronym = async (orgAcronym: string, accountId: number): Promise<boolean> => {
 	const result = await pool.query(
-		"SELECT 1 FROM platform.org WHERE acronym = $1 AND account_id = (SELECT account_id FROM platform.building WHERE id = $2)",
-		[orgAcronym, buildingId]
+		"SELECT 1 FROM platform.org WHERE acronym = $1 AND account_id = $2",
+		[orgAcronym, accountId]
 	);
 	return result.rows.length !== 0;
 };
@@ -86,7 +86,7 @@ export const updateOrganizationByProp = async (
 	}
 };
 
-// A new organization of an account, with its main site (none, the main organization of the platform). The rest of its data:
+// A new organization of an account, with its main site, if it has any. The rest of its data:
 // updateOrganizationByProp
 type NewOrganization = Pick<CreateOrganizationDto, "name" | "acronym" | "role" | "orgHash"> & { buildingId: number | null };
 

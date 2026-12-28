@@ -175,10 +175,12 @@ describe("the Sites page", () => {
 });
 
 describe("the sites of an organization", () => {
-    it("adds and takes away sites; the main one stays", () => {
+    it("adds and takes away sites; the main one stays while there are others", () => {
         const onChange = vi.fn();
         render(<OrgSitesField value={{ buildingIds: [1], mainBuildingId: 1 }} onChange={onChange} />);
-        expect((screen.getByLabelText("Main hall") as HTMLInputElement).disabled).toBe(true);
+        // (the only one can be taken away: an organization may have no sites)
+        fireEvent.click(screen.getByLabelText("Main hall"));
+        expect(onChange).toHaveBeenCalledWith({ buildingIds: [], mainBuildingId: null });
         fireEvent.click(screen.getByLabelText("Yard (land)"));
         expect(onChange).toHaveBeenCalledWith({ buildingIds: [1, 2], mainBuildingId: 1 });
     });

@@ -308,7 +308,8 @@ class GroupController implements IController {
 				await checkPlacesOfOrg(orgId, groupInput.groupPlaces);
 			}
 			const groupCreated = await createGroup(orgId, groupInput, req.organization.name);
-			await createMobileAssetOfGroup(groupCreated);
+			// (it is a physical asset: it needs a site)
+			if (req.organization.buildingId) await createMobileAssetOfGroup(groupCreated);
 
 			const groupHash = `Group_${groupCreated.groupUid}`;
 			const tableHash = `Table_${groupCreated.groupUid}`;

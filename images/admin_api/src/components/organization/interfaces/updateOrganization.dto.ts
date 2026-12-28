@@ -14,7 +14,7 @@ class UpdateOrganizationDto {
 	// (set by admin_api: a request with it is refused)
 	public role?: OrgRoleOption;
 
-	// (null: the main organization of the platform, which has no site)
+	// (null: it has no site)
 	@ValidateIf((obj) => obj.buildingId !== null)
 	@IsNumber()
 	public buildingId: number | null;

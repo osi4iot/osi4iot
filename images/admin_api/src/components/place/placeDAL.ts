@@ -553,16 +553,16 @@ export const setGroupPlaces = async (groupId: number, wanted: IGroupPlaces, conf
 
 // ── the buildings of an organization ─────────────────────────
 
-export const getOrgBuildings = async (orgId: number): Promise<{ buildingIds: number[]; mainBuildingId: number }> => {
+export const getOrgBuildings = async (orgId: number): Promise<{ buildingIds: number[]; mainBuildingId: number | null }> => {
 	const rows = await pool.query<{ id: number }>(`SELECT building_id AS id FROM platform.org_building WHERE org_id = $1 ORDER BY building_id`, [orgId]);
 	const main = await pool.query<{ id: number }>(`SELECT building_id::int AS id FROM platform.org WHERE id = $1`, [orgId]);
-	return { buildingIds: rows.rows.map((r) => r.id), mainBuildingId: main.rows[0]?.id };
+	return { buildingIds: rows.rows.map((r) => r.id), mainBuildingId: main.rows[0]?.id ?? null };
 };
 
 // those of every organization: which ones have a site
 // (of the organizations of some accounts, or of all with null)
 export const getAllOrgBuildings = async (accountIds: number[] | null) => {
-	const result = await pool.query<{ orgId: number; orgName: string; buildingIds: number[]; mainBuildingId: number }>(
+	const result = await pool.query<{ orgId: number; orgName: string; buildingIds: number[]; mainBuildingId: number | null }>(
 		`SELECT o.id::int AS "orgId", o.name AS "orgName", o.building_id::int AS "mainBuildingId",
 			COALESCE(array_agg(b.building_id ORDER BY b.building_id) FILTER (WHERE b.building_id IS NOT NULL), '{}') AS "buildingIds"
 		FROM platform.org o LEFT JOIN platform.org_building b ON b.org_id = o.id
@@ -572,9 +572,10 @@ export const getAllOrgBuildings = async (accountIds: number[] | null) => {
 	return result.rows;
 };
 
-export const setOrgBuildings = async (orgId: number, buildingIds: number[], mainBuildingId: number, confirm: boolean): Promise<void> => {
+// mainBuildingId null: it is left without sites
+export const setOrgBuildings = async (orgId: number, buildingIds: number[], mainBuildingId: number | null, confirm: boolean): Promise<void> => {
 	const wanted = [...new Set(buildingIds)];
-	if (!wanted.includes(mainBuildingId)) throw new PlaceRefused(400, "The main site of the organization is one of its sites");
+	if (mainBuildingId === null ? wanted.length > 0 : !wanted.includes(mainBuildingId)) throw new PlaceRefused(400, "The main site of the organization is one of its sites");
 	await transaction(async (client) => {
 		const known = await client.query(`SELECT b.id FROM platform.building b JOIN platform.org o ON o.id = $2 AND o.account_id = b.account_id WHERE b.id = ANY($1::int[])`, [wanted, orgId]);
 		if (known.rowCount !== wanted.length) throw new PlaceRefused(400, "Some of the sites do not exist");
@@ -592,6 +593,7 @@ export const setOrgBuildings = async (orgId: number, buildingIds: number[], main
 			throw new PlaceRefused(409, `These groups have places in the sites taken away: ${listText(names, 10)}`);
 		}
 		await client.query(`DELETE FROM platform.group_place WHERE id = ANY($1::int[])`, [lost.rows.map((l) => l.id)]);
+		const had = await client.query(`SELECT 1 FROM platform.org_building WHERE org_id = $1 LIMIT 1`, [orgId]);
 		await client.query(`DELETE FROM platform.org_building WHERE org_id = $1 AND NOT (building_id = ANY($2::int[]))`, [orgId, wanted]);
 		await client.query(
 			`INSERT INTO platform.org_building (org_id, building_id) SELECT $1, unnest($2::int[]) ON CONFLICT DO NOTHING`,
@@ -600,6 +602,8 @@ export const setOrgBuildings = async (orgId: number, buildingIds: number[], main
 		await client.query(`UPDATE platform.org SET building_id = $2 WHERE id = $1`, [orgId, mainBuildingId]);
 		await assetsOut(client, groupIds, confirm);
 		await followPlaces(client, groupIds);
+		// its first sites: the assets that had a position are in them now
+		if (!had.rows.length) for (const groupId of groupIds) await locateAssets(client, groupId);
 	});
 };
 

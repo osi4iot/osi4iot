@@ -24,7 +24,7 @@ const show = () =>
             refreshOrgs={vi.fn()}
             setOrgInputData={vi.fn()}
             orgInputData={{
-                name: "", acronym: "", buildingId: 0, natsAccessControl: "Pub & Sub",
+                name: "", acronym: "", buildingId: null, natsAccessControl: "Pub & Sub",
                 orgAdminArray: [{ firstName: "A", surname: "B", email: "a@x.org", login: "", password: "" }],
             } as any}
         />,
@@ -40,13 +40,29 @@ beforeEach(() => {
 });
 
 describe("the account of a new organization", () => {
-    it("is said also when there is only one, which may have no sites", () => {
+    it("is said also when there is only one, which may have no sites: the organization is made without them", async () => {
         tables.accounts = [MAIN, { id: 2, name: "Acme" }];
         tables.buildings = [];
         show();
         expect(screen.getByText("Account")).toBeTruthy();
         expect(screen.getByText("Acme")).toBeTruthy();
         expect(screen.getByText(/The account Acme has no sites yet/)).toBeTruthy();
+        write("name", "Ideas");
+        write("acronym", "IDEAS");
+        await submit();
+        await waitFor(() => expect(http.post).toHaveBeenCalled());
+        expect(http.post.mock.calls[0][1]).toMatchObject({ accountId: 2, buildingId: null, buildingIds: [] });
+    });
+    it("may have sites that the organization does not take", async () => {
+        useUiStore.getState().setValue("account.chosen", 2);
+        show();
+        write("name", "Ideas");
+        write("acronym", "IDEAS");
+        fireEvent.click(screen.getByLabelText("Yard"));
+        expect(await screen.findByText(/Without a site/)).toBeTruthy();
+        await submit();
+        await waitFor(() => expect(http.post).toHaveBeenCalled());
+        expect(http.post.mock.calls[0][1]).toMatchObject({ accountId: 2, buildingId: null, buildingIds: [] });
     });
     it("is asked with several, and gives its sites", async () => {
         show();
@@ -62,7 +78,7 @@ describe("the account of a new organization", () => {
         expect(screen.queryByText("Yard")).toBeNull();
         await submit();
         await waitFor(() => expect(http.post).toHaveBeenCalled());
-        expect(http.post.mock.calls[0][1]).toMatchObject({ name: "Plant", buildingId: 30, buildingIds: [30] });
+        expect(http.post.mock.calls[0][1]).toMatchObject({ name: "Plant", accountId: 3, buildingId: 30, buildingIds: [30] });
         expect(http.post.mock.calls[0][1].role).toBeUndefined();
     });
     it("is the one chosen in the other pages of the layer", () => {

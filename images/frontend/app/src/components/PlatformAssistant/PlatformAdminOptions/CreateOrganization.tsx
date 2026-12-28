@@ -106,9 +106,11 @@ const CreateOrganization: FC<CreateOrganizationProps> = ({
         llmProviderApiKey?: string;
         llmAllowedModelsText?: string;
     } = { ...orgInputData };
-    if (!initialOrgData.buildingId) {
+    // (unless its sites were already chosen, none of them included)
+    if (!initialOrgData.buildingIds) {
         initialOrgData.accountId ??= accountOffered(accounts, accountChosen);
-        initialOrgData.buildingId = sitesOfAccount(initialOrgData.accountId)[0]?.id ?? 0;
+        initialOrgData.buildingId = sitesOfAccount(initialOrgData.accountId)[0]?.id ?? null;
+        initialOrgData.buildingIds = initialOrgData.buildingId === null ? [] : [initialOrgData.buildingId];
     }
     if (selectedUsersArray.length !== 0) {
         const newOrgAdmins = selectedUsersArray.map((user) => {
@@ -133,7 +135,6 @@ const CreateOrganization: FC<CreateOrganizationProps> = ({
         name: Yup.string().max(190, "The maximum number of characters allowed is 190").required("Required"),
         acronym: Yup.string().max(20, "The maximum number of characters allowed is 20").required("Required"),
         accountId: Yup.number().required("Choose its account"),
-        buildingId: Yup.number().min(1, "An organization needs a site").required("Required"),
         llmProviderUrl: Yup.string().when("llmEnabled", {
             is: true,
             then: (schema) => schema.url("Enter a valid url").required("Required"),
@@ -184,8 +185,7 @@ const CreateOrganization: FC<CreateOrganizationProps> = ({
         const config = axiosAuth(accessToken);
 
         // The allowed models are edited as text, one id per line.
-        // (its account is that of its sites)
-        const { llmAllowedModelsText, accountId: _account, ...orgData } = values as any;
+        const { llmAllowedModelsText, ...orgData } = values as any;
         orgData.llmAllowedModels = parseAllowedModels(llmAllowedModelsText);
 
         setIsSubmitting(true);
@@ -273,9 +273,9 @@ const CreateOrganization: FC<CreateOrganizationProps> = ({
                                             type="text"
                                             onChange={(e: { value: number }) => {
                                                 // its sites are others
-                                                const first = sitesOfAccount(e.value)[0]?.id ?? 0;
+                                                const first = sitesOfAccount(e.value)[0]?.id ?? null;
                                                 void formik.setFieldValue("accountId", e.value);
-                                                void formik.setFieldValue("buildingIds", first ? [first] : []);
+                                                void formik.setFieldValue("buildingIds", first === null ? [] : [first]);
                                                 void formik.setFieldValue("buildingId", first);
                                             }}
                                         />
@@ -285,7 +285,7 @@ const CreateOrganization: FC<CreateOrganizationProps> = ({
                                             <OrgSitesField
                                                 accountId={formik.values.accountId ?? null}
                                                 value={{
-                                                    buildingIds: formik.values.buildingIds ?? [formik.values.buildingId],
+                                                    buildingIds: formik.values.buildingIds ?? [],
                                                     mainBuildingId: formik.values.buildingId,
                                                 }}
                                                 onChange={(value) => {

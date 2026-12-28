@@ -72,7 +72,7 @@ import UpdateOrganizationDto from "./interfaces/updateOrganization.dto";
 import IGroupMember from "../group/interfaces/GroupMember.interface";
 import IUser from "../user/interfaces/User.interface";
 import { removeFilesFromBucketFolder } from "../digitalTwin/digitalTwinDAL";
-import { accountOfBuilding, accountOfOrg, accountsAdministeredBy, administersAccount, getAccountUser } from "../account/accountDAL";
+import { accountOfBuilding, accountOfOrg, accountsAdministeredBy, accountWithId, administersAccount, getAccountUser, isMainAccount } from "../account/accountDAL";
 import { orgByPropAccountAdminAuth, someAccountAdminAuth } from "../../middleware/accountAuth.middleware";
 import { nanoid } from "nanoid";
 import infoLogger from "../../utils/logger/infoLogger";
@@ -326,21 +326,35 @@ class OrganizationController implements IController {
 			organizationData.acronym = organizationData.acronym.replace(/ /g, "_").toUpperCase();
 			organizationData.orgHash = nanoid(20).replace(/-/g, "x").replace(/_/g, "X");
 			organizationData.role = "Generic";
-			const accountId = await accountOfBuilding(organizationData.buildingId);
-			if (accountId === null || !(await administersAccount(req.user, accountId))) {
-				throw new HttpException(req, res, 400, "There is no building with the indicated buildingId");
+			organizationData.buildingId ??= null;
+			const { buildingId } = organizationData;
+			if (buildingId === null && organizationData.buildingIds?.length) {
+				throw new HttpException(req, res, 400, "The main site of the organization is one of its sites");
+			}
+			const accountId = buildingId === null ? organizationData.accountId ?? null : await accountOfBuilding(buildingId);
+			if (accountId === null && buildingId === null) {
+				throw new HttpException(req, res, 400, "An organization without sites needs its account (accountId)");
+			}
+			if (!(await administersAccount(req.user, accountId)) || (await accountWithId(accountId)) === null) {
+				throw new HttpException(req, res, 400, `There is no ${buildingId === null ? "account" : "building"} with the indicated id`);
+			}
+			if (organizationData.accountId !== undefined && organizationData.accountId !== accountId) {
+				throw new HttpException(req, res, 400, "The site is not of the account of the organization");
+			}
+			if (await isMainAccount(accountId)) {
+				throw new HttpException(req, res, 400, "The main account of the platform only has its main organization");
 			}
 			if (!req.user.isPlatformAdmin) this.withoutPlatformSettings(organizationData);
-			if (await exitsOrganizationWithName(organizationData.name, organizationData.buildingId)) {
+			if (await exitsOrganizationWithName(organizationData.name, accountId)) {
 				throw new AlreadyExistingItemException(req, res, "An", "Organization", ["name"], [organizationData.name]);
 			}
-			if (await exitsOrganizationWithAcronym(organizationData.acronym, organizationData.buildingId)) {
+			if (await exitsOrganizationWithAcronym(organizationData.acronym, accountId)) {
 				throw new AlreadyExistingItemException(req, res, "An", "Organization", ["acronym"], [organizationData.acronym]);
 			}
 			if (!(await isUsersDataCorrect(organizationData.orgAdminArray))) {
 				throw new HttpException(req, res, 400, "The login or the email of some user is already taken.");
 			}
-			const orgId = await insertOrganization(accountId, organizationData);
+			const orgId = await insertOrganization(accountId, { ...organizationData, buildingId });
 			try {
 				await this.completeNewOrganization(orgId, organizationData, req.user);
 			} catch (error) {
@@ -367,7 +381,7 @@ class OrganizationController implements IController {
 		delete data.femPool;
 	};
 
-	// Its keys, sites, administrators, templates, and its default group with the mobile asset
+	// Its keys, sites, administrators, templates, and its default group, with the mobile asset if it has a site
 	private completeNewOrganization = async (orgId: number, organizationData: CreateOrganizationDto, creator: IUser): Promise<void> => {
 		if (organizationData.llmEnabled && organizationData.llmProviderApiKey !== "") {
 			const hashedLlmProviderApiKey = encrypt(organizationData.llmProviderApiKey);
@@ -430,7 +444,7 @@ class OrganizationController implements IController {
 		const group = await createGroup(orgId, defaultOrgGroup, organizationData.name, true);
 
 		await createDefaultTemplates(orgId);
-		await createMobileAssetOfGroup(group);
+		if (organizationData.buildingId !== null) await createMobileAssetOfGroup(group);
 	};
 
 	private addUserToOrganization = async (

@@ -106,6 +106,57 @@ const makeAccount = async (root: string, mark: string) => {
 		site, organization,
 	};
 };
+// An organization without sites: nothing physical is made in it, and it may be given its sites later, and lose them
+const bare = (name: string) => ({
+	name, acronym: name.toUpperCase(), natsAccessControl: "Pub & Sub", llmEnabled: false, llmProviderUrl: "", llmProviderApiKey: "", gpuUsageEnabled: false,
+	telegramEnabled: false, orgAdminArray: [] as unknown[],
+});
+const withoutSites = async (root: string): Promise<void> => {
+	await must("bare: the account", call(root, "POST", "/account", { name: `bare ${run}`, acronym: `bare${run}`, admins: [user("bareadmin")] }));
+	const accountId = Number((await one("SELECT id FROM platform.account WHERE name = $1", [`bare ${run}`])).id);
+	const token = await login(user("bareadmin").login);
+	await must("bare: an organization without sites", call(token, "POST", "/organization", { ...bare("Ideas"), accountId, buildingId: null, buildingIds: [] }));
+	await refused("bare: another one with its name", call(token, "POST", "/organization", { ...bare("Ideas"), accountId }));
+	const org = await one("SELECT id, building_id FROM platform.org WHERE account_id = $1", [accountId]);
+	const admin = await one(`SELECT u.email FROM platform."user" u WHERE u.login = $1`, [user("bareadmin").login]);
+	const newGroup = (name: string) => call(token, "POST", `/group/${org.id}`, {
+		name, acronym: name.toUpperCase(), telegramInvitationLink: "", telegramChatId: "", natsAccessControl: "Pub & Sub", llmEnabled: false, gpuUsageEnabled: false,
+		groupAdminDataArray: [{ firstName: "x", surname: "x", email: admin.email }],
+	});
+	await must("bare: a group in it", newGroup("Bare1"));
+	const assets = async (): Promise<number> => (await one("SELECT count(*)::int AS n FROM platform.asset WHERE account_id = $1", [accountId])).n;
+	check("bare: it has no site and no mobile asset", org.building_id === null && (await assets()) === 0, [org, await assets()]);
+	const group = await one(`SELECT id FROM platform."group" WHERE org_id = $1 ORDER BY id LIMIT 1`, [org.id]);
+	const asset = (description: string, nature: string, longitude: number, latitude: number) => call(token, "POST", `/asset/${group.id}`, {
+		assetTypeId: null, description, iconRadio: 1, iconSizeFactor: 1, longitude, latitude, nature, iconSvgFileName: "x.svg",
+		iconSvgString: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="#555"/></svg>',
+	});
+	await must("bare: a conceptual asset", asset("Idea", "conceptual", 0, 0));
+	await must("bare: a physical one with its position", asset("Thing", "physical", 2.113, 41.383));
+	await must("bare: a physical one without it", asset("Somewhere", "physical", 0, 0));
+	await must("bare: a site", call(token, "POST", "/building", {
+		name: "Late site", longitude: 0, latitude: 0, address: "x", city: "x", zipCode: "1", state: "S", country: "C",
+		geoJsonData: geoJson(square(2.11, 41.38, 0.01)), buildingFileName: "x.geojson", buildingFileLastModifDate: "x",
+	}));
+	const buildingId = Number((await one("SELECT id FROM platform.building WHERE account_id = $1", [accountId])).id);
+	await must("bare: its floor", call(token, "POST", "/building_floor", {
+		buildingId, floorNumber: 0, floorFileName: "x.geojson", floorFileLastModifDate: "x", name: "Ground", geoJsonData: geoJson(square(2.11, 41.38, 0.01), square(2.112, 41.382, 0.002)),
+	}));
+	const sites = (buildingIds: number[], mainBuildingId: number | null, confirm = false) =>
+		call(token, "PUT", `/organization_buildings/${org.id}`, { buildingIds, mainBuildingId, confirm });
+	await refused("bare: sites without the main one", sites([buildingId], null));
+	await must("bare: the site is given to it", sites([buildingId], buildingId));
+	const thing = async () => one("SELECT floor_id FROM platform.asset WHERE account_id = $1 AND description = 'Thing'", [accountId]);
+	check("bare: its physical asset is in the floor", (await thing()).floor_id !== null);
+	const before = await assets();
+	await must("bare: another group", newGroup("Bare2"));
+	check("bare: that one has its mobile asset", (await assets()) === before + 1, [before, await assets()]);
+	await refused("bare: the site is taken away without confirming it", sites([], null));
+	await must("bare: and confirming it", sites([], null, true));
+	const left = await one("SELECT building_id FROM platform.org WHERE id = $1", [org.id]);
+	check("bare: it is without sites again", left.building_id === null && (await thing()).floor_id === null, left);
+};
+
 type Account = Awaited<ReturnType<typeof makeAccount>>;
 
 const routes = (): { method: string; path: string }[] => {
@@ -212,6 +263,9 @@ const main = async (): Promise<void> => {
 	await refused("a site in the main account", call(root, "POST", "/building", { ...nowhere, accountId: Number(main.account_id) }));
 	await refused("a site without its account", call(root, "POST", "/building", nowhere));
 	await refused("another group in the main organization", call(root, "POST", `/group/${main.id}`, { name: "Other", acronym: "OTHER", telegramInvitationLink: "", telegramChatId: "", natsAccessControl: "Pub & Sub", llmEnabled: false, gpuUsageEnabled: false, groupAdminDataArray: [] }));
+	await refused("another organization in the main account", call(root, "POST", "/organization", { ...bare("Another"), accountId: Number(main.account_id) }));
+	await refused("an organization without site nor account", call(root, "POST", "/organization", bare("Another")));
+	await withoutSites(root);
 	const a = await makeAccount(root, "marka");
 	const b = await makeAccount(root, "markb");
 	check("two accounts with the same names", a.org.name === b.org.name && a.building.name === b.building.name);

@@ -136,7 +136,9 @@ class PlaceController implements IController {
 		const body = (req.body ?? {}) as { buildingIds?: unknown; mainBuildingId?: unknown; confirm?: unknown };
 		const ids = Array.isArray(body.buildingIds) ? body.buildingIds.map(idOf) : [null];
 		const main = idOf(body.mainBuildingId);
-		if (main === null || ids.includes(null)) throw new PlaceRefused(400, "buildingIds and mainBuildingId are required");
+		// (without sites there is no main one)
+		const none = Array.isArray(body.buildingIds) && ids.length === 0 && (body.mainBuildingId ?? null) === null;
+		if ((main === null && !none) || ids.includes(null)) throw new PlaceRefused(400, "buildingIds and mainBuildingId are required");
 		const orgId = Number(req.params.orgId);
 		await setOrgBuildings(orgId, ids, main, body.confirm === true);
 		await natsClient.jsPublish("org", "update", orgId);

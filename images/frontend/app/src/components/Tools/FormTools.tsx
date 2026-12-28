@@ -117,7 +117,8 @@ export const ControlsContainer = styled.div`
     flex: 1 1 auto;
     min-height: 0;
     width: 100%;
-    padding: 0 8px 4px 2px;
+    /* (4px: the ring of a focused field, which overflow would cut) */
+    padding: 0 8px 4px 4px;
     overflow-y: auto;
     overflow-x: hidden;
     display: grid;
