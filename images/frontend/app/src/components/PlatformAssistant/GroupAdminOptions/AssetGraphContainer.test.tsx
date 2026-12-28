@@ -557,13 +557,16 @@ describe("Group admin → Assets management", () => {
         await waitFor(() => expect(patch).toHaveBeenCalledWith(expect.stringMatching(/\/topic\/7\/changeUid\/31$/), null, expect.anything()));
     });
 
-    it("deletes a sensor saying it takes its measurements", async () => {
+    it.each([
+        ["in the table of sensors", { sensorUid: "sn1" }, "55"],
+        ["that the table of sensors does not have yet", { sensorUid: "sn9", sensorId: "99" }, "99"],
+    ])("deletes a sensor %s, saying it takes its measurements", async (_where, ids, id) => {
         const withSpeed = {
             ...graph,
             nodes: [
                 ...graph.nodes,
                 { nodeUid: "nd_topic0001", kind: "topic", name: "Speed topic", props: {}, parentUid: "nd_device001", position: 0, topicUid: "tp1", topicType: "dev2pdb", topicRef: "dev2pdb_1" },
-                { nodeUid: "nd_sensor001", kind: "sensor", name: "Speed sensor", props: {}, parentUid: "nd_topic0001", position: 0, sensorUid: "sn1", sensorRef: "sensor_1" },
+                { nodeUid: "nd_sensor001", kind: "sensor", name: "Speed sensor", props: {}, parentUid: "nd_topic0001", position: 0, ...ids, sensorRef: "sensor_1" },
             ],
         };
         get.mockResolvedValue({ data: withSpeed });
@@ -576,7 +579,7 @@ describe("Group admin → Assets management", () => {
         const form = await screen.findByRole("form", { name: "Delete Speed sensor?" });
         expect(form).toHaveTextContent("the measurements it stored");
         fireEvent.click(screen.getByRole("button", { name: "Delete" }));
-        await waitFor(() => expect(del).toHaveBeenCalledWith(expect.stringMatching(/\/sensor\/7\/id\/55\?confirmDataLoss=true$/), expect.anything()));
+        await waitFor(() => expect(del).toHaveBeenCalledWith(expect.stringContaining(`/sensor/7/id/${id}?confirmDataLoss=true`), expect.anything()));
     });
 
     it("lets a viewer look but not change", async () => {

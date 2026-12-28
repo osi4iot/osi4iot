@@ -52,6 +52,7 @@ export interface GraphNode {
     topicUid?: string;
     topicType?: string;
     topicRef?: string;
+    sensorId?: Id;
     sensorUid?: string;
     sensorRef?: string;
     sensorType?: string;

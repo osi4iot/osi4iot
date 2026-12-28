@@ -150,10 +150,11 @@ const GraphAssetForm: FC<{
     const building = useTable("buildings").find((b) => b.id === orgSiteId);
     const locating = mapOpen && !conceptual;
     const canLocate = floors.length > 0 || !!building?.geoJsonData?.features?.length;
-    const placeText = (): string => {
+    // null: out of the places of the group
+    const placeText = (): string | null => {
         const f = floors.find((x) => x.floor.id === place?.floorId);
         const space = f?.spaces.find((s) => s.id === place?.spaceId);
-        if (!f || !place || (place.spaceId === null ? !f.whole : !space)) return "Out of the places of the group";
+        if (!f || !place || (place.spaceId === null ? !f.whole : !space)) return null;
         return [f.site.name, floorLabel(f.floor), space?.name].filter(Boolean).join(" · ");
     };
     // a position written: the place it is in, in its floor or else in the only other one that has it
@@ -372,7 +373,14 @@ const GraphAssetForm: FC<{
                 <>
                     {canLocate ? (
                         <>
-                            {floors.length > 0 && <span className={placeText().startsWith("Out") ? "error" : undefined}>{placeText()}</span>}
+                            {floors.length > 0 &&
+                                (placeText() !== null ? (
+                                    <span>{placeText()}</span>
+                                ) : mobility === "dynamic" ? (
+                                    <span className="hint">It starts out of the places of the group</span>
+                                ) : (
+                                    <span className="error">Out of the places of the group</span>
+                                ))}
                             <button type="button" onClick={() => setMapOpen(true)} disabled={locating} style={{ justifyContent: "center" }}>
                                 <MapPin size={14} /> Geolocate asset
                             </button>
@@ -390,11 +398,12 @@ const GraphAssetForm: FC<{
                                         icon={mapIcon}
                                         iconRadio={num(iconRadio) > 0 ? num(iconRadio) : 1}
                                         iconSizeFactor={num(iconSizeFactor) > 0 ? num(iconSizeFactor) : 1}
+                                        moves={mobility === "dynamic"}
                                         onCancel={() => setMapOpen(false)}
                                         onAccept={(chosen) => {
                                             setMapOpen(false);
                                             if (!chosen) return;
-                                            if (chosen.place) setChosenPlace(chosen.place);
+                                            if (floors.length > 0) setChosenPlace(chosen.place);
                                             setLatitude(chosen.position.latitude.toFixed(7));
                                             setLongitude(chosen.position.longitude.toFixed(7));
                                         }}

@@ -245,6 +245,8 @@ const AssetGraphContainer: FC = () => {
                     timer = setTimeout(() => {
                         timer = null;
                         setReloads((n) => n + 1);
+                        // its forms take what they change from these tables
+                        ["assets", "digitalTwins", "sensors", "topics", "assetTopics"].forEach((t) => reloadTable(t as never));
                     }, 1000);
                 }
             }
@@ -429,7 +431,8 @@ const AssetGraphContainer: FC = () => {
                             continue;
                         }
                         if (n.kind === "sensor") {
-                            const sensorId = sensorsTable.find((x) => x.sensorUid === n.sensorUid)?.id;
+                            // (the table may come from a replica that does not have it yet)
+                            const sensorId = n.sensorId ?? sensorsTable.find((x) => x.sensorUid === n.sensorUid)?.id;
                             if (!sensorId) return `${n.name}: the sensor is not loaded yet`;
                             const problem = await send(() =>
                                 http().delete(

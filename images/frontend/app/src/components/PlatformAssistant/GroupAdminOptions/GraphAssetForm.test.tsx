@@ -116,6 +116,21 @@ describe("the place of an asset in its form", () => {
         await save("Save");
         expect(http.patch.mock.calls[0][1]).toMatchObject({ longitude: 50, floorId: null, spaceId: null });
     });
+    it("one that moves may start out of the places of the group, written or on the map", async () => {
+        show(edit);
+        fireEvent.change(screen.getByLabelText(/^Mobility/), { target: { value: "dynamic" } });
+        fireEvent.change(screen.getByLabelText("Longitude"), { target: { value: "50" } });
+        expect(screen.queryByText("Out of the places of the group")).toBeNull();
+        expect(screen.getByText("It starts out of the places of the group")).toBeInTheDocument();
+        locate();
+        act(() => void expect(drop({ latitude: 5, longitude: 7 })).toBe(true));
+        expect(space().value).toBe("101");
+        act(() => void expect(drop({ latitude: 5, longitude: 60 })).toBe(true));
+        expect(screen.queryByRole("alert")).toBeNull();
+        inMap("Accept");
+        await save("Save");
+        expect(http.patch.mock.calls[0][1]).toMatchObject({ geolocationMode: "dynamic", longitude: 60, floorId: null, spaceId: null });
+    });
     it("a new asset starts in the first space of the group, and a subasset where its root asset is", async () => {
         const view = show({ type: "create", groupId: "7", parent: null, rootAsset: null });
         expect(screen.getByText("Hall · Floor 0 · Lab")).toBeInTheDocument();

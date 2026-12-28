@@ -333,6 +333,7 @@ export interface IGraphNode {
 	topicType?: string;
 	topicRef?: string;
 	// a sensor
+	sensorId?: Id;
 	sensorUid?: string;
 	sensorRef?: string;
 	sensorType?: string;
@@ -377,6 +378,7 @@ interface NodeRow {
 	topicType: string | null;
 	topicRef: string | null;
 	topicDescription: string | null;
+	sensorId: Id | null;
 	sensorUid: string | null;
 	sensorRef: string | null;
 	sensorType: string | null;
@@ -410,7 +412,7 @@ const loadGraph = async (groupId: Id, client: PoolClient | null = null): Promise
 			tp.topic_uid AS "topicUid", tp.topic_type AS "topicType", tp.description AS "topicDescription",
 			COALESCE((SELECT at.topic_ref FROM platform.asset_topic at WHERE at.topic_id = n.topic_id ORDER BY at.asset_id LIMIT 1),
 				(SELECT dtt.topic_ref FROM platform.digital_twin_topic dtt WHERE dtt.topic_id = n.topic_id LIMIT 1)) AS "topicRef",
-			s.sensor_uid AS "sensorUid", s.sensor_ref AS "sensorRef", s.type_name AS "sensorType", s.description AS "sensorDescription"
+			s.id AS "sensorId", s.sensor_uid AS "sensorUid", s.sensor_ref AS "sensorRef", s.type_name AS "sensorType", s.description AS "sensorDescription"
 		FROM platform.asset_graph_node n
 		LEFT JOIN platform.asset a ON a.id = n.asset_id
 		LEFT JOIN platform.device dv ON dv.id = n.device_id
@@ -533,7 +535,7 @@ export const getAssetGraph = async (groupId: Id, rootAssetId: Id | null = null):
 			Object.assign(node, { topicUid: row.topicUid ?? "", topicType: row.topicType ?? "", topicRef: row.topicRef ?? "" });
 		}
 		if (row.kind === "sensor") {
-			Object.assign(node, { sensorUid: row.sensorUid ?? "", sensorRef: row.sensorRef ?? "", sensorType: row.sensorType ?? "" });
+			Object.assign(node, { sensorId: row.sensorId ?? undefined, sensorUid: row.sensorUid ?? "", sensorRef: row.sensorRef ?? "", sensorType: row.sensorType ?? "" });
 		}
 		nodes.push(node);
 	}

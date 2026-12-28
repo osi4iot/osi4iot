@@ -88,7 +88,7 @@ const Panel = styled.div`
 `;
 
 export interface Located {
-    // null: the organization has no floors
+    // null: the organization has no floors, or it is out of the places of the group
     place: AssetPlace | null;
     position: Position;
 }
@@ -110,21 +110,25 @@ const AssetLocator: FC<{
     icon: string;
     iconRadio: number;
     iconSizeFactor: number;
+    // one that moves may start out of the places of the group
+    moves: boolean;
     // null: nothing was changed
     onAccept: (located: Located | null) => void;
     onCancel: () => void;
-}> = ({ name, orgId, assetId, floors, building, place: placeBefore, position: positionBefore, fallback, icon, iconRadio, iconSizeFactor, onAccept, onCancel }) => {
+}> = ({ name, orgId, assetId, floors, building, place: placeBefore, position: positionBefore, fallback, icon, iconRadio, iconSizeFactor, moves, onAccept, onCancel }) => {
     const allSpaces = useTable("spaces") as ISpace[];
     const assets = useTable("assets") as IAsset[];
     const [draft, setDraft] = useState<Located | null>(null);
     const [refused, setRefused] = useState(false);
+    // the floor on the map when it was put out of it
+    const [floorSeen, setFloorSeen] = useState<Id | null>(null);
     const panel = useRef<HTMLDivElement>(null);
     useEffect(() => panel.current?.focus(), []);
     const place = draft ? draft.place : placeBefore;
     const position = draft ? draft.position : positionBefore;
     // (an asset out of everything: the first floor is shown, without saying that it is there)
     const own = floors.find((f) => f.floor.id === place?.floorId);
-    const current: GroupFloor | undefined = own ?? floors[0];
+    const current: GroupFloor | undefined = own ?? floors.find((f) => f.floor.id === floorSeen) ?? floors[0];
     const spaces = useMemo(() => allSpaces.filter((s) => s.floorId === current?.floor.id), [allSpaces, current]);
     const available = useMemo(() => new Set(current?.spaces.map((s) => s.id)), [current]);
     const plan = current ? current.floor.geoJsonData : building?.geoJsonData;
@@ -146,9 +150,12 @@ const AssetLocator: FC<{
     };
     const put = (p: Position): boolean => {
         const to = current ? placeIn(current, p) : null;
-        const allowed = !current || !!to;
+        const allowed = !current || !!to || moves;
         setRefused(!allowed);
-        if (allowed) setDraft({ place: to, position: p });
+        if (allowed) {
+            setFloorSeen(current?.floor.id ?? null);
+            setDraft({ place: to, position: p });
+        }
         return allowed;
     };
     const chooseSpace = (f: GroupFloor, value: string) => {
@@ -241,7 +248,9 @@ const AssetLocator: FC<{
                         The group does not have that place
                     </span>
                 ) : (
-                    <span className="said">Drag the asset to its place, or click there. In grey, the assets already there.</span>
+                    <span className="said">
+                        Drag the asset to its place, or click there{moves ? ": as it moves, it may start out of the plan" : ""}. In grey, the assets already there.
+                    </span>
                 )}
                 <button type="button" onClick={onCancel}>
                     Cancel

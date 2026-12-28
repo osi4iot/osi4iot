@@ -38,5 +38,6 @@ describe("the Function nodes of the example twins", () => {
         }
         expect(all.length).toBeGreaterThan(100);
         expect(problems).toEqual([]);
-    });
+        // (more than a hundred scripts: with the other tests at the same time it takes more than the usual 5 s)
+    }, 30_000);
 });
