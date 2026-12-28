@@ -14,7 +14,8 @@ import axiosErrorHandler from "../tools/axiosErrorHandler";
 import { axiosAuth, getDomainName, getProtocol } from "../tools/tools";
 import { LayerScope, useLayerScope } from "./layerScope";
 import { queryClient } from "./queryClient";
-import { INITIAL_USER_PROFILE, TABLE_RESOURCES, TableName, TableTypes, tablePath } from "./tableResources";
+import { sessionOrgId, useSessionOrgId } from "./sessionOrg";
+import { INITIAL_USER_PROFILE, isOfSessionOrg, TABLE_RESOURCES, TableName, TableTypes, tablePath } from "./tableResources";
 
 const EMPTY: never[] = [];
 Object.freeze(EMPTY);
@@ -22,16 +23,18 @@ Object.freeze(EMPTY);
 const emptyValue = <K extends TableName>(name: K): TableTypes[K] =>
     (name === "userProfile" ? INITIAL_USER_PROFILE : EMPTY) as unknown as TableTypes[K];
 
-export const tableQueryKey = (name: TableName, scope: LayerScope) => ["table", name, tablePath(name, scope)] as const;
+export const tableQueryKey = (name: TableName, scope: LayerScope, orgId: number | null) => ["table", name, tablePath(name, scope, orgId)] as const;
 
 interface AuthInfo {
     accessToken: string;
     refreshToken: string;
     authDispatch: any;
+    // the organization of the session
+    orgId: number | null;
 }
 
 const fetchTable = async <K extends TableName>(name: K, scope: LayerScope, auth: AuthInfo): Promise<TableTypes[K]> => {
-    const url = `${getProtocol()}://${getDomainName()}/admin_api/${tablePath(name, scope)}`;
+    const url = `${getProtocol()}://${getDomainName()}/admin_api/${tablePath(name, scope, auth.orgId)}`;
     try {
         const response = await getAxiosInstance(auth.refreshToken, auth.authDispatch).get(url, axiosAuth(auth.accessToken));
         const transform = TABLE_RESOURCES[name].transform;
@@ -43,15 +46,17 @@ const fetchTable = async <K extends TableName>(name: K, scope: LayerScope, auth:
 };
 
 const tableQueryOptions = <K extends TableName>(name: K, scope: LayerScope, auth: AuthInfo, enabled = true) => ({
-    queryKey: tableQueryKey(name, scope),
+    queryKey: tableQueryKey(name, scope, auth.orgId),
     queryFn: () => fetchTable(name, scope, auth),
-    enabled: enabled && !!auth.accessToken,
+    // (without an organization there is nothing of it: the table is empty)
+    enabled: enabled && !!auth.accessToken && (auth.orgId !== null || !isOfSessionOrg(name, scope)),
 });
 
 const useAuthInfo = (): AuthInfo => {
     const { accessToken, refreshToken } = useAuthState();
     const authDispatch = useAuthDispatch();
-    return { accessToken, refreshToken, authDispatch };
+    const orgId = useSessionOrgId();
+    return { accessToken, refreshToken, authDispatch, orgId };
 };
 
 // Consulta completa (isPending, isFetching, refetch, dataUpdatedAt...)
@@ -104,7 +109,7 @@ export const setTableData = <K extends TableName>(name: K, data: TableTypes[K]) 
 
 // Datos en caché fuera de React (sin pedirlos)
 export const getTableData = <K extends TableName>(name: K, scope: LayerScope = "home"): TableTypes[K] =>
-    (queryClient.getQueryData(tableQueryKey(name, scope)) ?? emptyValue(name)) as TableTypes[K];
+    (queryClient.getQueryData(tableQueryKey(name, scope, sessionOrgId())) ?? emptyValue(name)) as TableTypes[K];
 
 // Modelos de ML de un grupo
 export const useMlModelsInGroup = (groupId: number) => {

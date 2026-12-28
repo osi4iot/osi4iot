@@ -32,6 +32,11 @@ describe("the places of the Geolocation page", () => {
         expect(placesOfOrg(places, 2)!.sites.map((s) => s.id)).toEqual([1]);
         expect(placesOfOrg(places, 3)).toMatchObject({ sites: [], floors: [] });
     });
+    it("with a group chosen, are only its own", () => {
+        const own = placesOfOrg(buildMapPlaces({ ...tables, groups: tables.groups.filter((g) => g.id === 7) }), 1)!;
+        expect(own.sites.map((s) => s.name)).toEqual(["Hall"]);
+        expect(own.floors.map((f) => [f.floor.id, f.spaces.map((s) => s.id)])).toEqual([[10, [100]]]);
+    });
     it("an asset that stays is where it was put, or in all the floors of the site it is in", () => {
         expect(spotOf(places, asset({ floorId: 10, spaceId: 100 }))).toEqual({ siteId: 1, floorId: 10, spaceId: 100, outside: false });
         const nowhere = spotOf(places, asset({ floorId: null }));
@@ -57,9 +62,8 @@ describe("the places of the Geolocation page", () => {
         const own = placesOfOrg(places, 1);
         expect(floorToEnter(own, 1)).toBeNull();
         expect(floorToEnter(own, 2)?.id).toBe(20);
-        expect(siteToEnter(own, null)).toBeNull();
-        expect(siteToEnter(own, tables.buildings[1])?.id).toBe(2);
-        expect(siteToEnter(placesOfOrg(places, 2), tables.buildings[1])?.id).toBe(1);
+        expect(siteToEnter(own)).toBeNull();
+        expect(siteToEnter(placesOfOrg(places, 2))?.id).toBe(1);
     });
     it("shows the choice: the sites, the site, the floor or the spaces of the group in it", () => {
         const of = (c: object) => boundsOfChoice(places, { orgId: 1, ...c });
@@ -68,6 +72,7 @@ describe("the places of the Geolocation page", () => {
         expect(of({ siteId: 1, floorId: 10 })).toEqual(bounds(0, 0, 10, 10));
         expect(of({ siteId: 1, floorId: 10, groupId: 7 })).toEqual(bounds(0, 0, 4, 4));
         expect(of({ siteId: 1, floorId: 11, groupId: 8 })).toEqual(bounds(0, 0, 10, 10));
+        expect(of({ siteId: 1, floorId: 10, spaceId: 101, groupId: 7 })).toEqual(bounds(5, 0, 9, 4));
         expect(boundsOfChoice(places, { orgId: 3 })).toBeNull();
     });
     it("the state of some assets is the worst one", () => {

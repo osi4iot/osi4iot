@@ -106,7 +106,8 @@ El GeoJSON de un edificio puede llevar también sus plantas y sus espacios:
 - Fuera de lo que tiene el grupo no se puede soltar.
 - Un subasset empieza en el sitio de su asset raíz y puede tener el suyo.
 
-**Geolocation**
+**Geolocation** (desde el 2026-12-28 la organización se elige al entrar y el grupo en *Home → Select group*; en el mapa, una
+caja plegable va de *Site* a *Floor*, *Space* y *Asset*: `Geolocation/PlaceBox.tsx`)
 - Una organización con varios lugares muestra un marcador en cada uno. Se elige lugar y después planta; en un terreno
   se entra directamente.
 - La planta dibuja sus espacios con su nombre, cuando cabe con el zoom que haya.

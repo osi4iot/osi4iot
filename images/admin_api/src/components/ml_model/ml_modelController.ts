@@ -22,10 +22,8 @@ import {
 	updateMLModelByProp,
 } from "./ml_modelDAL";
 import IRequestWithGroup from "../group/interfaces/requestWithGroup.interface";
+import { groupIdsOfUser } from "../group/userScope";
 import IRequestWithUser from "../../interfaces/requestWithUser.interface";
-import IMLModel from "./ml_model.interface";
-import { getAllGroupsInOrgArray, getGroupsOfMemberByUserId } from "../group/groupDAL";
-import { getOrganizationsManagedByUserId } from "../organization/organizationDAL";
 import {
 	deleteBucketFile,
 	getBucketFolderInfoFileList,
@@ -123,25 +121,8 @@ class MLModelController implements IController {
 		next: NextFunction
 	): Promise<void> => {
 		try {
-			let mlModels: IMLModel[] = [];
-			if (req.user.isPlatformAdmin) {
-				mlModels = await getAllMLModels();
-			} else {
-				const groups = await getGroupsOfMemberByUserId(req.user.id);
-				const organizations = await getOrganizationsManagedByUserId(req.user.id);
-				if (organizations.length !== 0) {
-					const orgIdsArray = organizations.map((org) => org.id);
-					const groupsInOrgs = await getAllGroupsInOrgArray(orgIdsArray);
-					const groupsIdArray = groups.map((group) => group.id);
-					groupsInOrgs.forEach((groupInOrg) => {
-						if (groupsIdArray.indexOf(groupInOrg.id) === -1) groups.push(groupInOrg);
-					});
-				}
-				if (groups.length !== 0) {
-					const groupsIdArray = groups.map((group) => group.id);
-					mlModels = await getMLModelsByGroupsIdArray(groupsIdArray);
-				}
-			}
+			const groupIds = await groupIdsOfUser(req);
+			const mlModels = groupIds === null ? await getAllMLModels() : await getMLModelsByGroupsIdArray(groupIds);
 			res.status(200).send(mlModels);
 		} catch (error) {
 			next(error);

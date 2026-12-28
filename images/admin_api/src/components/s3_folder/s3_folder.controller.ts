@@ -8,10 +8,9 @@ import groupExists from "../../middleware/groupExists.middleware";
 import organizationExists from "../../middleware/organizationExists.middleware";
 import IRequestWithOrganization from "../organization/interfaces/requestWithOrganization.interface";
 import IRequestWithGroup from "../group/interfaces/requestWithGroup.interface";
+import { groupIdsOfUser } from "../group/userScope";
 import IRequestWithUser from "../../interfaces/requestWithUser.interface";
 import IS3Folder from "./s3_folder.interface";
-import { getAllGroupsInOrgArray, getGroupsOfMemberByUserId } from "../group/groupDAL";
-import { getOrganizationsManagedByUserId } from "../organization/organizationDAL";
 import infoLogger from "../../utils/logger/infoLogger";
 import CreateS3FolderDto from "./s3_folder.dto";
 import {
@@ -113,25 +112,8 @@ class S3FolderController implements IController {
 		next: NextFunction
 	): Promise<void> => {
 		try {
-			let s3Folders: IS3Folder[] = [];
-			if (req.user.isPlatformAdmin) {
-				s3Folders = await getAllS3Folders();
-			} else {
-				const groups = await getGroupsOfMemberByUserId(req.user.id);
-				const organizations = await getOrganizationsManagedByUserId(req.user.id);
-				if (organizations.length !== 0) {
-					const orgIdsArray = organizations.map((org) => org.id);
-					const groupsInOrgs = await getAllGroupsInOrgArray(orgIdsArray);
-					const groupsIdArray = groups.map((group) => group.id);
-					groupsInOrgs.forEach((groupInOrg) => {
-						if (groupsIdArray.indexOf(groupInOrg.id) === -1) groups.push(groupInOrg);
-					});
-				}
-				if (groups.length !== 0) {
-					const groupsIdArray = groups.map((group) => group.id);
-					s3Folders = await getS3FoldersByGroupsIdArray(groupsIdArray);
-				}
-			}
+			const groupIds = await groupIdsOfUser(req);
+			const s3Folders = groupIds === null ? await getAllS3Folders() : await getS3FoldersByGroupsIdArray(groupIds);
 			res.status(200).send(s3Folders);
 		} catch (error) {
 			next(error);
@@ -144,25 +126,8 @@ class S3FolderController implements IController {
 		next: NextFunction
 	): Promise<void> => {
 		try {
-			let s3Folders: IS3Folder[] = [];
-			if (req.user.isPlatformAdmin) {
-				s3Folders = await getAllS3FoldersWithHistory();
-			} else {
-				const groups = await getGroupsOfMemberByUserId(req.user.id);
-				const organizations = await getOrganizationsManagedByUserId(req.user.id);
-				if (organizations.length !== 0) {
-					const orgIdsArray = organizations.map((org) => org.id);
-					const groupsInOrgs = await getAllGroupsInOrgArray(orgIdsArray);
-					const groupsIdArray = groups.map((group) => group.id);
-					groupsInOrgs.forEach((groupInOrg) => {
-						if (groupsIdArray.indexOf(groupInOrg.id) === -1) groups.push(groupInOrg);
-					});
-				}
-				if (groups.length !== 0) {
-					const groupsIdArray = groups.map((group) => group.id);
-					s3Folders = await getS3FoldersWithHistoryByGroupsIdArray(groupsIdArray);
-				}
-			}
+			const groupIds = await groupIdsOfUser(req);
+			const s3Folders = groupIds === null ? await getAllS3FoldersWithHistory() : await getS3FoldersWithHistoryByGroupsIdArray(groupIds);
 			res.status(200).send(s3Folders);
 		} catch (error) {
 			next(error);

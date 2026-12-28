@@ -10,12 +10,9 @@ import HttpException from "../../exceptions/HttpException";
 import generateLastSeenAtAgeString from "../../utils/helpers/generateLastSeenAtAgeString";
 import CreateFloorDto from "./floor.dto";
 import CreateBuildingDto from "./building.dto";
+import { orgIdsOfUser } from "../group/userScope";
 import IRequestWithUser from "../../interfaces/requestWithUser.interface";
 import { createBuilding, createFloor, deleteBuildingById, deleteFloorById, getAllFloors, getAllFloorsFromOrgIdArray, getAllBuildings, existsBuildingWithName, getBuildingByProp, getFloorByBuildingIdAndFloorNumber, getFloorById, getBuildingsFromOrgIdArray, updateBuildingById, updateFloorById } from "./buildingDAL";
-import IBuiliding from "./building.interface";
-import { getGroupsOfMemberByUserId } from "../group/groupDAL";
-import { getOrganizationsManagedByUserId, getOrganizationsWithIdsArray } from "../organization/organizationDAL";
-import IFloor from "./floor.interface";
 import { findBuildingBounds, findFloorBounds, findGeographicCoordinates } from "../../utils/geolocation.ts/geolocation";
 import { logger } from "../../config/winston";
 import infoLogger from "../../utils/logger/infoLogger";
@@ -102,25 +99,8 @@ class BuildingController implements IController {
 	// member of (any role)
 	private getBuildingsForOrgsWithGroupsManagedByUser = async (req: IRequestWithUser, res: Response, next: NextFunction): Promise<void> => {
 		try {
-			let buildings: IBuiliding[] = [];
-			if (req.user.isPlatformAdmin) {
-				buildings = await getAllBuildings();
-			} else {
-				const organizations = await getOrganizationsManagedByUserId(req.user.id);
-				const orgsManagedIdArray = organizations.map(org => org.id);
-				const groups = await getGroupsOfMemberByUserId(req.user.id);
-				if (groups.length !== 0) {
-					const orgIdsArray = groups.map(group => group.orgId);
-					const orgsOfGroupsManaged = await getOrganizationsWithIdsArray(orgIdsArray)
-					orgsOfGroupsManaged.forEach(org => {
-						if (orgsManagedIdArray.indexOf(org.id) === -1) organizations.push(org);
-					})
-				}
-				const orgsIdArray = organizations.map(org => org.id);
-				if (orgsIdArray.length !== 0) {
-					buildings = await getBuildingsFromOrgIdArray(orgsIdArray);
-				}
-			}
+			const orgIds = await orgIdsOfUser(req);
+			const buildings = orgIds === null ? await getAllBuildings() : await getBuildingsFromOrgIdArray(orgIds);
 			buildings.forEach(building => {
 				building.createdAtAge = generateLastSeenAtAgeString(building.createdAtAge);
 				building.updatedAtAge = generateLastSeenAtAgeString(building.updatedAtAge);
@@ -133,27 +113,8 @@ class BuildingController implements IController {
 
 	private getFloorsForOrgsWithGroupsManagedByUser = async (req: IRequestWithUser, res: Response, next: NextFunction): Promise<void> => {
 		try {
-			let floors: IFloor[] = [];
-			if (req.user.isPlatformAdmin) {
-				floors = await getAllFloors();
-			} else {
-				const organizations = await getOrganizationsManagedByUserId(req.user.id);
-				const orgsManagedIdArray = organizations.map(org => org.id);
-				const groups = await getGroupsOfMemberByUserId(req.user.id);
-				if (groups.length !== 0) {
-					const orgIdsArray = groups.map(group => group.orgId);
-					if (orgIdsArray.length !== 0) {
-						const orgsOfGroupsManaged = await getOrganizationsWithIdsArray(orgIdsArray)
-						orgsOfGroupsManaged.forEach(org => {
-							if (orgsManagedIdArray.indexOf(org.id) === -1) organizations.push(org);
-						})
-					}
-				}
-				const orgsIdArray = organizations.map(org => org.id);
-				if (orgsIdArray.length !== 0) {
-					floors = await getAllFloorsFromOrgIdArray(orgsIdArray);
-				}
-			}
+			const orgIds = await orgIdsOfUser(req);
+			const floors = orgIds === null ? await getAllFloors() : await getAllFloorsFromOrgIdArray(orgIds);
 			floors.forEach(floor => {
 				floor.createdAtAge = generateLastSeenAtAgeString(floor.createdAtAge);
 				floor.updatedAtAge = generateLastSeenAtAgeString(floor.updatedAtAge);

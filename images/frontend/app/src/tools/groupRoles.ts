@@ -10,11 +10,9 @@ interface IGroupWithRole {
 
 // the user administers some group (the group admin sections of the administrators: members, knowledge base, ML
 // models, S3 storage)
-// (while the groups are loading, a group administrator keeps them: they do not blink)
-export const isAdminOfSomeGroup = (userRole: string, groupsManaged: IGroupWithRole[]): boolean =>
-    userRole === "PlatformAdmin" ||
-    userRole === "AccountAdmin" ||
-    userRole === "OrgAdmin" ||
+// The groups are those of the organization of the session, with the role in each one: who administers another
+// organization may only edit in this one. (While they are loading the sections stay: they do not blink)
+export const isAdminOfSomeGroup = (groupsManaged: IGroupWithRole[]): boolean =>
     groupsManaged.length === 0 ||
     groupsManaged.some((g) => g.roleInGroup !== "Editor");
 

@@ -13,9 +13,8 @@ import CreateTopicDto from "./topic.dto";
 import IRequestWithOrganization from "../organization/interfaces/requestWithOrganization.interface";
 import IRequestWithGroup from "../group/interfaces/requestWithGroup.interface";
 import LoginDto from "../Authentication/login.dto";
+import { groupIdsOfUser } from "../group/userScope";
 import IRequestWithUser from "../../interfaces/requestWithUser.interface";
-import ITopic from "./topic.interface";
-import { getAllGroupsInOrgArray, getGroupsManagedByUserId, getGroupsOfMemberByUserId } from "../group/groupDAL";
 import {
 	announceTopicUpdate,
 	changeTopicUidByUid,
@@ -30,9 +29,7 @@ import {
 	getTopicsByOrgId,
 	updateTopicById
 } from "./topicDAL";
-import { getOrganizationsManagedByUserId } from "../organization/organizationDAL";
 import { updateMeasurementsTopicByTopic } from "../mesurement/measurementDAL";
-import IMobileTopic from "./mobileTopic.interface";
 import infoLogger from "../../utils/logger/infoLogger";
 import InvalidPropValueException from "../../exceptions/InvalidPropValueException";
 import { getMessageSchemaVersions, isMessageSchemaEditable, messageSchemaError } from "./messageSchema";
@@ -131,25 +128,8 @@ class TopicController implements IController {
 		next: NextFunction
 	): Promise<void> => {
 		try {
-			let topics: ITopic[] = [];
-			if (req.user.isPlatformAdmin) {
-				topics = await getAllTopics();
-			} else {
-				const groups = await getGroupsOfMemberByUserId(req.user.id);
-				const organizations = await getOrganizationsManagedByUserId(req.user.id);
-				if (organizations.length !== 0) {
-					const orgIdsArray = organizations.map(org => org.id);
-					const groupsInOrgs = await getAllGroupsInOrgArray(orgIdsArray)
-					const groupsIdArray = groups.map(group => group.id);
-					groupsInOrgs.forEach(groupInOrg => {
-						if (groupsIdArray.indexOf(groupInOrg.id) === -1) groups.push(groupInOrg);
-					})
-				}
-				if (groups.length !== 0) {
-					const groupsIdArray = groups.map(group => group.id);
-					topics = await getTopicsByGroupsIdArray(groupsIdArray);
-				}
-			}
+			const groupIds = await groupIdsOfUser(req);
+			const topics = groupIds === null ? await getAllTopics() : await getTopicsByGroupsIdArray(groupIds);
 			res.status(200).send(topics);
 		} catch (error) {
 			next(error);
@@ -162,27 +142,10 @@ class TopicController implements IController {
 		next: NextFunction
 	): Promise<void> => {
 		try {
-			let topics: IMobileTopic[] = [];
-			if (req.user.isPlatformAdmin) {
-				topics = await getAllMobileTopics();
-			} else {
-				// only the groups the user edits or administers: the phone publishes on the group's topics, and a
-				// Viewer may not (README, "Permissions"; video and audio are a heavy load)
-				const groups = await getGroupsManagedByUserId(req.user.id);
-				const organizations = await getOrganizationsManagedByUserId(req.user.id);
-				if (organizations.length !== 0) {
-					const orgIdsArray = organizations.map(org => org.id);
-					const groupsInOrgs = await getAllGroupsInOrgArray(orgIdsArray)
-					const groupsIdArray = groups.map(group => group.id);
-					groupsInOrgs.forEach(groupInOrg => {
-						if (groupsIdArray.indexOf(groupInOrg.id) === -1) groups.push(groupInOrg);
-					})
-				}
-				if (groups.length !== 0) {
-					const groupsIdArray = groups.map(group => group.id);
-					topics = await getMobileTopicsByGroupsIdArray(groupsIdArray);
-				}
-			}
+			// only the groups the user edits or administers: the phone publishes on the group's topics, and a
+			// Viewer may not (README, "Permissions"; video and audio are a heavy load)
+			const groupIds = await groupIdsOfUser(req, true);
+			const topics = groupIds === null ? await getAllMobileTopics() : await getMobileTopicsByGroupsIdArray(groupIds);
 			res.status(200).send(topics);
 		} catch (error) {
 			next(error);

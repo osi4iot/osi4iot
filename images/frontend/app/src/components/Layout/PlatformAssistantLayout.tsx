@@ -6,6 +6,9 @@
 //  - Móvil / ventanas estrechas: el menú se abre como un panel deslizante con el botón de la barra.
 import { FC, ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import { isAdminOfSomeGroup } from "../../tools/groupRoles";
+import { HOME_GROUP_KEY } from "../PlatformAssistant/PlatformAssistantHomeOptions/homeGroup";
+import { PLATFORM_ASSISTANT_HOME_OPTIONS } from "../PlatformAssistant/Utils/platformAssistantOptions";
+import SessionOrgButton from "./SessionOrgButton";
 import { useNavigate } from "react-router";
 import styled, { css } from "styled-components";
 import { ChevronDown, Menu, PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
@@ -449,14 +452,17 @@ const PlatformAssistantLayout: FC<PlatformAssistantLayoutProps> = ({ layer: acti
 
     // an editor of groups (that administers none) does not see the sections of their administrators
     const groupsManaged = useTable("groupsManaged");
-    const groupAdmin = isAdminOfSomeGroup(userRole, groupsManaged);
+    const groupAdmin = isAdminOfSomeGroup(groupsManaged);
+    // the group that Home shows; none: all those of the organization
+    const homeGroupId = useUiStore((state) => state.values[HOME_GROUP_KEY] as number | null | undefined);
+    const homeGroup = useTable("groupsViewable").find((group) => group.id === homeGroupId);
     const layers = useMemo(
         () =>
             NAV_LAYERS.filter((layer) => isLayerVisible(layer, userRole)).map((layer) => {
                 const visible = groupAdmin ? layer : { ...layer, sections: layer.sections.filter((section) => !section.adminOnly) };
                 if (visible.key !== "home" || !hasOpenDigitalTwin) return visible;
-                const [geolocation, ...rest] = visible.sections;
-                return { ...visible, sections: [geolocation, DIGITAL_TWIN_SECTION, ...rest] };
+                const [group, geolocation, ...rest] = visible.sections;
+                return { ...visible, sections: [group, geolocation, DIGITAL_TWIN_SECTION, ...rest] };
             }),
         [userRole, hasOpenDigitalTwin, groupAdmin],
     );
@@ -499,7 +505,9 @@ const PlatformAssistantLayout: FC<PlatformAssistantLayoutProps> = ({ layer: acti
     }, [activeSection, activeLayer]);
 
     const sectionLabel = (layer: NavLayer, section: NavSection) =>
-        layer.key === "home" && section === DIGITAL_TWIN_SECTION && openDigitalTwinName
+        section.option === PLATFORM_ASSISTANT_HOME_OPTIONS.SELECT_GROUP && homeGroup
+            ? `Group · ${homeGroup.name}`
+            : layer.key === "home" && section === DIGITAL_TWIN_SECTION && openDigitalTwinName
             ? `${section.label} · ${openDigitalTwinName}`
             : section.label;
 
@@ -611,6 +619,7 @@ const PlatformAssistantLayout: FC<PlatformAssistantLayoutProps> = ({ layer: acti
                     </CrumbSection>
                 </Breadcrumb>
                 <BarSpacer />
+                {!isNarrow && <SessionOrgButton />}
                 <UserMenu />
             </TopBarRoot>
             <Body>
@@ -629,6 +638,7 @@ const PlatformAssistantLayout: FC<PlatformAssistantLayoutProps> = ({ layer: acti
                             </IconButton>
                         </DrawerHeader>
                     )}
+                    {isNarrow && <SessionOrgButton wide />}
                     {menu}
                 </Sidebar>
                 <Content>{children}</Content>

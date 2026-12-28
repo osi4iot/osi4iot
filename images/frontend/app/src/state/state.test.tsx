@@ -12,7 +12,10 @@ import { usePersistentState, useUiStore } from "./uiStore";
 import { createSectionStore, SectionStoreProvider } from "./createSectionStore";
 import { resetAllState } from "./resetAll";
 import { useSessionStore } from "./sessionStore";
+import { useSessionOrgStore } from "./sessionOrg";
 import { sortObjects } from "../components/PlatformAssistant/DigitalTwin3DViewer/ViewerTools/ViewerUtils";
+
+const ORG = { id: 4, name: "Org", acronym: "O", isMain: false, accountId: 1, accountName: "A" };
 
 // sesión iniciada antes de cargar authContext (lee localStorage al importarse)
 vi.hoisted(() => {
@@ -51,7 +54,10 @@ describe("usePersistentState", () => {
 });
 
 describe("tablas con TanStack Query", () => {
-    beforeEach(() => queryClient.clear());
+    beforeEach(() => {
+        queryClient.clear();
+        useSessionOrgStore.setState({ org: ORG });
+    });
     afterEach(() => vi.restoreAllMocks());
 
     it("pide cada tabla una vez, la comparte entre componentes y la prepara (edificios)", async () => {
@@ -67,7 +73,7 @@ describe("tablas con TanStack Query", () => {
         expect(result.current.pending).toBe(false);
         expect(result.current.b).toBe(result.current.a);
         expect(get).toHaveBeenCalledTimes(1);
-        expect(get.mock.calls[0][0]).toMatch(/admin_api\/buildings\/user_groups_managed\/$/);
+        expect(get.mock.calls[0][0]).toMatch(/admin_api\/buildings\/user_groups_managed\/\?orgId=4$/);
     });
 
     it("la capa del administrador de cuentas pide todos los edificios de sus cuentas (otra entrada de caché)", async () => {
@@ -75,6 +81,20 @@ describe("tablas con TanStack Query", () => {
         const { result } = renderHook(() => useTablesPending(["buildings"]), { wrapper: wrapper("account") });
         await waitFor(() => expect(result.current).toBe(false));
         expect(get.mock.calls[0][0]).toMatch(/admin_api\/buildings$/);
+    });
+
+    it("Home and Group admin ask only for the organization of the session, and for nothing without one", async () => {
+        const get = vi.spyOn(axios, "get").mockImplementation(async (url) => ({ data: [{ id: url }] }));
+        const { result } = renderHook(() => ({ assets: useTable("assets"), pending: useTablesPending(["assets"]) }), { wrapper: wrapper() });
+        await waitFor(() => expect(result.current.assets[0]?.id).toMatch(/assets\/user_managed\?orgId=4$/));
+        act(() => useSessionOrgStore.setState({ org: { ...ORG, id: 5 } }));
+        await waitFor(() => expect(result.current.assets[0]?.id).toMatch(/orgId=5$/));
+        act(() => useSessionOrgStore.setState({ org: null }));
+        expect(result.current).toEqual({ assets: [], pending: false });
+        // the pages of the administrators, all of them
+        const org = renderHook(() => useTable("groups"), { wrapper: wrapper("org") });
+        await waitFor(() => expect(org.result.current[0]?.id).toMatch(/groups\/user_managed$/));
+        expect(get).toHaveBeenCalledTimes(3);
     });
 
     it("reloadTable vuelve a pedir la tabla sin volver a mostrar la pantalla de carga", async () => {

@@ -61,6 +61,13 @@ const ContentContainer = styled.div`
     }
 `;
 
+const NoGroups = styled.p`
+    margin: 40px 20px;
+    color: #9aa3ad;
+    font-size: 15px;
+    text-align: center;
+`;
+
 // Tablas que necesita la capa: se piden al entrar (las que ya están en caché se muestran al momento)
 const GROUP_ADMIN_TABLES: TableName[] = [
     "buildings",
@@ -111,6 +118,8 @@ const GroupAdminOptions: FC<{}> = () => {
             <ContentContainer>
                 {loading ? (
                     <Loader />
+                ) : groupsManagedTable.length === 0 ? (
+                    <NoGroups>You neither administer nor edit any group of this organization.</NoGroups>
                 ) : (
                     <>
                         {optionToShow === GROUP_ADMIN_OPTIONS.GROUPS_MANAGED && (
@@ -156,7 +165,6 @@ const GroupAdminOptions: FC<{}> = () => {
                         {optionToShow === GROUP_ADMIN_OPTIONS.ML_MODELS && (
                             <MlModelsProvider>
                                 <MlModelsContainer
-                                    orgsOfGroupManaged={orgsOfGroupManagedTable}
                                     groupsManaged={groupsManagedTable}
                                     mlModels={mlModelsTable}
                                     refreshMlModels={refreshMlModels}

@@ -82,6 +82,8 @@ export type TableName = keyof TableTypes;
 interface TableResource<T> {
     // ruta bajo /admin_api/ (puede depender de la capa)
     path: string | ((scope: LayerScope) => string);
+    // in the pages of Home and Group admin, only what is of the organization of the session (sessionOrg.ts)
+    ofOrg?: boolean;
     transform?: (data: any) => T | Promise<T>;
 }
 
@@ -161,42 +163,44 @@ const orgUsersTransform = (data: IOrgUser[]) =>
     });
 
 export const TABLE_RESOURCES: { [K in TableName]: TableResource<TableTypes[K]> } = {
-    selectOrgUsers: { path: "organization_users/user_groups_managed/", transform: withoutApiAdmin },
+    selectOrgUsers: { path: "organization_users/user_groups_managed/", ofOrg: true, transform: withoutApiAdmin },
     accounts: { path: "accounts/user_managed/" },
     organizations: { path: "organizations" },
     buildings: {
         path: (scope) => (scope === "account" ? "buildings" : "buildings/user_groups_managed/"),
+        ofOrg: true,
         transform: formatCreatedUpdated,
     },
     floors: {
         path: (scope) => (scope === "account" ? "building_floors" : "building_floors/user_groups_managed/"),
+        ofOrg: true,
         transform: formatCreatedUpdated,
     },
     // the spaces of the floors (docs/lugares_y_espacios.md): those of the same organizations as the buildings
-    spaces: { path: "building_spaces/user_groups_managed/" },
+    spaces: { path: "building_spaces/user_groups_managed/", ofOrg: true },
     // the places of each group of the user (any role)
-    groupPlaces: { path: "places_of_groups/user_viewable/" },
+    groupPlaces: { path: "places_of_groups/user_viewable/", ofOrg: true },
     globalUsers: { path: "application/global_users", transform: globalUsersTransform },
     refreshTokens: { path: "auth/refresh_tokens", transform: formatCreatedUpdated },
     orgsManaged: { path: "organizations/user_managed/" },
-    orgsOfGroupsManaged: { path: "organizations/user_groups_managed/" },
+    orgsOfGroupsManaged: { path: "organizations/user_groups_managed/", ofOrg: true },
     // the map and the viewer: the organizations and groups of every group the user is a member of (any role)
-    orgsOfGroupsViewable: { path: "organizations/user_groups_viewable/" },
+    orgsOfGroupsViewable: { path: "organizations/user_groups_viewable/", ofOrg: true },
     orgUsers: { path: "organization_users/user_orgs_managed/", transform: orgUsersTransform },
-    groups: { path: "groups/user_managed", transform: defaultGroupString },
-    groupsManaged: { path: "groups/user_managed", transform: defaultGroupString },
-    groupsViewable: { path: "groups/user_viewable", transform: defaultGroupString },
-    groupMembers: { path: "group_members/user_managed" },
-    assetTypes: { path: "asset_types/user_managed", transform: predefinedString },
-    assets: { path: "assets/user_managed" },
-    lastGeolocations: { path: "measurement_last_of_assets_geolocation/user_managed/" },
-    assetTopics: { path: "asset_topics/user_managed" },
-    assetS3Folders: { path: "asset_s3_folders_with_history/user_managed", transform: assetS3FoldersTransform },
-    sensorTypes: { path: "sensor_types/user_managed", transform: predefinedString },
-    sensors: { path: "sensors/user_managed" },
-    topics: { path: "topics/user_managed", transform: topicsTransform },
-    digitalTwins: { path: "digital_twins/user_managed", transform: digitalTwinsTransform },
-    mlModels: { path: "ml_models/user_managed" },
+    groups: { path: "groups/user_managed", ofOrg: true, transform: defaultGroupString },
+    groupsManaged: { path: "groups/user_managed", ofOrg: true, transform: defaultGroupString },
+    groupsViewable: { path: "groups/user_viewable", ofOrg: true, transform: defaultGroupString },
+    groupMembers: { path: "group_members/user_managed", ofOrg: true },
+    assetTypes: { path: "asset_types/user_managed", ofOrg: true, transform: predefinedString },
+    assets: { path: "assets/user_managed", ofOrg: true },
+    lastGeolocations: { path: "measurement_last_of_assets_geolocation/user_managed/", ofOrg: true },
+    assetTopics: { path: "asset_topics/user_managed", ofOrg: true },
+    assetS3Folders: { path: "asset_s3_folders_with_history/user_managed", ofOrg: true, transform: assetS3FoldersTransform },
+    sensorTypes: { path: "sensor_types/user_managed", ofOrg: true, transform: predefinedString },
+    sensors: { path: "sensors/user_managed", ofOrg: true },
+    topics: { path: "topics/user_managed", ofOrg: true, transform: topicsTransform },
+    digitalTwins: { path: "digital_twins/user_managed", ofOrg: true, transform: digitalTwinsTransform },
+    mlModels: { path: "ml_models/user_managed", ofOrg: true },
     userProfile: { path: "auth/user_profile" },
     orgsMembership: { path: "organizations/which_the_logged_user_is_user/" },
     groupsMembership: { path: "groups/which_the_logged_user_is_member/" },
@@ -211,7 +215,11 @@ export const INITIAL_USER_PROFILE: IUserProfile = {
     email: "",
 } as IUserProfile;
 
-export const tablePath = (name: TableName, scope: LayerScope) => {
-    const path = TABLE_RESOURCES[name].path;
-    return typeof path === "function" ? path(scope) : path;
+export const isOfSessionOrg = (name: TableName, scope: LayerScope) =>
+    (scope === "home" || scope === "group") && TABLE_RESOURCES[name].ofOrg === true;
+
+export const tablePath = (name: TableName, scope: LayerScope, orgId: number | null) => {
+    const { path } = TABLE_RESOURCES[name];
+    const route = typeof path === "function" ? path(scope) : path;
+    return isOfSessionOrg(name, scope) ? `${route}?orgId=${orgId}` : route;
 };

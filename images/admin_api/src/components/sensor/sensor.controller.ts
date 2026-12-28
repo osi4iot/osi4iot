@@ -13,9 +13,8 @@ import organizationExists from "../../middleware/organizationExists.middleware";
 import CreateSensorDto from "./sensor.dto";
 import IRequestWithOrganization from "../organization/interfaces/requestWithOrganization.interface";
 import IRequestWithGroup from "../group/interfaces/requestWithGroup.interface";
+import { groupIdsOfUser, orgIdsOfUser } from "../group/userScope";
 import IRequestWithUser from "../../interfaces/requestWithUser.interface";
-import { getAllGroupsInOrgArray, getGroupsOfMemberByUserId } from "../group/groupDAL";
-import { getOrganizationsManagedByUserId } from "../organization/organizationDAL";
 import ISensor from "./sensor.interface";
 import {
 	createNewSensor,
@@ -38,10 +37,8 @@ import {
 } from "./sensorDAL";
 import { nanoid } from "nanoid";
 import { CUSTOM_TYPE, iconProblem, normalizedIcon } from "../../utils/svgIcon";
-import ISensorState from "./sensorState.interface";
 import infoLogger from "../../utils/logger/infoLogger";
 import CreateSensorTypeDto from "./sensorType.dto";
-import ISensorType from "./sensorType.interface";
 import HttpException from "../../exceptions/HttpException";
 import { IRequestWithGroupRole } from "../../middleware/auth.middleware";
 import { checkDeletion, noExpensiveResources, topicOfId } from "../../utils/permissions/deletePolicy";
@@ -161,23 +158,8 @@ class SensorController implements IController {
 		next: NextFunction
 	): Promise<void> => {
 		try {
-			let sensorTypes: ISensorType[] = [];
-			if (req.user.isPlatformAdmin) {
-				sensorTypes = await getAllSensorTypes();
-			} else {
-				const orgIdsArray: number[] = [];
-				const organizations = await getOrganizationsManagedByUserId(req.user.id);
-				if (organizations.length !== 0) {
-					orgIdsArray.push(...organizations.map(org => org.id));
-				}
-				const groups = await getGroupsOfMemberByUserId(req.user.id);
-				for (const group of groups) {
-					if (orgIdsArray.indexOf(group.orgId) === -1) {
-						orgIdsArray.push(group.orgId);
-					}
-				}
-				sensorTypes = await getSensorTypesByOrgsIdArray(orgIdsArray);
-			}
+			const orgIds = await orgIdsOfUser(req);
+			const sensorTypes = orgIds === null ? await getAllSensorTypes() : await getSensorTypesByOrgsIdArray(orgIds);
 			res.status(200).send(sensorTypes);
 		} catch (error) {
 			next(error);
@@ -292,25 +274,8 @@ class SensorController implements IController {
 		next: NextFunction
 	): Promise<void> => {
 		try {
-			let sensors: ISensor[] = [];
-			if (req.user.isPlatformAdmin) {
-				sensors = await getAllSensors();
-			} else {
-				const groups = await getGroupsOfMemberByUserId(req.user.id);
-				const organizations = await getOrganizationsManagedByUserId(req.user.id);
-				if (organizations.length !== 0) {
-					const orgIdsArray = organizations.map(org => org.id);
-					const groupsInOrgs = await getAllGroupsInOrgArray(orgIdsArray)
-					const groupsIdArray = groups.map(group => group.id);
-					groupsInOrgs.forEach(groupInOrg => {
-						if (groupsIdArray.indexOf(groupInOrg.id) === -1) groups.push(groupInOrg);
-					})
-				}
-				if (groups.length !== 0) {
-					const groupsIdArray = groups.map(group => group.id);
-					sensors = await getSensorsByGroupsIdArray(groupsIdArray);
-				}
-			}
+			const groupIds = await groupIdsOfUser(req);
+			const sensors = groupIds === null ? await getAllSensors() : await getSensorsByGroupsIdArray(groupIds);
 			res.status(200).send(sensors);
 		} catch (error) {
 			next(error);
@@ -323,25 +288,8 @@ class SensorController implements IController {
 		next: NextFunction
 	): Promise<void> => {
 		try {
-			let sensorsState: ISensorState[] = [];
-			if (req.user.isPlatformAdmin) {
-				sensorsState = await getStateOfAllSensors();
-			} else {
-				const groups = await getGroupsOfMemberByUserId(req.user.id);
-				const organizations = await getOrganizationsManagedByUserId(req.user.id);
-				if (organizations.length !== 0) {
-					const orgIdsArray = organizations.map(org => org.id);
-					const groupsInOrgs = await getAllGroupsInOrgArray(orgIdsArray)
-					const groupsIdArray = groups.map(group => group.id);
-					groupsInOrgs.forEach(groupInOrg => {
-						if (groupsIdArray.indexOf(groupInOrg.id) === -1) groups.push(groupInOrg);
-					})
-				}
-				if (groups.length !== 0) {
-					const groupsIdArray = groups.map(group => group.id);
-					sensorsState = await getStateOfSensorsByGroupsIdArray(groupsIdArray);
-				}
-			}
+			const groupIds = await groupIdsOfUser(req);
+			const sensorsState = groupIds === null ? await getStateOfAllSensors() : await getStateOfSensorsByGroupsIdArray(groupIds);
 			res.status(200).send(sensorsState);
 		} catch (error) {
 			next(error);

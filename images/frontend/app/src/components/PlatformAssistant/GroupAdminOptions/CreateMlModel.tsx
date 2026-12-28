@@ -1,11 +1,11 @@
 import { distinctAcronyms } from "../../../tools/distinctAcronyms";
 import { useMemo, FC, useState, SyntheticEvent, useEffect } from "react";
 import styled from "styled-components";
-import { Formik, Form, FormikProps } from "formik";
+import { Formik, Form } from "formik";
 import * as Yup from "yup";
 import { nanoid } from "nanoid";
 import { useAuthState, useAuthDispatch } from "../../../contexts/authContext";
-import { IOption, axiosAuth, convertArrayToOptions, getDomainName, getProtocol } from "../../../tools/tools";
+import { axiosAuth, convertArrayToOptions, getDomainName, getProtocol } from "../../../tools/tools";
 import { toast } from "react-toastify";
 import FormikControl from "../../Tools/FormikControl";
 import FormButtonsProps from "../../Tools/FormButtons";
@@ -18,7 +18,6 @@ import { getAxiosInstance } from "../../../tools/axiosIntance";
 import axiosErrorHandler from "../../../tools/axiosErrorHandler";
 import { setMlModelsOptionToShow, useMlModelsDispatch } from "../../../contexts/mlModelsOptions";
 import { IGroupManaged } from "../TableColumns/groupsManagedColumns";
-import { IOrgOfGroupsManaged } from "../TableColumns/orgsOfGroupsManagedColumns";
 import { AxiosError, AxiosResponse } from "axios";
 import { ControlsContainer, StaticFormContainer, FormSection } from "../../Tools/FormTools";
 
@@ -95,23 +94,6 @@ export const MlModelFileName = styled.div`
     }
 `;
 
-const findGroupArray = (
-    orgsOfGroupManaged: IOrgOfGroupsManaged[],
-    groupsManaged: IGroupManaged[]
-): Record<string, string[]> => {
-    const groupArray: Record<string, string[]> = {};
-    for (const group of groupsManaged) {
-        const orgAcronym = orgsOfGroupManaged.filter((org) => org.id === group.orgId)[0].acronym;
-        if (groupArray[orgAcronym] === undefined) {
-            groupArray[orgAcronym] = [];
-        }
-        if (groupArray[orgAcronym].indexOf(group.acronym) === -1) {
-            groupArray[orgAcronym].push(group.acronym);
-        }
-    }
-    return groupArray;
-};
-
 const FormatNote = styled.div`
     color: #c9c9c9;
     font-size: 13px;
@@ -131,56 +113,28 @@ const domainName = getDomainName();
 const protocol = getProtocol();
 
 interface InitialMLModelData {
-    orgAcronym: string;
     groupAcronym: string;
     mlModelUid: string;
     description: string;
 }
 
-type FormikType = FormikProps<InitialMLModelData>;
-
 interface CreateMlModelProps {
     backToTable: () => void;
     refreshMlModels: () => void;
-    orgsOfGroupManaged: IOrgOfGroupsManaged[];
     groupsManaged: IGroupManaged[];
 }
 
-const CreateMlModel: FC<CreateMlModelProps> = ({ backToTable, refreshMlModels, orgsOfGroupManaged: orgs, groupsManaged: groups }) => {
-    const orgsOfGroupManaged = useMemo(() => distinctAcronyms(orgs), [orgs]);
+const CreateMlModel: FC<CreateMlModelProps> = ({ backToTable, refreshMlModels, groupsManaged: groups }) => {
     const groupsManaged = useMemo(() => distinctAcronyms(groups), [groups]);
+    const groupOptions = useMemo(() => convertArrayToOptions(groupsManaged.map((group) => group.acronym)), [groupsManaged]);
     const [isSubmitting, setIsSubmitting] = useState(false);
     const { accessToken, refreshToken } = useAuthState();
     const authDispatch = useAuthDispatch();
     const mlModelsDispatch = useMlModelsDispatch();
-    const [orgOptions, setOrgOptions] = useState<IOption[]>([]);
-    const [groupArray, setGroupArray] = useState<Record<string, string[]>>({});
-    const [groupOptions, setGroupOptions] = useState<IOption[]>([]);
-    const initOrg = orgsOfGroupManaged[0];
-    const initGroup = groupsManaged.filter((group) => group.orgId === initOrg.id)[0];
     const [onnxLocalFilesLoaded, setOnnxLocalFilesLoaded] = useState(false);
     const [onnxFile, setOnnxFile] = useState<File | null>(null);
     const [onnxFileName, setOnnxFileName] = useState("-");
     const [onnxFileLastModif, setOnnxFileLastModif] = useState("-");
-
-    useEffect(() => {
-        const orgArray = orgsOfGroupManaged.map((org) => org.acronym);
-        setOrgOptions(convertArrayToOptions(orgArray));
-        const groupArray = findGroupArray(orgsOfGroupManaged, groupsManaged);
-        setGroupArray(groupArray);
-        const orgAcronym = orgsOfGroupManaged[0].acronym;
-        const groupsForOrgSelected = groupArray[orgAcronym];
-        setGroupOptions(convertArrayToOptions(groupsForOrgSelected));
-    }, [groupsManaged, orgsOfGroupManaged]);
-
-    const handleChangeOrg = (e: { value: string }, formik: FormikType) => {
-        const orgAcronym = e.value;
-        formik.setFieldValue("orgAcronym", orgAcronym);
-        const groupsForOrgSelected = groupArray[orgAcronym];
-        setGroupOptions(convertArrayToOptions(groupsForOrgSelected));
-        const groupAcronym = groupsForOrgSelected[0];
-        formik.setFieldValue("groupAcronym", groupAcronym);
-    };
 
     const { openFilePicker: onnxFileSelector, ...onnxFileParams } = useFilePicker({
         readAs: "Text",
@@ -294,9 +248,8 @@ const CreateMlModel: FC<CreateMlModelProps> = ({ backToTable, refreshMlModels, o
         backToTable();
     };
 
-    const initialMlModelData = {
-        orgAcronym: initOrg.acronym,
-        groupAcronym: initGroup.acronym,
+    const initialMlModelData: InitialMLModelData = {
+        groupAcronym: groupsManaged[0].acronym,
         mlModelUid: `MLM_${nanoid(20).replace(/-/g, "x").replace(/_/g, "X")}`,
         description: "",
     };
@@ -310,14 +263,6 @@ const CreateMlModel: FC<CreateMlModelProps> = ({ backToTable, refreshMlModels, o
                         // @ts-ignore
                         <Form>
                             <ControlsContainer>
-                                <FormikControl
-                                    control="select"
-                                    label="Org acronym"
-                                    name="orgAcronym"
-                                    options={orgOptions}
-                                    type="text"
-                                    onChange={(e) => handleChangeOrg(e, formik)}
-                                />
                                 <FormikControl
                                     control="select"
                                     label="Group acronym"

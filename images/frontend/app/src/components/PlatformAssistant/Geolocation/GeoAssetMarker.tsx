@@ -8,9 +8,8 @@ import { AssetIconMarker } from "./AssetIconMarker";
 import { IBuilding } from "../TableColumns/buildingsColumns";
 import { IFloor } from "../TableColumns/floorsColumns";
 import { IGroupManaged } from "../TableColumns/groupsManagedColumns";
-import { IOrgOfGroupsManaged } from "../TableColumns/orgsOfGroupsManagedColumns";
 import { IDigitalTwinState, ISensorState } from "./GeolocationContainer";
-import { floorsOfSite, MapPlaces, placesOfOrg } from "./mapPlaces";
+import { floorsOfSite, OrgPlaces } from "./mapPlaces";
 import { findOutStatus } from "./statusTools";
 
 interface GeoAssetMarkerProps {
@@ -20,11 +19,11 @@ interface GeoAssetMarkerProps {
     // opens the Viewer of its digital twin; false: it has none
     openAsset: (asset: IAsset) => boolean;
     assetTypes: IAssetType[];
-    places: MapPlaces;
+    own: OrgPlaces | undefined;
     // its site: that of the floor it starts in, or the main one of its organization
     siteId: number | null;
-    selectPlace: (org: IOrgOfGroupsManaged | null, site: IBuilding | null, floor: IFloor | null) => void;
-    groupsManaged: IGroupManaged[];
+    selectPlace: (site: IBuilding | null, floor: IFloor | null) => void;
+    groups: IGroupManaged[];
     digitalTwinsState: IDigitalTwinState[];
     sensorsState: ISensorState[];
 }
@@ -35,17 +34,15 @@ const GeoAssetMarker: FC<GeoAssetMarkerProps> = ({
     selectAssetMarker,
     openAsset,
     assetTypes,
-    places,
+    own,
     siteId,
     selectPlace,
-    groupsManaged,
+    groups,
     digitalTwinsState,
     sensorsState,
 }) => {
     const look = findAssetType(assetTypes, asset);
-    const own = placesOfOrg(places, asset.orgId);
-    const assetOrg = own?.org;
-    const assetGroup = groupsManaged.find((group) => group.id === asset.groupId);
+    const assetGroup = groups.find((group) => group.id === asset.groupId);
     const [status, setStatus] = useState("unknown");
     const sensorStateFiltered = sensorsState.filter((sensor) => sensor.assetId === asset.id);
 
@@ -59,7 +56,7 @@ const GeoAssetMarker: FC<GeoAssetMarkerProps> = ({
         if (openAsset(asset)) return;
         const floors = floorsOfSite(own, siteId ?? undefined);
         const floor = floors.find((f) => f.floor.id === asset.floorId) ?? floors[0];
-        selectPlace(assetOrg ?? null, own?.sites.find((site) => site.id === siteId) ?? null, floor?.floor ?? null);
+        selectPlace(own?.sites.find((site) => site.id === siteId) ?? null, floor?.floor ?? null);
         selectAssetMarker(true);
         selectAsset(asset);
     };
@@ -73,7 +70,7 @@ const GeoAssetMarker: FC<GeoAssetMarkerProps> = ({
             <Tooltip sticky opacity={1}>
                 <span style={{ fontWeight: "bold" }}>{`Asset_${asset.assetUid}`}</span>
                 <br />
-                Org: {assetOrg?.acronym} - Group: {assetGroup?.acronym}
+                Group: {assetGroup?.acronym}
                 <br />
                 Description: {asset.description}
                 <br />

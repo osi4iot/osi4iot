@@ -7,7 +7,7 @@ import { useUiStore } from "../../state/uiStore";
 import PlatformAssistantLayout from "./PlatformAssistantLayout";
 
 // the groups the user administers or edits (the sections only for administrators): none here
-vi.mock("../../state", () => ({ useTable: () => [] }));
+vi.mock("../../state", () => ({ useTable: (name: string) => (name === "groupsViewable" ? [{ id: 7, name: "Production" }] : []) }));
 
 vi.hoisted(() => {
     localStorage.setItem("iot_platform_auth", JSON.stringify({ userName: "u", accessToken: "a.b.c", refreshToken: "r" }));
@@ -68,6 +68,14 @@ describe("menú lateral del asistente", () => {
         expect(screen.getByRole("button", { name: "Skills" })).toHaveAttribute("aria-current", "page");
         expect(screen.getByRole("banner")).toHaveTextContent("Group admin");
         expect(screen.getByRole("banner")).toHaveTextContent("Skills");
+    });
+
+    it("starts Home with the group it shows", () => {
+        renderAt("/platform_assistant", "home");
+        const first = () => screen.getByRole("navigation").querySelector("li")!.textContent;
+        expect(first()).toBe("Select group");
+        act(() => useUiStore.getState().setValue("home.groupId", 7));
+        expect(first()).toBe("Group · Production");
     });
 
     it("añade el gemelo digital abierto a la capa principal", () => {

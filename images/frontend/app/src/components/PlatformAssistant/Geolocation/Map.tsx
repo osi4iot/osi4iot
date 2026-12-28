@@ -9,17 +9,14 @@ import { FaRedo } from "react-icons/fa";
 import { LatLngTuple } from "leaflet";
 import icon from "leaflet/dist/images/marker-icon.png";
 import iconShadow from "leaflet/dist/images/marker-shadow.png";
-import { IOrgManaged } from "../TableColumns/organizationsManagedColumns";
 import { IGroupManaged } from "../TableColumns/groupsManagedColumns";
-import { IOrgOfGroupsManaged } from "../TableColumns/orgsOfGroupsManagedColumns";
 import { IDigitalTwinState, ISensorState } from "./GeolocationContainer";
 import GeoBuildings from "./GeoBuildings";
 import { IBuilding } from "../TableColumns/buildingsColumns";
 import { IFloor } from "../TableColumns/floorsColumns";
 import GeoFloor from "./GeoFloor";
-import { boundsOfChoice, floorsOfSite, floorToEnter, groupHasFloor, MapPlaces, placesOfOrg, Spots, statusOfAssets } from "./mapPlaces";
-import { floorLabel } from "../PlatformAdminOptions/sitesModel";
-import { useWindowWidth } from "@react-hook/window-size";
+import { boundsOfChoice, floorsOfSite, MapPlaces, OrgPlaces, Spots, statusOfAssets } from "./mapPlaces";
+import PlaceBox from "./PlaceBox";
 import { IAsset } from "../TableColumns/assetsColumns";
 import { IAssetType } from "../TableColumns/assetTypesColumns";
 import { getUiValue, setUiValue } from "../../../state/uiStore";
@@ -176,177 +173,6 @@ const ZoomControls: FC<ZoomFrameControlProps> = ({ initialOuterBounds, resetBuil
     );
 };
 
-interface ComponentsControlContainerProps {
-    isMobile: boolean;
-}
-
-const ComponentsControlContainer = styled.div<ComponentsControlContainerProps>`
-    position: absolute;
-    z-index: 1000;
-    right: 0;
-    top: 0;
-    width: ${(props) => (props.isMobile ? "260px" : "350px")};
-    margin: 15px;
-    padding: 10px;
-    border: 2px solid #3274d9;
-    border-radius: 15px;
-    background-color: #202226;
-    display: flex;
-    flex-direction: column;
-    justify-content: flex-start;
-    align-items: center;
-`;
-
-const ComponentControlContainer = styled.div`
-    margin: 7px 10px;
-    display: flex;
-    flex-direction: column;
-    justify-content: flex-start;
-    align-items: flex-start;
-    width: 100%;
-`;
-
-const ComponentSelection = styled.div`
-    display: flex;
-    justify-content: space-between;
-    width: 100%;
-`;
-
-const ComponentLabel = styled.div`
-    margin: 0 0 2px 6px;
-    font-size: 14px;
-    width: calc(100% - 6px);
-`;
-
-const SelectionButton = styled.button`
-    font-size: 14px;
-    border: 2px solid #2c3235;
-    border-radius: 10px;
-    background-color: #0c0d0f;
-    color: white;
-    cursor: pointer;
-    padding: 5px 20px;
-    width: 80px;
-    &:hover {
-        color: #3274d9;
-        border: 2px solid #3274d9;
-    }
-`;
-
-const ComponentName = styled.div`
-    height: 30px;
-    font-size: 14px;
-    background-color: #0c0d0f;
-    border: 2px solid #2c3235;
-    padding: 5px;
-    margin-left: 2px;
-    color: white;
-    width: 240px;
-`;
-
-interface OrgsControlProps {
-    orgSelected: IOrgManaged | null;
-    selectOrgOption: () => void;
-}
-
-const OrgsControl: FC<OrgsControlProps> = ({ orgSelected, selectOrgOption }) => {
-    const clickHandler = () => {
-        selectOrgOption();
-    };
-
-    return (
-        <ComponentControlContainer>
-            <ComponentLabel>Organization:</ComponentLabel>
-            <ComponentSelection>
-                <ComponentName>{orgSelected ? orgSelected.acronym : ""}</ComponentName>
-                <SelectionButton onClick={clickHandler}>Select</SelectionButton>
-            </ComponentSelection>
-        </ComponentControlContainer>
-    );
-};
-
-const ChoiceSelect = styled.select`
-    height: 30px;
-    width: calc(100% - 4px);
-    margin-left: 2px;
-    padding: 0 5px;
-    font-size: 14px;
-    background-color: #0c0d0f;
-    border: 2px solid #2c3235;
-    border-radius: 0;
-    color: white;
-    cursor: pointer;
-
-    &:focus-visible {
-        outline: none;
-        border-color: #3274d9;
-    }
-`;
-
-interface Choice {
-    id: number;
-    label: string;
-    status: string;
-}
-
-const COLOR_OF_STATUS: Record<string, string> = { pending: "#f79520", alerting: "#ff4040" };
-
-// A site, a floor or a group, chosen on the map itself: each one with its state
-const ChoiceControl: FC<{
-    label: string;
-    // the option of none
-    none: string;
-    // none can be chosen again
-    clearable?: boolean;
-    choices: Choice[];
-    value: number | null;
-    onChange: (id: number | null) => void;
-}> = ({ label, none, clearable = false, choices, value, onChange }) => {
-    const chosen = choices.find((choice) => choice.id === value);
-    return (
-        <ComponentControlContainer>
-            <ComponentLabel>{label}:</ComponentLabel>
-            <ChoiceSelect
-                aria-label={label}
-                value={chosen?.id ?? ""}
-                style={{ color: COLOR_OF_STATUS[chosen?.status ?? ""] }}
-                onChange={(e) => onChange(e.target.value === "" ? null : Number(e.target.value))}
-            >
-                <option value="" disabled={!clearable} style={{ color: "white" }}>
-                    {none}
-                </option>
-                {choices.map((choice) => (
-                    <option key={choice.id} value={choice.id} style={{ color: COLOR_OF_STATUS[choice.status] ?? "white" }}>
-                        {choice.label}
-                        {choice.status === "ok" ? "" : ` (${choice.status})`}
-                    </option>
-                ))}
-            </ChoiceSelect>
-        </ComponentControlContainer>
-    );
-};
-
-interface AssetsControlProps {
-    assetSelected: IAsset | null;
-    selectAssetOption: () => void;
-}
-
-const AssetsControl: FC<AssetsControlProps> = ({ assetSelected, selectAssetOption }) => {
-    const clickHandler = () => {
-        selectAssetOption();
-    };
-
-    return (
-        <ComponentControlContainer>
-            <ComponentLabel>Asset:</ComponentLabel>
-            <ComponentSelection>
-                <ComponentName>{assetSelected?.description ?? ""}</ComponentName>
-                <SelectionButton onClick={clickHandler}>Select</SelectionButton>
-            </ComponentSelection>
-        </ComponentControlContainer>
-    );
-};
-
 interface MapEventProps {
     setNewOuterBounds: (outerBounds: number[][]) => void;
 }
@@ -407,13 +233,22 @@ const MapViewMemory: FC = () => {
     return null;
 };
 
-// Shows what is chosen when it changes: the spaces of the group, the floor, the site or those of the organization. An
+// Shows what is chosen when it changes: the space, the floor or the site (without a site, GeoBuildings shows them all). An
 // asset shows itself (GeoAsset); leaving it does not move the map.
-const FrameChoice: FC<{ places: MapPlaces; orgId?: number; siteId?: number; floorId?: number; groupId?: number; withAsset: boolean }> = ({
+const FrameChoice: FC<{
+    places: MapPlaces;
+    orgId?: number;
+    siteId?: number;
+    floorId?: number;
+    spaceId?: number;
+    groupId?: number;
+    withAsset: boolean;
+}> = ({
     places,
     orgId,
     siteId,
     floorId,
+    spaceId,
     groupId,
     withAsset,
 }) => {
@@ -422,27 +257,29 @@ const FrameChoice: FC<{ places: MapPlaces; orgId?: number; siteId?: number; floo
     latest.current = { places, withAsset };
     useEffect(() => {
         if (latest.current.withAsset) return;
-        const bounds = orgId === undefined ? null : boundsOfChoice(latest.current.places, { orgId, siteId, floorId, groupId });
+        const bounds = orgId === undefined || siteId === undefined ? null : boundsOfChoice(latest.current.places, { orgId, siteId, floorId, spaceId, groupId });
         if (bounds) map.fitBounds(bounds as LatLngTuple[]);
-    }, [map, orgId, siteId, floorId, groupId]);
+    }, [map, orgId, siteId, floorId, spaceId, groupId]);
     return null;
 };
 
 interface MapProps {
-    buildings: IBuilding[];
     places: MapPlaces;
+    // those of the organization of the session
+    own: OrgPlaces | undefined;
     spots: Spots;
     allAssets: IAsset[];
-    groupsManaged: IGroupManaged[];
+    // those shown: all those of the organization, or the one chosen in the menu
+    groups: IGroupManaged[];
     assetTypes: IAssetType[];
     assets: IAsset[];
     assetsWithMarker: IAsset[];
     buildingSelected: IBuilding | null;
     floorSelected: IFloor | null;
-    orgSelected: IOrgOfGroupsManaged | null;
-    selectPlace: (org: IOrgOfGroupsManaged | null, site: IBuilding | null, floor: IFloor | null) => void;
+    selectPlace: (site: IBuilding | null, floor: IFloor | null) => void;
+    spaceSelected: number | null;
+    selectSpace: (spaceId: number | null) => void;
     groupSelected: IGroupManaged | null;
-    selectGroup: (groupSelected: IGroupManaged | null) => void;
     assetSelected: IAsset | null;
     assetMarkerSelected: boolean;
     selectAsset: (assetSelected: IAsset | null) => void;
@@ -460,8 +297,6 @@ interface MapProps {
     initialOuterBounds: number[][];
     outerBounds: number[][];
     setNewOuterBounds: (outerBounds: number[][]) => void;
-    selectOrgOption: () => void;
-    selectAssetOption: () => void;
     resetBuildingSelection: () => void;
     digitalTwinsState: IDigitalTwinState[];
     sensorsState: ISensorState[];
@@ -470,20 +305,20 @@ interface MapProps {
 }
 
 const Map: FC<MapProps> = ({
-    buildings,
     places,
+    own,
     spots,
     allAssets,
-    groupsManaged,
+    groups,
     assetTypes,
     assets,
     assetsWithMarker,
     buildingSelected,
     floorSelected,
-    orgSelected,
     selectPlace,
+    spaceSelected,
+    selectSpace,
     groupSelected,
-    selectGroup,
     assetSelected,
     assetMarkerSelected,
     selectAsset,
@@ -501,22 +336,13 @@ const Map: FC<MapProps> = ({
     initialOuterBounds,
     outerBounds,
     setNewOuterBounds,
-    selectOrgOption,
-    selectAssetOption,
     resetBuildingSelection,
     digitalTwinsState,
     sensorsState,
     openAsset,
 }) => {
-    const windowWidth = useWindowWidth();
-    const isMobile = windowWidth < 768;
-
-    const own = placesOfOrg(places, orgSelected?.id);
-    const floorsHere = floorsOfSite(own, buildingSelected?.id);
-    const floorHere = floorsHere.find((f) => f.floor.id === floorSelected?.id);
-    const groupsOfOrg = groupsManaged.filter((group) => group.orgId === orgSelected?.id);
-    const assetsOfOrg = allAssets.filter((asset) => asset.orgId === orgSelected?.id);
-    const statusOf = (test: (asset: IAsset) => boolean) => statusOfAssets(assetsOfOrg.filter(test), digitalTwinsState, sensorsState);
+    const floorHere = floorsOfSite(own, buildingSelected?.id).find((f) => f.floor.id === floorSelected?.id);
+    const statusOf = (test: (asset: IAsset) => boolean) => statusOfAssets(allAssets.filter(test), digitalTwinsState, sensorsState);
 
     const refreshAll = useCallback(() => {
         refreshBuildings();
@@ -551,15 +377,13 @@ const Map: FC<MapProps> = ({
             <MapEvents setNewOuterBounds={setNewOuterBounds} />
             <GeoBuildings
                 outerBounds={outerBounds}
-                buildings={buildings}
-                places={places}
+                own={own}
                 spots={spots}
                 allAssets={allAssets}
                 buildingSelected={buildingSelected}
                 floorSelected={floorSelected}
-                orgSelected={orgSelected}
                 selectPlace={selectPlace}
-                groupsManaged={groupsManaged}
+                groups={groups}
                 digitalTwinsState={digitalTwinsState}
                 sensorsState={sensorsState}
                 assetTypes={assetTypes}
@@ -569,15 +393,17 @@ const Map: FC<MapProps> = ({
                 selectAssetMarker={selectAssetMarker}
                 openAsset={openAsset}
             />
-            {orgSelected && floorHere && (
+            {own && floorHere && (
                 <GeoFloor
                     key={floorHere.floor.id}
                     floor={floorHere}
-                    orgId={orgSelected.id}
+                    orgId={own.org.id}
                     places={places}
                     spots={spots}
-                    groups={groupsOfOrg}
+                    groups={groups}
                     groupSelected={groupSelected}
+                    spaceSelected={spaceSelected}
+                    selectSpace={selectSpace}
                     assets={assets}
                     allAssets={allAssets}
                     assetTypes={assetTypes}
@@ -591,9 +417,10 @@ const Map: FC<MapProps> = ({
             )}
             <FrameChoice
                 places={places}
-                orgId={orgSelected?.id}
+                orgId={own?.org.id}
                 siteId={buildingSelected?.id}
                 floorId={floorSelected?.id}
+                spaceId={spaceSelected ?? undefined}
                 groupId={groupSelected?.id}
                 withAsset={assetSelected !== null}
             />
@@ -603,40 +430,19 @@ const Map: FC<MapProps> = ({
                     refreshAll={refreshAll}
                     resetBuildingSelection={resetBuildingSelection}
                 />
-                <ComponentsControlContainer isMobile={isMobile}>
-                    <OrgsControl orgSelected={orgSelected} selectOrgOption={selectOrgOption} />
-                    {own && own.sites.length > 1 && (
-                        <ChoiceControl
-                            label="Site"
-                            none="Choose a site"
-                            choices={own.sites.map((site) => ({ id: site.id, label: site.name, status: statusOf((a) => spots[a.id]?.siteId === site.id) }))}
-                            value={buildingSelected?.id ?? null}
-                            onChange={(id) => selectPlace(own.org, own.sites.find((site) => site.id === id) ?? null, floorToEnter(own, id ?? undefined))}
-                        />
-                    )}
-                    {own && buildingSelected && (floorsHere.length > 1 || buildingSelected.kind !== "land") && (
-                        <ChoiceControl
-                            label="Floor"
-                            none={floorsHere.length ? "Choose a floor" : "It has no floors"}
-                            choices={floorsHere.map((f) => ({ id: f.floor.id, label: floorLabel(f.floor), status: statusOf((a) => spots[a.id]?.floorId === f.floor.id) }))}
-                            value={floorSelected?.id ?? null}
-                            onChange={(id) => selectPlace(own.org, buildingSelected, floorsHere.find((f) => f.floor.id === id)?.floor ?? null)}
-                        />
-                    )}
-                    {floorHere && (
-                        <ChoiceControl
-                            label="Group"
-                            none="All the groups"
-                            clearable
-                            choices={groupsOfOrg
-                                .filter((group) => groupHasFloor(places, group.id, floorHere.floor.id))
-                                .map((group) => ({ id: group.id, label: group.acronym, status: statusOf((a) => a.groupId === group.id) }))}
-                            value={groupSelected?.id ?? null}
-                            onChange={(id) => selectGroup(groupsOfOrg.find((group) => group.id === id) ?? null)}
-                        />
-                    )}
-                    {floorHere && <AssetsControl assetSelected={assetSelected} selectAssetOption={selectAssetOption} />}
-                </ComponentsControlContainer>
+                <PlaceBox
+                    own={own}
+                    spots={spots}
+                    assets={assets}
+                    statusOf={statusOf}
+                    site={buildingSelected}
+                    floor={floorSelected}
+                    spaceId={spaceSelected}
+                    asset={assetSelected}
+                    selectPlace={selectPlace}
+                    selectSpace={selectSpace}
+                    selectAsset={selectAsset}
+                />
             </ControlsContainer>
             <MapViewMemory />
         </MapContainerStyled>

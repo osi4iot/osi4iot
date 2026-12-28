@@ -304,6 +304,30 @@ export const getOrganizationsManagedByUserId = async (userId: number): Promise<I
 	return result.rows as IOrganization[];
 };
 
+export interface ISessionOrganization {
+	id: number;
+	name: string;
+	acronym: string;
+	isMain: boolean;
+	accountId: number;
+	accountName: string;
+}
+
+// Where the user may work: the organizations it administers and those of the groups it is a member of (all of them for
+// the administrator of the platform), with only what is needed to choose one
+export const getSessionOrganizations = async (user: { id: number; isPlatformAdmin?: boolean }): Promise<ISessionOrganization[]> => {
+	const result = await readQuery(
+		`SELECT o.id, o.name, o.acronym, o.role = 'Main' AS "isMain", a.id AS "accountId", a.name AS "accountName"
+		FROM platform.org o JOIN platform.account a ON a.id = o.account_id
+		WHERE $1::boolean
+			OR EXISTS (SELECT 1 FROM platform.org_admin oa WHERE oa.org_id = o.id AND oa.user_id = $2)
+			OR EXISTS (SELECT 1 FROM platform.group_member m JOIN platform.group g ON g.id = m.group_id WHERE g.org_id = o.id AND m.user_id = $2)
+		ORDER BY a.name, o.name, o.id`,
+		[user.isPlatformAdmin === true, user.id]
+	);
+	return result.rows as ISessionOrganization[];
+};
+
 export const organizationsWhichTheLoggedUserIsUser = async (
 	userId: number
 ): Promise<IOrganizationWichTheLoggedUserIsUser[]> => {

@@ -1,5 +1,5 @@
 import { distinctAcronyms } from "../../../tools/distinctAcronyms";
-import { useMemo, FC, useState, SyntheticEvent, useEffect } from "react";
+import { useMemo, FC, useState, SyntheticEvent } from "react";
 import { useTable } from "../../../state";
 import styled from "styled-components";
 import { Formik, Form, FormikProps } from "formik";
@@ -13,7 +13,6 @@ import FormTitle from "../../Tools/FormTitle";
 import { ASSET_S3_FOLDER_OPTIONS } from "../Utils/platformAssistantOptions";
 import { getAxiosInstance } from "../../../tools/axiosIntance";
 import axiosErrorHandler from "../../../tools/axiosErrorHandler";
-import { IOrgOfGroupsManaged } from "../TableColumns/orgsOfGroupsManagedColumns";
 import { IGroupManaged } from "../TableColumns/groupsManagedColumns";
 import { IAsset } from "../TableColumns/assetsColumns";
 import { AxiosError, AxiosResponse } from "axios";
@@ -60,36 +59,6 @@ const FieldContainer = styled.div`
 const domainName = getDomainName();
 const protocol = getProtocol();
 
-const findOrgArray = (assetsManaged: IAsset[], orgsOfGroupManaged: IOrgOfGroupsManaged[]): string[] => {
-    const orgArray: string[] = [];
-    for (const asset of assetsManaged) {
-        const orgAcronym = orgsOfGroupManaged.filter((org) => org.id === asset.orgId)[0].acronym;
-        if (orgArray.indexOf(orgAcronym) === -1) {
-            orgArray.push(orgAcronym);
-        }
-    }
-    return orgArray;
-};
-
-const findGroupArray = (
-    assetsManaged: IAsset[],
-    orgsOfGroupManaged: IOrgOfGroupsManaged[],
-    groupsManaged: IGroupManaged[],
-): Record<string, string[]> => {
-    const groupArray: Record<string, string[]> = {};
-    for (const asset of assetsManaged) {
-        const orgAcronym = orgsOfGroupManaged.filter((org) => org.id === asset.orgId)[0].acronym;
-        if (groupArray[orgAcronym] === undefined) {
-            groupArray[orgAcronym] = [];
-        }
-        const groupAcronym = groupsManaged.filter((group) => group.id === asset.groupId)[0].acronym;
-        if (groupArray[orgAcronym].indexOf(groupAcronym) === -1) {
-            groupArray[orgAcronym].push(groupAcronym);
-        }
-    }
-    return groupArray;
-};
-
 const findAssetNameArray = (assetsManaged: IAsset[], groupsManaged: IGroupManaged[]): Record<string, string[]> => {
     const descriptions: Record<string, string> = {};
     const assetArray: Record<string, string[]> = {};
@@ -113,10 +82,8 @@ const findAssetDescription = (assetsManaged: IAsset[], assetName: string): strin
 };
 
 interface InitialAssetS3FolderData {
-    orgAcronym: string;
     groupAcronym: string;
     assetName: string;
-    assetDescription: string;
     folderName: string;
     parquetSchema: string;
 }
@@ -163,81 +130,30 @@ const CreateAssetS3Folder: FC<CreateAssetS3FolderProps> = ({ backToTable, refres
     const [isSubmitting, setIsSubmitting] = useState(false);
     const { accessToken, refreshToken } = useAuthState();
     const authDispatch = useAuthDispatch();
-    const orgs = useTable("orgsOfGroupsManaged");
     const groups = useTable("groupsManaged");
-    const orgsOfGroupManaged = useMemo(() => distinctAcronyms(orgs), [orgs]);
-    const groupsManaged = useMemo(() => distinctAcronyms(groups), [groups]);
-    const assets = useTable("assets");
+    const allAssets = useTable("assets");
+    // the groups that have assets, and their assets (the table has also those of the groups the user only views)
+    const groupsManaged = useMemo(() => distinctAcronyms(groups).filter((g) => allAssets.some((a) => a.groupId === g.id)), [groups, allAssets]);
+    const assets = useMemo(() => allAssets.filter((a) => groupsManaged.some((g) => g.id === a.groupId)), [groupsManaged, allAssets]);
+    const groupOptions = useMemo(() => convertArrayToOptions(groupsManaged.map((g) => g.acronym)), [groupsManaged]);
+    const assetNameArray = useMemo(() => findAssetNameArray(assets, groupsManaged), [assets, groupsManaged]);
     const assetS3FolderDispatch = useAssetS3FolderDispatch();
-    const [orgOptions, setOrgOptions] = useState<IOption[]>([]);
-    const [groupArray, setGroupArray] = useState<Record<string, string[]>>({});
-    const [groupOptions, setGroupOptions] = useState<IOption[]>([]);
-    const [assetNameOptions, setAssetNameOptions] = useState<IOption[]>([]);
-    const [assetNameArray, setAssetNameArray] = useState<Record<string, string[]>>({});
-    const [assetDescription, setAssetDescription] = useState<string>("");
-    const initOrg = orgsOfGroupManaged[0];
-    const initGroup = groupsManaged.filter((group) => group.orgId === initOrg.id)[0];
-    const initAsset = assets.filter((asset) => asset.groupId === initGroup.id)[0];
-    const initAssetName = `Asset_${initAsset.assetUid}`;
-
-    const initialSensorData = {
-        orgAcronym: initOrg.acronym,
-        groupAcronym: initGroup.acronym,
-        assetName: initAssetName,
-        assetDescription: initAsset.description,
+    // (the first asset, as the list shows them: by description)
+    const firstGroup = groupsManaged[0]?.acronym ?? "";
+    const initialSensorData: InitialAssetS3FolderData = {
+        groupAcronym: firstGroup,
+        assetName: assetNameArray[firstGroup]?.[0] ?? "",
         folderName: "telemetry",
         parquetSchema: JSON.stringify(initialParquetSchema, null, 4),
     };
 
-    useEffect(() => {
-        const orgArray = findOrgArray(assets, orgsOfGroupManaged);
-        setOrgOptions(convertArrayToOptions(orgArray));
-        const groupArray = findGroupArray(assets, orgsOfGroupManaged, groupsManaged);
-        setGroupArray(groupArray);
-        const orgAcronym = initOrg.acronym;
-        const groupsForOrgSelected = groupArray[orgAcronym];
-        setGroupOptions(convertArrayToOptions(groupsForOrgSelected));
-        const assetNameArray = findAssetNameArray(assets, groupsManaged);
-        setAssetNameArray(assetNameArray);
-        const groupAcronym = initGroup.acronym;
-        const assetsForGroupSelected = assetNameArray[groupAcronym];
-        setAssetNameOptions(assetOptions(assetsForGroupSelected, (name) => findAssetDescription(assets, name)));
-        const assetName = `Asset_${initAsset.assetUid}`;
-        const assetDescription = findAssetDescription(assets, assetName);
-        setAssetDescription(assetDescription);
-    }, [assets, groupsManaged, initAsset.assetUid, initGroup.acronym, initOrg.acronym, orgsOfGroupManaged]);
-
-    const handleChangeOrg = (e: { value: string }, formik: FormikType) => {
-        const orgAcronym = e.value;
-        formik.setFieldValue("orgAcronym", orgAcronym);
-        const groupsForOrgSelected = groupArray[orgAcronym];
-        setGroupOptions(convertArrayToOptions(groupsForOrgSelected));
-        const groupAcronym = groupsForOrgSelected[0];
-        formik.setFieldValue("groupAcronym", groupsForOrgSelected[0]);
-        const assetsForGroupSelected = assetNameArray[groupAcronym];
-        setAssetNameOptions(assetOptions(assetsForGroupSelected, (name) => findAssetDescription(assets, name)));
-        const assetName = assetsForGroupSelected[0];
-        formik.setFieldValue("assetName", assetName);
-        const assetDescription = findAssetDescription(assets, assetName);
-        setAssetDescription(assetDescription);
-    };
+    const optionsOf = (groupAcronym: string) => assetOptions(assetNameArray[groupAcronym] ?? [], (name) => findAssetDescription(assets, name));
+    const [assetNameOptions, setAssetNameOptions] = useState<IOption[]>(() => optionsOf(firstGroup));
 
     const handleChangeGroup = (e: { value: string }, formik: FormikType) => {
-        const groupAcronym = e.value;
-        formik.setFieldValue("groupAcronym", groupAcronym);
-        const assetsForGroupSelected = assetNameArray[groupAcronym];
-        setAssetNameOptions(assetOptions(assetsForGroupSelected, (name) => findAssetDescription(assets, name)));
-        const assetName = assetsForGroupSelected[0];
-        formik.setFieldValue("assetName", assetName);
-        const assetDescription = findAssetDescription(assets, assetName);
-        setAssetDescription(assetDescription);
-    };
-
-    const handleChangeAsset = (e: { value: string }, formik: FormikType) => {
-        const assetName = e.value;
-        formik.setFieldValue("assetName", assetName);
-        const assetDescription = findAssetDescription(assets, assetName);
-        setAssetDescription(assetDescription);
+        formik.setFieldValue("groupAcronym", e.value);
+        setAssetNameOptions(optionsOf(e.value));
+        formik.setFieldValue("assetName", assetNameArray[e.value][0]);
     };
 
     const onSubmit = (values: any, actions: any) => {
@@ -290,6 +206,18 @@ const CreateAssetS3Folder: FC<CreateAssetS3FolderProps> = ({ backToTable, refres
         backToTable();
     };
 
+    if (!firstGroup) {
+        return (
+            <>
+                <FormTitle>Create S3 Folder</FormTitle>
+                <p>None of your groups of this organization has assets yet.</p>
+                <button type="button" onClick={backToTable}>
+                    Back
+                </button>
+            </>
+        );
+    }
+
     return (
         <>
             <FormTitle isSubmitting={isSubmitting}>Create S3 Folder</FormTitle>
@@ -299,14 +227,6 @@ const CreateAssetS3Folder: FC<CreateAssetS3FolderProps> = ({ backToTable, refres
                         // @ts-ignore
                         <Form>
                             <ControlsContainer>
-                                <FormikControl
-                                    control="select"
-                                    label="Select org"
-                                    name="orgAcronym"
-                                    type="text"
-                                    options={orgOptions}
-                                    onChange={(e) => handleChangeOrg(e, formik)}
-                                />
                                 <FormikControl
                                     control="select"
                                     label="Select group"
@@ -321,7 +241,6 @@ const CreateAssetS3Folder: FC<CreateAssetS3FolderProps> = ({ backToTable, refres
                                     name="assetName"
                                     type="text"
                                     options={assetNameOptions}
-                                    onChange={(e) => handleChangeAsset(e, formik)}
                                 />
                                 <FieldContainer>
                                     <label>Asset name</label>

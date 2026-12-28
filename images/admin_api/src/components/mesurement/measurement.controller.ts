@@ -35,10 +35,8 @@ import { getAllGeolocationSensors, getGeolocationSensorsByGroupsIdArray, getSens
 import { tablePath, toMeasurements, valueAtPath, withValueAtPath, withoutValueAtPath } from "../../utils/measurements/measurements";
 import SensorMeasurementRequestBodyDto from "./sensorMeasurementRequestBody.dto";
 import DeleteSensorMeasurementsBeforeDateDto from "./deleteSensorMeasurementsBeforeDate.dto";
+import { groupIdsOfUser } from "../group/userScope";
 import IRequestWithUser from "../../interfaces/requestWithUser.interface";
-import ISensor from "../sensor/sensor.interface";
-import { getAllGroupsInOrgArray, getGroupsOfMemberByUserId } from "../group/groupDAL";
-import { getOrganizationsManagedByUserId } from "../organization/organizationDAL";
 import { subassetIdsAmong } from "../assetGraph/assetGraphDAL";
 
 class MeasurementController implements IController {
@@ -188,25 +186,8 @@ class MeasurementController implements IController {
 		next: NextFunction
 	): Promise<void> => {
 		try {
-			let sensors: ISensor[] = [];
-			if (req.user.isPlatformAdmin) {
-				sensors = await getAllGeolocationSensors();
-			} else {
-				const groups = await getGroupsOfMemberByUserId(req.user.id);
-				const organizations = await getOrganizationsManagedByUserId(req.user.id);
-				if (organizations.length !== 0) {
-					const orgIdsArray = organizations.map(org => org.id);
-					const groupsInOrgs = await getAllGroupsInOrgArray(orgIdsArray)
-					const groupsIdArray = groups.map(group => group.id);
-					groupsInOrgs.forEach(groupInOrg => {
-						if (groupsIdArray.indexOf(groupInOrg.id) === -1) groups.push(groupInOrg);
-					})
-				}
-				if (groups.length !== 0) {
-					const groupsIdArray = groups.map(group => group.id);
-					sensors = await getGeolocationSensorsByGroupsIdArray(groupsIdArray);
-				}
-			}
+			const groupIds = await groupIdsOfUser(req);
+			let sensors = groupIds === null ? await getAllGeolocationSensors() : await getGeolocationSensorsByGroupsIdArray(groupIds);
 			// the Geolocation page shows the root assets: the subassets are seen on the Map panel of their root's twin
 			const subassets = await subassetIdsAmong(sensors.map((sensor) => Number(sensor.assetId)));
 			sensors = sensors.filter((sensor) => !subassets.has(Number(sensor.assetId)));

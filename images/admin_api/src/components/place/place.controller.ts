@@ -33,8 +33,7 @@ import natsClient from "../../config/natsConfig";
 import { accountsAdministeredBy } from "../account/accountDAL";
 import { getBuildingByProp } from "../building/buildingDAL";
 import IRequestWithGroup from "../group/interfaces/requestWithGroup.interface";
-import { getGroupsOfMemberByUserId } from "../group/groupDAL";
-import { getOrganizationsManagedByUserId } from "../organization/organizationDAL";
+import { orgIdAsked, orgIdsOfUser } from "../group/userScope";
 import {
 	getAllOrgBuildings,
 	getGroupPlaces,
@@ -84,14 +83,11 @@ class PlaceController implements IController {
 		};
 
 	private getSpacesOfUser = async (req: Request, res: Response): Promise<void> => {
-		const user = (req as IRequestWithUser).user;
-		if (user.isPlatformAdmin) {
-			res.status(200).json(await getSpaces(null));
-			return;
-		}
-		const orgs = (await getOrganizationsManagedByUserId(user.id)).map((o) => Number(o.id));
-		const groups = (await getGroupsOfMemberByUserId(user.id)).map((g) => Number(g.orgId));
-		res.status(200).json(await getSpaces([...new Set([...orgs, ...groups])], (await accountsAdministeredBy(user)) ?? []));
+		const asked = req as IRequestWithUser;
+		const orgIds = await orgIdsOfUser(asked);
+		// (those of the sites of its accounts that no organization has yet, only in the list of all of them)
+		const accountIds = orgIdAsked(asked) === null ? ((await accountsAdministeredBy(asked.user)) ?? []) : [];
+		res.status(200).json(await getSpaces(orgIds, accountIds));
 	};
 
 	private patchSpace = async (req: Request, res: Response): Promise<void> => {

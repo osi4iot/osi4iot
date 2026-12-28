@@ -66,6 +66,7 @@ import IMessage from "../../interfaces/message.interface";
 import InvalidPropNameExeception from "../../exceptions/InvalidPropNameExeception";
 import CreateGroupAdminDto from "../group/interfaces/groupAdmin.dto";
 import { RoleInGroupOption } from "../group/interfaces/RoleInGroupOptions";
+import { ofOrgAsked } from "../group/userScope";
 import IRequestWithUser from "../../interfaces/requestWithUser.interface";
 import IOrganization from "./interfaces/organization.interface";
 import UpdateOrganizationDto from "./interfaces/updateOrganization.dto";
@@ -220,7 +221,8 @@ class OrganizationController implements IController {
 	};
 
 	// orgs of the groups the user administers or edits (viewable: of every group it is a member of, for the map)
-	private organizationsOfGroupsManagedByUser = async (user: IUser, viewable = false): Promise<IOrganization[]> => {
+	private organizationsOfGroupsManagedByUser = async (req: IRequestWithUser, viewable = false): Promise<IOrganization[]> => {
+		const { user } = req;
 		let organizations: IOrganization[];
 		if (user.isPlatformAdmin) {
 			organizations = await getOrganizations();
@@ -241,12 +243,12 @@ class OrganizationController implements IController {
 				});
 			}
 		}
-		return organizations;
+		return ofOrgAsked(req, organizations, (org) => org.id);
 	};
 
 	private getOrganizationsOfGroupsViewableByUser = async (req: IRequestWithUser, res: Response, next: NextFunction): Promise<void> => {
 		try {
-			res.status(200).send(await this.organizationsOfGroupsManagedByUser(req.user, true));
+			res.status(200).send(await this.organizationsOfGroupsManagedByUser(req, true));
 		} catch (error) {
 			next(error);
 		}
@@ -258,7 +260,7 @@ class OrganizationController implements IController {
 		next: NextFunction
 	): Promise<void> => {
 		try {
-			const organizations = await this.organizationsOfGroupsManagedByUser(req.user);
+			const organizations = await this.organizationsOfGroupsManagedByUser(req);
 			res.status(200).send(organizations);
 		} catch (error) {
 			next(error);
@@ -293,7 +295,7 @@ class OrganizationController implements IController {
 			const orgIdsArrayForOrgsAdmin = organizations.map((org) => org.id);
 			const orgsArrayForGroupsManagedByUser = await getOrgsIdArrayForGroupsManagedByUserId(req.user.id);
 			const orgsIdArrayForGroupsManagedByUser = orgsArrayForGroupsManagedByUser.map((item) => item.orgId);
-			const orgIdsArray = [...new Set([...orgIdsArrayForOrgsAdmin, ...orgsIdArrayForGroupsManagedByUser])];
+			const orgIdsArray = ofOrgAsked(req, [...new Set([...orgIdsArrayForOrgsAdmin, ...orgsIdArrayForGroupsManagedByUser])], (id) => id);
 			const orgUsers = await getOrganizationUsersForOrgIdsArray(orgIdsArray);
 			orgUsers.forEach((user) => {
 				user.lastSeenAtAge = generateLastSeenAtAgeString(user.lastSeenAtAge);

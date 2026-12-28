@@ -18,6 +18,8 @@ import PlatformAssistantPageUser from "../pages/PlatformAssistantPageUser";
 import { PrivateRouteWithUserRole } from "./PrivateRouteWithUserRole";
 import ApprovalsPage from "../pages/ApprovalsPage";
 import AlarmsPage from "../pages/AlarmsPage";
+import SelectOrganizationPage from "../pages/SelectOrganizationPage";
+import { SELECT_ORG_ROUTE, WithSessionOrg } from "./sessionRoutes";
 
 // react-toastify v11 inyecta su CSS automáticamente y usa el tema "light" por defecto.
 // Se usa el tema "colored" (success verde, error rojo, warning amarillo, info azul) y sin iconos.
@@ -63,7 +65,18 @@ const AppRouter: FC<{}> = () => {
 
                     <Route path="/" element={<HomePage />} />
 
-                    <Route path="/platform_assistant" element={<PrivateRoute><PlatformAssistantPage /></PrivateRoute>} />
+                    <Route path={SELECT_ORG_ROUTE} element={<PrivateRoute><SelectOrganizationPage /></PrivateRoute>} />
+
+                    <Route
+                        path="/platform_assistant"
+                        element={
+                            <PrivateRoute>
+                                <WithSessionOrg>
+                                    <PlatformAssistantPage />
+                                </WithSessionOrg>
+                            </PrivateRoute>
+                        }
+                    />
 
                     <Route
                         path="/platform_assistant/admin"
@@ -93,7 +106,9 @@ const AppRouter: FC<{}> = () => {
                         path="/platform_assistant/group"
                         element={
                             <PrivateRouteWithUserRole roleRequired="GroupAdmin">
-                                <PlatformAssistantPageGroup />
+                                <WithSessionOrg>
+                                    <PlatformAssistantPageGroup />
+                                </WithSessionOrg>
                             </PrivateRouteWithUserRole>
                         }
                     />

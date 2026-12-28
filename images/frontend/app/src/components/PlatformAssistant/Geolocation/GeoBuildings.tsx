@@ -1,29 +1,25 @@
 import { FC, useEffect } from "react";
-import { useMap, LayerGroup } from 'react-leaflet';
-import { LatLngTuple } from 'leaflet';
-import { MapPlaces, Spots } from "./mapPlaces";
+import { useMap, LayerGroup } from "react-leaflet";
+import { LatLngTuple } from "leaflet";
+import { OrgPlaces, Spots } from "./mapPlaces";
 import { IGroupManaged } from "../TableColumns/groupsManagedColumns";
 import { IDigitalTwinState, ISensorState } from "./GeolocationContainer";
 import { IBuilding } from "../TableColumns/buildingsColumns";
 import { IFloor } from "../TableColumns/floorsColumns";
 import GeoBuildingWithState from "./GeoBuildingWithState";
-import { IOrgOfGroupsManaged } from "../TableColumns/orgsOfGroupsManagedColumns";
 import { IAssetType } from "../TableColumns/assetTypesColumns";
 import { IAsset } from "../TableColumns/assetsColumns";
 import GeoAssetMarker from "./GeoAssetMarker";
 
-
 interface GeoBuildingsProps {
     outerBounds: number[][];
-    buildings: IBuilding[];
-    places: MapPlaces;
+    own: OrgPlaces | undefined;
     spots: Spots;
     allAssets: IAsset[];
     buildingSelected: IBuilding | null;
     floorSelected: IFloor | null;
-    orgSelected: IOrgOfGroupsManaged | null;
-    selectPlace: (org: IOrgOfGroupsManaged | null, site: IBuilding | null, floor: IFloor | null) => void;
-    groupsManaged: IGroupManaged[];
+    selectPlace: (site: IBuilding | null, floor: IFloor | null) => void;
+    groups: IGroupManaged[];
     digitalTwinsState: IDigitalTwinState[];
     sensorsState: ISensorState[];
     assetTypes: IAssetType[];
@@ -36,15 +32,13 @@ interface GeoBuildingsProps {
 
 const GeoBuildings: FC<GeoBuildingsProps> = ({
     outerBounds,
-    buildings,
-    places,
+    own,
     spots,
     allAssets,
     buildingSelected,
     floorSelected,
-    orgSelected,
     selectPlace,
-    groupsManaged,
+    groups,
     digitalTwinsState,
     sensorsState,
     assetTypes,
@@ -64,44 +58,39 @@ const GeoBuildings: FC<GeoBuildingsProps> = ({
 
     return (
         <LayerGroup>
-            {
-                buildings.map(building =>
-                    <GeoBuildingWithState
-                        key={building.id}
-                        buildingData={building}
-                        places={places}
-                        spots={spots}
-                        allAssets={allAssets}
-                        floorSelected={floorSelected}
-                        buildingSelected={buildingSelected}
-                        orgSelected={orgSelected}
-                        selectPlace={selectPlace}
-                        digitalTwinsState={digitalTwinsState}
-                        sensorsState={sensorsState}
-                    />
-                )
-            }
-            {
-                assetsWithMarker.map(asset =>
-                    !assetMarkerSelected &&
+            {own?.sites.map((building) => (
+                <GeoBuildingWithState
+                    key={building.id}
+                    building={building}
+                    own={own}
+                    spots={spots}
+                    allAssets={allAssets}
+                    floorSelected={floorSelected}
+                    buildingSelected={buildingSelected}
+                    selectPlace={selectPlace}
+                    digitalTwinsState={digitalTwinsState}
+                    sensorsState={sensorsState}
+                />
+            ))}
+            {!assetMarkerSelected &&
+                assetsWithMarker.map((asset) => (
                     <GeoAssetMarker
                         key={asset.id}
                         asset={asset}
-                        places={places}
+                        own={own}
                         siteId={spots[asset.id]?.siteId ?? null}
                         selectAsset={selectAsset}
                         selectAssetMarker={selectAssetMarker}
                         openAsset={openAsset}
                         assetTypes={assetTypes}
                         selectPlace={selectPlace}
-                        groupsManaged={groupsManaged}
+                        groups={groups}
                         digitalTwinsState={digitalTwinsState}
                         sensorsState={sensorsState}
                     />
-                )
-            }
+                ))}
         </LayerGroup>
-    )
-}
+    );
+};
 
 export default GeoBuildings;

@@ -371,7 +371,20 @@ anteriores.
 - **Organización y grupo:** como antes.
 - Las cuentas de NATS (sección 4) quedan para más adelante: hoy el aislamiento lo dan los permisos de cada grupo.
 
-### 14.4 Cómo se prueba
+### 14.4 Cuenta y organización de la sesión (2026-12-28)
+
+Al entrar se elige **cuenta y organización**, y *Home* y *Group admin* solo descargan y muestran lo de esa organización. Con
+una sola no se pregunta; la última elegida se propone de nuevo; se cambia desde la barra superior.
+
+- **admin_api:** `components/group/userScope.ts` reúne qué grupos u organizaciones ve quien pide, y las listas
+  `*/user_managed` aceptan `?orgId=`. No es un permiso, solo un filtro: sin él la lista es la de siempre (así la pide
+  pipelines), y una organización ajena no da nada. `GET /auth/session_organizations` da las que se pueden elegir.
+- **frontend:** `state/sessionOrg.ts`; las tablas con `ofOrg` en `tableResources.ts` llevan la organización en su clave.
+  Al cambiar de organización se olvida lo que había abierto en *Home* y *Group admin*.
+- **De todas las organizaciones del usuario, a propósito:** alarmas y aprobaciones (no se pierde ningún aviso y los enlaces
+  de Telegram funcionan), los contadores de la portada y los sensores del móvil.
+
+### 14.5 Cómo se prueba
 
 - `utils/test_platform/run.sh`: una plataforma en contenedores, desde cero, y todas las rutas de admin_api con usuarios de
   una cuenta sobre los datos de otra.

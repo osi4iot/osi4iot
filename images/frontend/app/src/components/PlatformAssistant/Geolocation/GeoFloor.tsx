@@ -1,6 +1,6 @@
 // The floor chosen in the Geolocation page (docs/lugares_y_espacios.md §5): its spaces with their names, each one with
-// the color of the worst state of its assets, and its assets. A group is a filter: its spaces stand out and only its
-// assets are seen.
+// the color of the worst state of its assets, and its assets. With a group chosen in the menu of Home, only its spaces
+// and its assets.
 import { FC, useMemo } from "react";
 import { GeoJSON, LayerGroup, useMap } from "react-leaflet";
 import { LatLngTuple } from "leaflet";
@@ -31,6 +31,8 @@ interface GeoFloorProps {
     // those of the organization the user sees
     groups: IGroupManaged[];
     groupSelected: IGroupManaged | null;
+    spaceSelected: number | null;
+    selectSpace: (spaceId: number | null) => void;
     // with a circle on the plan: the root ones
     assets: IAsset[];
     // also the subassets: for the state of the spaces
@@ -52,6 +54,8 @@ const GeoFloor: FC<GeoFloorProps> = ({
     spots,
     groups,
     groupSelected,
+    spaceSelected,
+    selectSpace,
     assets,
     allAssets,
     assetTypes,
@@ -62,18 +66,18 @@ const GeoFloor: FC<GeoFloorProps> = ({
 }) => {
     const { digitalTwinsState, sensorsState } = ofAssets;
     const map = useMap();
-    const { id: floorId, geoJsonData } = floor.floor;
+    const { geoJsonData } = floor.floor;
     // the largest first: a hall may surround rooms, which are clicked over it
     const spaces = useMemo(() => [...floor.spaces].sort((a, b) => areaOf(b.geometry) - areaOf(a.geometry)), [floor]);
-    const ofGroup = groupSelected ? places.floorsOfGroup[groupSelected.id]?.find((f) => f.floor.id === floorId) : undefined;
     const seen = (a: IAsset): boolean => a.orgId === orgId && (!groupSelected || a.groupId === groupSelected.id) && seenInFloor(spots[a.id], floor.floor);
     const assetTypesOfOrg = useMemo(() => assetTypes.filter((t) => isTemplateOfOrg(t, orgId)), [assetTypes, orgId]);
 
     // (the one chosen by its marker, wherever it is)
     const drawn = assets.filter((a) => seen(a) || a.id === assetSelected?.id);
 
-    const goTo = (bounds: number[][] | null | undefined) => {
+    const goTo = (bounds: number[][] | null | undefined, spaceId: number | null) => {
         if (bounds) map.fitBounds(bounds as LatLngTuple[]);
+        selectSpace(spaceId);
         selectAsset(null);
         selectAssetMarker(false);
     };
@@ -83,8 +87,8 @@ const GeoFloor: FC<GeoFloorProps> = ({
             {/* the whole floor: also the spaces that the groups of the user do not have, without name */}
             <GeoJSON
                 data={geoJsonData}
-                style={{ color: ofGroup?.whole ? SELECTED : NORMAL, weight: 1.5, opacity: 0.5, fillColor: FILL.ok, fillOpacity: 0.2 }}
-                eventHandlers={{ click: () => goTo(floor.floor.outerBounds) }}
+                style={{ color: NORMAL, weight: 1.5, opacity: 0.5, fillColor: FILL.ok, fillOpacity: 0.2 }}
+                eventHandlers={{ click: () => goTo(floor.floor.outerBounds, null) }}
             />
             {spaces.map((s) => {
                 const inside = allAssets.filter((a) => spots[a.id]?.spaceId === s.id && seen(a));
@@ -92,15 +96,15 @@ const GeoFloor: FC<GeoFloorProps> = ({
                 const wrong = inside
                     .map((a) => ({ name: a.description, status: statusOfAssets([a], digitalTwinsState, sensorsState) }))
                     .filter((a) => a.status !== "ok");
-                const chosen = !!ofGroup && ofGroup.spaces.some((x) => x.id === s.id);
-                const dim = !!groupSelected && !chosen;
+                const chosen = spaceSelected === s.id;
+                const dim = spaceSelected !== null && !chosen;
                 const owners = groups.filter((g) => places.floorsOfGroup[g.id]?.some((f) => f.spaces.some((x) => x.id === s.id)));
                 return (
                     <GeoJSON
                         key={s.id}
                         data={s.geometry}
                         style={{ color: chosen ? SELECTED : NORMAL, weight: chosen ? 3 : 2, opacity: dim ? 0.4 : 1, fillColor: FILL[status] ?? FILL.ok, fillOpacity: dim ? 0.1 : 0.5 }}
-                        eventHandlers={{ click: () => goTo(s.outerBounds) }}
+                        eventHandlers={{ click: () => goTo(s.outerBounds, s.id) }}
                     >
                         <Tooltip sticky>
                             <span style={{ fontWeight: "bold" }}>{s.name}</span>

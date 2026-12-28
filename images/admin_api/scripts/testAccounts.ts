@@ -271,8 +271,40 @@ const main = async (): Promise<void> => {
 	check("two accounts with the same names", a.org.name === b.org.name && a.building.name === b.building.name);
 	for (const [what, value] of Object.entries(b)) if (value === undefined) console.log(`     (B has no ${what})`);
 
-	// what the administrator of an account may and may not do
 	const json = async (token: string, url: string): Promise<any> => JSON.parse((await call(token, "GET", url)).text);
+
+	// the organization chosen when signing in: the lists of the pages are only of it
+	const orgA = Number(a.org.id);
+	const orgB = Number(b.org.id);
+	const choices = async (token: string) => (await json(token, "/auth/session_organizations")).map((o: any) => o.id);
+	const everywhere = await choices(root);
+	check("the platform may work in the organizations of both", everywhere.includes(orgA) && everywhere.includes(orgB), everywhere);
+	const viewerA = await login(a.logins.viewer);
+	for (const token of [a.token, viewerA]) check("one of A only in its own", (await choices(token)).join() === String(orgA), await choices(token));
+	// each list, with the organization of what it gives (the places say it with their site, and the groups with their id)
+	const lists: [string, (row: any) => unknown, unknown][] = [
+		["groups/user_managed", (r) => r.orgId, orgA], ["groups/user_viewable", (r) => r.orgId, orgA], ["places_of_groups/user_viewable", (r) => r.groupId, Number(a.group.id)],
+		["group_members/user_managed", (r) => r.groupId, Number(a.group.id)], ["organizations/user_groups_managed", (r) => r.id, orgA], ["organizations/user_groups_viewable", (r) => r.id, orgA],
+		["organization_users/user_groups_managed", (r) => r.orgId, orgA], ["buildings/user_groups_managed", (r) => r.id, Number(a.building.id)],
+		["building_floors/user_groups_managed", (r) => r.buildingId, Number(a.building.id)], ["building_spaces/user_groups_managed", (r) => r.buildingId, Number(a.building.id)],
+		["asset_types/user_managed", (r) => r.orgId ?? orgA, orgA], ["sensor_types/user_managed", (r) => r.orgId ?? orgA, orgA],
+		["assets/user_managed", (r) => r.orgId, orgA], ["asset_topics/user_managed", () => 0, 0], ["sensors/user_managed", (r) => r.orgId, orgA], ["topics/user_managed", (r) => r.orgId, orgA],
+		["digital_twins/user_managed", (r) => r.orgId, orgA], ["digital_twins_state/user_managed", (r) => r.orgId, orgA], ["sensors_state/user_managed", (r) => r.orgId, orgA],
+		["ml_models/user_managed", (r) => r.orgId, orgA], ["asset_s3_folders_with_history/user_managed", (r) => r.orgId, orgA],
+	];
+	for (const [list, of, own] of lists) {
+		const whole = await json(root, `/${list}`);
+		const only = await json(root, `/${list}?orgId=${orgA}`);
+		check(`${list}: the platform asks only for the organization of A`, (whole.length === 0 || (only.length > 0 && only.length < whole.length)) && only.every((r: any) => Number(of(r)) === Number(own)), [only.length, whole.length, only.map(of)]);
+		const [mine, all] = [await json(a.token, `/${list}?orgId=${orgA}`), await json(a.token, `/${list}`)];
+		check(`${list}: A sees the same with its organization`, mine.length === all.length, [mine.length, all.length]);
+		const others = await json(a.token, `/${list}?orgId=${orgB}`);
+		// (the templates of the platform are of everyone)
+		check(`${list}: and nothing of that of B`, others.every((r: any) => r.orgId === null || r.orgId === undefined) && (others.length === 0 || /_types/.test(list)), others.length);
+	}
+	check("a malformed organization is refused", (await call(root, "GET", "/assets/user_managed?orgId=1x")).status === 400);
+
+	// what the administrator of an account may and may not do
 	check("A sees only its account", (await json(a.token, "/accounts/user_managed/")).map((one: any) => Number(one.id)).join() === String(a.accountId));
 	check("A sees its organization", (await json(a.token, "/organizations")).length === 1);
 	check("A sees its site", (await json(a.token, "/buildings")).length === 1);

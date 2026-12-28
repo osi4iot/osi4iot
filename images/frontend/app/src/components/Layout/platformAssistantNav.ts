@@ -74,6 +74,8 @@ export const NAV_LAYERS: NavLayer[] = [
         defaultOption: PLATFORM_ASSISTANT_HOME_OPTIONS.GEOLOCATION,
         roles: [],
         sections: [
+            // (with the name of the one chosen: PlatformAssistantLayout)
+            { option: PLATFORM_ASSISTANT_HOME_OPTIONS.SELECT_GROUP, label: "Select group", icon: UsersRound },
             { option: PLATFORM_ASSISTANT_HOME_OPTIONS.GEOLOCATION, label: "Geolocation", icon: MapPin },
             { option: PLATFORM_ASSISTANT_HOME_OPTIONS.ASSETS_GRAPH, label: "Assets graph", icon: Network },
             // "Digital twin" se añade mientras hay un gemelo digital abierto (ver PlatformAssistantLayout)

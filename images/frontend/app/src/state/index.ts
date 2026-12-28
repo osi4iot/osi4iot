@@ -9,4 +9,5 @@ export { useTable, useTableQuery, useMlModelsInGroup, useTablesPending, reloadTa
 export type { TableName, TableTypes } from "./tableResources";
 export { usePersistentState, useUiStore } from "./uiStore";
 export { useSessionStore, useUserRole, useIsPlatformAdmin, useIsAccountAdmin, useIsOrgAdmin, useIsGroupAdmin } from "./sessionStore";
+export { useSessionOrg, useSessionOrgId } from "./sessionOrg";
 export { resetAllState } from "./resetAll";

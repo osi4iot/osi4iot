@@ -1,45 +1,21 @@
 import { FC } from "react";
-import { Marker } from 'react-leaflet';
+import { Marker } from "react-leaflet";
 import { BuildingIconMarker } from "./BuildingIconMarker";
-import BuildingTooltip, { IOrgManagedWithStatus } from "./BuildingTooltip";
-import { IOrgOfGroupsManaged } from "../TableColumns/orgsOfGroupsManagedColumns";
+import BuildingTooltip from "./BuildingTooltip";
+import { IBuilding } from "../TableColumns/buildingsColumns";
 
 interface BuildingMarkerProps {
-    buildingStatus: string,
+    building: IBuilding;
+    status: string;
+    // that of the organization
+    role: string;
     clickHandler: () => void;
-    buildingLatitude: number,
-    buildingLongitude: number,
-    buildingName: string,
-    orgsInBuilding: IOrgOfGroupsManaged[],
-    orgsInBuildingWithStatus: IOrgManagedWithStatus[],
-    orgSelected: IOrgOfGroupsManaged | null;
 }
 
-const BuildingMarker: FC<BuildingMarkerProps> = (
-    {
-        buildingStatus,
-        clickHandler,
-        buildingLatitude,
-        buildingLongitude,
-        buildingName,
-        orgsInBuilding,
-        orgsInBuildingWithStatus,
-        orgSelected
-    }) => {
-
-    return (
-        <Marker
-            position={[buildingLatitude, buildingLongitude]}
-            eventHandlers={{ click: clickHandler }}
-            icon={BuildingIconMarker(buildingStatus, orgsInBuilding)}
-        >
-            <BuildingTooltip
-                buildingName={buildingName}
-                orgsInBuilding={orgsInBuildingWithStatus}
-                orgSelected={orgSelected}
-            />
-        </Marker>
-    )
-}
+const BuildingMarker: FC<BuildingMarkerProps> = ({ building, status, role, clickHandler }) => (
+    <Marker position={[building.latitude, building.longitude]} eventHandlers={{ click: clickHandler }} icon={BuildingIconMarker(status, role)}>
+        <BuildingTooltip buildingName={building.name} status={status} />
+    </Marker>
+);
 
 export default BuildingMarker;

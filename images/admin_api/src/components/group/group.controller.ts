@@ -32,6 +32,7 @@ import {
 	udpateRoleMemberInGroup,
 	updateGroup,
 } from "./groupDAL";
+import { ofOrgAsked, orgIdAsked } from "./userScope";
 import InvalidPropNameExeception from "../../exceptions/InvalidPropNameExeception";
 import ItemNotFoundException from "../../exceptions/ItemNotFoundException";
 import { getOrganizationsManagedByUserId } from "../organization/organizationDAL";
@@ -46,7 +47,6 @@ import UpdateGroupDto from "./interfaces/group_update.dto";
 import UpdateGroupMemberDto from "./interfaces/groupMemberUpdate.dto";
 import IRequestWithUser from "../../interfaces/requestWithUser.interface";
 import IGroup from "./interfaces/Group.interface";
-import IUser from "../user/interfaces/User.interface";
 import { removeFilesFromBucketFolder } from "../digitalTwin/digitalTwinDAL";
 import UpdateGroupManagedDto from "./interfaces/groupManagedUpdate.dto";
 import { updateMeasurementsGroupUid } from "../mesurement/measurementDAL";
@@ -172,13 +172,15 @@ class GroupController implements IController {
 		this.router.get(`/notification_channel/:id`, superAdminAuth, this.getNotificationChannel);
 	}
 
-	private groupsManagedByUsers = async (user: IUser): Promise<IGroup[]> => {
+	private groupsManagedByUsers = async (req: IRequestWithUser): Promise<IGroup[]> => {
+		const { user } = req;
+		const orgId = orgIdAsked(req);
 		let groups: IGroup[] = [];
 		if (user.isPlatformAdmin) {
-			groups = (await getAllGroups()).map((group) => ({ ...group, roleInGroup: "Admin" }));
+			groups = (orgId === null ? await getAllGroups() : await getAllGroupsInOrgArray([orgId])).map((group) => ({ ...group, roleInGroup: "Admin" }));
 		} else {
-			groups = await getGroupsManagedByUserId(user.id);
-			const organizations = await getOrganizationsManagedByUserId(user.id);
+			groups = ofOrgAsked(req, await getGroupsManagedByUserId(user.id), (group) => group.orgId);
+			const organizations = ofOrgAsked(req, await getOrganizationsManagedByUserId(user.id), (org) => org.id);
 			if (organizations.length !== 0) {
 				const orgIdsArray = organizations.map((org) => org.id);
 				const groupsInOrgs = await getAllGroupsInOrgArray(orgIdsArray);
@@ -196,11 +198,11 @@ class GroupController implements IController {
 
 	// The groups the user sees in the map and the viewer: those it is a member of, with its role, and those of the
 	// organizations it administers (Admin); all of them for a platform administrator
-	private groupsViewableByUsers = async (user: IUser): Promise<IGroup[]> => {
-		if (user.isPlatformAdmin) return (await getAllGroups()).map((group) => ({ ...group, roleInGroup: "Admin" }));
-		const managed = await this.groupsManagedByUsers(user);
+	private groupsViewableByUsers = async (req: IRequestWithUser): Promise<IGroup[]> => {
+		const managed = await this.groupsManagedByUsers(req);
+		if (req.user.isPlatformAdmin) return managed;
 		const byId = new Map<number, IGroup>(managed.map((group) => [Number(group.id), group]));
-		for (const group of await getGroupsOfMemberByUserId(user.id)) {
+		for (const group of ofOrgAsked(req, await getGroupsOfMemberByUserId(req.user.id), (one) => one.orgId)) {
 			if (!byId.has(Number(group.id))) byId.set(Number(group.id), group);
 		}
 		return [...byId.values()].sort((a, b) => Number(a.id) - Number(b.id));
@@ -208,7 +210,7 @@ class GroupController implements IController {
 
 	private getGroupsViewableByUser = async (req: IRequestWithUser, res: Response, next: NextFunction): Promise<void> => {
 		try {
-			res.status(200).send(await this.groupsViewableByUsers(req.user));
+			res.status(200).send(await this.groupsViewableByUsers(req));
 		} catch (error) {
 			next(error);
 		}
@@ -216,7 +218,7 @@ class GroupController implements IController {
 
 	private getPlacesOfGroupsViewableByUser = async (req: IRequestWithUser, res: Response, next: NextFunction): Promise<void> => {
 		try {
-			const groups = await this.groupsViewableByUsers(req.user);
+			const groups = await this.groupsViewableByUsers(req);
 			res.status(200).send(await getPlacesOfGroups(groups.map((group) => Number(group.id))));
 		} catch (error) {
 			next(error);
@@ -229,7 +231,7 @@ class GroupController implements IController {
 		next: NextFunction
 	): Promise<void> => {
 		try {
-			const groups = await this.groupsManagedByUsers(req.user);
+			const groups = await this.groupsManagedByUsers(req);
 			res.status(200).send(groups);
 		} catch (error) {
 			next(error);
@@ -265,7 +267,7 @@ class GroupController implements IController {
 		next: NextFunction
 	): Promise<void> => {
 		try {
-			const groups = await this.groupsManagedByUsers(req.user);
+			const groups = await this.groupsManagedByUsers(req);
 			const groupIds = groups.map((group) => group.id);
 			const groupMembers = await getGroupMembersInGroupIdArray(groupIds);
 			res.status(200).send(groupMembers);

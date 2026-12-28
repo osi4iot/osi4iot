@@ -1,9 +1,10 @@
-// The states of the digital twins and the sensors of the user (alarms), read again every 10 s: for the map of
+// The states of the digital twins and the sensors of the organization of the session (alarms), read again every 10 s: for the map of
 // Geolocation and for the Assets graph of the home page.
 import { useEffect } from "react";
 import { AxiosError, AxiosResponse } from "axios";
 import { axiosAuth, getDomainName, getProtocol } from "../../../tools/tools";
 import { useAuthDispatch, useAuthState } from "../../../contexts/authContext";
+import { useSessionOrgId } from "../../../state/sessionOrg";
 import useInterval from "../../../tools/useInterval";
 import { getAxiosInstance } from "../../../tools/axiosIntance";
 import axiosErrorHandler from "../../../tools/axiosErrorHandler";
@@ -23,8 +24,10 @@ const arraysEqual = (a1: any, a2: any) => {
 
 const domainName = getDomainName();
 const protocol = getProtocol();
-const urlDigitalTwinsState = `${protocol}://${domainName}/admin_api/digital_twins_state/user_managed`;
-const urlSensorsState = `${protocol}://${domainName}/admin_api/sensors_state/user_managed`;
+const urlsOf = (orgId: number | null) => ({
+    urlDigitalTwinsState: `${protocol}://${domainName}/admin_api/digital_twins_state/user_managed?orgId=${orgId}`,
+    urlSensorsState: `${protocol}://${domainName}/admin_api/sensors_state/user_managed?orgId=${orgId}`,
+});
 
 export interface AssetStates {
     digitalTwinsState: IDigitalTwinState[];
@@ -36,8 +39,10 @@ export interface AssetStates {
 const useAssetStates = ({ digitalTwinsState, setDigitalTwinsState, sensorsState, setSensorsState }: AssetStates): void => {
     const { accessToken, refreshToken } = useAuthState();
     const authDispatch = useAuthDispatch();
+    const orgId = useSessionOrgId();
 
     useEffect(() => {
+        const { urlDigitalTwinsState, urlSensorsState } = urlsOf(orgId);
         const config = axiosAuth(accessToken);
         getAxiosInstance(refreshToken, authDispatch)
             .get(urlDigitalTwinsState, config)
@@ -68,6 +73,7 @@ const useAssetStates = ({ digitalTwinsState, setDigitalTwinsState, sensorsState,
             });
     },
         [
+            orgId,
             accessToken,
             refreshToken,
             authDispatch,
@@ -76,6 +82,7 @@ const useAssetStates = ({ digitalTwinsState, setDigitalTwinsState, sensorsState,
         ]);
 
     useInterval(() => {
+        const { urlDigitalTwinsState, urlSensorsState } = urlsOf(orgId);
         const config = axiosAuth(accessToken);
         getAxiosInstance(refreshToken, authDispatch)
             .get(urlDigitalTwinsState, config)

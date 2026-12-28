@@ -1,9 +1,9 @@
-import React, { FC, useState, useCallback, useMemo } from 'react'
+import React, { FC, useState, useCallback } from 'react'
 import { toast } from 'react-toastify';
-import { Landmark, Users } from "lucide-react";
+import { Users } from "lucide-react";
 import { canAdministerGroup } from "../../../tools/groupRoles";
 import CardList, { CardSort, CardView } from "../Utils/CardList";
-import { byText, CARD_COLORS, newestFirst, optionFilter, roleTag, serviceTags } from "../Utils/cardModel";
+import { byText, CARD_COLORS, newestFirst, roleTag, serviceTags } from "../Utils/cardModel";
 import ControlRoomButton from "./ControlRoomButton";
 import { GROUPS_MANAGED_OPTIONS } from '../Utils/platformAssistantOptions';
 import {
@@ -98,18 +98,12 @@ const GroupsManagedContainer: FC<GroupsManagedContainerProps> = ({
         }
     }, [groupsManagedDispatch, buildingsFiltered.length, floorsFiltered.length]);
 
-    const orgNames = useMemo(() => new Map(orgsOfGroupManaged.map((o) => [Number(o.id), o.name])), [orgsOfGroupManaged]);
-    const filters = useMemo(
-        () => optionFilter("Organization", "All the organizations", groupsManaged, (g) => g.orgId, (g) => orgNames.get(Number(g.orgId)) ?? `Organization ${g.orgId}`),
-        [groupsManaged, orgNames],
-    );
     const card = useCallback(
         (g: IGroupManaged, index: number): CardView => ({
             title: g.name,
             subtitle: g.acronym,
             icon: <Users size={22} />,
             color: CARD_COLORS.teal,
-            lines: [{ icon: <Landmark size={14} />, text: orgNames.get(Number(g.orgId)) }],
             tags: [
                 { ...roleTag(g.roleInGroup || "Admin"), title: "Your role in the group" },
                 // (the table of the state says it with a word)
@@ -150,7 +144,7 @@ const GroupsManagedContainer: FC<GroupsManagedContainerProps> = ({
                 ),
             }),
         }),
-        [orgNames, refreshGroupMembers, refreshGroupsManaged],
+        [refreshGroupMembers, refreshGroupsManaged],
     );
 
     return (
@@ -162,7 +156,6 @@ const GroupsManagedContainer: FC<GroupsManagedContainerProps> = ({
                     keyOf={(g) => g.id}
                     card={card}
                     sorts={SORTS}
-                    filters={filters}
                     itemName="group"
                     reload={refreshGroupsManaged}
                 />

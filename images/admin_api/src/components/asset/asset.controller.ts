@@ -60,10 +60,10 @@ import {
 	setNatureOfSubassets,
 } from "./assetDAL";
 import IRequestWithGroup from "../group/interfaces/requestWithGroup.interface";
+import { groupIdsOfUser, orgIdsOfUser } from "../group/userScope";
 import IRequestWithUser from "../../interfaces/requestWithUser.interface";
 import IAsset from "./asset.interface";
-import { getAllGroupsInOrgArray, getGroupsOfMemberByUserId } from "../group/groupDAL";
-import { getOrganizationByProp, getOrganizationsManagedByUserId } from "../organization/organizationDAL";
+import { getOrganizationByProp } from "../organization/organizationDAL";
 import { controlRoomProblem, createControlRoom, isControlRoomAssetType, isVirtualContext } from "./controlRoom";
 import { getControlRoomData } from "./controlRoomData";
 import { getControlRoomLogs, MAX_PIPELINE_LOGS, pipelineLogLevelsOf } from "./controlRoomLogs";
@@ -83,7 +83,6 @@ import { checkDeletion, expensiveResourcesOfAsset, topicsOfAsset } from "../../u
 import { measurementsProblems } from "../../utils/measurements/measurements";
 import { createTopic } from "../topic/topicDAL";
 import { assetTopicDescription, assetTopicsRefProblems } from "./assetTopicRefs";
-import IAssetTopic from "./assetTopic.interface";
 import { getDigitalTwinByProp } from "../digitalTwin/digitalTwinDAL";
 import {
 	ASSET_STATE_SNAPSHOT_MAX_MINUTES,
@@ -441,23 +440,8 @@ class AssetController implements IController {
 		next: NextFunction
 	): Promise<void> => {
 		try {
-			let assetTypes: IAssetType[] = [];
-			if (req.user.isPlatformAdmin) {
-				assetTypes = await getAllAssetTypes();
-			} else {
-				const orgIdsArray: number[] = [];
-				const organizations = await getOrganizationsManagedByUserId(req.user.id);
-				if (organizations.length !== 0) {
-					orgIdsArray.push(...organizations.map((org) => org.id));
-				}
-				const groups = await getGroupsOfMemberByUserId(req.user.id);
-				for (const group of groups) {
-					if (orgIdsArray.indexOf(group.orgId) === -1) {
-						orgIdsArray.push(group.orgId);
-					}
-				}
-				assetTypes = await getAssetTypesByOrgsIdArray(orgIdsArray);
-			}
+			const orgIds = await orgIdsOfUser(req);
+			const assetTypes = orgIds === null ? await getAllAssetTypes() : await getAssetTypesByOrgsIdArray(orgIds);
 			res.status(200).send(assetTypes);
 		} catch (error) {
 			next(error);
@@ -633,25 +617,8 @@ class AssetController implements IController {
 		next: NextFunction
 	): Promise<void> => {
 		try {
-			let assets: IAsset[] = [];
-			if (req.user.isPlatformAdmin) {
-				assets = await getAllAssets();
-			} else {
-				const groups = await getGroupsOfMemberByUserId(req.user.id);
-				const organizations = await getOrganizationsManagedByUserId(req.user.id);
-				if (organizations.length !== 0) {
-					const orgIdsArray = organizations.map((org) => org.id);
-					const groupsInOrgs = await getAllGroupsInOrgArray(orgIdsArray);
-					const groupsIdArray = groups.map((group) => group.id);
-					groupsInOrgs.forEach((groupInOrg) => {
-						if (groupsIdArray.indexOf(groupInOrg.id) === -1) groups.push(groupInOrg);
-					});
-				}
-				if (groups.length !== 0) {
-					const groupsIdArray = groups.map((group) => group.id);
-					assets = await getAssetsByGroupsIdArray(groupsIdArray);
-				}
-			}
+			const groupIds = await groupIdsOfUser(req);
+			const assets = groupIds === null ? await getAllAssets() : await getAssetsByGroupsIdArray(groupIds);
 			res.status(200).send(assets);
 		} catch (error) {
 			next(error);
@@ -1063,25 +1030,8 @@ class AssetController implements IController {
 		next: NextFunction
 	): Promise<void> => {
 		try {
-			let assetTopics: IAssetTopic[] = [];
-			if (req.user.isPlatformAdmin) {
-				assetTopics = await getAllAssetTopics();
-			} else {
-				const groups = await getGroupsOfMemberByUserId(req.user.id);
-				const organizations = await getOrganizationsManagedByUserId(req.user.id);
-				if (organizations.length !== 0) {
-					const orgIdsArray = organizations.map((org) => org.id);
-					const groupsInOrgs = await getAllGroupsInOrgArray(orgIdsArray);
-					const groupsIdArray = groups.map((group) => group.id);
-					groupsInOrgs.forEach((groupInOrg) => {
-						if (groupsIdArray.indexOf(groupInOrg.id) === -1) groups.push(groupInOrg);
-					});
-				}
-				if (groups.length !== 0) {
-					const groupsIdArray = groups.map((group) => group.id);
-					assetTopics = await getAssetTopicsByGroupsIdArray(groupsIdArray);
-				}
-			}
+			const groupIds = await groupIdsOfUser(req);
+			const assetTopics = groupIds === null ? await getAllAssetTopics() : await getAssetTopicsByGroupsIdArray(groupIds);
 			res.status(200).send(assetTopics);
 		} catch (error) {
 			next(error);

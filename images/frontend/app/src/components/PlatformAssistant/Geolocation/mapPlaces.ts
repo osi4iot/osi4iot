@@ -64,8 +64,6 @@ export const buildMapPlaces = (tables: {
 
 export const placesOfOrg = (places: MapPlaces, orgId: number | undefined): OrgPlaces | undefined => places.orgs.find((o) => o.org.id === orgId);
 export const floorsOfSite = (own: OrgPlaces | undefined, siteId: number | undefined): GroupFloor[] => own?.floors.filter((f) => f.site.id === siteId) ?? [];
-export const groupHasFloor = (places: MapPlaces, groupId: number, floorId: number): boolean =>
-    (places.floorsOfGroup[groupId] ?? []).some((f) => f.floor.id === floorId);
 
 // Where an asset is seen. floorId null: in all the floors of its site
 export interface Spot {
@@ -120,9 +118,8 @@ export const floorToEnter = (own: OrgPlaces | undefined, siteId: number | undefi
     return floors.length === 1 ? floors[0].floor : null;
 };
 
-// What is chosen when an organization is: the site there was, if it is one of its, or its only one
-export const siteToEnter = (own: OrgPlaces | undefined, current: IBuilding | null): IBuilding | null =>
-    own?.sites.find((s) => s.id === current?.id) ?? (own?.sites.length === 1 ? own.sites[0] : null);
+// What is chosen without having been asked: the only site there is
+export const siteToEnter = (own: OrgPlaces | undefined): IBuilding | null => (own?.sites.length === 1 ? own.sites[0] : null);
 
 export const boundsOfAll = (bounds: (number[][] | null | undefined)[]): number[][] | null => {
     const all = bounds.filter((b): b is number[][] => !!b);
@@ -133,13 +130,18 @@ export const boundsOfAll = (bounds: (number[][] | null | undefined)[]): number[]
     ];
 };
 
-// What the map shows for a choice: the spaces of the group in the floor, the floor, the site or the sites of the
-// organization
-export const boundsOfChoice = (places: MapPlaces, choice: { orgId?: number; siteId?: number; floorId?: number; groupId?: number }): number[][] | null => {
+// What the map shows for a choice: the space, the spaces of the group in the floor, the floor, the site or the sites of
+// the organization
+export const boundsOfChoice = (
+    places: MapPlaces,
+    choice: { orgId?: number; siteId?: number; floorId?: number; spaceId?: number; groupId?: number },
+): number[][] | null => {
     const own = placesOfOrg(places, choice.orgId);
     const site = own?.sites.find((s) => s.id === choice.siteId);
     const floor = own?.floors.find((f) => f.floor.id === choice.floorId);
     if (floor) {
+        const space = floor.spaces.find((s) => s.id === choice.spaceId);
+        if (space) return space.outerBounds;
         const ofGroup = choice.groupId === undefined ? undefined : places.floorsOfGroup[choice.groupId]?.find((f) => f.floor.id === floor.floor.id);
         if (ofGroup && !ofGroup.whole) return boundsOfAll(ofGroup.spaces.map((s) => s.outerBounds));
         return floor.floor.outerBounds ?? floor.site.outerBounds;

@@ -32,7 +32,7 @@ import {
 	insertRefreshToken,
 	updateRefreshToken
 } from "./authenticationDAL";
-import { getNumOrganizations, getOrganizationsManagedByUserId } from "../organization/organizationDAL";
+import { getNumOrganizations, getOrganizationsManagedByUserId, getSessionOrganizations } from "../organization/organizationDAL";
 import { getAllGroupsInOrgArray, getGroupsManagedByUserId, getNumGroups} from "../group/groupDAL";
 import IComponentsManagedByUser from "./ComponentsManagedByUser.interface";
 import generateLastSeenAtAgeString from "../../utils/helpers/generateLastSeenAtAgeString";
@@ -97,6 +97,8 @@ class AuthenticationController implements IController {
 		this.router.delete(`${this.path}/disable_refresh_token_by_id/:refreshTokenId`, superAdminAuth, this.disableRefreshTokenById);
 		this.router.delete(`${this.path}/disable_user_refresh_tokens/:userId`, superAdminAuth, this.disableUsersRefreshToken);
 		this.router.get(`${this.path}/user_managed_components`, userAuth, this.numComponentsManagedByUser);
+		// The organizations to work in, with their accounts: one of them is chosen when signing in
+		this.router.get(`${this.path}/session_organizations`, userAuth, this.sessionOrganizations);
 		// Link of the user's Telegram account (for the Approval nodes): a one-time code to send to the bot
 		this.router.post(`${this.path}/telegram_link_code`, userAuth, this.createTelegramLinkCode);
 		this.router.delete(`${this.path}/telegram_link`, userAuth, this.unlinkTelegram);
@@ -369,6 +371,14 @@ class AuthenticationController implements IController {
 			const logInfoMessage = `The access token for username=${req.user.login} has been deleted.`
 			infoLogger(req, res, 200, logInfoMessage);
 			res.status(200).json({ message });
+		} catch (error) {
+			next(error);
+		}
+	};
+
+	private sessionOrganizations = async (req: IRequestWithUser, res: Response, next: NextFunction): Promise<void> => {
+		try {
+			res.status(200).send(await getSessionOrganizations(req.user));
 		} catch (error) {
 			next(error);
 		}

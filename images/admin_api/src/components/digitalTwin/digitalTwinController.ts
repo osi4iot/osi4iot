@@ -13,8 +13,8 @@ import groupExists from "../../middleware/groupExists.middleware";
 import organizationExists from "../../middleware/organizationExists.middleware";
 import IRequestWithOrganization from "../organization/interfaces/requestWithOrganization.interface";
 import IRequestWithGroup from "../group/interfaces/requestWithGroup.interface";
+import { groupIdsOfUser } from "../group/userScope";
 import IRequestWithUser from "../../interfaces/requestWithUser.interface";
-import { getAllGroupsInOrgArray, getGroupsOfMemberByUserId } from "../group/groupDAL";
 import CreateDigitalTwinDto from "./digitalTwin.dto";
 import {
 	createDigitalTwin,
@@ -45,11 +45,9 @@ import {
 	updateDigitalTwinViewerSettings,
 } from "./digitalTwinDAL";
 import IDigitalTwin from "./digitalTwin.interface";
-import IDigitalTwinState from "./digitalTwinState.interface";
 import HttpException from "../../exceptions/HttpException";
 import { IRequestWithGroupRole } from "../../middleware/auth.middleware";
 import { checkDeletion, expensiveResourcesOfDigitalTwin, topicsOfDigitalTwin } from "../../utils/permissions/deletePolicy";
-import { getOrganizationsManagedByUserId } from "../organization/organizationDAL";
 import s3Client from "../../config/s3Config";
 import process_env from "../../config/api_config";
 import { GetObjectCommand } from "@aws-sdk/client-s3";
@@ -69,7 +67,6 @@ import {
 } from "./pipeline";
 import CreatePipelineActionDto from "./pipeline_action.dto";
 import UpdateViewerSettingsDto from "./viewerSettings.dto";
-import IDigitalTwinTopic from "./digitalTwinTopic.interface";
 import PipelineDto from "./pipeline.dto";
 import natsClient from "../../config/natsConfig";
 import {
@@ -672,25 +669,8 @@ class DigitalTwinController implements IController {
 		next: NextFunction
 	): Promise<void> => {
 		try {
-			let digitalTwins: IDigitalTwin[] = [];
-			if (req.user.isPlatformAdmin) {
-				digitalTwins = await getAllDigitalTwins();
-			} else {
-				const groups = await getGroupsOfMemberByUserId(req.user.id);
-				const organizations = await getOrganizationsManagedByUserId(req.user.id);
-				if (organizations.length !== 0) {
-					const orgIdsArray = organizations.map((org) => org.id);
-					const groupsInOrgs = await getAllGroupsInOrgArray(orgIdsArray);
-					const groupsIdArray = groups.map((group) => group.id);
-					groupsInOrgs.forEach((groupInOrg) => {
-						if (groupsIdArray.indexOf(groupInOrg.id) === -1) groups.push(groupInOrg);
-					});
-				}
-				if (groups.length !== 0) {
-					const groupsIdArray = groups.map((group) => group.id);
-					digitalTwins = await getDigitalTwinsByGroupsIdArray(groupsIdArray);
-				}
-			}
+			const groupIds = await groupIdsOfUser(req);
+			const digitalTwins = groupIds === null ? await getAllDigitalTwins() : await getDigitalTwinsByGroupsIdArray(groupIds);
 			res.status(200).send(digitalTwins);
 		} catch (error) {
 			next(error);
@@ -703,25 +683,8 @@ class DigitalTwinController implements IController {
 		next: NextFunction
 	): Promise<void> => {
 		try {
-			let digitalTwinsState: IDigitalTwinState[] = [];
-			if (req.user.isPlatformAdmin) {
-				digitalTwinsState = await getStateOfAllDigitalTwins();
-			} else {
-				const groups = await getGroupsOfMemberByUserId(req.user.id);
-				const organizations = await getOrganizationsManagedByUserId(req.user.id);
-				if (organizations.length !== 0) {
-					const orgIdsArray = organizations.map((org) => org.id);
-					const groupsInOrgs = await getAllGroupsInOrgArray(orgIdsArray);
-					const groupsIdArray = groups.map((group) => group.id);
-					groupsInOrgs.forEach((groupInOrg) => {
-						if (groupsIdArray.indexOf(groupInOrg.id) === -1) groups.push(groupInOrg);
-					});
-				}
-				if (groups.length !== 0) {
-					const groupsIdArray = groups.map((group) => group.id);
-					digitalTwinsState = await getStateOfDigitalTwinsByGroupsIdArray(groupsIdArray);
-				}
-			}
+			const groupIds = await groupIdsOfUser(req);
+			const digitalTwinsState = groupIds === null ? await getStateOfAllDigitalTwins() : await getStateOfDigitalTwinsByGroupsIdArray(groupIds);
 			res.status(200).send(digitalTwinsState);
 		} catch (error) {
 			next(error);
@@ -1134,25 +1097,8 @@ class DigitalTwinController implements IController {
 		next: NextFunction
 	): Promise<void> => {
 		try {
-			let digitalTwinTopics: IDigitalTwinTopic[] = [];
-			if (req.user.isPlatformAdmin) {
-				digitalTwinTopics = await getAllDTTopics();
-			} else {
-				const groups = await getGroupsOfMemberByUserId(req.user.id);
-				const organizations = await getOrganizationsManagedByUserId(req.user.id);
-				if (organizations.length !== 0) {
-					const orgIdsArray = organizations.map((org) => org.id);
-					const groupsInOrgs = await getAllGroupsInOrgArray(orgIdsArray);
-					const groupsIdArray = groups.map((group) => group.id);
-					groupsInOrgs.forEach((groupInOrg) => {
-						if (groupsIdArray.indexOf(groupInOrg.id) === -1) groups.push(groupInOrg);
-					});
-				}
-				if (groups.length !== 0) {
-					const groupsIdArray = groups.map((group) => group.id);
-					digitalTwinTopics = await getDTTopicsByGroupsIdArray(groupsIdArray);
-				}
-			}
+			const groupIds = await groupIdsOfUser(req);
+			const digitalTwinTopics = groupIds === null ? await getAllDTTopics() : await getDTTopicsByGroupsIdArray(groupIds);
 			res.status(200).send(digitalTwinTopics);
 		} catch (error) {
 			next(error);

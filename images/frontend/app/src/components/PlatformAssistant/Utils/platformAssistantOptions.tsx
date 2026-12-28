@@ -17,6 +17,7 @@ export const PLATFORM_ASSISTANT_ROUTES = {
 }
 
 export const PLATFORM_ASSISTANT_HOME_OPTIONS = {
+    SELECT_GROUP: "Select group",
     GEOLOCATION: "Geolocation",
     ASSETS_GRAPH: "Assets graph",
     DIGITAL_TWINS: "Digital twins",

@@ -1,5 +1,4 @@
 import { FC, SyntheticEvent, ChangeEvent, useState } from "react";
-import { useNavigate, useLocation, Location } from "react-router";
 import styled from "styled-components";
 import { Eye, EyeOff } from "lucide-react";
 import Header from "../components/Layout/Header";
@@ -8,7 +7,6 @@ import { isValidPassword, isValidText } from "../tools/tools";
 import Main from "../components/Layout/Main";
 import { loginUser, useAuthState, useAuthDispatch } from "../contexts/authContext";
 import ServerError from "../components/Tools/ServerError";
-import { getUserRoleAndRedirect } from "../tools/userRole";
 
 const Title = styled.h2`
 	font-size: 30px;
@@ -161,10 +159,6 @@ const LoginPage: FC<{}> = () => {
 	const [showPassword, setShowPassword] = useState(false);
 	const { userName, password } = formValues;
 
-	const navigate = useNavigate();
-	const location = useLocation();
-	const previusObjectURL = (location.state as { from?: Location } | null)?.from;
-
 	const authDispatch = useAuthDispatch();
 	const { loading, errorMessage } = useAuthState();
 
@@ -185,14 +179,8 @@ const LoginPage: FC<{}> = () => {
 		if (!areLoginDataOK(loginData)) {
 			setIsValidationRequired(true);
 		} else {
-			try {
-				let response = await loginUser(authDispatch, loginData);
-				if (!response?.accessToken) return;
-				if (previusObjectURL) navigate(previusObjectURL);
-				else getUserRoleAndRedirect(response.accessToken, navigate);
-			} catch (error) {
-				console.log(error);
-			}
+			// (signed in, PublicRoute goes on)
+			await loginUser(authDispatch, loginData);
 		}
 	};
 
