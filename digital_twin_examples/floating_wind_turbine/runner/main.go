@@ -197,6 +197,11 @@ func main() {
 	near("and to the east", pos[0].(float64), 0, 0.01)
 	q := get(p, "customAnimation", "Tower", "quaternion").([]any)
 	near("lean to the south (°)", 2*math.Asin(q[0].(float64))*180/math.Pi, 3.8, 0.8)
+	// a sensor goes with the tower: at 84.5 m, its drift and what the lean takes it to the south
+	unit := get(p, "customAnimation", "Motion_unit", "position").([]any)
+	lean := 2 * math.Asin(q[0].(float64))
+	near("the motion unit, to the south (m)", unit[2].(float64), pos[2].(float64)+84.5*math.Sin(lean)+2.2*math.Cos(lean), 0.02)
+	near("and its height (m)", unit[1].(float64), pos[1].(float64)+84.5*math.Cos(lean)-2.2*math.Sin(lean), 0.02)
 	nacelle := get(p, "customAnimation", "Nacelle", "quaternion").([]any)
 	near("the nacelle turned half a turn", math.Abs(nacelle[1].(float64)), 1, 0.01)
 	check(num(p, "Eps_1") > 0 && num(p, "Eps_3") < 0, "north in tension and south in compression: %v %v", p["Eps_1"], p["Eps_3"])

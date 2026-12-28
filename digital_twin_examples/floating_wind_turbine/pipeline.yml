@@ -754,8 +754,11 @@ nodes:
       // Moves the 3D scene of the slide turbine: the sum of the response to each wave and each gust at this moment, which is
       // the same in every replica. While somebody uses the simulator of the slide, a second output moves it with that weather
       // (eventTriggerTopicType sim2dtm: the viewers with the simulator on follow only those messages, the others only the first).
-      const PARTS = ["Main_column", "Tower", "Column_1", "Column_2", "Column_3", "Braces", "Mooring", "Gauge_1", "Gauge_2",
-          "Gauge_3", "Gauge_4", "Motion_unit", "Anemometer"];
+      const PARTS = ["Main_column", "Tower", "Column_1", "Column_2", "Column_3", "Braces", "Mooring"];
+      // where the origin of each sensor is with the platform at rest (build_scene.py); that of the other parts is the axis of the
+      // platform at the still water
+      const SENSORS = { Gauge_1: [0, 14, -3.3], Gauge_2: [3.3, 14, 0], Gauge_3: [0, 14, 3.3], Gauge_4: [-3.3, 14, 0],
+          Motion_unit: [0, 84.5, 2.2], Anemometer: [0, 84.5, -2.2] };
       const E_STEEL = 210000; // MPa
       const r4 = (x) => Math.round(x * 1e4) / 1e4, r5 = (x) => Math.round(x * 1e5) / 1e5;
 
@@ -769,6 +772,12 @@ nodes:
           const quaternion = tilt.map(r5);
           const move = {};
           for (const name of PARTS) move[name] = { position: position, quaternion: quaternion };
+          for (const name of Object.keys(SENSORS)) {
+              const [vx, vy, vz] = SENSORS[name], [a, , e, g] = tilt; // v turned by the tilt: v + 2 g (u × v) + 2 u × (u × v), u = (a, 0, e)
+              const cx = -e * vy, cy = e * vx - a * vz, cz = a * vy;
+              const turned = [vx + 2 * (g * cx - e * cy), vy + 2 * (g * cy + e * cx - a * cz), vz + 2 * (g * cz + a * cy)];
+              move[name] = { position: turned.map((c, i) => r4(c + position[i])), quaternion: quaternion };
+          }
           // the nacelle turns to where the wind comes from; the sea, to where the waves do
           const facing = (D) => { const a = (Math.PI - D * RAD) / 2; return [0, Math.sin(a), 0, Math.cos(a)]; };
           const [x, , z, w] = tilt, [, b, , c] = facing(r.c.windDir);

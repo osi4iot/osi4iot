@@ -120,16 +120,18 @@ class Glb:
         self.doc["materials"].append({"name": name, "doubleSided": True, **settings})
         self.materials[name] = len(self.doc["materials"]) - 1
 
-    def mesh(self, name, points, normals, triangles, material, uvs=None, targets=None):
+    def mesh(self, name, points, normals, triangles, material, uvs=None, targets=None, colours=None):
         attributes = {"POSITION": self.accessor(points, "VEC3", limits=True), "NORMAL": self.accessor(normals, "VEC3")}
         if uvs:
             attributes["TEXCOORD_0"] = self.accessor(uvs, "VEC2")
+        if colours:
+            attributes["COLOR_0"] = self.accessor(colours, "VEC4")  # (three.js r186 does not draw shapes with colours of three numbers)
         p = {"attributes": attributes, "material": self.materials[material],
              "indices": self.accessor([(i,) for i in triangles], "SCALAR", "I", 34963)}
         m = {"name": name, "primitives": [p]}
         if targets:
-            p["targets"] = [{"POSITION": self.accessor(d, "VEC3", limits=True), "NORMAL": self.accessor(n, "VEC3")}
-                            for d, n in targets]
+            p["targets"] = [{"POSITION": self.accessor(d, "VEC3", limits=True), "NORMAL": self.accessor(n, "VEC3"),
+                             "COLOR_0": self.accessor(c, "VEC4")} for d, n, c in targets]
             m["weights"] = [1.0] + [0.0] * (len(targets) - 1)
         self.doc["meshes"].append(m)
         return len(self.doc["meshes"]) - 1
@@ -233,35 +235,45 @@ def ripples(size=256):
 
 
 def sea(glb):
-    """A disc whose shapes are the cosine and the sine of a wave that comes from the south (it goes to −z)."""
-    rings, sectors = 60, 72
-    points, triangles = [(0.0, 0.0, 0.0)], []
-    for r in range(1, rings + 1):
-        for s in range(sectors):
-            a = 2 * math.pi * (s + 0.5 * (r % 2)) / sectors
-            points.append((SEA_RADIUS * r / rings * math.sin(a), 0.0, SEA_RADIUS * r / rings * math.cos(a)))
-    at = lambda r, s: 1 + (r - 1) * sectors + s % sectors
-    for s in range(sectors):
-        triangles += [0, at(1, s), at(1, s + 1)]
-        for r in range(1, rings):
-            triangles += [at(r, s), at(r + 1, s), at(r + 1, s + 1), at(r, s), at(r + 1, s + 1), at(r, s + 1)]
-    k = 2 * math.pi / SEA_LENGTH
-    normals = [(0.0, 1.0, 0.0)] * len(points)
+    """A disc with a swell that comes from the south (it goes to −z) and shorter waves across it. Each one is two shapes, its
+    cosine and its sine, that also make its crests lighter and its troughs darker: that is what is seen to move."""
+    waves = [(1.0, SEA_LENGTH, 0.0, 1, 0.17), (0.28, 31.0, 0.6, 2, 0.12)]  # amplitude, length, angle, turns in the clip, colour
+    step, points = SEA_RADIUS / 38, []
+    index = {}
+    for j in range(-44, 45):
+        for i in range(-40, 41):
+            x, z = (i + 0.5 * (j % 2)) * step, j * step * math.sqrt(3) / 2
+            distance = math.hypot(x, z)
+            if distance < SEA_RADIUS + step:
+                index[i, j] = len(points)
+                inside = min(1, SEA_RADIUS / max(distance, 1))  # those beyond the edge, on it
+                points.append((x * inside, 0.0, z * inside))
+    triangles = []
+    for i, j in index:
+        o = j % 2
+        for corners in (((i, j), (i + o, j + 1), (i + 1, j)), ((i, j), (i + o - 1, j + 1), (i + o, j + 1))):
+            if all(c in index for c in corners):
+                triangles += [index[c] for c in corners]
     fade = [1 - max(0, math.hypot(x, z) / SEA_RADIUS - 0.85) / 0.15 for x, _, z in points]
-    # y = cos(k z + w t): cos(kz) cos(wt) − sin(kz) sin(wt); the normal of y(z) is (0, 1, −y')
-    cosine = ([(0.0, f * math.cos(k * z), 0.0) for (_, _, z), f in zip(points, fade)],
-              [(0.0, 0.0, f * k * math.sin(k * z)) for (_, _, z), f in zip(points, fade)])
-    sine = ([(0.0, -f * math.sin(k * z), 0.0) for (_, _, z), f in zip(points, fade)],
-            [(0.0, 0.0, f * k * math.cos(k * z)) for (_, _, z), f in zip(points, fade)])
+    # y = a cos(p + w t) = a cos(p) cos(wt) − a sin(p) sin(wt), p = k·(x, z); the normal of y is (−dy/dx, 1, −dy/dz)
+    shapes = []
+    for a, length, angle, _, shade in waves:
+        kx, kz = 2 * math.pi / length * math.sin(angle), 2 * math.pi / length * math.cos(angle)
+        for value, slope in ((math.cos, lambda p: -math.sin(p)), (lambda p: -math.sin(p), lambda p: -math.cos(p))):
+            at = [(f, kx * x + kz * z) for (x, _, z), f in zip(points, fade)]
+            shapes.append(([(0.0, f * a * value(p), 0.0) for f, p in at],
+                           [(-f * a * kx * slope(p), 0.0, -f * a * kz * slope(p)) for f, p in at],
+                           [(f * shade * value(p),) * 3 + (0.0,) for f, p in at]))
     uvs = [(x / 45, z / 45) for x, _, z in points]
-    mesh = glb.mesh("Sea", points, normals, triangles, "Sea", uvs, [cosine, sine])
+    mesh = glb.mesh("Sea", points, [(0.0, 1.0, 0.0)] * len(points), triangles, "Sea", uvs, shapes, [(0.55, 0.55, 0.55, 1.0)] * len(points))
     node = glb.node("Sea", mesh, {"type": "generic", "collectionName": "Sea", "animationType": "blenderEndless",
                                   "clipName": "Swell", "recursiveTransparency": "false"})
     steps = 40
     weights = []
     for n in range(steps + 1):
-        a = 2 * math.pi * n / steps
-        weights += [(math.cos(a),), (math.sin(a),)]
+        for _, _, _, turns, _ in waves:
+            a = 2 * math.pi * turns * n / steps
+            weights += [(math.cos(a),), (math.sin(a),)]
     glb.clip("Swell", node, "weights", [SEA_PERIOD * n / steps for n in range(steps + 1)], weights, "SCALAR")
 
 
@@ -281,8 +293,8 @@ def main(path):
     colour("Strain gauge", (0.0, 0.62, 0.57))
     colour("Motion unit", (0.8, 0.05, 0.05))
     colour("Anemometer", (0.05, 0.2, 0.8))
-    glb.material("Sea", alphaMode="BLEND", normalTexture={**glb.texture(ripples(), "PNG", optimize=True), "scale": 0.6},
-                 pbrMetallicRoughness={"baseColorFactor": [0.015, 0.16, 0.27, 0.82], "metallicFactor": 0.1, "roughnessFactor": 0.25})
+    glb.material("Sea", alphaMode="BLEND", normalTexture={**glb.texture(ripples(), "PNG", optimize=True), "scale": 0.2},
+                 pbrMetallicRoughness={"baseColorFactor": [0.03, 0.30, 0.48, 0.82], "metallicFactor": 0.1, "roughnessFactor": 0.25})
 
     # the platform and the tower. The columns of the model are where the OC4 ones are once it is turned: its node is
     # (almost) half a turn about y; that of the first column is put exactly to the north
@@ -352,11 +364,13 @@ def main(path):
     glb.clip("Rotor_turn", rotor_node, "rotation", [5 * n / steps for n in range(steps + 1)],
              [(0.0, 0.0, math.sin(math.pi * n / steps), math.cos(math.pi * n / steps)) for n in range(steps + 1)], "VEC4")
 
-    # the sensors: the strain gauges around the foot of the tower, north, east, south and west
+    # the sensors, each with its origin in its middle, where its marker is drawn (nodes/motion.js has them too, SENSORS):
+    # the strain gauges around the foot of the tower, north, east, south and west
     def sensor(name, collection, material, centre, size, ref, field):
-        points, normals, _, triangles = box(centre, size)
+        points, normals, _, triangles = box((0, 0, 0), size)
         glb.node(name, glb.mesh(name, points, normals, triangles, material),
-                 {"type": "sensor", "collectionName": collection, "sensorRef": ref, "fieldName": field, "timeout": 60})
+                 {"type": "sensor", "collectionName": collection, "sensorRef": ref, "fieldName": field, "timeout": 60},
+                 translation=list(centre))
     for i, (x, z) in enumerate(((0, -1), (1, 0), (0, 1), (-1, 0))):
         sensor(f"Gauge_{i + 1}", "Strain gauges", "Strain gauge", (3.3 * x, 14.0, 3.3 * z), (1.1, 1.1, 1.1), "sensor_6", f"Eps_{i + 1}")
     sensor("Motion_unit", "Motion", "Motion unit", (0, 84.5, 2.2), (1.2, 1.2, 1.0), "sensor_5", "acceleration")
