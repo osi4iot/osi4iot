@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
+import { updateCustomAnimationState } from "../NatsHook/useNatsSubcription";
 import { sortObjects } from "./ViewerUtils";
 
 // Escena de prueba con la estructura que produce GLTFLoader (nombres ya saneados, materiales compartidos).
@@ -106,5 +107,16 @@ describe("sortObjects", () => {
         // y la copia de su material, la que se dibuja (FemSimulationObjects: ownMaterial)
         expect((obj.originalMaterial as THREE.Material).clone().polygonOffset).toBe(true);
         expect((obj.wireFrameMesh.material as THREE.Material).polygonOffset).toBe(false);
+    });
+
+    it("un objeto girado por customAnimation conserva su giro al volver a la diapositiva", () => {
+        const { scene, nodes, materials, animations } = buildScene();
+        const turn = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), 1);
+        const message = { customAnimation: { GroupA: { quaternion: turn.toArray() }, Driven: { quaternion: turn.toArray() } } };
+        for (let visit = 0; visit < 3; visit++) {
+            for (const { node } of sortObjects(nodes, materials as any, animations, scene).genericObjects) updateCustomAnimationState(node, message);
+            expect(nodes.GroupA.quaternion.angleTo(turn)).toBeLessThan(1e-6);
+            expect(nodes.Driven.quaternion.angleTo(turn)).toBeLessThan(1e-6);
+        }
     });
 });

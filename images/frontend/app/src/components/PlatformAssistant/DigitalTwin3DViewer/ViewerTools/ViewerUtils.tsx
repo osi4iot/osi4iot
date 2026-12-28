@@ -761,7 +761,8 @@ export const findMaterial = (obj: any, materials: Record<string, THREE.MeshStand
 }
 
 const setQuaternionIniRecursively = (obj: IThreeMesh) => {
-	obj.quaternionIni = new THREE.Quaternion().copy(obj.quaternion);
+	// once: a model shown again (back to its slide) has the same objects, already turned by customAnimation
+	if (!obj.quaternionIni) obj.quaternionIni = new THREE.Quaternion().copy(obj.quaternion);
 	for (let node of obj.children) {
 		if (node.userData.animationType === "custom")
 			setQuaternionIniRecursively(node as IThreeMesh)
