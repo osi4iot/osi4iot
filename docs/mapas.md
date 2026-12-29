@@ -454,7 +454,7 @@ extractor está ahora en `images/pipelines/basemaps`.
   al quitarla del layout se borran; las capas `field` y `vectors` y `map.time` en `mapPanelValidation.ts`.
 - **frontend** (`Workspace/map/`): `geoSets.ts` (acceso, renovación de URLs, avisos, lectura de un tiempo en el worker
   de los Parquet FEM con caché), `utm.ts`, `geoField.ts` (imagen coloreada con interpolación bilineal, isolíneas),
-  `particles.ts` (partículas en un canvas sobre el mapa), `geoLayers.ts` y `GeoControls.tsx` (barra de tiempo,
+  `particles.ts` (partículas en un canvas sobre el mapa, coloreadas por su intensidad con `colormap` o de un color), `geoLayers.ts` y `GeoControls.tsx` (barra de tiempo,
   leyendas, valores bajo el puntero, serie de un punto); el editor elige conjunto, variable, escala, isolíneas, partículas
   y cómo abre el tiempo (`live` o `bar`); el nodo Weather en la paleta del editor de pipelines con su ayuda.
 - **Comprobado**: tests de Go (`geo`, `function_library`, `nodes`) y de vitest; una petición real a Open-Meteo para fijar

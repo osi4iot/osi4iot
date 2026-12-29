@@ -67,7 +67,7 @@ export const fieldShown = (grid: GeoGrid, values: Float32Array[], layer: MapGeoL
 };
 
 export const scaleOf = (layer: MapGeoLayer, access: GeoSetAccess, variable: GeoVariable): [number, number] => {
-    if (layer.type === "field" && layer.min !== undefined && layer.max !== undefined) return [layer.min, layer.max];
+    if (layer.min !== undefined && layer.max !== undefined) return [layer.min, layer.max];
     const range = rangeOf(access.manifest, variable) ?? [0, 1];
     return range[1] > range[0] ? range : [range[0], range[0] + 1];
 };

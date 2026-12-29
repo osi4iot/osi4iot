@@ -78,7 +78,7 @@ export const fieldImageUrl = (grid: GeoGrid, values: ArrayLike<number>, range: [
 };
 
 // a transparent picture, for an image source without a field yet
-export const EMPTY_IMAGE = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+export const EMPTY_IMAGE = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR42mNgAAIAAAUAAen63NgAAAAASUVORK5CYII=";
 
 // round levels between min and max, about n of them
 export const niceLevels = (min: number, max: number, n: number): number[] => {

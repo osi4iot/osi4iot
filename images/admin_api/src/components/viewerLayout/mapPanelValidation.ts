@@ -7,7 +7,7 @@
 //     { id, type: "geojson", geojson? (text) | topicRef + path?, color, opacity, label?, ... },
 //     { id, type: "raster", url (https, {z}/{x}/{y} or {bbox-epsg-3857}), tileSize: 256 | 512, opacity, attribution?, ... },
 //     { id, type: "field", set, variable, colormap, opacity, min?, max?, contours?, contourLevels?, ... },
-//     { id, type: "vectors", set, variable, color, opacity, particles, speed, ... },
+//     { id, type: "vectors", set, variable, color, opacity, colormap? (coloured by the speed: min?, max?), particles, speed, ... },
 //     { id, type: "radar", opacity, smooth?, snow?, ... },
 //     { id, type: "flood", set, show: "depth" | "max_depth" | "arrival", opacity, minDepth (0–10 m), max?, contours?, ... } ],
 //   time?: { follow: "live" | "bar" },
@@ -228,7 +228,7 @@ const validateLayer = (raw: unknown, used: Set<string>): IMapLayer | string => {
 		layer.set = raw.set;
 		layer.variable = raw.variable;
 	}
-	if (type === "field") {
+	if (type === "field" || (type === "vectors" && raw.colormap !== undefined)) {
 		if (!MAP_COLORMAPS.includes(raw.colormap as (typeof MAP_COLORMAPS)[number])) {
 			return `${raw.id}: the colour scale must be ${MAP_COLORMAPS.join(", ")}`;
 		}
@@ -240,6 +240,8 @@ const validateLayer = (raw: unknown, used: Set<string>): IMapLayer | string => {
 			layer.min = raw.min;
 			layer.max = raw.max;
 		}
+	}
+	if (type === "field") {
 		if (raw.contours !== undefined) {
 			if (typeof raw.contours !== "boolean") return `${raw.id}: contours must be true or false`;
 			if (raw.contours) layer.contours = true;

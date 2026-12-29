@@ -210,7 +210,7 @@ export const mapProblems = (options: MapOptions): string[] => {
             if (!layer.set || !layer.variable) problems.push(`${name}: choose a geo set of the slide and its variable`);
         }
         if (layer.type === "flood" && !layer.set) problems.push(`${name}: choose the geo set of the flood`);
-        if (layer.type === "field" && ((layer.min === undefined) !== (layer.max === undefined) || (layer.min !== undefined && layer.max !== undefined && layer.min >= layer.max))) {
+        if ((layer.type === "field" || layer.type === "vectors") && ((layer.min === undefined) !== (layer.max === undefined) || (layer.min !== undefined && layer.max !== undefined && layer.min >= layer.max))) {
             problems.push(`${name}: the scale needs a minimum below its maximum (or neither: the range of the set)`);
         }
     });
@@ -647,10 +647,59 @@ export const MapEditor: FC<MapEditorProps> = ({
                                     onChange={(e) => setLayer(i, { ...layer, opacity: Number(e.target.value) })}
                                 />
                             </label>
-                            <label style={{ flex: "0 0 70px" }}>
-                                <span>Colour</span>
-                                <input aria-label={`Colour of layer ${n}`} type="color" value={layer.color} onChange={(e) => setLayer(i, { ...layer, color: e.target.value })} />
+                        </div>
+                        <div className="row">
+                            <label>
+                                <span>Colour scale</span>
+                                <select
+                                    aria-label={`Colour scale of layer ${n}`}
+                                    value={layer.colormap ?? ""}
+                                    onChange={(e) => {
+                                        const { colormap: _colormap, min, max, ...rest } = layer;
+                                        const colormap = MAP_COLORMAPS.find((c) => c === e.target.value);
+                                        setLayer(i, colormap ? { ...rest, colormap, min, max } : rest);
+                                    }}
+                                >
+                                    <option value="">None (one colour)</option>
+                                    {MAP_COLORMAPS.map((c) => (
+                                        <option key={c} value={c}>
+                                            {COLORMAP_LABELS[c]}
+                                        </option>
+                                    ))}
+                                </select>
+                                {layer.colormap && <div style={{ height: 6, marginTop: 4, borderRadius: 2, background: colormapGradient(layer.colormap) }} />}
                             </label>
+                            {layer.colormap ? (
+                                <>
+                                    <label>
+                                        <span>Scale from</span>
+                                        <input
+                                            aria-label={`Scale minimum of layer ${n}`}
+                                            type="number"
+                                            step="any"
+                                            placeholder="(the set's)"
+                                            defaultValue={layer.min ?? ""}
+                                            onChange={(e) => setLayer(i, { ...layer, min: numberOrUndefined(e.target.value) })}
+                                        />
+                                    </label>
+                                    <label>
+                                        <span>to</span>
+                                        <input
+                                            aria-label={`Scale maximum of layer ${n}`}
+                                            type="number"
+                                            step="any"
+                                            placeholder="(the set's)"
+                                            defaultValue={layer.max ?? ""}
+                                            onChange={(e) => setLayer(i, { ...layer, max: numberOrUndefined(e.target.value) })}
+                                        />
+                                    </label>
+                                </>
+                            ) : (
+                                <label style={{ flex: "0 0 70px" }}>
+                                    <span>Colour</span>
+                                    <input aria-label={`Colour of layer ${n}`} type="color" value={layer.color} onChange={(e) => setLayer(i, { ...layer, color: e.target.value })} />
+                                </label>
+                            )}
                         </div>
                         <p className="hint">Particles that move with the vectors (east and north components) and leave a trail; the fastest crosses a cell in some 20 frames at speed 1.</p>
                     </>

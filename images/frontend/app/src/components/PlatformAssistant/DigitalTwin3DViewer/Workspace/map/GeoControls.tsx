@@ -245,10 +245,10 @@ const scaleNumber = (v: number) => Number(v.toPrecision(4)).toString();
 
 const unitsOf = (s: GeoLayerState): string | undefined => (s.layer.type === "field" && s.layer.units) || s.variable.units;
 
-// the legends of the fields, and the time of the radar's frame shown (radar: ms)
+// the legends of the fields and of the particles coloured by their speed, and the time of the radar's frame shown (radar: ms)
 export const FieldLegends: FC<{ states: GeoLayerState[]; radar?: number }> = ({ states, radar }) => {
-    const fields = states.filter((s) => s.layer.type === "field" && !s.layer.hidden && (s.range || s.outside));
-    const vectorsOut = states.filter((s) => s.layer.type === "vectors" && !s.layer.hidden && s.outside);
+    const fields = states.filter((s) => !s.layer.hidden && s.layer.colormap && (s.range || s.outside));
+    const vectorsOut = states.filter((s) => !s.layer.hidden && !s.layer.colormap && s.outside);
     if (fields.length === 0 && vectorsOut.length === 0 && radar === undefined) return null;
     return (
         <Legends>
@@ -268,7 +268,7 @@ export const FieldLegends: FC<{ states: GeoLayerState[]; radar?: number }> = ({ 
                                     height: 8,
                                     margin: "3px 0",
                                     borderRadius: 2,
-                                    background: s.layer.type === "field" ? colormapGradient(s.layer.colormap) : undefined,
+                                    background: s.layer.colormap && colormapGradient(s.layer.colormap),
                                 }}
                             />
                             <div style={{ display: "flex", justifyContent: "space-between" }}>

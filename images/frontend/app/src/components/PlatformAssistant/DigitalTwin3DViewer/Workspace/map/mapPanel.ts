@@ -133,6 +133,10 @@ export interface MapVectorsLayer extends MapLayerBase {
     variable: string;
     color: string;
     opacity: number;
+    // coloured by the speed, with this scale from min to max (none: the range of the set); without it, all of color
+    colormap?: MapColormap;
+    min?: number;
+    max?: number;
     // how many particles, and how fast they go (1: the fastest crosses a cell in some 20 frames)
     particles: number;
     speed: number;
@@ -288,7 +292,7 @@ export const newMapLayer = (type: MapLayerType, layers: MapLayer[], topicRef = "
         case "field":
             return { id, type, set: geo?.set ?? "", variable: geo?.variable ?? "", colormap: "turbo", opacity: 0.7, contours: true, contourLevels: 10 };
         case "vectors":
-            return { id, type, set: geo?.set ?? "", variable: geo?.variable ?? "", color: "#ffffff", opacity: 0.9, particles: 2000, speed: 1 };
+            return { id, type, set: geo?.set ?? "", variable: geo?.variable ?? "", color: "#ffffff", opacity: 0.9, colormap: "turbo", particles: 2000, speed: 1 };
         case "radar":
             return { id, type, opacity: 0.7, smooth: true };
         case "flood":
@@ -417,7 +421,7 @@ const sanitizeLayer = (raw: unknown, used: Set<string>): MapLayer | null => {
         }
         case "vectors": {
             if (typeof l.set !== "string" || !GEO_SET.test(l.set) || typeof l.variable !== "string" || !GEO_VARIABLE.test(l.variable)) return null;
-            return {
+            const layer: MapVectorsLayer = {
                 ...base,
                 type: "vectors",
                 set: l.set,
@@ -427,6 +431,14 @@ const sanitizeLayer = (raw: unknown, used: Set<string>): MapLayer | null => {
                 particles: num(l.particles, 100, 10000) ? Math.round(l.particles) : 2000,
                 speed: num(l.speed, 0.1, 10) ? l.speed : 1,
             };
+            if (MAP_COLORMAPS.includes(l.colormap as MapColormap)) {
+                layer.colormap = l.colormap as MapColormap;
+                if (num(l.min, -1e15, 1e15) && num(l.max, -1e15, 1e15) && l.min < l.max) {
+                    layer.min = l.min;
+                    layer.max = l.max;
+                }
+            }
+            return layer;
         }
         case "radar": {
             const layer: MapRadarLayer = { ...base, type: "radar", opacity: num(l.opacity, 0, 1) ? l.opacity : 0.7 };

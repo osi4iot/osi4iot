@@ -5,6 +5,8 @@
 // cleared then).
 import type { Map as MapLibreMap } from "maplibre-gl";
 import { GeoGrid, bilinear, gridProjection } from "./geoSets";
+import type { MapColormap } from "./mapPanel";
+import { colorAt } from "./geoField";
 
 export interface ParticleField {
     grid: GeoGrid;
@@ -64,10 +66,30 @@ export interface ParticleStyle {
     opacity: number;
     count: number;
     speed: number;
+    // coloured by the speed with this scale, from the first to the second value of range
+    colormap?: MapColormap;
+    range?: [number, number];
 }
+
+// the colours of the particles: this many steps of the scale (the lines of each are drawn together)
+const STEPS = 24;
+
+// the step of a speed in the scale
+export const colourStep = (speed: number, [min, max]: [number, number]): number =>
+    Math.min(STEPS - 1, Math.max(0, Math.floor(((speed - min) / (max - min || 1)) * STEPS)));
+
+// the colours of the steps; a layer without a scale, its colour alone
+export const particleColours = (style: ParticleStyle): string[] =>
+    style.colormap && style.range
+        ? Array.from({ length: STEPS }, (_, k) => {
+              const [r, g, b] = colorAt(style.colormap!, (k + 0.5) / STEPS);
+              return `rgb(${r}, ${g}, ${b})`;
+          })
+        : [style.color];
 
 export class ParticleOverlay {
     private field: ParticleField | null = null;
+    private colours: string[];
     private particles: Particle[] = [];
     private frame = 0;
     private scale = 0;
@@ -81,6 +103,7 @@ export class ParticleOverlay {
         private style: ParticleStyle,
     ) {
         this.context = canvas.getContext("2d");
+        this.colours = particleColours(style);
         map.on("move", this.clear);
         map.on("resize", this.clear);
     }
@@ -88,6 +111,7 @@ export class ParticleOverlay {
     setStyle(style: ParticleStyle) {
         const recount = style.count !== this.style.count;
         this.style = style;
+        this.colours = particleColours(style);
         if (recount && this.field) this.particles = Array.from({ length: style.count }, () => randomParticle(this.field!.grid));
         this.setScale();
     }
@@ -136,11 +160,13 @@ export class ParticleOverlay {
         context.fillStyle = "rgba(0, 0, 0, 0.92)";
         context.fillRect(0, 0, w, h);
         context.globalCompositeOperation = "source-over";
-        context.strokeStyle = this.style.color;
         context.globalAlpha = this.style.opacity;
-        context.lineWidth = 1.5 * ratio;
         this.scale = particleScale(this.most, this.cellPixels(), this.style.speed);
-        context.beginPath();
+        const { colours } = this;
+        // (a little wider with a scale, for its colours to be seen)
+        context.lineWidth = (colours.length > 1 ? 2 : 1.5) * ratio;
+        const range = colours.length > 1 ? this.style.range : undefined;
+        const lines: number[][] = colours.map(() => []);
         for (let k = 0; k < this.particles.length; k++) {
             const p = this.particles[k];
             const from = this.map.project(this.lonLat(p.i, p.j));
@@ -149,10 +175,19 @@ export class ParticleOverlay {
                 continue;
             }
             const to = this.map.project(this.lonLat(p.i, p.j));
-            context.moveTo(from.x * ratio, from.y * ratio);
-            context.lineTo(to.x * ratio, to.y * ratio);
+            const speed = range ? Math.hypot(bilinear(field.grid, field.u, p.i, p.j), bilinear(field.grid, field.v, p.i, p.j)) : 0;
+            lines[range && Number.isFinite(speed) ? colourStep(speed, range) : 0].push(from.x * ratio, from.y * ratio, to.x * ratio, to.y * ratio);
         }
-        context.stroke();
+        lines.forEach((ends, step) => {
+            if (ends.length === 0) return;
+            context.beginPath();
+            for (let k = 0; k < ends.length; k += 4) {
+                context.moveTo(ends[k], ends[k + 1]);
+                context.lineTo(ends[k + 2], ends[k + 3]);
+            }
+            context.strokeStyle = colours[step];
+            context.stroke();
+        });
         context.globalAlpha = 1;
         this.frame = requestAnimationFrame(this.draw);
     };

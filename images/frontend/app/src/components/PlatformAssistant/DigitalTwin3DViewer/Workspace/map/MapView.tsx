@@ -385,16 +385,21 @@ export const MapView: FC<MapViewProps> = ({
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [store, topics, options.layers, loaded]);
 
-    // the fields: their pictures and isolines change in their sources
+    // the fields: their pictures and isolines change in their sources. Those that arrive before the map has loaded are
+    // put when it has (its style was made without them)
+    const placedField = useRef(new Map<string, FieldShown>());
     useEffect(() => {
         const map = mapRef.current;
+        if (!map || !loaded) placedField.current.clear();
         for (const state of geoStates) {
             if (state.layer.type !== "field" || !state.shown) continue;
             const shown = state.shown;
-            if (latestField.current.get(state.layer.id) === shown) continue;
             latestField.current.set(state.layer.id, shown);
-            if (!map || !loaded) continue;
-            (map.getSource(sourceId(state.layer)) as ImageSource | undefined)?.updateImage({ url: shown.image, coordinates: shown.corners as never });
+            if (!map || !loaded || placedField.current.get(state.layer.id) === shown) continue;
+            const picture = map.getSource(sourceId(state.layer)) as ImageSource | undefined;
+            if (!picture) continue;
+            placedField.current.set(state.layer.id, shown);
+            picture.updateImage({ url: shown.image, coordinates: shown.corners as never });
             (map.getSource(contoursSourceId(state.layer)) as GeoJSONSource | undefined)?.setData(shown.contours);
         }
     }, [geoStates, loaded]);
@@ -427,7 +432,7 @@ export const MapView: FC<MapViewProps> = ({
         for (const state of geoStates) {
             const layer = state.layer;
             if (layer.type !== "vectors" || !wanted.has(layer.id)) continue;
-            const style = { color: layer.color, opacity: layer.opacity, count: layer.particles, speed: layer.speed };
+            const style = { color: layer.color, opacity: layer.opacity, count: layer.particles, speed: layer.speed, colormap: layer.colormap, range: state.range };
             let overlay = overlays.current.get(layer.id);
             const canvas = particleCanvases.current.get(layer.id);
             if (!overlay && canvas) {

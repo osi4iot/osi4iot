@@ -113,18 +113,24 @@ describe("the field and vectors layers", () => {
                 { id: "g", type: "field", set: "weather", variable: "t2m", colormap: "rainbow", opacity: 7, min: 5, max: 1, contourLevels: 99 },
                 { id: "v", type: "vectors", set: "weather", variable: "wind", color: "#ff0000", opacity: 0.8, particles: 500, speed: 2 },
                 { id: "w", type: "vectors", set: "weather", variable: "wind", particles: 1e6, speed: 50 },
+                { id: "s", type: "vectors", set: "weather", variable: "wind", colormap: "turbo", min: 0, max: 20 },
+                { id: "t", type: "vectors", set: "weather", variable: "wind", colormap: "viridis", min: 9, max: 2 },
                 { id: "x", type: "field", set: "../weather", variable: "t2m" },
                 { id: "y", type: "vectors", set: "weather" },
             ],
         })!;
         expect(map.time).toEqual({ follow: "bar" });
-        expect(map.layers.map((l) => l.id)).toEqual(["f", "g", "v", "w"]);
+        expect(map.layers.map((l) => l.id)).toEqual(["f", "g", "v", "w", "s", "t"]);
         expect(map.layers[0]).toMatchObject({ colormap: "magma", opacity: 0.5, min: 0, max: 30, contours: true, contourLevels: 12, units: "°C" });
         expect(map.layers[1]).toMatchObject({ colormap: "turbo", opacity: 0.7 });
         expect(map.layers[1]).not.toHaveProperty("min");
         expect(map.layers[1]).not.toHaveProperty("contours");
         expect(map.layers[2]).toMatchObject({ color: "#ff0000", opacity: 0.8, particles: 500, speed: 2 });
         expect(map.layers[3]).toMatchObject({ color: "#ffffff", particles: 2000, speed: 1 });
+        expect(map.layers[3]).not.toHaveProperty("colormap");
+        expect(map.layers[4]).toMatchObject({ colormap: "turbo", min: 0, max: 20 });
+        expect(map.layers[5]).toMatchObject({ colormap: "viridis" });
+        expect(map.layers[5]).not.toHaveProperty("min");
         expect(sanitizeMap({ layers: [], time: { follow: "never" } })?.time).toBeUndefined();
     });
 

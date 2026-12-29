@@ -141,7 +141,18 @@ describe("MapEditor with geo sets", () => {
         const map = (onApply.mock.calls[0][0] as WorkspacePanel).map!;
         expect(map.time).toEqual({ follow: "bar" });
         expect(map.layers[1]).toMatchObject({ type: "field", set: "weather", variable: "wind", colormap: "coolwarm" });
-        expect(map.layers[2]).toMatchObject({ type: "vectors", set: "weather", variable: "wind", particles: 2000 });
+        expect(map.layers[2]).toMatchObject({ type: "vectors", set: "weather", variable: "wind", particles: 2000, colormap: "turbo" });
+    });
+
+    it("colours the particles by their speed, or with one colour", () => {
+        const onApply = editor({ panel: { ...panel, map: defaultMap("valencia") }, geoSets: [weather] });
+        fireEvent.change(screen.getByLabelText("Type of the new layer"), { target: { value: "vectors" } });
+        fireEvent.click(screen.getByText("Add layer"));
+        expect(screen.queryByLabelText("Colour of layer 2")).toBeNull();
+        fireEvent.change(screen.getByLabelText("Colour scale of layer 2"), { target: { value: "" } });
+        expect(screen.getByLabelText("Colour of layer 2")).toBeTruthy();
+        fireEvent.click(screen.getByText("Apply"));
+        expect((onApply.mock.calls[0][0] as WorkspacePanel).map!.layers[1]).not.toHaveProperty("colormap");
     });
 
     it("does not apply a geo layer without a set, nor a scale upside down", () => {

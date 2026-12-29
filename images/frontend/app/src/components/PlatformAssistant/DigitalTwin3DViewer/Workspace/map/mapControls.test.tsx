@@ -3,7 +3,7 @@ import { act, fireEvent, render, renderHook, screen } from "@testing-library/rea
 import { useGeoTime } from "./geoLayers";
 import { LayerMenu, TimeBar, fromNow } from "./GeoControls";
 import { coversTime } from "./geoSets";
-import { particleScale } from "./particles";
+import { colourStep, particleColours, particleScale } from "./particles";
 import { MapLayer, defaultMap, withShown } from "./mapPanel";
 import type { GeoSetAccess } from "./geoSets";
 
@@ -109,5 +109,18 @@ describe("the particles of a vectors layer", () => {
         expect(particleScale(8, 500, 1) * 8).toBeCloseTo(0.003);
         expect(particleScale(8, 0.5, 1) * 8).toBe(1);
         expect(particleScale(0, 2, 1)).toBe(0);
+    });
+
+    it("have the colour of their speed in the scale, or one colour without it", () => {
+        const style = { color: "#ffffff", opacity: 1, count: 100, speed: 1 };
+        expect(particleColours(style)).toEqual(["#ffffff"]);
+        const colours = particleColours({ ...style, colormap: "turbo", range: [0, 12] });
+        const at = (speed: number) => colours[colourStep(speed, [0, 12])].match(/\d+/g)!.map(Number);
+        const [r0, , b0] = at(1.5);
+        const [r1, , b1] = at(10.5);
+        expect(b0).toBeGreaterThan(r0);
+        expect(r1).toBeGreaterThan(b1);
+        expect(colourStep(-1, [0, 12])).toBe(0);
+        expect(colourStep(50, [0, 12])).toBe(colours.length - 1);
     });
 });
