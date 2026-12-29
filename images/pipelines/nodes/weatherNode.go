@@ -132,7 +132,8 @@ func (n *WeatherNode) get(ctx context.Context, url string, header map[string]str
 	}
 	res, err := n.Fm.GetFunctionHttpClient().Do(req)
 	if err != nil {
-		return 0, nil, err
+		// (its address may have the key of the organization)
+		return 0, nil, function_library.WithoutURL(err)
 	}
 	defer res.Body.Close()
 	data, err := io.ReadAll(io.LimitReader(res.Body, aemetMaxBytes))

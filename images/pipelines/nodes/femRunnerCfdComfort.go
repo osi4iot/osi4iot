@@ -19,6 +19,8 @@ import (
 	"net/url"
 	"strconv"
 	"time"
+
+	"pipelines/function_library"
 )
 
 const (
@@ -149,7 +151,7 @@ func (n *FemRunnerNode) climateAt(ctx context.Context, lon, lat float64, years i
 	}
 	res, err := n.Fm.GetFunctionHttpClient().Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("the archive of Open-Meteo (ERA5): %w", err)
+		return nil, fmt.Errorf("the archive of Open-Meteo (ERA5): %w", function_library.WithoutURL(err))
 	}
 	defer res.Body.Close()
 	data, err := io.ReadAll(io.LimitReader(res.Body, climateMaxBytes))

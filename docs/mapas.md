@@ -477,7 +477,10 @@ claves y AEMET, luego la interpolación de los sensores propios, el radar en tes
   `GET /geo_provider_keys/:orgId`, `PUT`/`DELETE /geo_provider_key/:orgId/:provider` (Admin de la organización) y
   `GET /geo_provider_key_secret/:orgId/:provider` (cuenta de servicio, el valor cifrado). Frontend: **Organization admin
   › Data providers**. pipelines: `GetGeoProviderKey` del manager, descifrada y guardada 5 minutos en memoria.
-- **Open-Meteo con clave**: con la clave `openmeteo` de la organización, el nodo usa `customer-api.open-meteo.com`.
+- **Open-Meteo con clave**: con la clave `openmeteo` de la organización, el nodo usa `customer-api.open-meteo.com`. Los
+  nodos Function piden con ella con `http.GetWithProviderKey("openmeteo", url)` (`function_library/provider_key.go`): el
+  script no ve la clave, que solo va por https a los servidores `*.open-meteo.com`; sin clave, el servicio gratuito. Los
+  errores de red se escriben sin la dirección, que lleva la clave.
 - **Nodo Weather, `source`** (`nodes/weatherAemet.go`):
   - `aemet-observation`: `/observacion/convencional/todas` (las últimas 12 horas de todas las estaciones); las
     estaciones a menos del radio más 25 km, las 40 más cercanas; un campo por hora con IDW (potencia 2) cuando hay 3 o

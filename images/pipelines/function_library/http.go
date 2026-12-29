@@ -29,6 +29,7 @@ import (
 // refused. On an error the methods log it and return null, as before.
 type Http struct {
 	node   common.Node
+	fm     common.Manager
 	log    *logger.Logger
 	client *http.Client
 }
@@ -47,7 +48,7 @@ func NewHttp(node common.Node, fm common.Manager, log *logger.Logger) *Http {
 		// No client from the manager: the safe one with no exceptions.
 		client, _ = safehttp.NewClient(safehttp.Policy{}, httpRequestTimeout)
 	}
-	return &Http{node: node, log: log, client: client}
+	return &Http{node: node, fm: fm, log: log, client: client}
 }
 
 // do sends a request (body as JSON when not nil) and returns the answer's
@@ -101,6 +102,11 @@ func (h *Http) do(ctx context.Context, method, url string, body interface{}, tok
 // nil (logged) on an error.
 func (h *Http) request(ctx context.Context, what, method, url string, body interface{}, token string) interface{} {
 	response, err := h.do(ctx, method, url, body, token)
+	return h.answer(what, method, url, response, err)
+}
+
+// answer is what a script receives of a request
+func (h *Http) answer(what, method, url string, response []byte, err error) interface{} {
 	if err != nil {
 		if safehttp.IsBlocked(err) {
 			h.log.Errorf("Function node HTTP %s %s refused: %v (internal addresses are not reachable from the pipelines; see functionHttp in the configuration)", method, url, err)
