@@ -7,3 +7,7 @@ Box:       -16.0, 27.6, -14.7, 28.5
 Last zoom: 14
 
 (Box: west, south, east, north, in degrees)
+
+Turbine geolocation
+Longitude=-15.33226168528443
+Latitude=28.05990757921094

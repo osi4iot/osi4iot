@@ -99,6 +99,17 @@ SUBTREES = {
 }
 
 
+def has_chat(folder):
+    """The pipeline of the example has an AI agent that listens to the chat (sim2llm): without the chat assistant of its
+    twin enabled the Viewer does not show its button."""
+    path = os.path.join(folder, "pipeline.yml")
+    if not os.path.exists(path):
+        return False
+    with open(path, encoding="utf-8") as f:
+        pipeline = f.read()
+    return "AiAgent" in pipeline and "sim2llm" in pipeline
+
+
 def unchanged(target, package, viewer_data):
     """The file has this same content (it is kept in git: only its date would change)."""
     if not os.path.exists(target):
@@ -117,6 +128,7 @@ def build(name):
     title, nature, description = EXAMPLES[name]
     assert len(title) <= 40, title
     icon = icon_of(folder)
+    chat = has_chat(folder)
     package = {
         "format": "osi4iot-asset",
         "version": 1,
@@ -139,8 +151,8 @@ def build(name):
             "type": "Glb 3D model",
             "maxNumResFemFiles": 5,
             "pipelineRequiresGpu": False,
-            "chatAssistantEnabled": False,
-            "chatAssistantLanguage": "none",
+            "chatAssistantEnabled": chat,
+            "chatAssistantLanguage": "en-GB" if chat else "none",
         },
         "files": [],
     }
