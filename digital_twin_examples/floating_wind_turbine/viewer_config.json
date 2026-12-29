@@ -507,6 +507,7 @@
             "w": 7,
             "h": 12,
             "map": {
+              "basemap": "gran_canaria",
               "theme": "dark",
               "view": {
                 "center": [

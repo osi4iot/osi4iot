@@ -38,8 +38,8 @@ with the weather measured.
   of the finite element model balance.
 - `build.py`: `python3 build.py` runs the nodes and writes `viewer_config.json`, `pipeline.yml` and `viewer_data.zip`. Then
   `python3 ../build_assets.py floating_wind_turbine` makes `asset_floating_wind_turbine.zip`, the file of its asset.
-- `map.txt`: the base map of the slide **Site**. The administrator of the account makes it once in **Account admin → Maps**; then it is
-  chosen in the settings of the map panel (**Base map**) and saved.
+- `map.txt`: the base map of the slide **Site**. The administrator of the account makes it once in **Account admin → Maps**, with
+  the name `gran_canaria`, the one the panel has chosen; with another name, choose it in its settings (**Base map**) and save.
 
 ## Where the numbers come from
 

@@ -316,6 +316,7 @@ def footprint():
 def site_slide():
     return {"id": "site", "title": "The site: the next two days", "tag": "Site", "panels": [
         {"id": "site-map", "type": "map", "title": "Off the east coast of Gran Canaria", "x": 0, "y": 0, "w": 7, "h": 12, "map": {
+            "basemap": "gran_canaria",  # map.txt
             "theme": "dark", "view": {"center": list(PLACE), "zoom": 9.5, "bearing": 0, "pitch": 0},
             "layers": [
                 {"id": "gusts", "type": "field", "title": "Gusts at 10 m", "set": "forecast", "variable": "wind_gusts_10m",
