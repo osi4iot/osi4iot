@@ -80,7 +80,7 @@ class Source:
 
 class Glb:
     def __init__(self):
-        self.doc = {"asset": {"version": "2.0", "generator": "floating_wind_turbine/build_scene.py"}, "scene": 0,
+        self.doc = {"asset": {"version": "2.0", "generator": "floating_wind_turbine/build_scene.py"}, "scene": 0, "extensionsUsed": ["KHR_materials_specular"],
                     "scenes": [{"nodes": []}], "nodes": [], "meshes": [], "materials": [], "textures": [], "images": [],
                     "samplers": [{"magFilter": 9729, "minFilter": 9987}], "animations": [], "accessors": [],
                     "bufferViews": [], "buffers": []}
@@ -293,8 +293,11 @@ def main(path):
     colour("Strain gauge", (0.0, 0.62, 0.57))
     colour("Motion unit", (0.8, 0.05, 0.05))
     colour("Anemometer", (0.05, 0.2, 0.8))
-    glb.material("Sea", alphaMode="BLEND", normalTexture={**glb.texture(ripples(), "PNG", optimize=True), "scale": 0.2},
-                 pbrMetallicRoughness={"baseColorFactor": [0.03, 0.30, 0.48, 0.82], "metallicFactor": 0.1, "roughnessFactor": 0.25})
+    # (almost without shine: the camera of the viewer is orthographic, so a flat sea that reflects sends the same light
+    # to it from every point, and seen from some sides the whole disc was white)
+    glb.material("Sea", alphaMode="BLEND", normalTexture={**glb.texture(ripples(), "PNG", optimize=True), "scale": 0.4},
+                 pbrMetallicRoughness={"baseColorFactor": [0.03, 0.30, 0.48, 0.82], "metallicFactor": 0, "roughnessFactor": 0.75},
+                 extensions={"KHR_materials_specular": {"specularFactor": 0.15}})
 
     # the platform and the tower. The columns of the model are where the OC4 ones are once it is turned: its node is
     # (almost) half a turn about y; that of the first column is put exactly to the north
