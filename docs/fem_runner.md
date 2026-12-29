@@ -996,3 +996,6 @@ CLI 2.0.105 (2026-12-28): frontend 2.0.66 (un objeto girado con `customAnimation
 diapositiva). Las demás imágenes son las de la 2.0.104.
 
 CLI 2.0.106 (2026-12-29): fem_runner 2.0.35 (MUMPS con OpenMP, fem_go_lib v0.39.0). Las demás imágenes son las de la 2.0.105.
+
+CLI 2.0.107 (2026-12-29): frontend 2.0.67 (los cambios de una capa se ven en las demás; Assets management se abre en el grafo;
+la cadena completa de un topic, para copiarla). Las demás imágenes son las de la 2.0.106.
