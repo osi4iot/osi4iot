@@ -672,7 +672,7 @@ fem_go_lib v0.23.0 (fem_runner 2.0.14, pipelines 2.0.6) no cambia el cálculo: a
 los hilos de MUMPS a 4 (8 en matrices grandes), sin pasar de las CPU del contenedor, porque con más va más lento. La réplica
 ya no los fija a todas sus CPU: los elige femgo. Para fijarlos a mano está `OPENBLAS_NUM_THREADS` en el entorno del servicio.
 
-MUMPS con OpenMP (2026-12-29, fem_go_lib v0.39.0, sin publicar). La medida anterior era de una sola lámina. Con la cubierta de
+MUMPS con OpenMP (2026-12-29, fem_runner 2.0.35 con fem_go_lib v0.39.0). La medida anterior era de una sola lámina. Con la cubierta de
 Scordelis-Lo de 963 000 ecuaciones se ve la causa: el MUMPS de Debian no tiene OpenMP, solo se reparten los productos de
 bloques de OpenBLAS y 4,9 s de los 10,7 de la factorización no bajan con más hilos. La imagen compila ahora su MUMPS (5.6.2, con
 `gid/solvers/mumps.sh`, el mismo de los programas de GiD) y OpenBLAS con OpenMP, y reparte también las ramas del árbol de
@@ -994,3 +994,5 @@ imágenes son las de la 2.0.103.
 
 CLI 2.0.105 (2026-12-28): frontend 2.0.66 (un objeto girado con `customAnimation` conserva su giro al volver a su
 diapositiva). Las demás imágenes son las de la 2.0.104.
+
+CLI 2.0.106 (2026-12-29): fem_runner 2.0.35 (MUMPS con OpenMP, fem_go_lib v0.39.0). Las demás imágenes son las de la 2.0.105.
