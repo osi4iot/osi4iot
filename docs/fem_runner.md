@@ -1011,3 +1011,6 @@ pinta también cuando sus valores llegan antes que el mapa). Las demás imágene
 
 CLI 2.0.111 (2026-12-29): frontend 2.0.71 y admin_api 2.0.49 (Geolocation: marcador de los assets fijos fuera de los sites, y el
 mapa ya no sale vacío al volver de un gemelo; el .zip de un asset ocupa menos). Las demás imágenes son las de la 2.0.110.
+
+CLI 2.0.112 (2026-12-29): pipelines 2.0.44 y frontend 2.0.72 (los nodos Function piden a Open-Meteo con la clave de la
+organización, `http.GetWithProviderKey`). Las demás imágenes son las de la 2.0.111.
