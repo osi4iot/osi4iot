@@ -64,6 +64,16 @@ describe("asset switcher data", () => {
         expect(byId[3].twins).toHaveLength(0);
     });
 
+    it("one without a floor is in the site around it, or outside the sites; a conceptual one, in the main site", () => {
+        const t = tables();
+        t.buildings = [{ id: "5", name: "Main building", outerBounds: [[0, 0], [1, 1]] }] as any;
+        const at = (id: Id, a: object) => ({ id, orgId: "10", groupId: "100", floorId: null, assetUid: id, description: id, assetType: "T", nature: "physical", ...a });
+        t.assets = [at("1", { latitude: 28, longitude: -15 }), at("2", { latitude: 0.5, longitude: 0.5 }), at("3", { nature: "conceptual" })] as any;
+        const entries = buildSwitcherEntries(t, {});
+        expect(entries.map((e) => [e.building?.id ?? null, e.place])).toEqual([[null, "Outside the sites"], ["5", "Main building"], ["5", "Main building"]]);
+        expect(groupByPlace(entries, "all").map((s) => s.place)).toEqual(["Main building", "Outside the sites"]);
+    });
+
     it("puts the last used twin first", () => {
         const entries = buildSwitcherEntries(tables(), { "12": 2000, "11": 1000 });
         const tower = entries.find((e) => e.asset.id === "1")!;

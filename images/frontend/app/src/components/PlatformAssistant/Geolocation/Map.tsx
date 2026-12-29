@@ -362,7 +362,14 @@ const Map: FC<MapProps> = ({
     ]);
 
     return (
-        <MapContainerStyled maxZoom={30} scrollWheelZoom={true} zoomControl={false} doubleClickZoom={false}>
+        // (bounds: it always starts somewhere. A map that nobody has put anywhere draws nothing at all)
+        <MapContainerStyled
+            bounds={outerBounds as LatLngTuple[]}
+            maxZoom={30}
+            scrollWheelZoom={true}
+            zoomControl={false}
+            doubleClickZoom={false}
+        >
             <TileLayerStyled
                 attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
                 url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
@@ -413,7 +420,8 @@ const Map: FC<MapProps> = ({
                 floorId={floorSelected?.id}
                 spaceId={spaceSelected ?? undefined}
                 groupId={groupSelected?.id}
-                withAsset={assetSelected !== null}
+                // (only on the plan of a floor is it there to show itself)
+                withAsset={assetSelected !== null && !!floorHere}
             />
             <ControlsContainer>
                 <ZoomControls

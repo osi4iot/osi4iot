@@ -70,11 +70,11 @@ export interface Spot {
     siteId: Id | null;
     floorId: Id | null;
     spaceId: Id | null;
-    // it moves and it is out of every site: it has a marker on the map
+    // it is out of every site: it has a marker on the map
     outside: boolean;
 }
 
-const inBounds = (b: number[][] | null | undefined, lat: number, lon: number): boolean =>
+export const inBounds = (b: number[][] | null | undefined, lat: number, lon: number): boolean =>
     !!b && lat >= b[0][0] && lat <= b[1][0] && lon >= b[0][1] && lon <= b[1][1];
 
 // An asset that stays is where it was put; one that moves, where it is now: its floor and space are only where it starts
@@ -88,7 +88,8 @@ export const spotOf = (places: MapPlaces, asset: IAsset): Spot => {
 
     const { latitude, longitude } = asset;
     const at = [start?.site, ...own.sites].find((s) => s && inBounds(s.outerBounds, latitude, longitude));
-    if (!at) return { siteId: start?.site.id ?? main?.id ?? null, floorId: null, spaceId: null, outside: moves };
+    // (one that stays out of the sites is of none of them; one that moves goes on counting in that where it starts)
+    if (!at) return { siteId: moves ? (start?.site.id ?? main?.id ?? null) : null, floorId: null, spaceId: null, outside: true };
     // its own floor or, if the site has only one, that one: otherwise the floor is not known
     const floors = floorsOfSite(own, at.id);
     const floor = floors.find((f) => f === start) ?? (floors.length === 1 ? floors[0] : undefined);
@@ -129,6 +130,19 @@ export const boundsOfAll = (bounds: (number[][] | null | undefined)[]): number[]
         [Math.max(...all.map((b) => b[1][0])), Math.max(...all.map((b) => b[1][1]))],
     ];
 };
+
+// around a marker, in degrees: one alone is not shown at the last zoom
+const AROUND_MARKER = 0.02;
+
+// What the map shows without a choice: the sites and the markers, or null if there is none
+export const boundsOfMap = (sites: IBuilding[], markers: { latitude: number; longitude: number }[]): number[][] | null =>
+    boundsOfAll([
+        ...sites.map((s) => s.outerBounds),
+        ...markers.map(({ latitude, longitude }) => [
+            [latitude - AROUND_MARKER, longitude - AROUND_MARKER],
+            [latitude + AROUND_MARKER, longitude + AROUND_MARKER],
+        ]),
+    ]);
 
 // What the map shows for a choice: the space, the spaces of the group in the floor, the floor, the site or the sites of
 // the organization

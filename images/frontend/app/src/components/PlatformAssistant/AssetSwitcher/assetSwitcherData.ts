@@ -1,7 +1,7 @@
 // Data for the asset switcher (Ctrl K): which assets the user can open, where they are
 // (building · floor), their status and their digital twins, plus search and filters.
 // Pure functions, so they are easy to test.
-import { IAsset } from "../TableColumns/assetsColumns";
+import { IAsset, isConceptualAsset } from "../TableColumns/assetsColumns";
 import { IDigitalTwin } from "../TableColumns/digitalTwinsColumns";
 import { IGroupManaged } from "../TableColumns/groupsManagedColumns";
 import { IOrgOfGroupsManaged } from "../TableColumns/orgsOfGroupsManagedColumns";
@@ -11,6 +11,8 @@ import { ISpace } from "../TableColumns/spaces";
 import { floorLabel } from "../PlatformAdminOptions/sitesModel";
 import { IDigitalTwinState, ISensorState } from "../Geolocation/GeolocationContainer";
 import { findOutStatus } from "../Geolocation/statusTools";
+import { inBounds } from "../Geolocation/mapPlaces";
+import { NO_PLACE_NAME } from "../GroupAdminOptions/assetGraphPlaces";
 
 export type SwitcherStatus = "ok" | "pending" | "alerting";
 export type SwitcherFilter = "all" | "alarms" | "recent";
@@ -78,9 +80,10 @@ export const buildSwitcherEntries = (tables: SwitcherTables, recent: RecentTwins
     return assets.map((asset) => {
         const org = orgs.find((o) => o.id === asset.orgId) || null;
         const group = groups.find((g) => g.id === asset.groupId) || null;
-        // its floor or, without one (a conceptual asset), the main site of its organization
+        // its floor; without one, the site it is in, or none; a conceptual asset, the main site of its organization
         const own = floors.find((f) => f.id === asset.floorId);
-        const building = buildings.find((b) => b.id === (own?.buildingId ?? org?.buildingId)) || null;
+        const main = own?.buildingId ?? (isConceptualAsset(asset) ? org?.buildingId : undefined);
+        const building = buildings.find((b) => (main ? b.id === main : inBounds(b.outerBounds, asset.latitude, asset.longitude))) || null;
         const floor = (building && own) || null;
         const space = spaces.find((s) => s.id === asset.spaceId);
         const twins: SwitcherTwin[] = digitalTwins
@@ -101,7 +104,7 @@ export const buildSwitcherEntries = (tables: SwitcherTables, recent: RecentTwins
             (max, t) => (t.lastUsedAt !== null && (max === null || t.lastUsedAt > max) ? t.lastUsedAt : max),
             null,
         );
-        const place = placeOf(building, floor);
+        const place = building || isConceptualAsset(asset) ? placeOf(building, floor) : NO_PLACE_NAME;
         const searchText = normalizeText(
             [
                 asset.description,
@@ -152,8 +155,8 @@ export const groupByPlace = (entries: SwitcherEntry[], filter: SwitcherFilter): 
     }
     return Array.from(sections.entries())
         .sort(([a], [b]) => {
-            if (a === NO_PLACE) return 1;
-            if (b === NO_PLACE) return -1;
+            const last = [NO_PLACE_NAME, NO_PLACE];
+            if (last.includes(a) || last.includes(b)) return last.indexOf(a) - last.indexOf(b);
             return a.localeCompare(b, undefined, { numeric: true });
         })
         .map(([place, list]) => ({

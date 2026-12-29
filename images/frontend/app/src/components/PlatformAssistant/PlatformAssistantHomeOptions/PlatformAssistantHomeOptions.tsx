@@ -41,7 +41,7 @@ import openDigitalTwin from "../Geolocation/openDigitalTwin";
 import HomeAssetsGraph from "./HomeAssetsGraph";
 import SelectHomeGroup from "./SelectHomeGroup";
 import { HOME_GROUP_KEY } from "./homeGroup";
-import { buildMapPlaces, floorToEnter, siteToEnter, spotOf, spotsOf } from "../Geolocation/mapPlaces";
+import { boundsOfMap, buildMapPlaces, floorToEnter, siteToEnter, spotOf, spotsOf } from "../Geolocation/mapPlaces";
 import { ISpace } from "../TableColumns/spaces";
 import { GroupPlacesRow } from "../OrganizationAdminOptions/groupPlacesModel";
 import LiveAssetPositions from "../Geolocation/LiveAssetPositions";
@@ -146,63 +146,32 @@ const MapSearchPill = styled.button`
     }
 `;
 
-// the assets drawn with a marker: those that move and have one
-const findAssetsWithMarker = (assets: IAsset[]) => assets.filter((asset) => asset.geolocationMode === "dynamic" && !!asset.markerSvgString);
+// those that move and have a marker: their last position is asked for
+const findAssetsThatMove = (assets: IAsset[]) => assets.filter((asset) => asset.geolocationMode === "dynamic" && !!asset.markerSvgString);
 
 const findBounds = (buildings: IBuilding[], assetsWithMarker: IAsset[]) => {
-    let outerBounds: number[][] = [
-        [35.55010533588552, -10.56884765625],
-        [44.134913443750726, 1.42822265625],
-    ];
-    let maxLongitude = -180;
-    let minLongitude = 180;
-    let maxLatitude = -90;
-    let minLatitude = 90;
-    if (buildings.length !== 0) {
-        const buildingsOuterBounds = buildings.map((building) => building.outerBounds);
-        buildingsOuterBounds.forEach((buildingOuterBounds) => {
-            if (buildingOuterBounds[1][1] > maxLongitude) maxLongitude = buildingOuterBounds[1][1];
-            if (buildingOuterBounds[0][1] < minLongitude) minLongitude = buildingOuterBounds[0][1];
-            if (buildingOuterBounds[1][0] > maxLatitude) maxLatitude = buildingOuterBounds[1][0];
-            if (buildingOuterBounds[0][0] < minLatitude) minLatitude = buildingOuterBounds[0][0];
-        });
-
-        if (assetsWithMarker.length !== 0) {
-            assetsWithMarker.forEach((asset) => {
-                if (asset.longitude > maxLongitude) maxLongitude = asset.longitude;
-                if (asset.longitude < minLongitude) minLongitude = asset.longitude;
-                if (asset.latitude > maxLatitude) maxLatitude = asset.latitude;
-                if (asset.latitude < minLatitude) minLatitude = asset.latitude;
-            });
-        }
-        outerBounds = [
-            [minLatitude, minLongitude],
-            [maxLatitude, maxLongitude],
-        ];
-    } else {
-        let minMapLatitude = 35.55010533588552;
-        let maxMapLatitude = 44.134913443750726;
-        let minMapLongitude = -10.56884765625;
-        let maxMapLongitude = 1.42822265625;
-        if (window._env_.MIN_LONGITUDE) {
-            minMapLongitude = parseFloat(window._env_.MIN_LONGITUDE);
-        }
-        if (window._env_.MAX_LONGITUDE) {
-            maxMapLongitude = parseFloat(window._env_.MAX_LONGITUDE);
-        }
-        if (window._env_.MIN_LATITUDE) {
-            minMapLatitude = parseFloat(window._env_.MIN_LATITUDE);
-        }
-        if (window._env_.MAX_LATITUDE) {
-            maxMapLatitude = parseFloat(window._env_.MAX_LATITUDE);
-        }
-        outerBounds = [
-            [minMapLatitude, minMapLongitude],
-            [maxMapLatitude, maxMapLongitude],
-        ];
+    const shown = boundsOfMap(buildings, assetsWithMarker);
+    if (shown) return shown;
+    let minMapLatitude = 35.55010533588552;
+    let maxMapLatitude = 44.134913443750726;
+    let minMapLongitude = -10.56884765625;
+    let maxMapLongitude = 1.42822265625;
+    if (window._env_.MIN_LONGITUDE) {
+        minMapLongitude = parseFloat(window._env_.MIN_LONGITUDE);
     }
-
-    return outerBounds;
+    if (window._env_.MAX_LONGITUDE) {
+        maxMapLongitude = parseFloat(window._env_.MAX_LONGITUDE);
+    }
+    if (window._env_.MIN_LATITUDE) {
+        minMapLatitude = parseFloat(window._env_.MIN_LATITUDE);
+    }
+    if (window._env_.MAX_LATITUDE) {
+        maxMapLatitude = parseFloat(window._env_.MAX_LATITUDE);
+    }
+    return [
+        [minMapLatitude, minMapLongitude],
+        [maxMapLatitude, maxMapLongitude],
+    ];
 };
 
 // Tablas de la capa principal (se piden al entrar; las que ya están en caché se muestran al momento)
@@ -279,24 +248,26 @@ const PlatformAssistantHomeOptions: FC<{}> = () => {
 
     // Activos con marcador en el mapa: su última geolocalización se pide solo si hay activos de ese tipo
     const assetsWithMarkerCandidates = useMemo(
-        () => findAssetsWithMarker(assetsTable),
+        () => findAssetsThatMove(assetsTable),
         [assetsTable],
     );
     const lastGeolocationsEnabled =
         assetsWithMarkerCandidates.length !== 0 && buildingsFiltered.length !== 0 && orgsOfGroupsManagedTable.length !== 0;
     const lastGeolocationsQuery = useTableQuery("lastGeolocations", { enabled: lastGeolocationsEnabled });
     // The assets with the position kept in their state (the assets that move; the others, and those without one, at
-    // their own position). An asset that moves is shown with its marker on the map when it is out of the sites of its organization,
-    // and on the plan of a floor when it is in one of them.
+    // their own position). An asset is shown with its marker on the map when it is out of the sites of its organization, and
+    // on the plan of a floor when it is in one of them.
     const assetsKept = useMemo(
         () => (lastGeolocationsEnabled && lastGeolocationsQuery.data ? withKeptPositions(allAssetsTable, lastGeolocationsQuery.data) : allAssetsTable),
         [lastGeolocationsEnabled, lastGeolocationsQuery.data, allAssetsTable],
     );
     const markersOf = useCallback(
-        (assets: IAsset[]) =>
-            lastGeolocationsEnabled && lastGeolocationsQuery.data
-                ? findAssetsWithMarker(onMap(assets)).filter((asset) => spotOf(places, asset).outside)
-                : ([] as IAsset[]),
+        (assets: IAsset[]) => {
+            const shown = onMap(assets);
+            const moving = lastGeolocationsEnabled && lastGeolocationsQuery.data ? findAssetsThatMove(shown) : [];
+            const fixed = shown.filter((asset) => asset.geolocationMode !== "dynamic");
+            return [...fixed, ...moving].filter((asset) => spotOf(places, asset).outside);
+        },
         [lastGeolocationsEnabled, lastGeolocationsQuery.data, onMap, places],
     );
     // at the kept positions: the bounds of the map
@@ -447,11 +418,17 @@ const PlatformAssistantHomeOptions: FC<{}> = () => {
         setSwitcherOpen(false);
         const digitalTwin = twin.digitalTwin;
         if (isDigitalTwinViewerOpen && digitalTwinSelected?.id === digitalTwin.id) return;
-        // the map keeps the place of the asset: building, floor and asset
+        // the map keeps the place of the asset: building, floor and asset. One that is in no floor of its site is seen in all
+        // of them: the one chosen stays. In another place, the map shows it, not where it was
         if (entry.building) {
-            setBuildingSelected(entry.building);
-            setFloorSelected(entry.floor);
-            setSpaceSelected(null);
+            const sameSite = buildingSelected?.id === entry.building.id;
+            const floor = entry.floor ?? (sameSite ? floorSelected : floorToEnter(own, entry.building.id));
+            if (!sameSite || floor?.id !== floorSelected?.id) {
+                setBuildingSelected(entry.building);
+                setFloorSelected(floor);
+                setSpaceSelected(null);
+                setUiValue(MAP_VIEW_KEY, null);
+            }
         }
         // (asked from Assets management: of another group, it would not be on the map)
         if (groupSelected && groupSelected.id !== entry.group?.id) setGroupId(null);

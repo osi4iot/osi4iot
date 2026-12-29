@@ -16,6 +16,9 @@ export const generateAssetMarker = (assetStatus: string, svgString: string, icon
             backgroundColor = "#2A81CB";
     }
 
+    // an asset that has never moved has no marker of its own
+    if (!svgString && iconSvgString) return "data:image/svg+xml," + encodeURIComponent(iconMarker(iconSvgString, backgroundColor));
+
     // made from an icon that says its colours: made again, to keep them apart from that of the state
     const look = iconSvgString && isMadeMarker(svgString) ? iconLook(iconSvgString) : null;
     if (look?.own || look?.written) return "data:image/svg+xml," + encodeURIComponent(iconMarker(iconSvgString, backgroundColor));

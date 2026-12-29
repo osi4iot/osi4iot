@@ -114,6 +114,9 @@ caja plegable va de *Site* a *Floor*, *Space* y *Asset*: `Geolocation/PlaceBox.t
 - El color de un espacio es el peor estado de los assets que contiene y que el usuario puede ver.
 - El grupo pasa de ser un polígono a un **filtro**: al elegirlo se resaltan sus espacios y quedan solo sus assets.
 - Los assets sin planta ni espacio se ven en su posición, en todas las plantas de su lugar.
+- Un asset fuera de todos los lugares (*Fixed outside site*, o *Dynamic* mientras esté fuera) tiene su marcador en el mapa,
+  que se encuadra para que se vea. El fijo no cuenta en el estado de ningún lugar, y en el buscador (Ctrl K) está en
+  *Outside the sites*.
 
 ## 6. Reglas
 

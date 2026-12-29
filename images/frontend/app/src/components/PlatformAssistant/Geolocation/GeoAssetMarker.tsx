@@ -1,5 +1,5 @@
 import { FC, useEffect, useState } from "react";
-import { Marker } from "react-leaflet";
+import { Marker, useMap } from "react-leaflet";
 import { StyledTooltip as Tooltip } from "./Tooltip";
 import { IAsset } from "../TableColumns/assetsColumns";
 import { AssetIconMarker } from "./AssetIconMarker";
@@ -17,7 +17,7 @@ interface GeoAssetMarkerProps {
     // opens the Viewer of its digital twin; false: it has none
     openAsset: (asset: IAsset) => boolean;
     own: OrgPlaces | undefined;
-    // its site: that of the floor it starts in, or the main one of its organization
+    // that of one that moves: the site of the floor it starts in, or the main one. null: it stays out of the sites
     siteId: Id | null;
     selectPlace: (site: IBuilding | null, floor: IFloor | null) => void;
     groups: IGroupManaged[];
@@ -37,6 +37,7 @@ const GeoAssetMarker: FC<GeoAssetMarkerProps> = ({
     digitalTwinsState,
     sensorsState,
 }) => {
+    const map = useMap();
     const assetGroup = groups.find((group) => group.id === asset.groupId);
     const [status, setStatus] = useState("unknown");
     const sensorStateFiltered = sensorsState.filter((sensor) => sensor.assetId === asset.id);
@@ -49,7 +50,11 @@ const GeoAssetMarker: FC<GeoAssetMarkerProps> = ({
 
     const clickHandler = () => {
         if (openAsset(asset)) return;
-        const floors = floorsOfSite(own, siteId ?? undefined);
+        if (siteId === null) {
+            map.setView([asset.latitude, asset.longitude], Math.max(map.getZoom(), 15));
+            return;
+        }
+        const floors = floorsOfSite(own, siteId);
         const floor = floors.find((f) => f.floor.id === asset.floorId) ?? floors[0];
         selectPlace(own?.sites.find((site) => site.id === siteId) ?? null, floor?.floor ?? null);
         selectAssetMarker(true);

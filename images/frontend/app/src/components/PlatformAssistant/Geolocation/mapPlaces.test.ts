@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { boundsOfChoice, buildMapPlaces, floorToEnter, placesOfOrg, seenInFloor, siteToEnter, spotOf, spotsOf, statusOfAssets } from "./mapPlaces";
+import { boundsOfChoice, boundsOfMap, buildMapPlaces, floorToEnter, placesOfOrg, seenInFloor, siteToEnter, spotOf, spotsOf, statusOfAssets } from "./mapPlaces";
 
 const box = (x0: number, y0: number, x1: number, y1: number) => ({ type: "Polygon", coordinates: [[[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]]] });
 const bounds = (x0: number, y0: number, x1: number, y1: number) => [[y0, x0], [y1, x1]];
@@ -45,9 +45,11 @@ describe("the places of the Geolocation page", () => {
         expect(seenInFloor(nowhere, { id: "20", buildingId: "2" })).toBe(false);
         // a land has only one floor: it is in it
         expect(spotOf(places, asset({ floorId: null, longitude: 102 }))).toEqual({ siteId: "2", floorId: "20", spaceId: "200", outside: false });
-        // out of everything: in the main site, without a marker
-        expect(spotOf(places, asset({ longitude: 50 }))).toEqual({ siteId: "1", floorId: null, spaceId: null, outside: false });
-        expect(spotOf(places, asset({ orgId: "3" }))).toMatchObject({ siteId: null, outside: false });
+        // out of everything: with a marker, and of no site
+        const out = spotOf(places, asset({ longitude: 50 }));
+        expect(out).toEqual({ siteId: null, floorId: null, spaceId: null, outside: true });
+        expect(seenInFloor(out, { id: "10", buildingId: "1" })).toBe(false);
+        expect(spotOf(places, asset({ orgId: "3" }))).toMatchObject({ siteId: null, outside: true });
     });
     it("an asset that moves is where it is now", () => {
         const moving = (a: object) => spotOf(places, asset({ geolocationMode: "dynamic", floorId: "10", spaceId: "100", ...a }));
@@ -74,6 +76,14 @@ describe("the places of the Geolocation page", () => {
         expect(of({ siteId: "1", floorId: "11", groupId: "8" })).toEqual(bounds(0, 0, 10, 10));
         expect(of({ siteId: "1", floorId: "10", spaceId: "101", groupId: "7" })).toEqual(bounds(5, 0, 9, 4));
         expect(boundsOfChoice(places, { orgId: "3" })).toBeNull();
+    });
+    it("shows the sites and the markers, also a marker alone", () => {
+        const sites = placesOfOrg(places, "1")!.sites;
+        expect(boundsOfMap(sites, [])).toEqual(bounds(0, 0, 110, 10));
+        expect(boundsOfMap(sites, [{ latitude: 28, longitude: -15 }])).toEqual([[0, -15.02], [28.02, 110]]);
+        const [[south, west], [north, east]] = boundsOfMap([], [{ latitude: 28, longitude: -15 }])!;
+        expect(north > south && east > west).toBe(true);
+        expect(boundsOfMap([], [])).toBeNull();
     });
     it("the state of some assets is the worst one", () => {
         const [a, b] = [asset({ id: "1" }), asset({ id: "2" })];
