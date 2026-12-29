@@ -161,7 +161,7 @@ def pipeline():
     # the wind of the map
     forecast = node("Forecast for the map (Open-Meteo)", "Weather", 40, 1260, {
         "source": "open-meteo", "area": "esp", "model": "best_match", "variables": ["wind_10m", "wind_gusts_10m"],
-        "center": "point", "lon": PLACE[0], "lat": PLACE[1], "radiusKm": 40, "cells": 9, "hours": 48, "pastHours": 0,
+        "center": "point", "lon": PLACE[0], "lat": PLACE[1], "radiusKm": 60, "cells": 11, "hours": 48, "pastHours": 0,
         "everyMinutes": 60, "slide": "site", "set": "forecast"}, wires=[[]])
     # the chat
     to_chat = publish("llm2sim", 560, 1340)
@@ -316,12 +316,12 @@ def footprint():
 def site_slide():
     return {"id": "site", "title": "The site: the next two days", "tag": "Site", "panels": [
         {"id": "site-map", "type": "map", "title": "Off the east coast of Gran Canaria", "x": 0, "y": 0, "w": 7, "h": 12, "map": {
-            "theme": "light", "view": {"center": list(PLACE), "zoom": 9.5, "bearing": 0, "pitch": 0},
+            "theme": "dark", "view": {"center": list(PLACE), "zoom": 9.5, "bearing": 0, "pitch": 0},
             "layers": [
                 {"id": "gusts", "type": "field", "title": "Gusts at 10 m", "set": "forecast", "variable": "wind_gusts_10m",
-                 "colormap": "turbo", "opacity": 0.45, "units": "m/s"},
-                {"id": "wind", "type": "vectors", "title": "Wind at 10 m (particles)", "set": "forecast", "variable": "wind_10m",
-                 "color": "#ffffff", "opacity": 0.9, "particles": 1500, "speed": 1},
+                 "colormap": "turbo", "opacity": 0.35, "units": "m/s"},
+                {"id": "wind", "type": "vectors", "title": "Wind at 10 m", "set": "forecast", "variable": "wind_10m",
+                 "color": "#ffffff", "colormap": "turbo", "opacity": 0.9, "particles": 1500, "speed": 1},
                 {"id": "mooring", "type": "geojson", "title": "Mooring lines", "geojson": json.dumps(footprint()),
                  "color": "#e8590c", "opacity": 0.9, "label": "name"},
                 {"id": "assets", "type": "assets", "title": "Assets", "scope": "twin", "color": "#e8590c"},

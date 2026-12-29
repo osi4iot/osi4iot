@@ -507,7 +507,7 @@
             "w": 7,
             "h": 12,
             "map": {
-              "theme": "light",
+              "theme": "dark",
               "view": {
                 "center": [
                   -15.3323,
@@ -525,16 +525,17 @@
                   "set": "forecast",
                   "variable": "wind_gusts_10m",
                   "colormap": "turbo",
-                  "opacity": 0.45,
+                  "opacity": 0.35,
                   "units": "m/s"
                 },
                 {
                   "id": "wind",
                   "type": "vectors",
-                  "title": "Wind at 10 m (particles)",
+                  "title": "Wind at 10 m",
                   "set": "forecast",
                   "variable": "wind_10m",
                   "color": "#ffffff",
+                  "colormap": "turbo",
                   "opacity": 0.9,
                   "particles": 1500,
                   "speed": 1

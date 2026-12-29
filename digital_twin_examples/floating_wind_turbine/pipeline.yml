@@ -3223,8 +3223,8 @@ nodes:
     center: point
     lon: -15.3323
     lat: 28.0599
-    radiusKm: 40
-    cells: 9
+    radiusKm: 60
+    cells: 11
     hours: 48
     pastHours: 0
     everyMinutes: 60
