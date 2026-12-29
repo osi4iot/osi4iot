@@ -154,7 +154,6 @@ const GraphAssetForm: FC<{
     const usualPlace = mode.type === "edit" ? placeOfAsset(editing) : isSubasset ? placeOfAsset(rootOf) : first;
     const place = chosenPlace === undefined ? usualPlace : chosenPlace;
     const building = useTable("buildings").find((b) => b.id === orgSiteId);
-    const locating = mapOpen && !conceptual;
     const canLocate = floors.length > 0 || !!building?.geoJsonData?.features?.length;
     // whether a position is in a place of the group or, without floors, in its building
     const isInside = (p: Position): boolean =>
@@ -171,8 +170,11 @@ const GraphAssetForm: FC<{
         return canLocate ? "site" : "outside";
     };
     const type = chosenType ?? usualType();
+    // only one fixed in a site is put on its plan: the position of the others is written
+    const locating = mapOpen && !conceptual && type === "site";
     const changeType = (next: GeolocationType) => {
         setChosenType(next);
+        setMapOpen(false);
         setError(null);
         if (next === "outside") {
             setChosenPlace(null);
@@ -180,6 +182,11 @@ const GraphAssetForm: FC<{
                 setLatitude("");
                 setLongitude("");
             }
+        } else if (next === "dynamic" && !given) {
+            // it starts where it was or, a new one, in the usual place
+            setChosenPlace(undefined);
+            setLatitude(editing?.latitude ? String(editing.latitude) : "");
+            setLongitude(editing?.longitude ? String(editing.longitude) : "");
         } else if (next === "site" && !place && floors.length > 0) {
             // back to the place it had, or to the first one of the group
             const back = usualPlace ?? first;
@@ -415,20 +422,20 @@ const GraphAssetForm: FC<{
                         <option value="outside">Fixed outside site</option>
                         <option value="dynamic">Dynamic (it moves)</option>
                     </select>
-                    {type === "dynamic" && <span className="hint">Its position comes from a sensor that measures its longitude and latitude: this place is where it starts.</span>}
+                    {type === "dynamic" && <span className="hint">Its position comes from a sensor that measures its longitude and latitude: the one written here is where it starts.</span>}
                 </label>
             )}
             {!conceptual && (
                 <>
                     {type === "outside" ? (
                         <span className="hint">It is in no site of the group: write its latitude and its longitude.</span>
+                    ) : type === "dynamic" ? (
+                        floors.length > 0 && <span className="hint">{placeText() ? `It starts in ${placeText()}` : "It starts out of the places of the group"}</span>
                     ) : canLocate ? (
                         <>
                             {floors.length > 0 &&
                                 (placeText() !== null ? (
                                     <span>{placeText()}</span>
-                                ) : type === "dynamic" ? (
-                                    <span className="hint">It starts out of the places of the group</span>
                                 ) : (
                                     <span className="error">Out of the places of the group</span>
                                 ))}
@@ -449,7 +456,6 @@ const GraphAssetForm: FC<{
                                         icon={mapIcon}
                                         iconRadio={num(iconRadio) > 0 ? num(iconRadio) : 1}
                                         iconSizeFactor={num(iconSizeFactor) > 0 ? num(iconSizeFactor) : 1}
-                                        moves={type === "dynamic"}
                                         onCancel={() => setMapOpen(false)}
                                         onAccept={(chosen) => {
                                             setMapOpen(false);

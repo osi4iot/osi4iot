@@ -110,12 +110,10 @@ const AssetLocator: FC<{
     icon: string;
     iconRadio: number;
     iconSizeFactor: number;
-    // one that moves may start out of the places of the group
-    moves: boolean;
     // null: nothing was changed
     onAccept: (located: Located | null) => void;
     onCancel: () => void;
-}> = ({ name, orgId, assetId, floors, building, place: placeBefore, position: positionBefore, fallback, icon, iconRadio, iconSizeFactor, moves, onAccept, onCancel }) => {
+}> = ({ name, orgId, assetId, floors, building, place: placeBefore, position: positionBefore, fallback, icon, iconRadio, iconSizeFactor, onAccept, onCancel }) => {
     const allSpaces = useTable("spaces") as ISpace[];
     const assets = useTable("assets") as IAsset[];
     const [draft, setDraft] = useState<Located | null>(null);
@@ -150,7 +148,7 @@ const AssetLocator: FC<{
     };
     const put = (p: Position): boolean => {
         const to = current ? placeIn(current, p) : null;
-        const allowed = !current || !!to || moves;
+        const allowed = !current || !!to;
         setRefused(!allowed);
         if (allowed) {
             setFloorSeen(current?.floor.id ?? null);
@@ -249,7 +247,7 @@ const AssetLocator: FC<{
                     </span>
                 ) : (
                     <span className="said">
-                        Drag the asset to its place, or click there{moves ? ": as it moves, it may start out of the plan" : ""}. In grey, the assets already there.
+                        Drag the asset to its place, or click there. In grey, the assets already there.
                     </span>
                 )}
                 <button type="button" onClick={onCancel}>

@@ -161,20 +161,26 @@ describe("the place of an asset in its form", () => {
         await save("Save");
         expect(http.patch.mock.calls[0][1]).not.toHaveProperty("spaceId");
     });
-    it("one that moves may start out of the places of the group, written or on the map", async () => {
+    it("one that moves may start out of the places of the group, written and not on the map", async () => {
         show(edit);
         type("dynamic");
         fireEvent.change(screen.getByLabelText("Longitude"), { target: { value: "50" } });
         expect(screen.queryByText("Out of the places of the group")).toBeNull();
         expect(screen.getByText("It starts out of the places of the group")).toBeInTheDocument();
-        locate();
-        act(() => void expect(drop({ latitude: 5, longitude: 7 })).toBe(true));
-        expect(space().value).toBe("101");
-        act(() => void expect(drop({ latitude: 5, longitude: 60 })).toBe(true));
-        expect(screen.queryByRole("alert")).toBeNull();
-        inMap("Accept");
+        expect(screen.queryByRole("button", { name: "Geolocate asset" })).toBeNull();
         await save("Save");
-        expect(http.patch.mock.calls[0][1]).toMatchObject({ geolocationMode: "dynamic", longitude: 60, floorId: null, spaceId: null });
+        expect(http.patch.mock.calls[0][1]).toMatchObject({ geolocationMode: "dynamic", longitude: 50, floorId: null, spaceId: null });
+    });
+    it("a new one that moves starts in the usual place, also after choosing outside the sites, and closes the map", async () => {
+        show({ type: "create", groupId: "7", parent: null, rootAsset: null });
+        fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Van" } });
+        locate();
+        type("outside");
+        expect(screen.queryByTestId("map")).toBeNull();
+        type("dynamic");
+        expect(screen.getByText("It starts in Hall · Floor 0 · Lab")).toBeInTheDocument();
+        await save("Create");
+        expect(http.post.mock.calls[0][1]).toMatchObject({ geolocationMode: "dynamic", floorId: "10", spaceId: "100" });
     });
     it("a new asset starts in the first space of the group, and a subasset where its root asset is", async () => {
         const view = show({ type: "create", groupId: "7", parent: null, rootAsset: null });
