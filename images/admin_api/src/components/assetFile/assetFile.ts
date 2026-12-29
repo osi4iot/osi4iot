@@ -1,5 +1,8 @@
 import type { Id } from "../../types/id";
+import { GetObjectCommand } from "@aws-sdk/client-s3";
 import pool from "../../config/dbconfig";
+import s3Client from "../../config/s3Config";
+import process_env from "../../config/api_config";
 import { iconProblem } from "../../utils/svgIcon";
 import IAsset from "../asset/asset.interface";
 import { isReservedAssetType } from "../asset/controlRoom";
@@ -7,7 +10,7 @@ import IDigitalTwin from "../digitalTwin/digitalTwin.interface";
 import { listObjects, MODEL_SCOPE, twinKeyBase } from "../digitalTwin/slideModels";
 import { validateViewerLayout } from "../viewerLayout/viewerLayoutValidation";
 import { IAssetStructure, parseStructure, structureOfAsset, structureProblems } from "./assetStructure";
-import { IAssetTwin, readTwin, TWIN_FILE_FOLDERS } from "./assetTwin";
+import { IAssetTwin, readTwin, TWIN_FILE_FOLDERS, withoutReplacedSets } from "./assetTwin";
 
 // The file of an asset (docs/grafo_assets.md §26): a .zip with all that a root asset is, to make it again in another
 // group or platform. The browser writes and reads the .zip; admin_api gives and takes its parts:
@@ -55,6 +58,11 @@ export const twinFilePath = (value: unknown): string | null => {
 
 const str = (v: unknown, max = 255): string => (typeof v === "string" ? v.slice(0, max) : "");
 
+const readText = async (key: string): Promise<string> => {
+	const object = await s3Client.send(new GetObjectCommand({ Bucket: process_env.S3_BUCKET_NAME, Key: key }));
+	return (await object.Body?.transformToString("utf-8")) ?? "";
+};
+
 export const exportAsset = async (groupId: Id, asset: IAsset, twin: IDigitalTwin): Promise<IAssetFile> => {
 	const look = await pool.query<{ iconSvgString: string | null; markerSvgString: string | null }>(
 		`SELECT icon_svg_string AS "iconSvgString", marker_svg_string AS "markerSvgString" FROM platform.asset WHERE id = $1`,
@@ -81,7 +89,7 @@ export const exportAsset = async (groupId: Id, asset: IAsset, twin: IDigitalTwin
 		},
 		structure: await structureOfAsset(groupId, asset.id),
 		twin: await readTwin(twin.id),
-		files,
+		files: await withoutReplacedSets(files, (path) => readText(`${base}/${path}`)),
 	};
 };
 

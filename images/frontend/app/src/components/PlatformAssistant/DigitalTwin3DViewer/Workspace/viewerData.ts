@@ -13,7 +13,7 @@
 // what to load. A zip without manifest also works: each file is recognized by its extension and its content.
 //
 // Files are Blobs, never one big array: the .zip of viewer data can reach VIEWER_DATA_MAX_BYTES, and it is read
-// entry by entry (zipStream.ts), a stored .glb being only a slice of it. The network is viewerDataApi.ts.
+// entry by entry (zipStream.ts), a stored entry being only a slice of it. The network is viewerDataApi.ts.
 import YAML from "yaml";
 import {
     isFemResultsDocument,
@@ -23,7 +23,7 @@ import {
 } from "../../GroupAdminOptions/digitalTwinFileTargets";
 import { isZipName, readViewerPackage, VIEWER_PACKAGE_MAX_BYTES } from "./viewerPackage";
 import { femZipOf, joinGidFiles } from "./gidResults";
-import { listZipEntries, readZipEntry, writeZip, ZipInput } from "./zipStream";
+import { listZipEntries, readZipEntry, worthDeflating, writeZip, ZipInput } from "./zipStream";
 
 export const VIEWER_DATA_FORMAT = "osi4iot-viewer-data";
 // 2: a model and FEM results for each slide (slides/<slideId>/…) and for each frame of its canvas that has one
@@ -383,10 +383,7 @@ export const buildViewerDataZip = async (
 ): Promise<Blob> => {
     const files: ZipInput[] = [];
     const parts: Record<string, unknown> = {};
-    // what is already compressed (glb, zip) is stored, and so is anything big (deflating it would take long for
-    // little); text is deflated
-    const deflate = (name: string, data: Blob) => !/\.(glb|zip|png|jpe?g|webp)$/i.test(name) && data.size <= 50 * 1024 * 1024;
-    const add = (path: string, data: Blob) => files.push({ path, data, deflate: deflate(path, data) });
+    const add = (path: string, data: Blob) => files.push({ path, data, deflate: worthDeflating(path, data) });
     if (contents.config) {
         add(contents.config.name, contents.config.data);
         parts.config = contents.config.name;

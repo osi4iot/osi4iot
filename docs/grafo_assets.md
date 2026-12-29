@@ -1172,6 +1172,10 @@ hace la plantilla. Los SVG subidos se limpian (pueden llevar código).
   `POST /asset_file_done`, y el campo `file` de `POST /asset/:groupId`. Se comprueba todo antes de crear nada.
 - El gemelo del archivo recibe sus archivos uno a uno; la conversión de los resultados FEM y el arranque de la pipeline
   esperan a `asset_file_done`. Si la carga se corta, el asset se borra y se vuelve a cargar.
+- **Tamaño del archivo**: es mayor que el de los ejemplos del repositorio, porque lleva además lo que el gemelo ha calculado
+  o recibido (resultados FEM en Parquet, previsión de los mapas). Los modelos `.glb` se comprimen (los de hasta 50 MB; la
+  geometría de un modelo FEM baja a la décima parte), también en el `viewer_data.zip` del visor, y de cada resultado solo
+  va el conjunto actual, no el que sustituyó (`withoutReplacedSets`).
 - **No va en el archivo**: medidas y datos guardados por la pipeline, documentos de conocimiento, chat de Telegram,
   contraseñas de los dispositivos y modelos de ML del grupo.
 - `type_name` sigue en assets y sensores, solo como nombre: *Custom* lo hecho a mano (no se enseña), *Mobile*, *System

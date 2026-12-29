@@ -6,7 +6,7 @@
 // or, as the examples do, viewer_data.zip (the one of the Viewer) instead of the parts of the twin.
 // The browser writes and reads the zip; admin_api gives and takes its parts (asset_file, asset_file_part, asset,
 // asset_file_done).
-import { listZipEntries, readZipEntry, writeZip, ZipInput } from "../DigitalTwin3DViewer/Workspace/zipStream";
+import { listZipEntries, readZipEntry, worthDeflating, writeZip, ZipInput } from "../DigitalTwin3DViewer/Workspace/zipStream";
 
 export const ASSET_FILE_FORMAT = "osi4iot-asset";
 export const ASSET_JSON = "asset.json";
@@ -81,9 +81,6 @@ const inTurns = async <T>(items: T[], work: (item: T, index: number) => Promise<
     await Promise.all(Array.from({ length: Math.min(AT_ONCE, items.length) }, worker));
 };
 
-// already compressed (models, images, zips) or big: stored; text is deflated
-const deflate = (path: string, data: Blob) => !/\.(glb|zip|png|jpe?g|webp|gif|parquet)$/i.test(path) && data.size <= 50 * 1024 * 1024;
-
 export const buildAssetZip = async (
     api: { getAsset: () => Promise<AssetFile>; getPart: (path: string) => Promise<Blob> },
     onProgress?: Progress,
@@ -93,7 +90,7 @@ export const buildAssetZip = async (
     let got = 0;
     await inTurns(file.files, async (f, index) => {
         const data = await api.getPart(f.path);
-        files[index] = { path: `${TWIN_FOLDER}${f.path}`, data, deflate: deflate(f.path, data) };
+        files[index] = { path: `${TWIN_FOLDER}${f.path}`, data, deflate: worthDeflating(f.path, data) };
         onProgress?.(`Downloading the files of its digital twin (${++got}/${file.files.length})…`);
     });
     files.unshift({ path: ASSET_JSON, data: new Blob([JSON.stringify(file, null, 2)], { type: "application/json" }), deflate: true });

@@ -2,7 +2,7 @@
 //
 // Reading: the zip's central directory (at its end) lists every entry with its sizes before anything is
 // decompressed, so the limits are checked first. Each entry is then read on its own from its slice of the file: a
-// stored entry (a .glb is stored, it is already compressed) is just that slice, without copying a byte; a deflated
+// stored entry (a big .glb) is just that slice, without copying a byte; a deflated
 // one is inflated chunk by chunk into a Blob. Blobs live in the browser's storage, not in the page's memory: a
 // 1.5 GB model is uploaded from its Blob as it is.
 //
@@ -123,9 +123,15 @@ export const readZipEntry = async (zip: Blob, entry: ZipEntry, type = ""): Promi
 export interface ZipInput {
     path: string;
     data: Blob;
-    // stored when false (files already compressed: .glb, .zip, images)
+    // stored when false (see worthDeflating)
     deflate: boolean;
 }
+
+// What is already compressed (zip, Parquet, images) is stored, and so is anything big (deflating it would take long); the
+// rest is deflated. Also a .glb: only its textures are compressed, not its geometry, which is most of a FEM model
+const DEFLATE_MAX_BYTES = 50 * 1024 * 1024;
+export const worthDeflating = (name: string, data: Blob): boolean =>
+    !/\.(zip|png|jpe?g|webp|gif|parquet)$/i.test(name) && data.size <= DEFLATE_MAX_BYTES;
 
 // A zip of the given files, as a Blob
 export const writeZip = async (files: ZipInput[], onProgress?: (fraction: number) => void): Promise<Blob> => {

@@ -99,6 +99,34 @@ export const femResultsToConvert = (paths: string[]): { scope: string; fem: stri
 	return [...json.entries()].filter(([id]) => !parquet.has(id)).map(([, r]) => r);
 };
 
+// A set of FEM results (femResParquet) or of a map (geo/<name>) has its manifest.json, which names its folder; the set
+// it replaced stays beside it until the next one, for who was reading it
+const SET_FILE = /^(slides\/.+\/(?:femResParquet|geo\/[^/]+))\/(set_[^/]+)\//;
+
+// The files of a twin without the sets already replaced. A folder whose manifest cannot be read, or names a set that is
+// not among the files (another came meanwhile), keeps all of its own
+export const withoutReplacedSets = async <T extends { path: string }>(files: T[], readManifest: (path: string) => Promise<string>): Promise<T[]> => {
+	const sets = new Map<string, Set<string>>();
+	for (const f of files) {
+		const found = SET_FILE.exec(f.path);
+		if (found) sets.set(found[1], (sets.get(found[1]) ?? new Set<string>()).add(found[2]));
+	}
+	const current = new Map<string, string>();
+	for (const [folder, names] of sets) {
+		if (names.size < 2) continue;
+		try {
+			const manifest = JSON.parse(await readManifest(`${folder}/manifest.json`)) as { path?: unknown } | null;
+			if (typeof manifest?.path === "string" && names.has(manifest.path)) current.set(folder, manifest.path);
+		} catch {
+			// kept whole
+		}
+	}
+	return files.filter((f) => {
+		const found = SET_FILE.exec(f.path);
+		return !found || (current.get(found[1]) ?? found[2]) === found[2];
+	});
+};
+
 // the nodes of a pipeline as it is stored (a JSON list), or null when there are none
 export const pipelineNodesOf = (data: string | null | undefined): PipelineDto["nodes"] | null => {
 	if (!data) return null;

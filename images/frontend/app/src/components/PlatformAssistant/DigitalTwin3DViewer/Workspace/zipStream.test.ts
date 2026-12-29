@@ -2,11 +2,11 @@
 // (jsdom's Blob has no stream(); every browser's has)
 import { describe, expect, it } from "vitest";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
-import { listZipEntries, readZipEntry, writeZip } from "./zipStream";
+import { listZipEntries, readZipEntry, worthDeflating, writeZip } from "./zipStream";
 
 const bytes = async (blob: Blob) => new Uint8Array(await blob.arrayBuffer());
 
-// pseudo-random bytes: they do not compress, like a .glb
+// pseudo-random bytes: they do not compress
 const noise = (n: number) => {
     const out = new Uint8Array(n);
     let x = 12345;
@@ -57,6 +57,13 @@ describe("zipStream", () => {
         const listed = await listZipEntries(zip);
         if ("error" in listed) throw new Error(listed.error);
         expect(await bytes(await readZipEntry(zip, listed[0]))).toEqual(model);
+    });
+
+    it("deflates what gets smaller: also a model, not images nor what is already compressed, nor a big file", () => {
+        const small = new Blob(["x"]);
+        expect(["a.glb", "a.json", "a.svg", "a.yml"].every((n) => worthDeflating(n, small))).toBe(true);
+        expect(["a.zip", "a.PNG", "a.jpeg", "a.webp", "a.parquet"].some((n) => worthDeflating(n, small))).toBe(false);
+        expect(worthDeflating("a.glb", { size: 51 * 1024 * 1024 } as Blob)).toBe(false);
     });
 
     it("says why a file is not a zip it can read", async () => {
