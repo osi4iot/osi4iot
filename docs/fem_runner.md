@@ -1005,3 +1005,6 @@ copiar en los detalles de un topic). Las demás imágenes son las de la 2.0.107.
 
 CLI 2.0.109 (2026-12-29): frontend 2.0.69 («Geolocate asset» solo en los assets fijos en un site). Las demás imágenes son las de
 la 2.0.108.
+
+CLI 2.0.110 (2026-12-29): frontend 2.0.70 y admin_api 2.0.48 (panel Map: partículas coloreadas por su intensidad; el campo se
+pinta también cuando sus valores llegan antes que el mapa). Las demás imágenes son las de la 2.0.109.
