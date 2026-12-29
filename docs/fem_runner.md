@@ -1014,3 +1014,7 @@ mapa ya no sale vacío al volver de un gemelo; el .zip de un asset ocupa menos).
 
 CLI 2.0.112 (2026-12-29): pipelines 2.0.44 y frontend 2.0.72 (los nodos Function piden a Open-Meteo con la clave de la
 organización, `http.GetWithProviderKey`). Las demás imágenes son las de la 2.0.111.
+
+CLI 2.0.113 (2026-12-29): admin_api 2.0.50, pipelines 2.0.45 y frontend 2.0.73 (los proveedores de LLM y las claves de datos
+son de la cuenta, que concede a cada organización sus modelos, su límite de tokens y sus claves; `docs/arquitectura_cuentas.md`
+§15). Cambian las tablas: la plataforma se instala de cero. Las demás imágenes son las de la 2.0.112.
