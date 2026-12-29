@@ -16,6 +16,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/dop251/goja"
@@ -265,6 +266,34 @@ func main() {
 	check(err == nil, "results: %v", err)
 	_ = os.WriteFile(filepath.Join(out, "model.glb"), glb, 0o644)
 	_ = os.WriteFile(filepath.Join(out, "results.json"), results, 0o644)
+
+	// the warnings of AEMET, as its Weather node sends them: one in force where the turbine is, one of another island and one
+	// expired, which are sent again every minute with the forecast
+	warning := func(event, level string, n int, hours float64, here bool) (map[string]any, map[string]any) {
+		onset, expires := time.Now().UTC().Format("2006-01-02T15:04:05-00:00"), time.Now().UTC().Add(time.Duration(hours*float64(time.Hour))).Format("2006-01-02T15:04:05-00:00")
+		w := map[string]any{"event": event, "level": level, "levelNumber": n, "onset": onset, "expires": expires, "area": "An area", "atCenter": here}
+		return w, map[string]any{"type": "Feature", "geometry": map[string]any{"type": "Polygon", "coordinates": []any{}},
+			"properties": map[string]any{"event": event, "level": level, "levelNumber": n, "expires": expires, "color": "#f5c400"}}
+	}
+	w1, f1 := warning("Aviso de fenómenos costeros de nivel naranja", "orange", 2, 10, true)
+	w2, f2 := warning("Aviso de vientos de nivel amarillo", "yellow", 1, 10, false)
+	w3, f3 := warning("Aviso de lluvias de nivel amarillo", "yellow", 1, -1, true)
+	line := func() string {
+		return fmt.Sprint(get(payloadOf(r.call("weather", weather, "t", map[string]any{}), 0), "site", "text"))
+	}
+	check(strings.Contains(line(), "needs the key of AEMET"), "without AEMET: %s", line())
+	aemet := r.load("warnings.js")
+	features := func(p map[string]any) []any { list, _ := get(p, "site", "warnings", "features").([]any); return list }
+	list := features(payloadOf(r.call("warnings", aemet, "t", map[string]any{"source": "aemet:warnings", "warnings": []any{w1, w2, w3},
+		"geojson": map[string]any{"type": "FeatureCollection", "features": []any{f1, f2, f3}}}), 0))
+	check(len(list) == 2 && get(list[1].(map[string]any), "properties", "label") == "Rough sea, orange", "the warnings of the map: %v", list)
+	check(len(features(payloadOf(r.call("weather", weather, "t", map[string]any{}), 0))) == 2, "the warnings are not sent again")
+	fmt.Println(line())
+	check(strings.Contains(line(), "🟠 **Rough sea**") && strings.Contains(line(), "(1 in other areas") && !strings.Contains(line(), "Rain"), "the line of the warnings: %s", line())
+	// AEMET takes them away: they leave the map
+	list = features(payloadOf(r.call("warnings", aemet, "t", map[string]any{"source": "aemet:warnings", "warnings": []any{},
+		"geojson": map[string]any{"type": "FeatureCollection", "features": []any{}}}), 0))
+	check(list != nil && len(list) == 0 && strings.Contains(line(), "none here"), "no warnings: %v %s", list, line())
 
 	// without the internet the twin goes on
 	_, _ = vm.RunString("ONLINE = false; KV = {};")

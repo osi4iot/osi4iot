@@ -542,6 +542,16 @@
                   "speed": 1
                 },
                 {
+                  "id": "warnings",
+                  "type": "geojson",
+                  "title": "Warnings of AEMET",
+                  "topicRef": "dtm2sim",
+                  "path": "site.warnings",
+                  "color": "#f5c400",
+                  "opacity": 0.3,
+                  "label": "label"
+                },
+                {
                   "id": "mooring",
                   "type": "geojson",
                   "title": "Mooring lines",
@@ -839,7 +849,7 @@
             "y": 0,
             "w": 6,
             "h": 12,
-            "text": "**The OC4 DeepCwind semisubmersible with the NREL 5 MW turbine**, two reference designs for research, placed off the east coast of Gran Canaria. The geometry, masses, hydrostatics and moorings are those of NREL/TP-5000-60601 (Robertson et al., 2014).\n\n| | |\n|---|---|\n| Rotor and hub | 126 m, at 90 m |\n| Rated power | 5 MW from 11.4 m/s |\n| Platform | 13 473 t with its ballast, draft 20 m |\n| Columns | 12 m (24 m at their base), at 28.87 m from the axis |\n| Displaced water | 13 917 m³ |\n| Moorings | 3 catenary lines of 835.5 m |\n\n**Where the data come from.** Every half hour the pipeline asks Open-Meteo for the wind and the waves here. The twin calculates how the platform answers them, moves the scene and writes what its sensors would read every 10 s (*Virtual sensors*). With real devices, disconnect that node from the topic of each one and let them publish the same fields: with a station and a buoy (`dev2pdb_1`) the twin moves with what they measure.\n\n**The simulators.** *Another weather*, in the first slide, moves the scene with that weather while its switch is on. *Calculate*, in the structure, is the only finite element analysis and runs only with its button."
+            "text": "**The OC4 DeepCwind semisubmersible with the NREL 5 MW turbine**, two reference designs for research, placed off the east coast of Gran Canaria. The geometry, masses, hydrostatics and moorings are those of NREL/TP-5000-60601 (Robertson et al., 2014).\n\n| | |\n|---|---|\n| Rotor and hub | 126 m, at 90 m |\n| Rated power | 5 MW from 11.4 m/s |\n| Platform | 13 473 t with its ballast, draft 20 m |\n| Columns | 12 m (24 m at their base), at 28.87 m from the axis |\n| Displaced water | 13 917 m³ |\n| Moorings | 3 catenary lines of 835.5 m |\n\n**Where the data come from.** Every half hour the pipeline asks Open-Meteo for the wind and the waves here. The twin calculates how the platform answers them, moves the scene and writes what its sensors would read every 10 s (*Virtual sensors*). With real devices, disconnect that node from the topic of each one and let them publish the same fields: with a station and a buoy (`dev2pdb_1`) the twin moves with what they measure.\n\n**The warnings.** Every half hour it also asks AEMET for its weather warnings in the Canary Islands, which the map of *The site* draws with the colour of their level. It needs the key of AEMET of the account (Account admin → Providers).\n\n**The simulators.** *Another weather*, in the first slide, moves the scene with that weather while its switch is on. *Calculate*, in the structure, is the only finite element analysis and runs only with its button."
           },
           {
             "id": "about-method",

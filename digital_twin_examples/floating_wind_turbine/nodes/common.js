@@ -285,6 +285,19 @@ function weatherAt(kv, t) {
     c.tp = clamp(c.tp, 3, 20);
     return c;
 }
+// the warnings of AEMET kept by the node "Warnings", in force or to come at a time (s): their areas for the map, and a line
+// for the turbine. Those of more than 3 h ago are not shown: AEMET no longer answers, or the account has no key
+const WARNINGS_KEY = "owt_warnings";
+function warningsAt(kv, t) {
+    const kept = readJson(kv, WARNINGS_KEY), none = { type: "FeatureCollection", features: [] };
+    if (!kept || t - kept.at > 10800) return { geojson: none, text: "– (it needs the key of AEMET)" };
+    const alive = (w) => !w.to || w.to > t, list = kept.list.filter(alive), here = list.filter((w) => w.here), others = list.length - here.length;
+    const day = (s) => new Date(s * 1000).toISOString().slice(5, 16).replace("T", " ");
+    const signs = { yellow: "🟡", orange: "🟠", red: "🔴" };
+    const lines = here.map((w) => (signs[w.level] || "") + " **" + w.what + "**" + (w.from && w.to ? ", " + day(w.from) + " to " + day(w.to) + " UTC" : ""));
+    return { geojson: { type: "FeatureCollection", features: kept.features.filter((f) => alive(f.properties)) },
+        text: (lines.length ? lines.join("; ") : "none here") + (others ? " (" + others + " in other areas of the islands)" : "") };
+}
 // the response kept by the node "Weather and response", or a new one if there is none
 function liveResponse(kv, t) {
     const kept = readJson(kv, LIVE_KEY);

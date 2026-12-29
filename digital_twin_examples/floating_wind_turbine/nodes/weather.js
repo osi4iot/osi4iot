@@ -62,12 +62,15 @@ function process(msg) {
         if (x < 1.5) { if (from < 0) from = h; if (h - from > best[1] - best[0]) best = [from, h]; } else from = -1;
     });
     const utc = (h) => new Date((now + h * 3600) * 1000).toISOString().slice(5, 16).replace("T", " ") + " UTC";
+    const warnings = warningsAt(kv, now);
+    site.warnings = warnings.geojson;
     site.text = [
         "| Next 48 h | |", "|---|---|",
         "| ⚡ Energy | **" + energy.toFixed(0) + " MWh** (" + ((100 * energy) / 240).toFixed(0) + " % of the rated power) |",
         "| 💨 Strongest wind | " + worst.wind.toFixed(1) + " m/s, " + utc(worst.windAt) + " |",
         "| 🌊 Highest waves | " + worst.hs.toFixed(1) + " m, " + utc(worst.hsAt) + " |",
         "| 🚤 Longest access window | " + (best[1] > best[0] ? best[1] - best[0] + " h from " + utc(best[0]) : "none") + " |",
+        "| ⚠️ Warnings of AEMET | " + warnings.text + " |",
         "", "Source: " + c.source,
     ].join("\n");
     return [

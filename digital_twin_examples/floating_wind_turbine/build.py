@@ -89,6 +89,8 @@ operators and engineers. Always answer in the user's language, briefly, with uni
 - The state and the alarms of the asset: asset_state. Alarms: lean, hub acceleration, wind, wave height, tower stress, and
   the storm in the forecast.
 - The forecast of Open-Meteo on the map of the slide site (geo set forecast: wind_10m, wind_gusts_10m).
+- The weather warnings of AEMET for the islands: coloured areas on the map of the slide site, and a line of its table. You have no
+  tool to read them: send the user there.
 - The slides: turbine (live, with a simulator of the weather), motions (the platform in a sea), structure (the worst moment
   of the tower in half an hour, with finite elements), site (forecast of power, waves and access), watch (alarms, fatigue
   and history), about.
@@ -163,6 +165,12 @@ def pipeline():
         "source": "open-meteo", "area": "esp", "model": "best_match", "variables": ["wind_10m", "wind_gusts_10m"],
         "center": "point", "lon": PLACE[0], "lat": PLACE[1], "radiusKm": 60, "cells": 11, "hours": 48, "pastHours": 0,
         "everyMinutes": 60, "slide": "site", "set": "forecast"}, wires=[[]])
+    # the warnings of AEMET, with the key of the account
+    warnings = function("Warnings", 300, 1200, "warnings.js", [[to_viewer]])
+    aemet = node("Warnings of AEMET", "Weather", 40, 1200, {
+        "source": "aemet-warnings", "area": "65", "model": "best_match", "variables": ["wind_10m"],  # 65: the Canary Islands
+        "center": "point", "lon": PLACE[0], "lat": PLACE[1], "radiusKm": 60, "cells": 11, "hours": 48, "pastHours": 0,
+        "everyMinutes": 30, "slide": "", "set": "warnings"}, wires=[[warnings]])
     # the chat
     to_chat = publish("llm2sim", 560, 1340)
     agent = node("Turbine assistant", "AiAgent", 300, 1340, {
@@ -174,7 +182,7 @@ def pipeline():
     listen_chat = node("Listen sim2llm (chat)", "Listen", 40, 1340, {"listenTo": "Topic reference", "topic": "sim2llm"},
                        wires=[[agent]])
     return {"nodes": [*clocks, weather, storm, motion, listen_sim, scenario, seakeeping, structure, to_viewer, virtual, *devices,
-                      listen_devices, readings, database, *alarms, rainflow, fatigue, forecast, listen_chat, agent, to_chat]}
+                      listen_devices, readings, database, *alarms, rainflow, fatigue, forecast, aemet, warnings, listen_chat, agent, to_chat]}
 
 
 # ----- the picture of the slide motions, in metres: x along the wind, the still water at y = 0 -----
@@ -323,6 +331,8 @@ def site_slide():
                  "colormap": "turbo", "opacity": 0.35, "units": "m/s"},
                 {"id": "wind", "type": "vectors", "title": "Wind at 10 m", "set": "forecast", "variable": "wind_10m",
                  "color": "#ffffff", "colormap": "turbo", "opacity": 0.9, "particles": 1500, "speed": 1},
+                {"id": "warnings", "type": "geojson", "title": "Warnings of AEMET", "topicRef": "dtm2sim", "path": "site.warnings",
+                 "color": "#f5c400", "opacity": 0.3, "label": "label"},
                 {"id": "mooring", "type": "geojson", "title": "Mooring lines", "geojson": json.dumps(footprint()),
                  "color": "#e8590c", "opacity": 0.9, "label": "name"},
                 {"id": "assets", "type": "assets", "title": "Assets", "scope": "twin", "color": "#e8590c"},
@@ -367,6 +377,9 @@ al., 2014).
 calculates how the platform answers them, moves the scene and writes what its sensors would read every 10 s (*Virtual sensors*).
 With real devices, disconnect that node from the topic of each one and let them publish the same fields: with a station and a
 buoy (`dev2pdb_1`) the twin moves with what they measure.
+
+**The warnings.** Every half hour it also asks AEMET for its weather warnings in the Canary Islands, which the map of *The site*
+draws with the colour of their level. It needs the key of AEMET of the account (Account admin → Providers).
 
 **The simulators.** *Another weather*, in the first slide, moves the scene with that weather while its switch is on.
 *Calculate*, in the structure, is the only finite element analysis and runs only with its button."""

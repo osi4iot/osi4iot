@@ -9,7 +9,7 @@ Open-Meteo, or with those of real devices.
 | **Turbine** | The 3D scene, live: the platform drifts, heaves and leans, the nacelle turns to the wind, the rotor turns at its speed and the sea has the height, the period and the direction of the waves. A simulator tries another weather |
 | **Motions** | The platform in a sea to choose: two minutes of its motion on a drawing (play), its response to each period of wave and what to expect in a storm of 3 hours |
 | **Structure** | *Calculate* takes the worst moment of the tower in half an hour to a finite element model of the tower and the platform (go.fem): forces, stresses, and the frequency of the tower against those of the rotor |
-| **Site** | The map with the wind, and the next two days: energy, waves and when a boat can come alongside |
+| **Site** | The map with the wind and the weather warnings of AEMET, and the next two days: energy, waves and when a boat can come alongside |
 | **Watch** | Alarms, the fatigue of the weld at the foot of the tower (rainflow, DNV-RP-C203) and the history of the sensors |
 | **About** | The data, the method and its limits |
 
@@ -49,5 +49,9 @@ with the weather measured.
   NREL/TP-500-38060, 2009. The thrust above the rated wind is approximate.
 - Wind and waves: [Open-Meteo](https://open-meteo.com) (CC BY 4.0). Without a key, only for non-commercial use; with the key of the
   account (**Account admin → Providers**), if the organization may use it, everything in the twin uses its commercial service.
+
+- Weather warnings: © AEMET ([AEMET OpenData](https://opendata.aemet.es)), of the Canary Islands (area 65), every half hour. They need
+  the free key of AEMET in **Account admin → Providers**, and that the organization may use it. Without it the table says so, the node
+  *Warnings of AEMET* leaves an error in the log, and everything else works. With no warnings in force the map draws none.
 
 A linear, simplified model to see and to understand how such a turbine works, not to certify one: its limits are in the slide **About**.
