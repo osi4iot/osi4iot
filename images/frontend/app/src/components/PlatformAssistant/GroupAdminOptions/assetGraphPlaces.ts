@@ -67,7 +67,7 @@ export const placesOfAssets = ({ assets, sites, floors, spaces }: PlaceTables): 
 
 export const placeText = (levels: PlaceLevel[] | undefined): string => (levels ?? []).map((l) => l.name).join(" · ");
 
-export const NO_PLACE_NAME = "Without a place";
+export const NO_PLACE_NAME = "Outside the sites";
 
 const hasPlace = (n: GraphNode): boolean => n.kind === "asset" && !n.isSubasset && !isConceptualNode(n) && !isControlRoomNode(n);
 

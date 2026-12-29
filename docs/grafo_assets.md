@@ -1143,7 +1143,7 @@ hace la plantilla. Los SVG subidos se limpian (pueden llevar código).
   - No son nodos del grafo de admin_api: ni se editan ni se arrastran, y no aceptan nada (el lugar de un asset se cambia
     en su formulario). Un asset arrastrado a otra carpeta se dibuja allí en su lugar.
   - El lugar es la planta y el espacio del asset; sin ellos y si no se mueve, los de su posición. En un pasillo cuelga de
-    su planta. Los que no están en ningún lugar, en *Without a place*, solo en las carpetas donde otros sí lo tienen.
+    su planta. Los que no están en ningún lugar, en *Outside the sites*, solo en las carpetas donde otros sí lo tienen.
     Los subassets van con su asset raíz, y los conceptuales, directamente en su carpeta.
 - **Group admin → Assets management**: la página de siempre (antes *Asset graph*), con los lugares, una casilla *Places*
   para quitarlos y el lugar en el detalle del asset.

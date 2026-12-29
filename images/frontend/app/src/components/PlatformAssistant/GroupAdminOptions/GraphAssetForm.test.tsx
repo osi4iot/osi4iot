@@ -50,6 +50,7 @@ const press = (name: string) => fireEvent.click(screen.getByRole("button", { nam
 const locate = () => press("Geolocate asset");
 // the map has its own Cancel
 const inMap = (name: string) => fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name }));
+const type = (value: string) => fireEvent.change(screen.getByLabelText(/^Geolocation type/), { target: { value } });
 const space = () => screen.getByLabelText("Space") as HTMLSelectElement;
 
 beforeEach(() => {
@@ -106,7 +107,7 @@ describe("the place of an asset in its form", () => {
         expect(screen.queryByRole("dialog")).toBeNull();
         expect(onCancel).not.toHaveBeenCalled();
     });
-    it("a position written out of everything leaves it without a place", async () => {
+    it("a position written out of everything is of one fixed outside the sites", async () => {
         show(edit);
         fireEvent.change(screen.getByLabelText("Longitude"), { target: { value: "50" } });
         expect(screen.getByText("Out of the places of the group")).toBeInTheDocument();
@@ -114,11 +115,55 @@ describe("the place of an asset in its form", () => {
         expect(space().value).toBe("out");
         inMap("Accept");
         await save("Save");
-        expect(http.patch.mock.calls[0][1]).toMatchObject({ longitude: 50, floorId: null, spaceId: null });
+        expect(screen.getByRole("alert").textContent).toContain("Fixed outside site");
+        expect(http.patch).not.toHaveBeenCalled();
+        type("outside");
+        expect(screen.queryByRole("button", { name: "Geolocate asset" })).toBeNull();
+        await save("Save");
+        expect(http.patch.mock.calls[0][1]).toMatchObject({ geolocationMode: "static", longitude: 50, floorId: null, spaceId: null });
+    });
+    it("one fixed outside the sites needs a position out of them", async () => {
+        show({ type: "create", groupId: "7", parent: null, rootAsset: null });
+        fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Turbine" } });
+        type("outside");
+        await save("Create");
+        expect(screen.getByRole("alert").textContent).toContain("Write its latitude");
+        fireEvent.change(screen.getByLabelText("Latitude"), { target: { value: "5" } });
+        fireEvent.change(screen.getByLabelText("Longitude"), { target: { value: "2" } });
+        await save("Create");
+        expect(screen.getByRole("alert").textContent).toContain("Fixed in site");
+        fireEvent.change(screen.getByLabelText("Longitude"), { target: { value: "-15" } });
+        await save("Create");
+        expect(http.post.mock.calls[0][1]).toMatchObject({ geolocationMode: "static", latitude: 5, longitude: -15, floorId: null, spaceId: null });
+    });
+    it("says that an asset is outside the sites, and takes it to the first place of the group", async () => {
+        const pump = tables.assets[0] as object;
+        tables.assets = [{ ...pump, longitude: 50, floorId: null, spaceId: null }];
+        try {
+            show(edit);
+            expect((screen.getByLabelText("Geolocation type") as HTMLSelectElement).value).toBe("outside");
+            type("site");
+            expect(screen.getByText("Hall · Floor 0 · Lab")).toBeInTheDocument();
+            await save("Save");
+            const body = http.patch.mock.calls[0][1];
+            expect(body).toMatchObject({ geolocationMode: "static", floorId: "10", spaceId: "100" });
+            expect(body.longitude).toBeCloseTo(2);
+        } finally {
+            tables.assets = [pump];
+        }
+    });
+    it("goes back to its place when outside the sites was chosen by mistake", async () => {
+        show(edit);
+        type("outside");
+        expect((screen.getByLabelText("Longitude") as HTMLInputElement).value).toBe("");
+        type("site");
+        expect((screen.getByLabelText("Longitude") as HTMLInputElement).value).toBe("2");
+        await save("Save");
+        expect(http.patch.mock.calls[0][1]).not.toHaveProperty("spaceId");
     });
     it("one that moves may start out of the places of the group, written or on the map", async () => {
         show(edit);
-        fireEvent.change(screen.getByLabelText(/^Mobility/), { target: { value: "dynamic" } });
+        type("dynamic");
         fireEvent.change(screen.getByLabelText("Longitude"), { target: { value: "50" } });
         expect(screen.queryByText("Out of the places of the group")).toBeNull();
         expect(screen.getByText("It starts out of the places of the group")).toBeInTheDocument();

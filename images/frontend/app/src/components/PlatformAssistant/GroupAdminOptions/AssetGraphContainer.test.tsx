@@ -111,7 +111,7 @@ describe("Group admin → Assets management", () => {
         fireEvent.click(screen.getByText("Speed"));
         fireEvent.click(screen.getByRole("button", { name: "Copy the MQTT topic" }));
         await waitFor(() => expect(writeText).toHaveBeenLastCalledWith("dev2pdb/Group_g7/Topic_v5dmx6"));
-        fireEvent.click(screen.getByRole("button", { name: "Copy the NATS topic" }));
+        fireEvent.click(screen.getByRole("button", { name: "Copy the NATS subject" }));
         await waitFor(() => expect(writeText).toHaveBeenLastCalledWith("dev2pdb.Group_g7.Topic_v5dmx6"));
     });
 
@@ -470,7 +470,7 @@ describe("Group admin → Assets management", () => {
         fireEvent.click(screen.getByRole("button", { name: "New" }));
         fireEvent.click(screen.getByRole("menuitem", { name: /New asset/ }));
         fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Crane" } });
-        fireEvent.change(screen.getByLabelText("Mobility"), { target: { value: "dynamic" } });
+        fireEvent.change(screen.getByLabelText("Geolocation type"), { target: { value: "dynamic" } });
         fireEvent.change(screen.getByLabelText("Search an icon"), { target: { value: "forklift" } });
         fireEvent.click(screen.getByRole("button", { name: "Forklift" }));
         // a file that is not an SVG is refused and the icon stays

@@ -1138,37 +1138,40 @@ const Credentials = styled.div`
     }
 `;
 
-// the whole name of a topic, as the devices write it, to copy it
+// the whole name of a topic, as the devices write it: only to copy it, since it is long (it is in the title of the button)
 const TopicNames: FC<{ topicType: string; groupUid: string; topicUid: string }> = ({ topicType, groupUid, topicUid }) => {
     const [copied, setCopied] = useState<string | null>(null);
-    const [failed, setFailed] = useState(false);
+    const [failed, setFailed] = useState<string | null>(null);
     useEffect(() => {
         if (copied === null) return;
         const timer = setTimeout(() => setCopied(null), 1500);
         return () => clearTimeout(timer);
     }, [copied]);
     const parts = [topicType, `Group_${groupUid}`, `Topic_${topicUid}`];
-    const copy = (protocolName: string, text: string) =>
+    const copy = (name: string, text: string) =>
         copyText(text)
-            .then(() => (setFailed(false), setCopied(protocolName)))
-            .catch(() => setFailed(true));
+            .then(() => (setFailed(null), setCopied(name)))
+            .catch(() => setFailed(text));
     return (
         <>
-            {([["MQTT", "/"], ["NATS", "."]] as const).map(([protocolName, separator]) => {
+            {([["MQTT topic", "/"], ["NATS subject", "."]] as const).map(([name, separator]) => {
                 const text = parts.join(separator);
                 return (
-                    <Fragment key={protocolName}>
-                        <dt>{protocolName}</dt>
-                        <dd style={{ display: "flex", alignItems: "flex-start", gap: 6 }}>
-                            <code style={{ flex: 1, wordBreak: "break-all", userSelect: "all" }}>{text}</code>
-                            <button type="button" aria-label={`Copy the ${protocolName} topic`} title={copied === protocolName ? "Copied" : "Copy"} onClick={() => void copy(protocolName, text)}>
-                                {copied === protocolName ? <Check size={12} /> : <Copy size={12} />}
+                    <Fragment key={name}>
+                        <dt>{name}</dt>
+                        <dd>
+                            <button type="button" aria-label={`Copy the ${name}`} title={copied === name ? "Copied" : `Copy ${text}`} onClick={() => void copy(name, text)}>
+                                {copied === name ? <Check size={12} /> : <Copy size={12} />}
                             </button>
                         </dd>
                     </Fragment>
                 );
             })}
-            {failed && <dd role="alert">It could not be copied: select it and copy it</dd>}
+            {failed && (
+                <dd role="alert" style={{ gridColumn: "1 / -1" }}>
+                    It could not be copied: select it and copy it. <code style={{ wordBreak: "break-all", userSelect: "all" }}>{failed}</code>
+                </dd>
+            )}
         </>
     );
 };

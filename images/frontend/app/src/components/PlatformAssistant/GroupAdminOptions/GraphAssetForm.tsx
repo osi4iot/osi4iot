@@ -24,7 +24,8 @@ import ComputedTopics from "./ComputedTopics";
 import AssetStateHistory from "./AssetStateHistory";
 import IconField from "./IconField";
 import AssetLocator, { useGroupFloors } from "./AssetLocator";
-import { AssetPlace, placeIn } from "./assetPlace";
+import { AssetPlace, centreOf, placeIn, Position } from "./assetPlace";
+import { contains, PlaceShape } from "../../../tools/placeGeometry";
 import { floorLabel } from "../PlatformAdminOptions/sitesModel";
 import { DEFAULT_ICON, iconFileProblem, LibraryIcon, ownIcons } from "./iconLibrary";
 
@@ -82,6 +83,10 @@ const Form = styled.form`
 // the look of the forms of the graph's panel (also those of topics and sensors)
 export { Form as GraphForm };
 
+// how an asset is placed. admin_api keeps whether it moves (static or dynamic); a static one outside the sites has a
+// position and no floor
+type GeolocationType = "site" | "outside" | "dynamic";
+
 const num = (v: string): number => (v.trim() === "" ? NaN : Number(v));
 
 const GraphAssetForm: FC<{
@@ -116,7 +121,8 @@ const GraphAssetForm: FC<{
         editing?.iconSvgString ? { name: "Its icon", svg: editing.iconSvgString } : DEFAULT_ICON.asset,
     );
     const [iconChanged, setIconChanged] = useState(mode.type === "create");
-    const [mobility, setMobility] = useState<"static" | "dynamic">(editing?.geolocationMode === "dynamic" ? "dynamic" : "static");
+    // undefined: that of the asset or, of a new one, the usual one
+    const [chosenType, setChosenType] = useState<GeolocationType | undefined>(undefined);
     const orgIcons = useMemo(
         () => ownIcons(assets.filter((a) => a.orgId === orgId).map((a) => ({ name: a.description, svg: a.iconSvgString }))),
         [assets, orgId],
@@ -150,6 +156,40 @@ const GraphAssetForm: FC<{
     const building = useTable("buildings").find((b) => b.id === orgSiteId);
     const locating = mapOpen && !conceptual;
     const canLocate = floors.length > 0 || !!building?.geoJsonData?.features?.length;
+    // whether a position is in a place of the group or, without floors, in its building
+    const isInside = (p: Position): boolean =>
+        floors.length > 0
+            ? floors.some((f) => placeIn(f, p) !== null)
+            : !!building?.geoJsonData?.features?.length && contains(building.geoJsonData.features[0].geometry as PlaceShape, [p.longitude, p.latitude]);
+    const usualType = (): GeolocationType => {
+        if (isVirtual) return "site";
+        if (editing?.geolocationMode === "dynamic") return "dynamic";
+        // (a new subasset is where its root asset is)
+        const from = editing ?? rootOf;
+        if (from?.floorId) return "site";
+        if (from && (from.latitude || from.longitude)) return isInside(from) ? "site" : "outside";
+        return canLocate ? "site" : "outside";
+    };
+    const type = chosenType ?? usualType();
+    const changeType = (next: GeolocationType) => {
+        setChosenType(next);
+        setError(null);
+        if (next === "outside") {
+            setChosenPlace(null);
+            if (given && isInside(given)) {
+                setLatitude("");
+                setLongitude("");
+            }
+        } else if (next === "site" && !place && floors.length > 0) {
+            // back to the place it had, or to the first one of the group
+            const back = usualPlace ?? first;
+            const f = floors.find((x) => x.floor.id === back?.floorId);
+            const at = usualPlace ? (editing ?? null) : f && back ? centreOf(f, back.spaceId) : null;
+            setChosenPlace(usualPlace ? undefined : back);
+            setLatitude(at?.latitude ? String(at.latitude) : "");
+            setLongitude(at?.longitude ? String(at.longitude) : "");
+        }
+    };
     // null: out of the places of the group
     const placeText = (): string | null => {
         const f = floors.find((x) => x.floor.id === place?.floorId);
@@ -161,7 +201,7 @@ const GraphAssetForm: FC<{
     const write = (lat: string, lon: string) => {
         setLatitude(lat);
         setLongitude(lon);
-        if (floors.length === 0) return;
+        if (floors.length === 0 || type === "outside") return;
         if (lat.trim() === "" && lon.trim() === "") return setChosenPlace(undefined);
         const p = { latitude: num(lat), longitude: num(lon) };
         if (!Number.isFinite(p.latitude) || !Number.isFinite(p.longitude)) return;
@@ -191,7 +231,7 @@ const GraphAssetForm: FC<{
             setDescription(from.description ?? "");
             if (from.iconSvgString && !iconFileProblem(from.iconSvgString)) setIcon({ name: "The icon of the file", svg: from.iconSvgString });
             setNature(from.nature === "conceptual" ? "conceptual" : "physical");
-            setMobility(from.geolocationMode === "dynamic" ? "dynamic" : "static");
+            setChosenType(from.geolocationMode === "dynamic" ? "dynamic" : undefined);
             setIconRadio(String(from.iconRadio ?? 1));
             setIconSizeFactor(String(from.iconSizeFactor ?? 1));
         } catch (err) {
@@ -211,6 +251,14 @@ const GraphAssetForm: FC<{
             const lat = num(latitude);
             if (!(lon > -180 && lon < 180) || !(lat > -90 && lat < 90)) return "The longitude goes from -180 to 180 and the latitude from -90 to 90";
         }
+        if (!conceptual && !isVirtual && type === "outside") {
+            if (given && isInside(given)) return 'That position is in a place of the group: choose "Fixed in site"';
+            // (a subasset without one is where its root asset is)
+            if (!given && (canLocate || chosenType) && !(isSubasset && !usualPlace)) return "Write its latitude and its longitude";
+        }
+        if (!conceptual && !isVirtual && type === "site" && given && floors.length > 0 && !place && (chosenType || chosenPlace === null)) {
+            return 'That position is out of the places of the group: choose "Fixed outside site"';
+        }
         const r = num(iconRadio);
         const f = num(iconSizeFactor);
         if (!(r >= 0.2 && r <= 2)) return "The icon ratio goes from 0.2 to 2";
@@ -227,12 +275,12 @@ const GraphAssetForm: FC<{
         const position = conceptual || (longitude.trim() === "" && latitude.trim() === "") ? { longitude: 0, latitude: 0 } : { longitude: num(longitude), latitude: num(latitude) };
         // (a new root asset without a position goes to the middle of its place)
         const sitePlace = mode.type === "create" && !isSubasset ? place : chosenPlace;
-        const where = conceptual || floors.length === 0 || sitePlace === undefined ? {} : { floorId: sitePlace?.floorId ?? null, spaceId: sitePlace?.spaceId ?? null };
+        const where = conceptual || (floors.length === 0 && type !== "outside") || sitePlace === undefined ? {} : { floorId: sitePlace?.floorId ?? null, spaceId: sitePlace?.spaceId ?? null };
         // what it is drawn with; admin_api makes its marker on the map from the icon
         const look = isVirtual
             ? {}
             : {
-                  geolocationMode: conceptual ? "static" : mobility,
+                  geolocationMode: !conceptual && type === "dynamic" ? "dynamic" : "static",
                   ...(iconChanged ? { iconSvgString: icon.svg, iconSvgFileName: icon.name.slice(0, 100) } : {}),
               };
         const file = settings === "file" ? loaded : null;
@@ -361,22 +409,25 @@ const GraphAssetForm: FC<{
             )}
             {!isVirtual && !conceptual && (
                 <label>
-                    Mobility
-                    <select value={mobility} onChange={(e) => setMobility(e.target.value === "dynamic" ? "dynamic" : "static")}>
-                        <option value="static">Static (it stays in its place)</option>
+                    Geolocation type
+                    <select value={type} onChange={(e) => changeType(e.target.value as GeolocationType)}>
+                        <option value="site">Fixed in site</option>
+                        <option value="outside">Fixed outside site</option>
                         <option value="dynamic">Dynamic (it moves)</option>
                     </select>
-                    {mobility === "dynamic" && <span className="hint">Its position comes from a sensor that measures its longitude and latitude: this place is where it starts.</span>}
+                    {type === "dynamic" && <span className="hint">Its position comes from a sensor that measures its longitude and latitude: this place is where it starts.</span>}
                 </label>
             )}
             {!conceptual && (
                 <>
-                    {canLocate ? (
+                    {type === "outside" ? (
+                        <span className="hint">It is in no site of the group: write its latitude and its longitude.</span>
+                    ) : canLocate ? (
                         <>
                             {floors.length > 0 &&
                                 (placeText() !== null ? (
                                     <span>{placeText()}</span>
-                                ) : mobility === "dynamic" ? (
+                                ) : type === "dynamic" ? (
                                     <span className="hint">It starts out of the places of the group</span>
                                 ) : (
                                     <span className="error">Out of the places of the group</span>
@@ -398,7 +449,7 @@ const GraphAssetForm: FC<{
                                         icon={mapIcon}
                                         iconRadio={num(iconRadio) > 0 ? num(iconRadio) : 1}
                                         iconSizeFactor={num(iconSizeFactor) > 0 ? num(iconSizeFactor) : 1}
-                                        moves={mobility === "dynamic"}
+                                        moves={type === "dynamic"}
                                         onCancel={() => setMapOpen(false)}
                                         onAccept={(chosen) => {
                                             setMapOpen(false);
@@ -424,7 +475,7 @@ const GraphAssetForm: FC<{
                             <input value={longitude} inputMode="decimal" onChange={(e) => write(latitude, e.target.value)} placeholder="—" />
                         </label>
                     </div>
-                    {mode.type === "create" && (
+                    {mode.type === "create" && (type !== "outside" || (isSubasset && !usualPlace)) && (
                         <span className="hint">
                             {isSubasset ? `Empty: the place of ${mode.rootAsset?.name}.` : "Empty: the middle of its place."}
                         </span>
