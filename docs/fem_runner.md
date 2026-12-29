@@ -672,6 +672,31 @@ fem_go_lib v0.23.0 (fem_runner 2.0.14, pipelines 2.0.6) no cambia el cálculo: a
 los hilos de MUMPS a 4 (8 en matrices grandes), sin pasar de las CPU del contenedor, porque con más va más lento. La réplica
 ya no los fija a todas sus CPU: los elige femgo. Para fijarlos a mano está `OPENBLAS_NUM_THREADS` en el entorno del servicio.
 
+MUMPS con OpenMP (2026-12-29, fem_go_lib v0.39.0, sin publicar). La medida anterior era de una sola lámina. Con la cubierta de
+Scordelis-Lo de 963 000 ecuaciones se ve la causa: el MUMPS de Debian no tiene OpenMP, solo se reparten los productos de
+bloques de OpenBLAS y 4,9 s de los 10,7 de la factorización no bajan con más hilos. La imagen compila ahora su MUMPS (5.6.2, con
+`gid/solvers/mumps.sh`, el mismo de los programas de GiD) y OpenBLAS con OpenMP, y reparte también las ramas del árbol de
+eliminación (`KEEP(401)`, un control interno de MUMPS 5.5 y 5.6: revisarlo al cambiar de versión). Factorización, en s:
+
+| Hilos | MUMPS de Debian | MUMPS con OpenMP |
+|---|---|---|
+| 1 | 10,5 | 10,4 |
+| 4 | 6,9 | 3,6 |
+| 8 | 6,6 | 2,2 |
+| 12 | 7,3 | 2,6 |
+
+- Usa las CPU de la réplica, 8 hilos como mucho (`OMP_NUM_THREADS` los fija). Con 4 CPU, las que da la CLI, el cálculo
+  completo de esa cubierta baja de 24,2 a 21,0 s (de 23,2 a 19,8 con 8) y gasta 33 s de CPU en vez de 50: el resto del
+  cálculo no es MUMPS. Una lámina no lineal de 119 000 baja de 22,0 a 18,3 s con 4 CPU y de 20,6 a 15,9 con 8. Con 1 CPU usa un
+  solo hilo.
+- No definir `OMP_PROC_BIND`: los hilos de Go heredan el núcleo al que OpenMP ata el principal, y el cálculo tarda más (láminas de
+  963 000 ecuaciones, 19,5 → 22,9 s; no lineal de 119 000, 15,5 → 25,2 s).
+- Con varios hilos, las últimas cifras de un resultado pueden cambiar de un cálculo a otro (redondeo).
+- En sólidos 3D lo mejor sigue siendo el iterativo: 3,7 s frente a 5,9 en una columna de 180 000 ecuaciones, y 4,3 frente a 10,6
+  en una de 55 000 con grandes desplazamientos (que `auto` no le da, porque no vigila la estabilidad).
+- Los bloques grandes de memoria se devuelven al sistema (`mallopt`): sin ello, una lámina no lineal con 8 hilos pasaba de 2 a
+  6 GB.
+
 fem_go_lib v0.25.0 (fem_runner 2.0.15, pipelines 2.0.7) no cambia el cálculo: el visor dibuja las barras de un perfil del
 catálogo con su forma (I, U, angular en sus ejes principales, tubos con su hueco). El frontend 2.0.5 envía a fem_runner el
 `.json` de datos que se carga en el panel vacío del modelo 3D.
