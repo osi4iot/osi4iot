@@ -432,11 +432,38 @@ VDI 3783: acierto (|P − O| ≤ 0,25 |O| o ≤ 0,05), FAC2 (entre la mitad y el
   **Comprobada con el caso 1 D a 0°** (`CFD_AIJ=C CFD_AIJ_C=1D:0 CFD_AIJ_METHOD=les CFD_CPUS=8 CFD_MEMORY=8g`; 0,53 M de
   celdas, 42 min con 8 núcleos): acierto 0,69, FAC2 0,88, r 0,86, media 0,37 (medida 0,44), con el módulo de la
   velocidad media. Algo por debajo del 0,74 del estudio, que entraba con el viento medido.
+- **El LES en el caso H, con vientos oblicuos y con otros supuestos** (noche del 2026-12-28, `~/aij_convergencia/queue5.sh`
+  y `post5.py`). El caso H y los oblicuos, con la opción de fem_go_lib; los otros dos, con el montaje del paso 3.
+  Acierto / FAC2 / r / media (medida):
+
+  | Caso | Módulo de la velocidad media | Velocidad escalar (la media de \|u\|) |
+  |---|---|---|
+  | H, edificio aislado (0,95 M de celdas, 3 h 17 min) | 0,86 / 0,97 / 0,98 / 0,58 (0,58) | — |
+  | 1 D a 45° (61 min) | 0,74 / 0,91 / 0,93 / 0,49 (0,54) | 0,82 / 1,00 / 0,97 / 0,62 (0,54) |
+  | 1 D a 22,5° (55 min) | 0,65 / 0,87 / 0,85 / 0,39 (0,47) | 0,71 / 0,99 / 0,93 / 0,54 (0,47) |
+  | 1 D a 0°, el del paso 3 | 0,74 / 0,89 / 0,87 / 0,39 (0,44) | 0,46 / 1,00 / 0,94 / 0,55 (0,44) |
+  | 1 D a 0°, suelo con z0 0,05 m en vez de 0,01 | 0,79 / 0,88 / 0,85 / 0,40 (0,44) | 0,49 / 1,00 / 0,92 / 0,53 (0,44) |
+  | 1 D a 0°, v y w de entrada mayores (1,0 y 0,7 de u) | 0,72 / 0,90 / 0,86 / 0,40 (0,44) | 0,42 / 1,00 / 0,93 / 0,56 (0,44) |
+
+  - **En el caso H la velocidad media acierta y sin sesgo**: 0,86 frente al 0,67 del cálculo estacionario. Allí el túnel midió
+    las componentes de la velocidad media, así que no hay duda de qué se compara.
+  - **La turbulencia del caso H sale alta** (k un 40–50 % mayor que la medida) porque entra alta: con la rugosidad de ese
+    ensayo (z0 1,07 m) la opción pone u_rms 0,34 U_H, y el túnel tiene 0,21. La turbulencia de entrada de `les.go`
+    se ajusta al caso C, no a terrenos muy rugosos.
+  - **Con vientos oblicuos el acierto queda en el umbral o por encima** (0,65 a 0,82) con las dos velocidades. La escalar
+    de estos dos casos no se muestreó: se estima con la media y las tensiones de Reynolds, suponiendo rachas gaussianas.
+  - **El exceso de la velocidad escalar no viene del suelo ni de la turbulencia lateral supuesta**: cambia 0,01, menos que
+    la variación entre medias parciales (0,01–0,02). Con vientos oblicuos es del 15 %; a 0°, del 19–25 %.
+    Queda sin explicar. Puede ser la respuesta del sensor del túnel a las rachas o un exceso de rachas entre los cubos;
+    con estos datos, que solo dan la velocidad escalar, no se distinguen.
+  - **Conclusión**: para la velocidad **media**, el LES cumple el 0,66 de la VDI 3783-9 en el caso H y en el grupo de cubos
+    a 0° (los tres casos) y 45°, y lo roza a 22,5° (0,65), si en el caso C la medida se toma como módulo de la velocidad
+    media, que no es lo que los datos dicen medir. Las **rachas** no están validadas. Sin probar: 0 D y 2 D oblicuos.
 - **Pendiente: mejorar el cálculo del caso C** (cálculos largos, de noche, uno a la vez), por este orden:
   1. Hecho (arriba). Falta llevar a la prueba la velocidad escalar y el promedio de las iteraciones.
   2. Hecho (arriba): ninguno mejora los tres casos.
-  3. Hecho (arriba). Falta explicar el exceso de la velocidad escalar (rugosidad del suelo entre los cubos y turbulencia
-     lateral), y probar el LES con los vientos oblicuos y el caso H.
+  3. Hecho (arriba), también con vientos oblicuos y el caso H. Falta explicar el exceso de la velocidad escalar y que la
+     turbulencia de entrada valga para terrenos muy rugosos.
   Objetivo: el acierto de la VDI 3783-9 (0,66), sin garantía de llegar.
 
 - **Sin validar**: los Cp (los ensayos miden velocidades, no presiones; solo se han contrastado con los valores típicos
