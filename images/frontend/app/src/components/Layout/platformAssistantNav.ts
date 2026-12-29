@@ -78,7 +78,8 @@ export const NAV_LAYERS: NavLayer[] = [
             { option: PLATFORM_ASSISTANT_HOME_OPTIONS.SELECT_GROUP, label: "Select group", icon: UsersRound },
             { option: PLATFORM_ASSISTANT_HOME_OPTIONS.GEOLOCATION, label: "Geolocation", icon: MapPin },
             { option: PLATFORM_ASSISTANT_HOME_OPTIONS.ASSETS_GRAPH, label: "Assets graph", icon: Network },
-            // "Digital twin" se añade mientras hay un gemelo digital abierto (ver PlatformAssistantLayout)
+            // first the asset is found, on the map or in the graph, and then its digital twin is seen: "Digital twin" is
+            // here while there is one open (PlatformAssistantLayout)
             { option: PLATFORM_ASSISTANT_HOME_OPTIONS.TUTORIAL, label: "Tutorial", icon: BookOpen },
         ],
     },

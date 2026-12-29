@@ -8,6 +8,7 @@ import { useAuthDispatch, useAuthState } from "../../../contexts/authContext";
 import { axiosAuth, getDomainName, getProtocol } from "../../../tools/tools";
 import { getAxiosInstance } from "../../../tools/axiosIntance";
 import { usePersistentState } from "../../../state";
+import { useChangesStore } from "../../../state/platformChanges";
 import { STATUS_ALERTING, STATUS_OK, STATUS_PENDING, defineImageColor, statusTag } from "../Geolocation/statusTools";
 import useAssetStates, { AssetStates } from "../Geolocation/useAssetStates";
 import { AssetGraph, GraphNode, NODE_KINDS, filteredGraph } from "../GroupAdminOptions/assetGraphModel";
@@ -65,6 +66,8 @@ const HomeAssetsGraph: FC<HomeAssetsGraphProps> = ({ groups, assets, sites, floo
     const [reloads, setReloads] = useState(0);
     const [menu, setMenu] = useState<{ x: number; y: number; uid: string } | null>(null);
     useAssetStates(states);
+    // changed from another tab
+    const changes = useChangesStore((s) => s.all);
 
     const groupsKey = groups.map((g) => g.id).join(",");
     // another asset, or one moved: the graphs are read again
@@ -88,7 +91,7 @@ const HomeAssetsGraph: FC<HomeAssetsGraphProps> = ({ groups, assets, sites, floo
             live = false;
         };
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [groupsKey, assetsKey, reloads, accessToken]);
+    }, [groupsKey, assetsKey, reloads, changes, accessToken]);
 
     const places = useMemo(() => placesOfAssets({ assets, sites, floors, spaces }), [assets, sites, floors, spaces]);
     const whole = useMemo(() => (graphs ? homeGraph(groups, graphs, places) : null), [groups, graphs, places]);

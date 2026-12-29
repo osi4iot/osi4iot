@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { AxiosError } from "axios";
 import { useAuthDispatch, useAuthState } from "../contexts/authContext";
+import { useChangesStore } from "../state/platformChanges";
 import { checkSessionOrg, SessionOrg } from "../state/sessionOrg";
 import { getAxiosInstance } from "./axiosIntance";
 import axiosErrorHandler from "./axiosErrorHandler";
@@ -13,6 +14,8 @@ export const useSessionOrganizations = (enabled = true) => {
     const [orgs, setOrgs] = useState<SessionOrg[] | null>(null);
     const [failed, setFailed] = useState(false);
     const [tries, setTries] = useState(0);
+    // an organization or an account made, renamed or deleted: they are read again
+    const changes = useChangesStore((s) => s.orgs);
 
     useEffect(() => {
         if (!enabled || !accessToken) return;
@@ -34,7 +37,7 @@ export const useSessionOrganizations = (enabled = true) => {
         return () => {
             live = false;
         };
-    }, [enabled, tries, accessToken, refreshToken, userName, authDispatch]);
+    }, [enabled, tries, changes, accessToken, refreshToken, userName, authDispatch]);
 
     const retry = useCallback(() => setTries((n) => n + 1), []);
     return { orgs, failed, retry };

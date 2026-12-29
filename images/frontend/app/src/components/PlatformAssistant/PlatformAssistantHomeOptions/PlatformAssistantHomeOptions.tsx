@@ -21,6 +21,7 @@ import HomeOptionsLoader from "../../Tools/HomeOptionsLoader";
 import IAssetS3Folder from "../TableColumns/assetS3FolderColumns";
 import WebGLErrorBoundary from "./WebGLErrorBoundary";
 import { reloadTable, TableName, usePersistentState, useTable, useTableQuery, useTablesPending } from "../../../state";
+import { useFreshSelection } from "../../../state/useFreshSelection";
 import { setUiValue } from "../../../state/uiStore";
 import { MAP_VIEW_KEY } from "../Geolocation/Map";
 import { Search } from "lucide-react";
@@ -375,16 +376,6 @@ const PlatformAssistantHomeOptions: FC<{}> = () => {
     const refreshDigitalTwins = useCallback(() => reloadTable("digitalTwins"), []);
     const refreshAssetS3Folders = useCallback(() => reloadTable("assetS3Folders"), []);
 
-    // El gemelo seleccionado es una copia de su fila tomada al elegirlo: al recargarse la tabla (por ejemplo tras
-    // editarlo: activar el chat, cambiar su idioma...) se sustituye por la fila nueva, para que el visor abierto
-    // lo vea sin refrescar el navegador
-    useEffect(() => {
-        if (!digitalTwinSelected) return;
-        const fresh = digitalTwinsTable.find((dt) => dt.id === digitalTwinSelected.id);
-        if (fresh && JSON.stringify(fresh) !== JSON.stringify(digitalTwinSelected)) setDigitalTwinSelected(fresh);
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [digitalTwinsTable]);
-
     // the page the Viewer was opened from: closed, it goes back to it
     const [viewerFrom, setViewerFrom] = usePersistentState("home.viewerFrom", PLATFORM_ASSISTANT_HOME_OPTIONS.GEOLOCATION);
     const openDigitalTwin3DViewer = useCallback((digitalTwinGltfData: IDigitalTwinGltfData) => {
@@ -630,6 +621,48 @@ const PlatformAssistantHomeOptions: FC<{}> = () => {
         setDigitalTwinGltfData(null);
         setOptionToShow(viewerFrom);
     };
+
+    // What is chosen here is kept when going to another layer: changed there, it is seen as it is now (the Viewer that is
+    // open, too); deleted, it is chosen no longer
+    const buildingsRead = useTableQuery("buildings").isSuccess;
+    const floorsRead = useTableQuery("floors").isSuccess;
+    const spacesRead = useTableQuery("spaces").isSuccess;
+    const groupsRead = useTableQuery("groupsViewable").isSuccess;
+    const assetsRead = useTableQuery("assets").isSuccess;
+    const digitalTwinsRead = useTableQuery("digitalTwins").isSuccess;
+    useFreshSelection(buildingSelected, setBuildingSelected, buildingsFiltered, buildingsRead, () => selectPlace(null, null));
+    useFreshSelection(floorSelected, setFloorSelected, floorsFiltered, floorsRead, () => {
+        setFloorSelected(null);
+        setSpaceSelected(null);
+    });
+    useFreshSelection(assetSelected, setAssetSelected, assetsOfOrg, assetsRead, () => {
+        // (that of the Viewer, with its digital twin)
+        if (digitalTwinGltfData) return;
+        setAssetSelected(null);
+        setAssetMarkerSelected(false);
+    });
+    useFreshSelection(digitalTwinSelected, setDigitalTwinSelected, digitalTwinsTable, digitalTwinsRead, () => {
+        setDigitalTwinSelected(null);
+        if (!digitalTwinGltfData) return;
+        toast.info("The digital twin that was open has been deleted");
+        setDigitalTwinGltfData(null);
+        setAssetSelected(null);
+        if (optionToShow === PLATFORM_ASSISTANT_HOME_OPTIONS.DIGITAL_TWINS) setOptionToShow(viewerFrom);
+    });
+    useEffect(() => {
+        if (spacesRead && spaceSelected !== null && !spacesTable.some((space) => space.id === spaceSelected)) setSpaceSelected(null);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [spacesRead, spacesTable]);
+    useEffect(() => {
+        if (groupsRead && groupId !== null && !groupsManagedTable.some((group) => group.id === groupId)) setGroupId(null);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [groupsRead, groupsManagedTable]);
+    useEffect(() => {
+        if (!digitalTwinSelected || assetS3FoldersTable.length === 0) return;
+        const current = assetS3FoldersTable.filter((folder) => folder.assetId === digitalTwinSelected.assetId && folder.isCurrent === "Yes");
+        if (JSON.stringify(current) !== JSON.stringify(assetS3Folders)) setAssetS3Folders(current);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [assetS3FoldersTable]);
 
 
 

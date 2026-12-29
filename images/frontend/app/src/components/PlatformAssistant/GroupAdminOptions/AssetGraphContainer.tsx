@@ -5,11 +5,12 @@
 // anyone changes the graph (NATS assetgraph.Group_<uid>). Stage G4a (§22): the whole width of the page, the forms in
 // the side panel, the + button of each row and the menu of the right button with what can be made in a node, and
 // several nodes chosen at once (Ctrl, Shift) to move or delete them.
-import { DragEvent, FC, MouseEvent as ReactMouseEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { DragEvent, FC, Fragment, MouseEvent as ReactMouseEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import styled from "styled-components";
 import { AxiosError } from "axios";
 import {
     Ban,
+    Check,
     ChevronDown,
     ChevronRight,
     ChevronsDownUp,
@@ -35,6 +36,7 @@ import { getAxiosInstance } from "../../../tools/axiosIntance";
 import { reloadTable, useTable } from "../../../state";
 import { toast } from "react-toastify";
 import { useNatsConnection } from "../DigitalTwin3DViewer/Utils/customHooks";
+import { copyText } from "../DigitalTwin3DViewer/Pipeline/CopyCodeButton";
 import { panelColors as c } from "../DigitalTwin3DViewer/AssistantPanel/controls";
 import {
     AssetGraph,
@@ -184,7 +186,7 @@ const AssetGraphContainer: FC = () => {
     const [error, setError] = useState<string | null>(null);
     const [notice, setNotice] = useState<string | null>(null);
     const [reloads, setReloads] = useState(0);
-    const [view, setView] = useState<GraphViewKind>("tree");
+    const [view, setView] = useState<GraphViewKind>("graph");
     const [query, setQuery] = useState("");
     const [kinds, setKinds] = useState<ReadonlySet<NodeKind>>(new Set(NODE_KINDS));
     // the root asset or folder shown alone (null: all of them)
@@ -1060,6 +1062,7 @@ const AssetGraphContainer: FC = () => {
                     ) : (
                         <NodeDetails
                             node={selected}
+                            groupUid={groupUid}
                             graph={graph}
                             place={selected.assetId === undefined ? "" : placeText(places.get(selected.assetId))}
                             parent={selected.parentUid ? (byUid.get(selected.parentUid) ?? null) : null}
@@ -1135,8 +1138,44 @@ const Credentials = styled.div`
     }
 `;
 
+// the whole name of a topic, as the devices write it, to copy it
+const TopicNames: FC<{ topicType: string; groupUid: string; topicUid: string }> = ({ topicType, groupUid, topicUid }) => {
+    const [copied, setCopied] = useState<string | null>(null);
+    const [failed, setFailed] = useState(false);
+    useEffect(() => {
+        if (copied === null) return;
+        const timer = setTimeout(() => setCopied(null), 1500);
+        return () => clearTimeout(timer);
+    }, [copied]);
+    const parts = [topicType, `Group_${groupUid}`, `Topic_${topicUid}`];
+    const copy = (protocolName: string, text: string) =>
+        copyText(text)
+            .then(() => (setFailed(false), setCopied(protocolName)))
+            .catch(() => setFailed(true));
+    return (
+        <>
+            {([["MQTT", "/"], ["NATS", "."]] as const).map(([protocolName, separator]) => {
+                const text = parts.join(separator);
+                return (
+                    <Fragment key={protocolName}>
+                        <dt>{protocolName}</dt>
+                        <dd style={{ display: "flex", alignItems: "flex-start", gap: 6 }}>
+                            <code style={{ flex: 1, wordBreak: "break-all", userSelect: "all" }}>{text}</code>
+                            <button type="button" aria-label={`Copy the ${protocolName} topic`} title={copied === protocolName ? "Copied" : "Copy"} onClick={() => void copy(protocolName, text)}>
+                                {copied === protocolName ? <Check size={12} /> : <Copy size={12} />}
+                            </button>
+                        </dd>
+                    </Fragment>
+                );
+            })}
+            {failed && <dd role="alert">It could not be copied: select it and copy it</dd>}
+        </>
+    );
+};
+
 const NodeDetails: FC<{
     node: GraphNode;
+    groupUid: string;
     // where an asset is: site, floor and space
     place: string;
     graph: AssetGraph;
@@ -1158,6 +1197,7 @@ const NodeDetails: FC<{
     onTwinSettings: () => void;
 }> = ({
     node,
+    groupUid,
     place,
     graph,
     parent,
@@ -1248,6 +1288,7 @@ const NodeDetails: FC<{
                             {node.topicType}
                             {node.topicRef ? ` · ${node.topicRef}` : ""}
                         </dd>
+                        {node.topicType && node.topicUid && groupUid && <TopicNames topicType={node.topicType} groupUid={groupUid} topicUid={node.topicUid} />}
                     </>
                 )}
                 {node.kind === "sensor" && (

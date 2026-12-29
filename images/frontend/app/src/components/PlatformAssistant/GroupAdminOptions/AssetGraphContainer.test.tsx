@@ -50,6 +50,13 @@ const giveName = (form: string, name: string, submit: string) => {
     fireEvent.click(screen.getByRole("button", { name: submit }));
 };
 
+// the page opens in its graph
+const openTree = () => {
+    const page = render(<AssetGraphContainer />);
+    fireEvent.click(screen.getByRole("button", { name: "Tree" }));
+    return page;
+};
+
 // the tree starts with its nodes closed
 const expandAll = async () => {
     await screen.findByText("Taxi company");
@@ -86,8 +93,30 @@ describe("Group admin → Assets management", () => {
         role = "Admin";
     });
 
-    it("shows the tree of the group and the details of a node", async () => {
+    it("opens in the graph", async () => {
         render(<AssetGraphContainer />);
+        expect((await screen.findByTestId("flow")).textContent).toContain("nd_company01");
+        expect(screen.getByRole("button", { name: "Graph" })).toHaveAttribute("aria-pressed", "true");
+        expect(screen.queryByRole("treeitem")).not.toBeInTheDocument();
+    });
+
+    it("copies the whole name of a topic, for MQTT and for NATS", async () => {
+        const writeText = vi.fn().mockResolvedValue(undefined);
+        Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+        Object.defineProperty(window, "isSecureContext", { value: true, configurable: true });
+        const topic = { nodeUid: "nd_topic0001", kind: "topic", name: "Speed", props: {}, parentUid: "nd_device001", position: 0, topicUid: "v5dmx6", topicType: "dev2pdb", topicRef: "dev2pdb_1" };
+        get.mockResolvedValue({ data: { ...graph, nodes: [...graph.nodes, topic] } });
+        openTree();
+        await expandAll();
+        fireEvent.click(screen.getByText("Speed"));
+        fireEvent.click(screen.getByRole("button", { name: "Copy the MQTT topic" }));
+        await waitFor(() => expect(writeText).toHaveBeenLastCalledWith("dev2pdb/Group_g7/Topic_v5dmx6"));
+        fireEvent.click(screen.getByRole("button", { name: "Copy the NATS topic" }));
+        await waitFor(() => expect(writeText).toHaveBeenLastCalledWith("dev2pdb.Group_g7.Topic_v5dmx6"));
+    });
+
+    it("shows the tree of the group and the details of a node", async () => {
+        openTree();
         await expandAll();
         expect(await screen.findByText("Taxi 0123")).toBeInTheDocument();
         expect(get).toHaveBeenCalledWith(expect.stringMatching(/\/admin_api\/asset_graph\/7$/), expect.anything());
@@ -100,7 +129,7 @@ describe("Group admin → Assets management", () => {
     it("starts closed, opens by hand and shows a node just made", async () => {
         const west = { nodeUid: "nd_west00001", kind: "folder", name: "West", props: {}, parentUid: "nd_north0001", position: 1 };
         post.mockResolvedValue({ data: { nodeUid: west.nodeUid, graph: { ...graph, nodes: [...graph.nodes, west] } } });
-        render(<AssetGraphContainer />);
+        openTree();
         const company = (await screen.findByText("Taxi company")).closest('[role="treeitem"]') as HTMLElement;
         expect(screen.getAllByRole("treeitem")).toHaveLength(1);
         expect(company).toHaveAttribute("aria-expanded", "false");
@@ -124,7 +153,7 @@ describe("Group admin → Assets management", () => {
             { nodeUid: "nd_south0001", kind: "folder", name: "South", props: {}, parentUid: "nd_other0001", position: 0 },
         ];
         get.mockResolvedValue({ data: { ...graph, nodes: [...graph.nodes, ...other] } });
-        render(<AssetGraphContainer />);
+        openTree();
         const arrow = () => screen.getAllByText("Taxi company")[0].closest('[role="treeitem"]')!.querySelector(".toggle")!;
         await screen.findByText("Taxi company");
         fireEvent.click(arrow(), { shiftKey: true });
@@ -166,7 +195,7 @@ describe("Group admin → Assets management", () => {
         const names = () => screen.getAllByRole("treeitem").map((r) => r.querySelector(".name")?.textContent);
 
         it("draws the site, floor and space of an asset in its folder; they are only opened and closed", async () => {
-            render(<AssetGraphContainer />);
+            openTree();
             await screen.findByText("Labs");
             fireEvent.click(screen.getByRole("button", { name: "Expand all" }));
             expect(names()).toEqual(["Labs", "Building C1", "Floor 0", "Space 29", "Shaking table", "Workshop"]);
@@ -185,7 +214,7 @@ describe("Group admin → Assets management", () => {
         });
 
         it("moves an asset to another folder and shows it in its place there; a place takes nothing", async () => {
-            render(<AssetGraphContainer />);
+            openTree();
             await screen.findByText("Labs");
             fireEvent.click(screen.getByRole("button", { name: "Expand all" }));
             const row = (name: string) => screen.getByText(name).closest('[role="treeitem"]') as HTMLElement;
@@ -206,7 +235,7 @@ describe("Group admin → Assets management", () => {
     });
 
     it("does the same with Shift in the graph view", async () => {
-        render(<AssetGraphContainer />);
+        openTree();
         await screen.findByText("Taxi company");
         fireEvent.click(screen.getByRole("button", { name: "Graph" }));
         fireEvent.click(await screen.findByRole("button", { name: "Open Taxi company" }), { shiftKey: true });
@@ -217,7 +246,7 @@ describe("Group admin → Assets management", () => {
 
     it("gives who is not an administrator a menu that only opens and closes", async () => {
         role = "Viewer";
-        render(<AssetGraphContainer />);
+        openTree();
         const company = (await screen.findByText("Taxi company")).closest('[role="treeitem"]')!;
         fireEvent.contextMenu(company);
         expect(screen.getAllByRole("menuitem").map((b) => b.textContent)).toEqual(["Expand all below", "Collapse all below"]);
@@ -234,7 +263,7 @@ describe("Group admin → Assets management", () => {
                 graph: { ...graph, nodes: [...graph.nodes, { nodeUid: "nd_south0001", kind: "folder", name: "South", props: {}, parentUid: "nd_company01", position: 1 }] },
             },
         });
-        render(<AssetGraphContainer />);
+        openTree();
         fireEvent.click(await screen.findByText("Taxi company"));
         fireEvent.click(screen.getByRole("button", { name: /^New folder/ }));
         giveName("New folder in Taxi company", "South", "Create");
@@ -244,7 +273,7 @@ describe("Group admin → Assets management", () => {
 
     it("creates a folder of the group, at the top", async () => {
         post.mockResolvedValue({ data: { nodeUid: "nd_course01", graph } });
-        render(<AssetGraphContainer />);
+        openTree();
         fireEvent.click(await screen.findByRole("button", { name: /New group folder/ }));
         giveName("New folder of the group", "Structures II", "Create");
         await waitFor(() =>
@@ -255,7 +284,7 @@ describe("Group admin → Assets management", () => {
     it("gives a device a password and shows it once; disables it", async () => {
         post.mockResolvedValue({ data: { username: "dev_dv1", password: "s3cret-pass" } });
         patch.mockResolvedValue({ data: graph });
-        render(<AssetGraphContainer />);
+        openTree();
         await expandAll();
         fireEvent.click(await screen.findByText("Taxi company · device"));
         expect(screen.getByText("dev_dv1")).toBeInTheDocument();
@@ -286,7 +315,7 @@ describe("Group admin → Assets management", () => {
         };
         get.mockResolvedValue({ data: withSensor });
         put.mockResolvedValue({ data: withSensor });
-        render(<AssetGraphContainer />);
+        openTree();
         await expandAll();
         fireEvent.click(await screen.findByText("Load"));
         const select = screen.getByLabelText("Asset the sensor measures") as HTMLSelectElement;
@@ -316,7 +345,7 @@ describe("Group admin → Assets management", () => {
                 ],
             },
         });
-        render(<AssetGraphContainer />);
+        openTree();
         await expandAll();
         await screen.findByText("Load");
         fireEvent.click(screen.getByRole("button", { name: "Graph" }));
@@ -342,7 +371,7 @@ describe("Group admin → Assets management", () => {
         get.mockResolvedValue({ data: { ...graph, nodes: [...graph.nodes, bus] } });
         const south = { nodeUid: "nd_south0001", kind: "folder", name: "South", props: {}, parentUid: null, position: 2 };
         post.mockResolvedValue({ data: { nodeUid: south.nodeUid, graph: { ...graph, nodes: [...graph.nodes, bus, south] } } });
-        render(<AssetGraphContainer />);
+        openTree();
         await expandAll();
         await screen.findByText("Taxi 0123");
         const roots = screen.getByLabelText("Root asset or folder") as HTMLSelectElement;
@@ -358,7 +387,7 @@ describe("Group admin → Assets management", () => {
     it("downloads a root asset with all it has", async () => {
         const withIds = { ...graph, nodes: graph.nodes.map((n) => (n.nodeUid === "nd_company01" ? { ...n, assetId: "42" } : n)) };
         get.mockResolvedValue({ data: withIds });
-        render(<AssetGraphContainer />);
+        openTree();
         await expandAll();
         fireEvent.click(screen.getByText("Taxi 0123"));
         expect(screen.queryByText("Download (.zip)")).toBeNull();
@@ -369,7 +398,7 @@ describe("Group admin → Assets management", () => {
 
     it("creates a device under an asset", async () => {
         post.mockResolvedValue({ data: { nodeUid: "nd_device002", graph } });
-        render(<AssetGraphContainer />);
+        openTree();
         await expandAll();
         fireEvent.click(await screen.findByText("Taxi 0123"));
         fireEvent.click(screen.getByRole("button", { name: /New device/ }));
@@ -381,7 +410,7 @@ describe("Group admin → Assets management", () => {
 
     it("offers in the menu of a row what can be made there", async () => {
         post.mockResolvedValue({ data: { nodeUid: "nd_device002", graph } });
-        render(<AssetGraphContainer />);
+        openTree();
         await screen.findByText("Taxi company");
         fireEvent.click(screen.getByRole("button", { name: "Make or do in Taxi company" }));
         const menu = screen.getByRole("menu", { name: "Taxi company" });
@@ -396,7 +425,7 @@ describe("Group admin → Assets management", () => {
 
     it("chooses several nodes and says what deleting them takes", async () => {
         del.mockResolvedValue({ data: graph });
-        render(<AssetGraphContainer />);
+        openTree();
         await expandAll();
         fireEvent.click(await screen.findByText("North"));
         fireEvent.click(screen.getByText("Taxi company · device"), { ctrlKey: true });
@@ -413,7 +442,7 @@ describe("Group admin → Assets management", () => {
 
     it("creates a subasset of an asset in the panel, without topic files", async () => {
         post.mockResolvedValue({ data: { message: "A new asset has been created", assetId: "9", nodeUid: "nd_taxi00002", digitalTwinId: null } });
-        render(<AssetGraphContainer />);
+        openTree();
         await screen.findByText("Taxi company");
         fireEvent.click(screen.getByRole("button", { name: "Make or do in Taxi company" }));
         fireEvent.click(screen.getByRole("menuitem", { name: /New subasset/ }));
@@ -436,7 +465,7 @@ describe("Group admin → Assets management", () => {
 
     it("creates a custom asset with an icon of the library or of a file", async () => {
         post.mockResolvedValue({ data: { message: "A new asset has been created", assetId: "9", nodeUid: "nd_crane0001", digitalTwinId: "4" } });
-        render(<AssetGraphContainer />);
+        openTree();
         await screen.findByText("Taxi company");
         fireEvent.click(screen.getByRole("button", { name: "New" }));
         fireEvent.click(screen.getByRole("menuitem", { name: /New asset/ }));
@@ -460,7 +489,7 @@ describe("Group admin → Assets management", () => {
         post.mockResolvedValue({ data: { message: "A new sensor has been created" } });
         const topic = { nodeUid: "nd_topic0001", kind: "topic", name: "Speed topic", props: {}, parentUid: "nd_device001", position: 0, topicUid: "tp1", topicType: "dev2pdb", topicRef: "dev2pdb_1" };
         get.mockResolvedValue({ data: { ...graph, nodes: [...graph.nodes.map((n) => (n.nodeUid === "nd_company01" ? { ...n, assetId: "42" } : n)), topic] } });
-        render(<AssetGraphContainer />);
+        openTree();
         await expandAll();
         await screen.findByText("Taxi company");
         fireEvent.click(await screen.findByRole("button", { name: "Make or do in Speed topic" }));
@@ -489,7 +518,7 @@ describe("Group admin → Assets management", () => {
 
     it("asks before a move takes away a digital twin with work in it", async () => {
         post.mockRejectedValueOnce({ response: { data: { message: "has a digital twin", twins: ["Taxi 0123"] } } }).mockResolvedValueOnce({ data: graph });
-        render(<AssetGraphContainer />);
+        openTree();
         await expandAll();
         await screen.findByText("Taxi 0123");
         const row = screen.getByText("Taxi 0123").closest('[role="treeitem"]') as HTMLElement;
@@ -512,7 +541,7 @@ describe("Group admin → Assets management", () => {
     it("opens the digital twin of an asset in the viewer", async () => {
         const withIds = { ...graph, nodes: graph.nodes.map((n) => (n.nodeUid === "nd_company01" ? { ...n, assetId: "42" } : n)) };
         get.mockResolvedValue({ data: withIds });
-        render(<AssetGraphContainer />);
+        openTree();
         fireEvent.click(await screen.findByText("Taxi company"));
         fireEvent.click(screen.getByRole("button", { name: /Open the digital twin/ }));
         expect(requestOpenTwin).toHaveBeenCalledWith("42", "1");
@@ -521,7 +550,7 @@ describe("Group admin → Assets management", () => {
 
     it("creates a topic of a device in the panel; the server gives its reference", async () => {
         post.mockResolvedValue({ data: { message: "The topic dev2pdb_1 has been created", nodeUid: "nd_topic0001", topicRef: "dev2pdb_1", graph } });
-        render(<AssetGraphContainer />);
+        openTree();
         await expandAll();
         await screen.findByText("Taxi company · device");
         fireEvent.click(screen.getByRole("button", { name: "Make or do in Taxi company · device" }));
@@ -545,7 +574,7 @@ describe("Group admin → Assets management", () => {
         const topic = { nodeUid: "nd_topic0001", kind: "topic", name: "Speed topic", props: {}, parentUid: "nd_device001", position: 0, topicUid: "tp1", topicType: "dev2pdb", topicRef: "dev2pdb_1" };
         get.mockResolvedValue({ data: { ...graph, nodes: [...graph.nodes, topic] } });
         patch.mockResolvedValue({ data: { newTopicUid: "tp2" } });
-        render(<AssetGraphContainer />);
+        openTree();
         await expandAll();
         await screen.findByText("Speed topic");
         fireEvent.click(screen.getByRole("button", { name: "Make or do in Speed topic" }));
@@ -571,7 +600,7 @@ describe("Group admin → Assets management", () => {
         };
         get.mockResolvedValue({ data: withSpeed });
         del.mockResolvedValue({ data: {} });
-        render(<AssetGraphContainer />);
+        openTree();
         await expandAll();
         await screen.findByText("Speed sensor");
         fireEvent.click(screen.getByRole("button", { name: "Make or do in Speed sensor" }));
@@ -584,7 +613,7 @@ describe("Group admin → Assets management", () => {
 
     it("lets a viewer look but not change", async () => {
         role = "Viewer";
-        render(<AssetGraphContainer />);
+        openTree();
         await expandAll();
         fireEvent.click(await screen.findByText("North"));
         expect(screen.queryByRole("button", { name: /Rename/ })).not.toBeInTheDocument();

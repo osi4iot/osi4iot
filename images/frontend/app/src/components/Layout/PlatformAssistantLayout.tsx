@@ -461,8 +461,8 @@ const PlatformAssistantLayout: FC<PlatformAssistantLayoutProps> = ({ layer: acti
             NAV_LAYERS.filter((layer) => isLayerVisible(layer, userRole)).map((layer) => {
                 const visible = groupAdmin ? layer : { ...layer, sections: layer.sections.filter((section) => !section.adminOnly) };
                 if (visible.key !== "home" || !hasOpenDigitalTwin) return visible;
-                const [group, geolocation, ...rest] = visible.sections;
-                return { ...visible, sections: [group, geolocation, DIGITAL_TWIN_SECTION, ...rest] };
+                const [group, geolocation, graph, ...rest] = visible.sections;
+                return { ...visible, sections: [group, geolocation, graph, DIGITAL_TWIN_SECTION, ...rest] };
             }),
         [userRole, hasOpenDigitalTwin, groupAdmin],
     );

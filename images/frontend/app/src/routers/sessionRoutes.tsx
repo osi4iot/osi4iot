@@ -1,6 +1,7 @@
 // Where signing in leads, and the pages that need the organization of the session (Home and Group admin)
 import { FC, ReactElement } from "react";
 import { Location, Navigate, useLocation } from "react-router";
+import { useChangesStore } from "../state/platformChanges";
 import { useSessionOrg, useSessionOrgStore } from "../state/sessionOrg";
 import { useSessionOrganizations } from "../tools/useSessionOrganizations";
 
@@ -18,9 +19,10 @@ export const AfterSignIn: FC<{ from?: Location }> = ({ from }) => {
 export const WithSessionOrg: FC<{ children: ReactElement }> = ({ children }) => {
     const location = useLocation();
     const org = useSessionOrg();
-    // the one kept in the browser may be of the user no longer: it is checked once
+    // the one kept in the browser may be of the user no longer: it is checked once, and when the organizations change
     const checked = useSessionOrgStore((s) => s.choices !== null);
-    useSessionOrganizations(!checked && org !== null);
+    const changed = useChangesStore((s) => s.orgs > 0);
+    useSessionOrganizations((!checked || changed) && org !== null);
     if (!org) return <Navigate to={SELECT_ORG_ROUTE} replace state={{ from: location }} />;
     return children;
 };

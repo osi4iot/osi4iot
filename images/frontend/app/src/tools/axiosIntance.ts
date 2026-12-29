@@ -1,5 +1,6 @@
 import axios, { AxiosInstance, AxiosResponse } from 'axios';
 import refreshTokenRequest from "./refreshTokenRequest";
+import { noteChange } from "../state/platformChanges";
 
 // El interceptor que renueva el token se registra una sola vez (antes se añadía uno nuevo en cada
 // petición y se iban acumulando). Usa siempre el refreshToken y el authDispatch más recientes.
@@ -42,6 +43,7 @@ export const getAxiosInstance = (refreshToken: string, authDispatch: any): Axios
     interceptorRegistered = true;
 
     axios.interceptors.response.use((response: AxiosResponse<any, any>) => {
+        noteChange(response.config?.method, response.config?.url);
         return response
     }, async (error: any) => {
         const config = error.config;

@@ -85,5 +85,8 @@ describe("menú lateral del asistente", () => {
         });
         renderAt("/platform_assistant", "home");
         expect(screen.getByRole("button", { name: "Digital twin · Wind turbine" })).toBeInTheDocument();
+        // first the asset is found, then its digital twin is seen
+        const home = [...screen.getByRole("navigation").querySelectorAll("li button")].map((b) => b.textContent).slice(0, 5);
+        expect(home).toEqual(["Select group", "Geolocation", "Assets graph", "Digital twin · Wind turbine", "Tutorial"]);
     });
 });
