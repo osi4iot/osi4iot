@@ -519,7 +519,7 @@ export const getAssetGraph = async (groupId: Id, rootAssetId: Id | null = null):
 				geolocationMode: row.geolocationMode ?? "static",
 				longitude: row.longitude ?? 0,
 				latitude: row.latitude ?? 0,
-				digitalTwinIds: (row.digitalTwinIds ?? []).map(Number),
+				digitalTwinIds: row.digitalTwinIds ?? [],
 				isSubasset: isSub,
 			});
 		}

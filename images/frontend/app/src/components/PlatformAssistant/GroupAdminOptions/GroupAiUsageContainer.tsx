@@ -212,7 +212,7 @@ const GroupAiUsageContainer: FC = () => {
     const groupIds = administered.map((g) => g.id).join(",");
 
     const load = useCallback(async () => {
-        const ids = groupIds ? groupIds.split(",").map(Number) : [];
+        const ids = groupIds ? groupIds.split(",") : [];
         const http = getAxiosInstance(refreshToken, authDispatch);
         const config = axiosAuth(accessToken);
         const results = await Promise.all(
