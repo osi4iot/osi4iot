@@ -22,9 +22,9 @@ The three classes are topics of a course: their assets are **conceptual** (witho
 folders of the group that make the course, and the students open them from the **Contents** view of the home page
 (docs/grafo_assets.md §18).
 
-**As the file of an asset**: `python3 build_assets.py` writes `assets/asset_<example>.zip` for each example, which makes
-its asset and its digital twin at once (Group admin › Assets management › *New asset* › *From file*). Run it again after
-rebuilding a `viewer_data.zip`. That of `taxi_fleet` also makes its six taxis, in the folders Electric and Hybrid.
+**As the file of an asset**: `asset_<example>.zip`, in the folder of each example, makes
+its asset and its digital twin at once (Group admin › Assets management › *New asset* › *From file*). `python3 build_assets.py`
+makes them again: run it after rebuilding a `viewer_data.zip`. That of `taxi_fleet` also makes its six taxis, in the folders Electric and Hybrid.
 
 `render_formulas.ts` draws LaTeX formulas as the platform's *Insert formula* does; the class builds use it.
-Build outputs (`out/`, `backups/`, `assets/`) are not kept in git.
+Build outputs (`out/`, `backups/`) are not kept in git.

@@ -1166,7 +1166,7 @@ hace la plantilla. Los SVG subidos se limpian (pueden llevar código).
 - **Un único .zip** con el asset raíz entero: `asset.json` (formato `osi4iot-asset`: el asset; su estructura de topics,
   sensores, dispositivos, carpetas y subassets, cada uno con su icono; lo que la base guarda de su gemelo; la lista de sus
   archivos) y `twin/<ruta>`. En lugar de los archivos del gemelo puede llevar un `viewer_data.zip`, que convierte el
-  navegador: así son los de los ejemplos (`digital_twin_examples/build_assets.py`).
+  navegador: así son los de los ejemplos (`digital_twin_examples/<ejemplo>/asset_<ejemplo>.zip`, que escribe `build_assets.py`).
 - *Download (.zip)* en el detalle de un asset raíz; *New asset → From file* (arriba del todo o en una carpeta), que
   rellena el formulario. admin_api (`components/assetFile`): `GET /asset_file`, `GET|POST /asset_file_part?path=`,
   `POST /asset_file_done`, y el campo `file` de `POST /asset/:groupId`. Se comprueba todo antes de crear nada.

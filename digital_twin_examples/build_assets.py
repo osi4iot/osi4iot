@@ -1,4 +1,4 @@
-"""Builds the files of the assets of the examples (docs/grafo_assets.md §26): one .zip per example in assets/, to make its
+"""Builds the files of the assets of the examples (docs/grafo_assets.md §26): one .zip per example, in its folder, to make its
 asset in a group with Group admin › Assets management › New asset › From file.
 
     python3 build_assets.py            # every example
@@ -21,7 +21,6 @@ import zipfile
 from datetime import datetime, timezone
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-OUT = os.path.join(HERE, "assets")
 
 # folder: (name of the asset, and its type, at most 40 characters; nature; description of its twin)
 EXAMPLES = {
@@ -100,6 +99,15 @@ SUBTREES = {
 }
 
 
+def unchanged(target, package, viewer_data):
+    """The file has this same content (it is kept in git: only its date would change)."""
+    if not os.path.exists(target):
+        return False
+    with zipfile.ZipFile(target) as z, open(viewer_data, "rb") as f:
+        before = json.loads(z.read("asset.json"))
+        return {**before, "created": ""} == {**package, "created": ""} and z.read("viewer_data.zip") == f.read()
+
+
 def build(name):
     folder = os.path.join(HERE, name)
     viewer_data = os.path.join(folder, "viewer_data.zip")
@@ -136,8 +144,10 @@ def build(name):
         },
         "files": [],
     }
-    os.makedirs(OUT, exist_ok=True)
-    target = os.path.join(OUT, f"asset_{name}.zip")
+    target = os.path.join(folder, f"asset_{name}.zip")
+    if unchanged(target, package, viewer_data):
+        print(f"{name}: as it was")
+        return
     with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("asset.json", json.dumps(package, indent=2, ensure_ascii=False))
         # already compressed: stored

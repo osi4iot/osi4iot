@@ -1,0 +1,9 @@
+Base map of the slide "Site"
+Account admin -> Maps -> new map, with these values:
+
+Name:      gran_canaria
+Area:      A box, by its coordinates
+Box:       -16.0, 27.6, -14.7, 28.5
+Last zoom: 14
+
+(Box: west, south, east, north, in degrees)

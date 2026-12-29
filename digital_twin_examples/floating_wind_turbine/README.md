@@ -37,7 +37,9 @@ with the weather measured.
   periods of the platform (surge 107 s, pitch 25 s, heave 17 s), that its weight is that of the water it displaces and that the loads
   of the finite element model balance.
 - `build.py`: `python3 build.py` runs the nodes and writes `viewer_config.json`, `pipeline.yml` and `viewer_data.zip`. Then
-  `python3 ../build_assets.py floating_wind_turbine` makes the file of its asset.
+  `python3 ../build_assets.py floating_wind_turbine` makes `asset_floating_wind_turbine.zip`, the file of its asset.
+- `map.txt`: the base map of the slide **Site**. The administrator of the account makes it once in **Account admin → Maps**; then it is
+  chosen in the settings of the map panel (**Base map**) and saved.
 
 ## Where the numbers come from
 

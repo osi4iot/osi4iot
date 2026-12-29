@@ -7,7 +7,7 @@ phones can take their place.
 
 ## Loading it
 
-With its file (`python3 ../build_assets.py`), **New asset → From file** in Group admin › Assets management makes the
+With its file (`asset_taxi_fleet.zip`), **New asset → From file** in Group admin › Assets management makes the
 company, its twin with this viewer data, the folders and the six taxis, with their icon: go to step 4. By hand:
 
 1. In the group, create the asset of the company (its position, the depot: about 39.4640, −0.3610) and its digital
