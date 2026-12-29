@@ -1022,3 +1022,7 @@ son de la cuenta, que concede a cada organización sus modelos, su límite de to
 CLI 2.0.114 (2026-12-29): pipelines 2.0.46 (el modelo de las bases de conocimiento se carga una sola vez, con menos memoria).
 Una plataforma nueva da a pipelines 1500 MB, o 2500 MB con GPU; en las instaladas, `osi4iot service resources
 pipelines=0.25CPU-2500Mb`. Las demás imágenes son las de la 2.0.113.
+
+CLI 2.0.115 (2026-12-29): admin_api 2.0.51 y frontend 2.0.74 (los botones "Open the digital twin" e "Its settings" de Assets
+management y la página AI usage de Group admin, que aún convertían los ids en números). Las demás imágenes son las de la
+2.0.114.
