@@ -537,7 +537,8 @@ peaks, up to a quarter of the CPUs of the smallest node where they may
 run. --cpu-limit sets that limit by hand. The databases have no limits.
 
 With its default size (0.25CPU-500Mb for most of them), a service
-reserves only what it really uses.
+reserves only what it really uses. That of pipelines is 0.25CPU-1500Mb,
+or 2500Mb when 'osi4iot init' finds a GPU for it.
 
 pipelines reserves half of both: an ONNX model on CUDA needs a few GB of
 memory when it warms up, so its limit has to be generous, and reserving

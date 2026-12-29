@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/osi4iot/osi4iot/utils/osi4iot/internals/resources"
 	"github.com/osi4iot/osi4iot/utils/osi4iot/internals/types"
 	"github.com/osi4iot/osi4iot/utils/osi4iot/internals/utils"
 )
@@ -99,7 +100,7 @@ var fixedAnswers = map[string]string{
 	"IOT_DATA_STORAGE_SVC_RESOURCES":        "0.25CPU-500Mb",
 	"ADMIN_DATA_STORAGE_SVC_RESOURCES":      "0.25CPU-500Mb",
 	"UI_SVC_RESOURCES":                      "0.25CPU-500Mb",
-	"PIPELINES_SVC_RESOURCES":               "0.25CPU-500Mb",
+	"PIPELINES_SVC_RESOURCES":               resources.PipelinesDefaultSize,
 	"DEFAULT_NUMBER_OF_PIPELINES_INSTANCES": "1",
 	"LOCAL_RESOURCE_UTILIZATION_PERCENTAGE": "100",
 }

@@ -99,7 +99,7 @@ func TestLocalPlatform(t *testing.T) {
 		"user":              pi.PlatformAdminSurname == "López" && pi.PlatformAdminPassword == "Test-pass-1",
 		"main organization": pi.MainOrganizationName == "Main Org" && pi.MainOrganizationAcronym == "MAIN_ORG",
 		"map":               pi.MinLongitude == -180 && pi.MaxLatitude == 80,
-		"resources":         pi.PipelinesSvcResources == "0.25CPU-500Mb" && pi.DefaultNumPipelinesInstances == 1,
+		"resources":         pi.PipelinesSvcResources == "0.25CPU-1500Mb" && pi.DefaultNumPipelinesInstances == 1,
 		"patroni":           pi.UsePatroniTool && pi.NumPatroniAdminNodes == 1 && pi.PostgresUser == "patroni_admin",
 		"defaults":          pi.TimescaleDataRetentionInterval == "7 days" && pi.AccessTokenLifetime == 604800 && pi.DomainCertsType == noCerts,
 		"bucket":            pi.S3BucketName == "osi-demo" && pi.NATSBackupS3Prefix == "s3://osi-demo/backups/nats_streams",

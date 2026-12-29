@@ -87,6 +87,33 @@ func ManagedServices(pd *pt.PlatformData) []string {
 	return append(list, "haproxy_patroni", "traefik")
 }
 
+// PipelinesDefaultSize is the size of pipelines in a new platform, and
+// PipelinesGPUMemory its memory when it uses a GPU (see
+// GivePipelinesGPUMemory). They hold the embedding model of the
+// knowledge bases, which pipelines loads when a group enables its own.
+// Measured, the model alone: on the CPU 550 MB, and 900 MB while it indexes
+// a long document; on CUDA, 1.35 GB while it is loaded (its float32
+// version, which goes through the container's memory to the GPU). With
+// 500 MB the container was killed, again and again, as it started.
+const (
+	PipelinesDefaultSize   = "0.25CPU-" + pipelinesDefaultMemory
+	PipelinesGPUMemory     = "2500Mb"
+	pipelinesDefaultMemory = "1500Mb"
+)
+
+// GivePipelinesGPUMemory gives pipelines the memory it needs with a GPU
+// if it still has the default one, and says whether it changed it.
+func GivePipelinesGPUMemory(pd *pt.PlatformData) bool {
+	for i := range pd.PlatformInfo.ServicesData {
+		svc := &pd.PlatformInfo.ServicesData[i]
+		if svc.ServiceName == "pipelines" && svc.Memory == pipelinesDefaultMemory {
+			svc.Memory = PipelinesGPUMemory
+			return true
+		}
+	}
+	return false
+}
+
 // pipelinesReservationPercent is how much of its configured CPU and
 // memory pipelines reserves. The configured values are the LIMITS, the
 // hard cgroup cap: an ONNX model on CUDA needs a few GB of host memory

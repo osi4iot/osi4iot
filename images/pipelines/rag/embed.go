@@ -51,8 +51,9 @@ func modelFilesFor(provider string) []string {
 //
 // Once loaded, the model stays loaded for the life of the process: a
 // knowledge base's searches must not wait for it (on CUDA, loading takes
-// seconds of CPU). What it keeps is the model (about 220 MB of memory on
-// CPU with the int8 model) and, on CUDA, its GPU memory.
+// seconds of CPU). What it keeps is the model (about 430 MB of memory, on
+// CPU and on CUDA) and, on CUDA, its GPU memory. Loading the float32 model
+// on CUDA takes 1.35 GB for a moment.
 type Embedder struct {
 	calls    chan embedCall
 	provider string
@@ -143,16 +144,12 @@ func (e *Embedder) run(modelPath, tokenizerPath string, ready chan<- error) {
 	}
 	defer tk.Close()
 
-	inputs, outputs, err := ort.GetInputOutputInfo(modelPath)
+	inputNames, outputNames, err := onnxNames(modelPath)
 	if err != nil {
 		ready <- fmt.Errorf("error reading %s: %w", modelPath, err)
 		return
 	}
-	inputNames := make([]string, len(inputs))
-	for i, in := range inputs {
-		inputNames[i] = in.Name
-	}
-	outputName := outputs[0].Name // last_hidden_state
+	outputName := outputNames[0] // last_hidden_state
 
 	// The provider's options (CUDA with the MlModel nodes' settings),
 	// without the CPU memory arena or the memory pattern (see Embedder).
@@ -186,6 +183,7 @@ func (e *Embedder) run(modelPath, tokenizerPath string, ready chan<- error) {
 		return
 	}
 	defer session.Destroy()
+	releaseFreedMemory() // what loading it took: on CUDA, the weights
 	ready <- nil
 
 	for call := range e.calls {

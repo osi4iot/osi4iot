@@ -19,6 +19,7 @@ import (
 	"github.com/docker/docker/errdefs"
 	"github.com/osi4iot/osi4iot/utils/osi4iot/internals/configs"
 	"github.com/osi4iot/osi4iot/utils/osi4iot/internals/networks"
+	"github.com/osi4iot/osi4iot/utils/osi4iot/internals/resources"
 	"github.com/osi4iot/osi4iot/utils/osi4iot/internals/secrets"
 	"github.com/osi4iot/osi4iot/utils/osi4iot/internals/services"
 	pt "github.com/osi4iot/osi4iot/utils/osi4iot/internals/types"
@@ -72,6 +73,11 @@ func InitPlatform(pd *pt.PlatformData, excluded ...string) error {
 	err = updateNodesData(dc, &pd.PlatformInfo.NodesData)
 	if err != nil {
 		return fmt.Errorf("error: updating nodes data %s", err.Error())
+	}
+	// The GPUs are known only now (addNodesLabels). SwarmInitiationInfo
+	// writes it in the state file.
+	if services.PipelinesGPUSpecFor(pd, resources.GetNodeRoleNumMap(pd)).UsesGPU && resources.GivePipelinesGPUMemory(pd) {
+		fmt.Printf("pipelines uses a GPU: its memory is %s\n", resources.PipelinesGPUMemory)
 	}
 	err = RunSwarm(dc, pd)
 	if err != nil {
