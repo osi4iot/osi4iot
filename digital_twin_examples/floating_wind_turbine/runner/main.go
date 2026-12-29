@@ -45,7 +45,8 @@ var FEM = new Proxy({}, { get: (t, k) => k === "SaveToSlide"
 	? (x, o) => { SAVED = { export: x, options: o }; return { saved: true, version: "local" }; }
 	: REAL_FEM[k] });
 // three days from midnight: a wind of 9 to 13 m/s that turns through the north, and waves of 1.7 to 2.7 m
-var HTTP = { Get: (url) => {
+var HTTP = { GetWithProviderKey: (provider, url) => {
+	if (provider !== "openmeteo") throw new Error("provider " + provider);
 	ASKED.push(url);
 	if (!ONLINE) return null;
 	const t0 = Math.floor(Date.now() / 86400000) * 86400, time = [], h = [];

@@ -349,13 +349,14 @@ nodes:
       // Asks Open-Meteo for the wind and the waves of three days, each every 30 min (one of them per message), keeps them in
       // the twin's store, and with the weather of now calculates how the platform answers it (common.js: some ms), for the
       // nodes "Motion" and "Virtual sensors". Output 1: the forecast, for the slide site; output 2: its worst, for the alarms.
+      // With the key of Open-Meteo of the organization (Organization admin > Data providers), its commercial service.
       // The place: off the east coast of Gran Canaria.
       const LAT = 28.0599, LON = -15.3323;
       const EVERY = 1800;
       const PLACE = "latitude=" + LAT + "&longitude=" + LON + "&timeformat=unixtime&forecast_days=3&cell_selection=sea&hourly=";
 
       function fetchWind(http) {
-          const a = http.Get("https://api.open-meteo.com/v1/forecast?" + PLACE + "wind_speed_80m,wind_speed_120m,wind_direction_80m&wind_speed_unit=ms");
+          const a = http.GetWithProviderKey("openmeteo", "https://api.open-meteo.com/v1/forecast?" + PLACE + "wind_speed_80m,wind_speed_120m,wind_direction_80m&wind_speed_unit=ms");
           const h = a && a.hourly;
           if (!h || !h.time) return null;
           // at the hub, 90 m
@@ -366,7 +367,7 @@ nodes:
           return { time: h.time.slice(), wind: wind, windDir: h.wind_direction_80m.slice() };
       }
       function fetchWaves(http) {
-          const a = http.Get("https://marine-api.open-meteo.com/v1/marine?" + PLACE + "wave_height,wave_direction,wave_period");
+          const a = http.GetWithProviderKey("openmeteo", "https://marine-api.open-meteo.com/v1/marine?" + PLACE + "wave_height,wave_direction,wave_period");
           const h = a && a.hourly;
           if (!h || !h.time) return null;
           // its models give the mean period here, not that of the peak: about 1.2 times longer in a developed sea

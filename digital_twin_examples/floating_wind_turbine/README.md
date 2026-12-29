@@ -47,6 +47,7 @@ with the weather measured.
   OC4*, NREL/TP-5000-60601, 2014.
 - Turbine: J. Jonkman et al., *Definition of a 5-MW Reference Wind Turbine for Offshore System Development*,
   NREL/TP-500-38060, 2009. The thrust above the rated wind is approximate.
-- Wind and waves: [Open-Meteo](https://open-meteo.com) (CC BY 4.0), without a key.
+- Wind and waves: [Open-Meteo](https://open-meteo.com) (CC BY 4.0). Without a key, only for non-commercial use; with the key of the
+  organization in **Organization admin → Data providers**, everything in the twin uses its commercial service.
 
 A linear, simplified model to see and to understand how such a turbine works, not to certify one: its limits are in the slide **About**.
