@@ -27,25 +27,27 @@ func (a *Admin) PostLlmUsage(ctx context.Context, records []llmusage.Record) ([]
 	if err := json.Unmarshal(body, &answer); err != nil {
 		return nil, fmt.Errorf("unexpected answer of admin_api: %w", err)
 	}
-	// the groups that reached their monthly token limit (blocked) and the thresholds crossed
+	// the organizations and groups that reached their monthly token limit (blocked) and the thresholds crossed
+	llmusage.UpdateOrgs(answer.Orgs)
 	llmusage.UpdateGroups(answer.Groups, records)
 	return answer.Orgs, nil
 }
 
-// GetLlmBlockedGroups are the groups that reached their monthly token limit (GET /llm_usage_blocked_groups).
-func (a *Admin) GetLlmBlockedGroups(ctx context.Context) ([]string, error) {
+// GetLlmBlocked are the organizations and groups that reached their monthly token limit (GET /llm_usage_blocked).
+func (a *Admin) GetLlmBlocked(ctx context.Context) (orgs []string, groups []string, err error) {
 	a.mutex.RLock()
 	token := a.accessToken
 	a.mutex.RUnlock()
-	body, err := utils.HttpGetWithJwt(ctx, fmt.Sprintf("%s/llm_usage_blocked_groups", a.baseUrl), token)
+	body, err := utils.HttpGetWithJwt(ctx, fmt.Sprintf("%s/llm_usage_blocked", a.baseUrl), token)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	var answer struct {
+		Orgs   []string `json:"orgs"`
 		Groups []string `json:"groups"`
 	}
 	if err := json.Unmarshal(body, &answer); err != nil {
-		return nil, fmt.Errorf("unexpected answer of admin_api: %w", err)
+		return nil, nil, fmt.Errorf("unexpected answer of admin_api: %w", err)
 	}
-	return answer.Groups, nil
+	return answer.Orgs, answer.Groups, nil
 }

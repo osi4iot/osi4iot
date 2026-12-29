@@ -17,13 +17,7 @@ import SelectGlobalUsers from "./SelectGlobalUsers";
 import { ACCOUNT_CHOSEN, accountOffered, customerAccounts } from "../AccountAdminOptions/accountModel";
 import { IBuilding } from "../TableColumns/buildingsColumns";
 import { IOrgInputData } from "./OrgContainer";
-import {
-    LLM_PROVIDER_DEFAULT_URLS,
-    LLM_PROVIDER_TYPE_OPTIONS,
-    isDefaultLlmProviderUrl,
-    parseAllowedModels,
-} from "../Utils/llmProviders";
-import LlmAllowedModelsPicker from "./LlmAllowedModelsPicker";
+import OrgProvidersFields, { orgProvidersInput, orgProvidersOf, orgProvidersSchema, OrgProvidersValues } from "./OrgProvidersFields";
 import { getAxiosInstance } from "../../../tools/axiosIntance";
 import axiosErrorHandler from "../../../tools/axiosErrorHandler";
 import { AxiosResponse, AxiosError } from "axios";
@@ -93,19 +87,10 @@ const CreateOrganization: FC<CreateOrganizationProps> = ({
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [selectedUsersArray, setSelectedUsersArray] = useState<ISelectGlobalUser[]>([]);
     const { accessToken, refreshToken } = useAuthState();
-    const [llmEnabled, setLlmEnabled] = useState(false);
     const [telegramEnabled, setTelegramEnabled] = useState(false);
     const authDispatch = useAuthDispatch();
     const orgsDispatch = useOrgsDispatch();
-    // The form's values: the organization data plus the LLM provider
-    // fields, typed here so the form does not depend on IOrgInputData
-    // declaring them.
-    const initialOrgData: IOrgInputData & {
-        llmProviderType?: string;
-        llmProviderUrl?: string;
-        llmProviderApiKey?: string;
-        llmAllowedModelsText?: string;
-    } = { ...orgInputData };
+    const initialOrgData: IOrgInputData & OrgProvidersValues = { ...orgInputData, ...orgProvidersOf(orgInputData) };
     // (unless its sites were already chosen, none of them included)
     if (!initialOrgData.buildingIds) {
         initialOrgData.accountId ??= accountOffered(accounts, accountChosen);
@@ -135,14 +120,7 @@ const CreateOrganization: FC<CreateOrganizationProps> = ({
         name: Yup.string().max(190, "The maximum number of characters allowed is 190").required("Required"),
         acronym: Yup.string().max(20, "The maximum number of characters allowed is 20").required("Required"),
         accountId: Yup.string().required("Choose its account"),
-        llmProviderUrl: Yup.string().when("llmEnabled", {
-            is: true,
-            then: (schema) => schema.url("Enter a valid url").required("Required"),
-        }),
-        llmProviderApiKey: Yup.string().when("llmEnabled", {
-            is: true,
-            then: (schema) => schema.required("Required"),
-        }),
+        ...orgProvidersSchema,
         telegramBotToken: Yup.string().when("telegramEnabled", {
             is: true,
             then: (schema) => schema.required("Required"),
@@ -180,13 +158,11 @@ const CreateOrganization: FC<CreateOrganizationProps> = ({
             .min(1, "Must be at least one org amdin"),
     });
 
-    const onSubmit = (values: {}, actions: any) => {
+    const onSubmit = (values: IOrgInputData & OrgProvidersValues) => {
         const url = `${protocol}://${domainName}/admin_api/organization`;
         const config = axiosAuth(accessToken);
 
-        // The allowed models are edited as text, one id per line.
-        const { llmAllowedModelsText, ...orgData } = values as any;
-        orgData.llmAllowedModels = parseAllowedModels(llmAllowedModelsText);
+        const orgData = { ...values, ...orgProvidersInput(values) };
 
         setIsSubmitting(true);
         getAxiosInstance(refreshToken, authDispatch)
@@ -230,19 +206,6 @@ const CreateOrganization: FC<CreateOrganizationProps> = ({
         setShowCreateOrg(false);
     };
 
-    // A new provider type brings its usual URL, unless one was typed.
-    const onLlmProviderTypeChange = (e: { value: string }, formik: any) => {
-        formik.setFieldValue("llmProviderType", e.value);
-        if (isDefaultLlmProviderUrl(formik.values.llmProviderUrl)) {
-            formik.setFieldValue("llmProviderUrl", LLM_PROVIDER_DEFAULT_URLS[e.value] || "");
-        }
-    };
-
-    const onEnableLLMChange = (e: { value: boolean }, formik: any) => {
-        setLlmEnabled(e.value);
-        formik.setFieldValue("llmEnabled", e.value);
-    };
-
     const onEnableGpuUsageChange = (e: { value: boolean }, formik: any) => {
         formik.setFieldValue("gpuUsageEnabled", e.value);
     };
@@ -275,6 +238,9 @@ const CreateOrganization: FC<CreateOrganizationProps> = ({
                                                 void formik.setFieldValue("accountId", e.value);
                                                 void formik.setFieldValue("buildingIds", first === null ? [] : [first]);
                                                 void formik.setFieldValue("buildingId", first);
+                                                // and its providers
+                                                void formik.setFieldValue("llmModels", []);
+                                                void formik.setFieldValue("geoProviders", []);
                                             }}
                                         />
                                         <FormikControl control="input" label="Org name" name="name" type="text" />
@@ -338,56 +304,7 @@ const CreateOrganization: FC<CreateOrganizationProps> = ({
                                             )}
                                         </DataContainer>
                                         </FormSection>
-                                        <FormSection title="Large language model (LLM)">
-                                        <DataContainer>
-                                            <FormikControl
-                                                control="select"
-                                                label="Enable LLM"
-                                                name="llmEnabled"
-                                                options={enableDisableOptions}
-                                                type="text"
-                                                onChange={(e) => onEnableLLMChange(e, formik)}
-                                            />
-                                            {llmEnabled && (
-                                                <>
-                                                    <FormikControl
-                                                        control="select"
-                                                        label="LLM provider type"
-                                                        name="llmProviderType"
-                                                        options={LLM_PROVIDER_TYPE_OPTIONS}
-                                                        type="text"
-                                                        onChange={(e) => onLlmProviderTypeChange(e, formik)}
-                                                    />
-                                                    <FormikControl
-                                                        control="input"
-                                                        label="LLM provider url"
-                                                        name="llmProviderUrl"
-                                                        type="text"
-                                                    />
-                                                    <FormikControl
-                                                        control="input"
-                                                        label="LLM provider api key"
-                                                        name="llmProviderApiKey"
-                                                        type="password"
-                                                        autocomplete="off"
-                                                    />
-                                                    <FormikControl
-                                                        control="textarea"
-                                                        label="Allowed models (one id per line; empty: all the provider offers)"
-                                                        name="llmAllowedModelsText"
-                                                        type="text"
-                                                    />
-                                                    <LlmAllowedModelsPicker
-                                                        providerType={formik.values.llmProviderType || ""}
-                                                        providerUrl={formik.values.llmProviderUrl || ""}
-                                                        apiKey={formik.values.llmProviderApiKey || ""}
-                                                        value={formik.values.llmAllowedModelsText || ""}
-                                                        onChange={(text) => formik.setFieldValue("llmAllowedModelsText", text)}
-                                                    />
-                                                </>
-                                            )}
-                                        </DataContainer>
-                                        </FormSection>
+                                        <OrgProvidersFields accountId={formik.values.accountId ?? null} values={formik.values} setValue={(name, value) => void formik.setFieldValue(name, value)} />
                                         <FormikControl
                                             control="inputArray"
                                             label="Organization admins"

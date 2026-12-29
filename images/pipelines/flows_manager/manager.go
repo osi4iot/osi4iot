@@ -430,43 +430,9 @@ func (fm *FlowsManager) GetOrgLlmEnabled(orgId string) bool {
 	return org.LlmEnabled
 }
 
-func (fm *FlowsManager) GetOrgLlmProviderApiKey(orgId string) string {
-	org := fm.GetOrg(orgId)
-	if org == nil {
-		fm.log.Error("Org with ID %s not found", orgId)
-		return ""
-	}
-	return org.LlmProviderApiKey
-}
-
-func (fm *FlowsManager) GetOrgLlmProviderUrl(orgId string) string {
-	org := fm.GetOrg(orgId)
-	if org == nil {
-		fm.log.Error("Org with ID %s not found", orgId)
-		return ""
-	}
-	return org.LlmProviderUrl
-}
-
-// GetOrgLlmProviderType is the API of the organization's LLM provider:
-// "openai" (any OpenAI-compatible API: OpenAI, OpenRouter, Groq...),
-// "anthropic", "google", "ollama", "azure", "deepseek" or "bedrock".
-func (fm *FlowsManager) GetOrgLlmProviderType(orgId string) string {
-	org := fm.GetOrg(orgId)
-	if org == nil || org.LlmProviderType == "" {
-		return "openai"
-	}
-	return org.LlmProviderType
-}
-
-// GetOrgLlmAllowedModels are the models the organization's AI nodes may
-// use; empty: any the provider offers.
-func (fm *FlowsManager) GetOrgLlmAllowedModels(orgId string) []string {
-	org := fm.GetOrg(orgId)
-	if org == nil {
-		return nil
-	}
-	return org.LlmAllowedModels
+// GetOrgLlmModels are the models that its account grants to an organization.
+func (fm *FlowsManager) GetOrgLlmModels(orgId string) []common.LlmModel {
+	return fm.GetOrg(orgId).LlmModels()
 }
 
 func (fm *FlowsManager) GetGroupLlmEnabled(groupId string) bool {

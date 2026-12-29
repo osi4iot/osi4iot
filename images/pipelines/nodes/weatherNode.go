@@ -147,7 +147,7 @@ func (n *WeatherNode) key(ctx context.Context, provider string, required bool) (
 		return "", err
 	}
 	if key == "" && required {
-		return "", fmt.Errorf("the organization has no key of %s: its administrator adds it in Organization admin › Data providers", provider)
+		return "", fmt.Errorf("the organization has no key of %s: the administrator of its account writes it in Account admin › Providers and lets the organization use it", provider)
 	}
 	return key, nil
 }

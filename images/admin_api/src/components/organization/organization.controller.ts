@@ -29,7 +29,9 @@ import {
 	getOrganizationsWithIdsArray,
 	getOrganizationsFullInfo,
 	getOrganizationFullInfoByProp,
+	withLlmProviders,
 } from "./organizationDAL";
+import { foreignGrant } from "../provider/llmProvider";
 import { encrypt } from "../../utils/encryptAndDecrypt/encryptAndDecrypt";
 import CreateUserDto from "../user/interfaces/User.dto";
 import {
@@ -161,7 +163,7 @@ class OrganizationController implements IController {
 		this.router
 			.get(`${this.path}s/full_info/`, superAdminAuth, this.getOrganizationsFullInfo)
 			.get(`${this.path}_full_info/:propName/:propValue`, superAdminAuth, this.getOrganizationFullInfoByProp)
-			.get(`${this.path}/:propName/:propValue`, orgByPropAccountAdminAuth, this.getOrganizationFullInfoByProp)
+			.get(`${this.path}/:propName/:propValue`, orgByPropAccountAdminAuth, this.getOrganizationByProp)
 			.patch(
 				`${this.path}/:propName/:propValue`,
 				orgByPropAccountAdminAuth,
@@ -202,7 +204,7 @@ class OrganizationController implements IController {
 
 	private getOrganizationsFullInfo = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
 		try {
-			const organizations = await getOrganizationsFullInfo();
+			const organizations = await withLlmProviders(await getOrganizationsFullInfo());
 			res.status(200).send(organizations);
 		} catch (error) {
 			next(error);
@@ -214,6 +216,19 @@ class OrganizationController implements IController {
 			const { propName, propValue } = req.params;
 			if (!this.isValidOrganizationPropName(propName)) throw new InvalidPropNameExeception(req, res, propName);
 			const organization = await getOrganizationFullInfoByProp(propName, propValue);
+			if (!organization) throw new ItemNotFoundException(req, res, "The organization", propName, propValue);
+			res.status(200).send((await withLlmProviders([organization]))[0]);
+		} catch (error) {
+			next(error);
+		}
+	};
+
+	// (without its secrets)
+	private getOrganizationByProp = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+		try {
+			const { propName, propValue } = req.params;
+			if (!this.isValidOrganizationPropName(propName)) throw new InvalidPropNameExeception(req, res, propName);
+			const organization = await getOrganizationByProp(propName, propValue);
 			if (!organization) throw new ItemNotFoundException(req, res, "The organization", propName, propValue);
 			res.status(200).send(organization);
 		} catch (error) {
@@ -347,6 +362,9 @@ class OrganizationController implements IController {
 			if (await isMainAccount(accountId)) {
 				throw new HttpException(req, res, 400, "The main account of the platform only has its main organization");
 			}
+			if (await foreignGrant(accountId, organizationData.llmModels)) {
+				throw new HttpException(req, res, 400, "The account has no such LLM provider");
+			}
 			if (!req.user.isPlatformAdmin) this.withoutPlatformSettings(organizationData);
 			if (await exitsOrganizationWithName(organizationData.name, accountId)) {
 				throw new AlreadyExistingItemException(req, res, "An", "Organization", ["name"], [organizationData.name]);
@@ -384,12 +402,8 @@ class OrganizationController implements IController {
 		delete data.femPool;
 	};
 
-	// Its keys, sites, administrators, and its default group, with the mobile asset if it has a site
+	// Its secrets, sites, administrators, and its default group, with the mobile asset if it has a site
 	private completeNewOrganization = async (orgId: Id, organizationData: CreateOrganizationDto, creator: IUser): Promise<void> => {
-		if (organizationData.llmEnabled && organizationData.llmProviderApiKey !== "") {
-			const hashedLlmProviderApiKey = encrypt(organizationData.llmProviderApiKey);
-			organizationData.hashedLlmProviderApiKey = hashedLlmProviderApiKey;
-		}
 		if (organizationData.telegramEnabled && organizationData.telegramBotToken !== "") {
 			const hashedTelegramBotToken = encrypt(organizationData.telegramBotToken);
 			organizationData.hashedTelegramBotToken = hashedTelegramBotToken;
@@ -742,17 +756,11 @@ class OrganizationController implements IController {
 			if (orgDataToUpdate.buildingId && (await accountOfBuilding(orgDataToUpdate.buildingId)) !== oldOrganizationData.accountId) {
 				throw new HttpException(req, res, 400, "There is no building with the indicated buildingId");
 			}
+			if (await foreignGrant(oldOrganizationData.accountId, orgDataToUpdate.llmModels)) {
+				throw new HttpException(req, res, 400, "The account has no such LLM provider");
+			}
 			if (!req.user.isPlatformAdmin) this.withoutPlatformSettings(orgDataToUpdate, oldOrganizationData);
 			const newOrganizationData = { ...oldOrganizationData, ...orgDataToUpdate, role: oldOrganizationData.role };
-			if (orgDataToUpdate.llmEnabled) {
-				if (orgDataToUpdate.changeLlmProviderApiKey) {
-					const hashedLlmProviderApiKey = encrypt(orgDataToUpdate.llmProviderApiKey);
-					newOrganizationData.hashedLlmProviderApiKey = hashedLlmProviderApiKey;
-				} else {
-					newOrganizationData.hashedLlmProviderApiKey = oldOrganizationData.hashedLlmProviderApiKey;
-				}
-			}
-
 			if (orgDataToUpdate.telegramEnabled) {
 				if (orgDataToUpdate.changeTelegramSettings) {
 					const hashedTelegramBotToken = encrypt(orgDataToUpdate.telegramBotToken);

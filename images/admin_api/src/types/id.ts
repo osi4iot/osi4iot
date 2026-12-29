@@ -23,6 +23,7 @@ const ID_PARAMS = [
 	"groupId",
 	"mlModelId",
 	"orgId",
+	"providerId",
 	"refreshTokenId",
 	"spaceId",
 	"topicId",

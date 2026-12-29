@@ -471,13 +471,16 @@ extractor está ahora en `images/pipelines/basemaps`.
 Decisiones del usuario (2026-12-22): GRIB2 con ecCodes por CGO en pipelines (§14); el orden de la M3: primero las
 claves y AEMET, luego la interpolación de los sensores propios, el radar en teselas, GRIB2 y ERA5.
 
-- **Claves** (`admin_api/src/components/geoProviderKey/`): tabla `platform.geo_provider_key (org_id, provider,
-  encrypted_key, key_end, updated_by, updated_at)` con su `ensure…` en cada réplica; proveedores `aemet`, `openmeteo`,
-  `meteofrance`, `cds`; cifradas con AES-256-GCM y el contexto `org:<id>:geo:<provider>`;
-  `GET /geo_provider_keys/:orgId`, `PUT`/`DELETE /geo_provider_key/:orgId/:provider` (Admin de la organización) y
-  `GET /geo_provider_key_secret/:orgId/:provider` (cuenta de servicio, el valor cifrado). Frontend: **Organization admin
-  › Data providers**. pipelines: `GetGeoProviderKey` del manager, descifrada y guardada 5 minutos en memoria.
-- **Open-Meteo con clave**: con la clave `openmeteo` de la organización, el nodo usa `customer-api.open-meteo.com`. Los
+- **Claves** (`admin_api/src/components/provider/geoProviderKey.ts`; desde el 2026-12-29 son **de la cuenta**, que las
+  paga: `docs/arquitectura_cuentas.md` §15): tabla `platform.geo_provider_key (account_id, provider, encrypted_key,
+  key_end, updated_by, updated_at)`; proveedores `aemet`, `openmeteo`, `meteofrance`, `cds`; cifradas con AES-256-GCM y
+  el contexto `account:<id>:geo:<provider>`; `GET /account/:accountId/geo_provider_keys`, `PUT`/`DELETE
+  /account/:accountId/geo_provider_key/:provider` (administrador de la cuenta) y `GET
+  /geo_provider_key_secret/:orgId/:provider` (cuenta de servicio, el valor cifrado, solo si la organización puede usarla:
+  `org.geo_providers`). Frontend: **Account admin › Providers** y el formulario de la organización; la organización lo ve
+  en **Organization admin › Models and data**. pipelines: `GetGeoProviderKey` del manager, descifrada y guardada 5
+  minutos en memoria.
+- **Open-Meteo con clave**: con la clave `openmeteo` de la cuenta, si la organización puede usarla, el nodo usa `customer-api.open-meteo.com`. Los
   nodos Function piden con ella con `http.GetWithProviderKey("openmeteo", url)` (`function_library/provider_key.go`): el
   script no ve la clave, que solo va por https a los servidores `*.open-meteo.com`; sin clave, el servicio gratuito. Los
   errores de red se escriben sin la dirección, que lleva la clave.

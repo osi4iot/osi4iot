@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"pipelines/common"
+	"reflect"
 
 	"github.com/nats-io/nats.go/jetstream"
 )
@@ -51,8 +52,9 @@ func (fm *FlowsManager) Listen(ctx context.Context) {
 			case "update":
 				org := fm.Admin.GetOrg(ctx, adminMsg.Id, encryptionSecretKey)
 				if org != nil {
-					gpuChanged, ragChanged := false, false
+					gpuChanged, ragChanged, llmChanged := false, false, false
 					if current := fm.GetOrg(org.Id); current != nil {
+						llmChanged = !reflect.DeepEqual(current.LlmModels(), org.LlmModels())
 						gpuChanged = current.GpuUsageEnabled != org.GpuUsageEnabled
 						ragChanged = current.RagEnabled != org.RagEnabled
 					}
@@ -62,6 +64,9 @@ func (fm *FlowsManager) Listen(ctx context.Context) {
 					}
 					if ragChanged {
 						fm.applyRagPolicyChange(ctx, fm.groupIDsInOrg(org.Id))
+					}
+					if llmChanged {
+						fm.applyLlmPolicyChange(ctx, fm.GetDigitalTwinsInOrg(org.Id))
 					}
 				}
 			case "delete":
@@ -80,8 +85,9 @@ func (fm *FlowsManager) Listen(ctx context.Context) {
 			case "update":
 				group := fm.Admin.GetGroup(ctx, adminMsg.Id)
 				if group != nil {
-					gpuChanged, ragChanged := false, false
+					gpuChanged, ragChanged, llmChanged := false, false, false
 					if current := fm.GetGroup(group.Id); current != nil {
+						llmChanged = current.LlmEnabled != group.LlmEnabled
 						gpuChanged = current.GpuUsageEnabled != group.GpuUsageEnabled
 						ragChanged = current.RagEnabled != group.RagEnabled
 					}
@@ -91,6 +97,9 @@ func (fm *FlowsManager) Listen(ctx context.Context) {
 					}
 					if ragChanged {
 						fm.applyRagPolicyChange(ctx, []string{group.Id})
+					}
+					if llmChanged {
+						fm.applyLlmPolicyChange(ctx, fm.GetDigitalTwinsInGroup(group.Id))
 					}
 				}
 			case "delete":

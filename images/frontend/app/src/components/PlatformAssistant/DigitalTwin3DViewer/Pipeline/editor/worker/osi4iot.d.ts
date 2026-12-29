@@ -453,7 +453,7 @@ interface Http {
     /** DELETE request */
     Delete(url: string): any;
 
-    /** GET with the key of the organization for a data provider (Organization admin › Data providers), which the script does not see. provider: "openmeteo", with a url of https://<server>.open-meteo.com; without a key, the free service, for non-commercial use */
+    /** GET with the key of a data provider that the organization may use (that of its account: Account admin › Providers), which the script does not see. provider: "openmeteo", with a url of https://<server>.open-meteo.com; without a key, the free service, for non-commercial use */
     GetWithProviderKey(provider: string, url: string): any;
 
     /** GET with JWT */

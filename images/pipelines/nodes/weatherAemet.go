@@ -21,7 +21,7 @@ import (
 
 // AEMET OpenData (docs/mapas.md §5.1, §5.2) for the Weather node: the hourly observation of the stations near the
 // centre (the last 12 hours), interpolated on the grid, and the warnings of adverse weather (CAP 1.2 of Meteoalerta)
-// of an area, with the level at the centre. Every request takes the key of the organization (Data providers) and
+// of an area, with the level at the centre. Every request takes the key that the organization may use (that of its account) and
 // answers {descripcion, estado, datos, metadatos}: the data are at the address of datos.
 
 const (
@@ -73,7 +73,7 @@ func aemetEnvelope(status int, data []byte) (string, error) {
 	}
 	switch {
 	case answer.Estado == 401 || status == 401:
-		return "", errors.New("AEMET: the key of the organization is not valid (Organization admin › Data providers)")
+		return "", errors.New("AEMET: the key of the organization is not valid (Account admin › Providers)")
 	case answer.Estado == 429 || status == 429:
 		return "", errors.New("AEMET: too many requests (its limit is per minute)")
 	case answer.Estado != 200 || answer.Datos == "":

@@ -13,11 +13,26 @@ import IMessage from "../../interfaces/message.interface";
 import IUserInOrg from "../user/interfaces/UserInOrg.interface";
 import IGroupMember from "../group/interfaces/GroupMember.interface";
 import natsClient from "../../config/natsConfig";
-import { normalizeLlmProviderType } from "./llmModels";
+import { llmProvidersOfOrgs, setOrgLlmModels } from "../provider/llmProvider";
 
-// Trimmed, without empty or repeated ids.
-const normalizeLlmAllowedModels = (models?: string[]): string[] =>
-	Array.from(new Set((models || []).map((m) => String(m).trim()).filter((m) => m !== "")));
+// llmModels: the models that its account gives it, in the order of the first one that a node takes
+const COLUMNS = `platform.org.id, platform.org.account_id AS "accountId", platform.org.name,
+	platform.org.acronym, platform.org.role,
+	platform.building.city, platform.building.country,
+	building_id AS "buildingId", org_hash AS "orgHash",
+	nats_access_control AS "natsAccessControl",
+	llm_enabled AS "llmEnabled",
+	(SELECT COALESCE(json_agg(json_build_object('providerId', m.provider_id, 'model', m.model) ORDER BY m.position), '[]'::json)
+		FROM platform.org_llm_model m WHERE m.org_id = platform.org.id) AS "llmModels",
+	llm_monthly_token_limit::float8 AS "llmMonthlyTokenLimit",
+	llm_token_warning_percent AS "llmTokenWarningPercent",
+	geo_providers AS "geoProviders",
+	gpu_usage_enabled AS "gpuUsageEnabled",
+	rag_enabled AS "ragEnabled",
+	telegram_enabled AS "telegramEnabled"`;
+const SECRETS = `, hashed_telegram_bot_token AS "hashedTelegramBotToken",
+	hashed_telegram_webhook_secret_token AS "hashedTelegramWebhookSecretToken"`;
+const FROM = `FROM platform.org LEFT JOIN platform.building ON platform.org.building_id = platform.building.id`;
 
 // The names of the organizations are of their account
 export const exitsOrganizationWithName = async (orgName: string, accountId: Id): Promise<boolean> => {
@@ -42,43 +57,47 @@ export const updateOrganizationByProp = async (
 	orgData: Partial<CreateOrganizationDto>,
 	action = "update"
 ): Promise<void> => {
-	const query = `UPDATE platform.org SET name = $1, acronym = $2, role = $3, 
-	building_id = $4, nats_access_control = $5, llm_enabled = $6, 
-	llm_provider_url = $7, hashed_llm_provider_api_key = $8,
-	gpu_usage_enabled = $9, telegram_enabled = $10,
-	hashed_telegram_bot_token = COALESCE($11, ''), hashed_telegram_webhook_secret_token = COALESCE($12, ''),
-	llm_provider_type = $13, llm_allowed_models = $14, rag_enabled = $15,
-	org_hash = COALESCE($17, org_hash),
-	fem_monthly_cpu_seconds = COALESCE($18, fem_monthly_cpu_seconds), fem_max_running_org = COALESCE($19, fem_max_running_org),
-	fem_max_running_group = COALESCE($20, fem_max_running_group), fem_pool = COALESCE($21, fem_pool)
-	WHERE platform.org.${propName} = $16 RETURNING *;`;
-	const queryArray = [
-		orgData.name,
-		orgData.acronym,
-		orgData.role,
-		orgData.buildingId,
-		orgData.natsAccessControl,
-		orgData.llmEnabled,
-		orgData.llmProviderUrl,
-		orgData.hashedLlmProviderApiKey,
-		orgData.gpuUsageEnabled,
-		orgData.telegramEnabled,
-		orgData.hashedTelegramBotToken,
-		orgData.hashedTelegramWebhookSecretToken,
-		normalizeLlmProviderType(orgData.llmProviderType),
-		normalizeLlmAllowedModels(orgData.llmAllowedModels),
-		orgData.ragEnabled === true,
-		propValue,
-		// the hash of the organization (names of its NATS KV stores and queues, auth_callout): written when it is
-		// created, never changed by an update (a client cannot send another one)
-		action === "create" && orgData.orgHash ? orgData.orgHash : null,
-		orgData.femMonthlyCpuSeconds ?? null,
-		orgData.femMaxRunningOrg ?? null,
-		orgData.femMaxRunningGroup ?? null,
-		orgData.femPool ?? null,
-	];
-	const result = await pool.query(query, queryArray);
+	const result = await pool.query(
+		`UPDATE platform.org SET name = $1, acronym = $2, role = $3, building_id = $4, nats_access_control = $5, llm_enabled = $6,
+			gpu_usage_enabled = $7, telegram_enabled = $8,
+			hashed_telegram_bot_token = COALESCE($9, ''), hashed_telegram_webhook_secret_token = COALESCE($10, ''),
+			rag_enabled = $11, org_hash = COALESCE($13, org_hash),
+			fem_monthly_cpu_seconds = COALESCE($14, fem_monthly_cpu_seconds), fem_max_running_org = COALESCE($15, fem_max_running_org),
+			fem_max_running_group = COALESCE($16, fem_max_running_group), fem_pool = COALESCE($17, fem_pool),
+			geo_providers = COALESCE($18, geo_providers),
+			-- (another limit is told again when it is crossed)
+			llm_token_notified = CASE WHEN COALESCE($19, llm_monthly_token_limit) = llm_monthly_token_limit
+				AND COALESCE($20, llm_token_warning_percent) = llm_token_warning_percent THEN llm_token_notified ELSE '' END,
+			llm_monthly_token_limit = COALESCE($19, llm_monthly_token_limit),
+			llm_token_warning_percent = COALESCE($20, llm_token_warning_percent)
+		WHERE platform.org.${propName} = $12 RETURNING *;`,
+		[
+			orgData.name,
+			orgData.acronym,
+			orgData.role,
+			orgData.buildingId,
+			orgData.natsAccessControl,
+			orgData.llmEnabled,
+			orgData.gpuUsageEnabled,
+			orgData.telegramEnabled,
+			orgData.hashedTelegramBotToken,
+			orgData.hashedTelegramWebhookSecretToken,
+			orgData.ragEnabled === true,
+			propValue,
+			// the hash of the organization (names of its NATS KV stores and queues, auth_callout): written when it is
+			// created, never changed by an update (a client cannot send another one)
+			action === "create" && orgData.orgHash ? orgData.orgHash : null,
+			orgData.femMonthlyCpuSeconds ?? null,
+			orgData.femMaxRunningOrg ?? null,
+			orgData.femMaxRunningGroup ?? null,
+			orgData.femPool ?? null,
+			orgData.geoProviders ? Array.from(new Set(orgData.geoProviders)) : null,
+			orgData.llmMonthlyTokenLimit ?? null,
+			orgData.llmTokenWarningPercent ?? null,
+		]
+	);
 	const orgId = result.rows[0].id as Id;
+	if (orgData.llmModels) await setOrgLlmModels(orgId, orgData.llmModels);
 	await followMainBuilding(orgId);
 	if (action === "create") {
 		await natsClient.jsPublish("org", "create", orgId);
@@ -112,43 +131,14 @@ export const updateOrganizationHashById = async (orgId: Id, newOrgHash: string):
 };
 
 export const getOrganizations = async (): Promise<IOrganization[]> => {
-	const query = `SELECT platform.org.id, platform.org.account_id AS "accountId", platform.org.name, 
-	                platform.org.acronym, platform.org.role, 
-	                platform.building.city, platform.building.country,
-					building_id AS "buildingId", org_hash AS "orgHash",
-					nats_access_control AS "natsAccessControl",
-					llm_enabled AS "llmEnabled",
-					llm_provider_url AS "llmProviderUrl",
-					llm_provider_type AS "llmProviderType",
-					llm_allowed_models AS "llmAllowedModels",
-					gpu_usage_enabled AS "gpuUsageEnabled",
-					rag_enabled AS "ragEnabled",
-					telegram_enabled AS "telegramEnabled"
-					FROM platform.org
-					LEFT JOIN platform.building ON platform.org.building_id = platform.building.id
+	const query = `SELECT ${COLUMNS} ${FROM}
 					ORDER BY platform.org.id ASC;`;
 	const result = await readQuery(query);
 	return result.rows as IOrganization[];
 };
 
 export const getOrganizationsFullInfo = async (): Promise<IOrganization[]> => {
-	const query = `SELECT platform.org.id, platform.org.account_id AS "accountId", platform.org.name, 
-	                platform.org.acronym, platform.org.role, 
-	                platform.building.city, platform.building.country,
-					building_id AS "buildingId", org_hash AS "orgHash",
-					nats_access_control AS "natsAccessControl",
-					llm_enabled AS "llmEnabled",
-					llm_provider_url AS "llmProviderUrl",
-					llm_provider_type AS "llmProviderType",
-					llm_allowed_models AS "llmAllowedModels",
-					hashed_llm_provider_api_key AS "hashedLlmProviderApiKey",
-					gpu_usage_enabled AS "gpuUsageEnabled",
-					rag_enabled AS "ragEnabled",
-					telegram_enabled AS "telegramEnabled",
-					hashed_telegram_bot_token AS "hashedTelegramBotToken",
-					hashed_telegram_webhook_secret_token AS "hashedTelegramWebhookSecretToken"
-					FROM platform.org
-					LEFT JOIN platform.building ON platform.org.building_id = platform.building.id
+	const query = `SELECT ${COLUMNS}${SECRETS} ${FROM}
 					ORDER BY platform.org.id ASC;`;
 	const result = await readQuery(query);
 	return result.rows as IOrganization[];
@@ -159,21 +149,14 @@ export const getOrganizationsOfAccounts = async (accountIds: Id[]): Promise<IOrg
 	return getOrganizationsWithIdsArray(result.rows.map((row) => row.id));
 };
 
+// With what pipelines needs of its LLM providers, their encrypted keys included: only for its service account
+export const withLlmProviders = async (organizations: IOrganization[]): Promise<IOrganization[]> => {
+	const providers = await llmProvidersOfOrgs(organizations.map((org) => org.id));
+	return organizations.map((org) => ({ ...org, llmProviders: org.llmEnabled ? providers.get(org.id) : [] }));
+};
+
 export const getOrganizationsWithIdsArray = async (orgIdsArray: Id[]): Promise<IOrganization[]> => {
-	const query = `SELECT platform.org.id, platform.org.account_id AS "accountId", platform.org.name, 
-	                platform.org.acronym, platform.org.role, 
-					platform.building.city, platform.building.country,
-					building_id AS "buildingId", org_hash AS "orgHash",
-					nats_access_control AS "natsAccessControl",
-					llm_enabled AS "llmEnabled",
-					llm_provider_url AS "llmProviderUrl",
-					llm_provider_type AS "llmProviderType",
-					llm_allowed_models AS "llmAllowedModels",
-					telegram_enabled AS "telegramEnabled",
-					gpu_usage_enabled AS "gpuUsageEnabled",
-					rag_enabled AS "ragEnabled"
-					FROM platform.org
-					LEFT JOIN platform.building ON platform.org.building_id = platform.building.id
+	const query = `SELECT ${COLUMNS} ${FROM}
 					WHERE platform.org.id = ANY($1::uuid[])
 					ORDER BY platform.org.id ASC;`;
 	const result = await readQuery(query, [orgIdsArray]);
@@ -187,20 +170,7 @@ export const getNumOrganizations = async (): Promise<number> => {
 };
 
 export const getOrganizationByProp = async (propName: string, propValue: string | number): Promise<IOrganization> => {
-	const query = `SELECT platform.org.id, platform.org.account_id AS "accountId", platform.org.name, 
-	                platform.org.acronym, platform.org.role,
-					platform.building.city, platform.building.country,
-					building_id AS "buildingId", org_hash AS "orgHash",
-					nats_access_control AS "natsAccessControl",
-					llm_enabled AS "llmEnabled",
-					llm_provider_url AS "llmProviderUrl",
-					llm_provider_type AS "llmProviderType",
-					llm_allowed_models AS "llmAllowedModels",
-					gpu_usage_enabled AS "gpuUsageEnabled",
-					rag_enabled AS "ragEnabled",
-					telegram_enabled AS "telegramEnabled"
-					FROM platform.org
-					LEFT JOIN platform.building ON platform.org.building_id = platform.building.id
+	const query = `SELECT ${COLUMNS} ${FROM}
 					WHERE platform.org.${propName} = $1;`;
 	const result = await readQuery(query, [propValue]);
 	return result.rows[0] as IOrganization;
@@ -210,23 +180,7 @@ export const getOrganizationFullInfoByProp = async (
 	propName: string,
 	propValue: string | number
 ): Promise<IOrganization> => {
-	const query = `SELECT platform.org.id, platform.org.account_id AS "accountId", platform.org.name, 
-	                platform.org.acronym, platform.org.role,
-					platform.building.city, platform.building.country,
-					building_id AS "buildingId", org_hash AS "orgHash",
-					nats_access_control AS "natsAccessControl",
-					llm_enabled AS "llmEnabled",
-					llm_provider_url AS "llmProviderUrl",
-					llm_provider_type AS "llmProviderType",
-					llm_allowed_models AS "llmAllowedModels",
-					hashed_llm_provider_api_key AS "hashedLlmProviderApiKey",
-					gpu_usage_enabled AS "gpuUsageEnabled",
-					rag_enabled AS "ragEnabled",
-					telegram_enabled AS "telegramEnabled",
-					hashed_telegram_bot_token AS "hashedTelegramBotToken",
-					hashed_telegram_webhook_secret_token AS "hashedTelegramWebhookSecretToken"
-					FROM platform.org
-					LEFT JOIN platform.building ON platform.org.building_id = platform.building.id
+	const query = `SELECT ${COLUMNS}${SECRETS} ${FROM}
 					WHERE platform.org.${propName} = $1;`;
 	const result = await readQuery(query, [propValue]);
 	return result.rows[0] as IOrganization;
@@ -284,20 +238,7 @@ export const getOrganizationAdmin = async (orgId: Id): Promise<Partial<IUser>[]>
 };
 
 export const getOrganizationsManagedByUserId = async (userId: Id): Promise<IOrganization[]> => {
-	const query = `SELECT platform.org.id, platform.org.account_id AS "accountId", platform.org.name, 
-	                platform.org.acronym, platform.org.role,
-					platform.building.city, platform.building.country,
-					building_id AS "buildingId", org_hash AS "orgHash",
-					nats_access_control AS "natsAccessControl",
-					llm_enabled AS "llmEnabled",
-					gpu_usage_enabled AS "gpuUsageEnabled",
-					rag_enabled AS "ragEnabled",
-					telegram_enabled AS "telegramEnabled",
-					llm_provider_url AS "llmProviderUrl",
-					llm_provider_type AS "llmProviderType",
-					llm_allowed_models AS "llmAllowedModels"
-					FROM platform.org
-					LEFT JOIN platform.building ON platform.org.building_id = platform.building.id
+	const query = `SELECT ${COLUMNS} ${FROM}
 					INNER JOIN platform.org_admin ON platform.org.id = platform.org_admin.org_id
 					WHERE platform.org_admin.user_id = $1
 					ORDER BY platform.org.id ASC`;
@@ -332,20 +273,7 @@ export const getSessionOrganizations = async (user: { id: Id; isPlatformAdmin?: 
 export const organizationsWhichTheLoggedUserIsUser = async (
 	userId: Id
 ): Promise<IOrganizationWichTheLoggedUserIsUser[]> => {
-	const query = `SELECT platform.org.id, platform.org.account_id AS "accountId", platform.org.name, 
-	                platform.org.acronym, platform.org.role,
-					platform.building.city, platform.building.country,
-					building_id AS "buildingId", org_hash AS "orgHash",
-					nats_access_control AS "natsAccessControl",
-					llm_enabled AS "llmEnabled",
-					llm_provider_url AS "llmProviderUrl",
-					llm_provider_type AS "llmProviderType",
-					llm_allowed_models AS "llmAllowedModels",
-					gpu_usage_enabled AS "gpuUsageEnabled",
-					rag_enabled AS "ragEnabled",
-					telegram_enabled AS "telegramEnabled"
-					FROM platform.org
-					LEFT JOIN platform.building ON platform.org.building_id = platform.building.id
+	const query = `SELECT ${COLUMNS} ${FROM}
 					INNER JOIN platform.org_member ON platform.org.id = platform.org_member.org_id
 					WHERE platform.org_member.user_id = $1
 					ORDER BY platform.org.id ASC`;

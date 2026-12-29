@@ -5,17 +5,21 @@ import { RefreshCw } from "lucide-react";
 import { useAuthState, useAuthDispatch } from "../../../../contexts/authContext";
 import { axiosAuth, getDomainName, getProtocol } from "../../../../tools/tools";
 import { getAxiosInstance } from "../../../../tools/axiosIntance";
-import { ILlmModelInfo, ILlmModelList, formatLlmModelLabel } from "../../Utils/llmProviders";
+import { ILlmModelInfo, formatLlmModelLabel } from "../../Utils/llmProviders";
 import { Input, Select } from "./types";
 
-// The LLM model of an AI node, chosen from the models the group's
-// organization may use: its allowed models, or everything its provider
-// offers (admin_api asks the provider; the key never reaches the
-// browser). When the provider gives no list the id is typed.
+// The LLM model of an AI node, chosen from those that the account grants to the group's organization
+// (docs/arquitectura_cuentas.md §15): admin_api says them and refuses a pipeline with another one.
 //
 // The node stores the bare id ("anthropic/claude-sonnet-4.5" on
-// OpenRouter); pipelines adds the organization's provider type. Models
+// OpenRouter); pipelines finds its provider. Models
 // stored before as "openai:gpt-4o" still work and are shown as they are.
+
+interface GroupModels {
+    llmEnabled: boolean;
+    models: ILlmModelInfo[];
+    error?: string;
+}
 
 const domainName = getDomainName();
 const protocol = getProtocol();
@@ -58,7 +62,7 @@ const ErrorHint = styled(Hint)`
     color: #f2495c;
 `;
 
-const LEGACY_PREFIXES = ["openai", "anthropic", "google", "gemini", "ollama", "azure", "deepseek"];
+const LEGACY_PREFIXES = ["openai", "anthropic", "google", "gemini", "ollama", "azure", "deepseek", "bedrock"];
 
 // "openai:gpt-4o" (stored before) -> "gpt-4o".
 const stripLegacyPrefix = (model: string): string => {
@@ -67,7 +71,7 @@ const stripLegacyPrefix = (model: string): string => {
 };
 
 // One list per group while the editor is open.
-const listCache = new Map<Id, ILlmModelList>();
+const listCache = new Map<Id, GroupModels>();
 
 interface LlmModelSelectProps {
     groupId: Id;
@@ -80,7 +84,7 @@ interface LlmModelSelectProps {
 const LlmModelSelect: FC<LlmModelSelectProps> = ({ groupId, value, onChange, emptyLabel }) => {
     const { accessToken, refreshToken } = useAuthState();
     const authDispatch = useAuthDispatch();
-    const [list, setList] = useState<ILlmModelList | null>(listCache.get(groupId) || null);
+    const [list, setList] = useState<GroupModels | null>(listCache.get(groupId) || null);
     const [loading, setLoading] = useState(false);
     const [filter, setFilter] = useState("");
 
@@ -90,13 +94,13 @@ const LlmModelSelect: FC<LlmModelSelectProps> = ({ groupId, value, onChange, emp
             const url = `${protocol}://${domainName}/admin_api/group_llm_models/${groupId}${refresh ? "?refresh=true" : ""}`;
             getAxiosInstance(refreshToken, authDispatch)
                 .get(url, axiosAuth(accessToken))
-                .then((response: AxiosResponse<ILlmModelList>) => {
+                .then((response: AxiosResponse<GroupModels>) => {
                     listCache.set(groupId, response.data);
                     setList(response.data);
                 })
                 .catch((error: AxiosError) => {
                     const message = (error.response?.data as { message?: string })?.message || error.message;
-                    setList({ providerType: "", listed: false, error: message, models: [] });
+                    setList({ llmEnabled: true, error: message, models: [] });
                 })
                 .finally(() => setLoading(false));
         },
@@ -130,28 +134,7 @@ const LlmModelSelect: FC<LlmModelSelectProps> = ({ groupId, value, onChange, emp
         return shown;
     }, [list, filter, current]);
 
-    const listed = !!list && list.listed && (list.models.length > 0 || !list.error);
     const valueInList = !!list && list.models.some((m) => m.id === current);
-
-    if (!listed) {
-        return (
-            <>
-                <Row>
-                    <Input
-                        type="text"
-                        value={value}
-                        placeholder="Model id, e.g. anthropic/claude-sonnet-4.5"
-                        onChange={(e: { target: { value: string } }) => onChange(e.target.value.trim())}
-                    />
-                    <RefreshButton type="button" title="Load the models again" onClick={() => load(true)} disabled={loading}>
-                        <RefreshCw size={14} />
-                    </RefreshButton>
-                </Row>
-                {loading && <Hint>Loading the models...</Hint>}
-                {list?.error && <ErrorHint>The models could not be listed: {list.error}</ErrorHint>}
-            </>
-        );
-    }
 
     return (
         <>
@@ -169,7 +152,7 @@ const LlmModelSelect: FC<LlmModelSelectProps> = ({ groupId, value, onChange, emp
                     {(!current || emptyLabel) && <option value="">{emptyLabel ?? "Select a model..."}</option>}
                     {models.map((m) => (
                         <option key={m.id} value={m.id}>
-                            {m.id === current && !valueInList ? `${m.id} (not in the list)` : formatLlmModelLabel(m)}
+                            {m.id === current && list && !valueInList ? `${m.id} (not in the list)` : formatLlmModelLabel(m)}
                         </option>
                     ))}
                 </Select>
@@ -177,8 +160,14 @@ const LlmModelSelect: FC<LlmModelSelectProps> = ({ groupId, value, onChange, emp
                     <RefreshCw size={14} />
                 </RefreshButton>
             </Row>
-            {current && !valueInList && (
-                <Hint>This model is not among the organization's models: choose one from the list.</Hint>
+            {loading && !list && <Hint>Loading the models...</Hint>}
+            {list?.error && <ErrorHint>The models could not be listed: {list.error}</ErrorHint>}
+            {list && !list.error && !list.llmEnabled && <Hint>The organization does not have LLM: the administrator of its account enables it.</Hint>}
+            {list && !list.error && list.llmEnabled && list.models.length === 0 && (
+                <Hint>The organization has no models: the administrator of its account grants them.</Hint>
+            )}
+            {current && list && list.models.length > 0 && !valueInList && (
+                <Hint>This model is not among those of the organization: choose one from the list.</Hint>
             )}
         </>
     );

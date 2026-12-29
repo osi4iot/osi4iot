@@ -1,3 +1,4 @@
+import type { ILlmGrant } from "../Utils/llmProviders";
 import { FC, useState, useEffect } from "react";
 import { reloadTable } from "../../../state";
 import { toast } from "react-toastify";
@@ -32,10 +33,10 @@ export interface IOrganization {
     orgHash: string;
     natsAccessControl: string;
     llmEnabled: boolean;
-    llmProviderUrl?: string;
-    llmProviderType?: string;
-    llmAllowedModels?: string[];
-    llmProviderApiKey?: string;
+    llmModels?: ILlmGrant[];
+    llmMonthlyTokenLimit?: number;
+    llmTokenWarningPercent?: number;
+    geoProviders?: string[];
     gpuUsageEnabled: boolean;
     ragEnabled?: boolean;
     telegramEnabled: boolean;

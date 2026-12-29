@@ -27,7 +27,7 @@ const run = async (db: Pool) => {
 	check("again: nothing to do", !(await preparePlatformSchema(db)).created);
 	check("its version", Number((await q("SELECT max(version) AS v FROM platform.schema_version"))[0].v) === SCHEMA_VERSION);
 
-	const own = ["account", "account_member", "building", "org", "platform_state", "refresh_token", "schema_version", "telegram_link_code", "user"];
+	const own = ["account", "account_member", "building", "geo_provider_key", "llm_provider", "org", "platform_state", "refresh_token", "schema_version", "telegram_link_code", "user"];
 	const tables = (await q("SELECT relname FROM pg_class WHERE relnamespace = 'platform'::regnamespace AND relkind = 'r'")).map(
 		(row) => row.relname as string
 	);
@@ -77,6 +77,12 @@ const run = async (db: Pool) => {
 	await fails("a site of another account", `INSERT INTO platform.org_building (org_id, building_id) VALUES ('${a.org}', '${b.site}')`, other);
 	await fails("a place of another account", `UPDATE platform.asset SET space_id = '${b.space}' WHERE id = '${a.asset}'`, other);
 	await fails("a topic of another account", `INSERT INTO platform.asset_topic (asset_id, topic_id, topic_ref) VALUES ('${a.asset}', '${b.topic}', 'x')`, other);
+	const provider = (account: string, name: string) => id(`INSERT INTO platform.llm_provider (account_id, name, type, url) VALUES ($1, $2, 'openai', 'https://x.org')`, [account, name]);
+	const [ofA, ofB] = [await provider(a.account, "Own"), await provider(b.account, "Own")];
+	await q("INSERT INTO platform.org_llm_model (org_id, provider_id, model) VALUES ($1, $2, 'm')", [a.org, ofA]);
+	await fails("a model of a provider of another account", `INSERT INTO platform.org_llm_model (org_id, provider_id, model) VALUES ('${a.org}', '${ofB}', 'm')`, other);
+	await q("DELETE FROM platform.llm_provider WHERE id = $1", [ofA]);
+	check("a provider deleted takes what was granted of it", (await q("SELECT 1 FROM platform.org_llm_model")).length === 0);
 	await fails("a group that does not exist", `INSERT INTO platform.topic (group_id, topic_type, topic_uid) VALUES ('00000000-0000-7000-8000-000000000000', 'x', 'x')`, /does not exist/);
 	await fails("the account of an organization changes", `UPDATE platform.org SET account_id = '${b.account}' WHERE id = '${a.org}'`, /cannot change/);
 	await fails("an account with organizations is deleted", `DELETE FROM platform.account WHERE id = '${a.account}'`, /violates foreign key/);

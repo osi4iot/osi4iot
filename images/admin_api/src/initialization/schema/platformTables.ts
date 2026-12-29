@@ -3,7 +3,8 @@
 // platforms that exist.
 //
 // account_id is in all the tables but those of the users, who may be in several accounts. Nobody writes it: a trigger
-// takes it from what the row hangs from (ACCOUNT_PARENTS). Only org, building and account_member say it when inserted.
+// takes it from what the row hangs from (ACCOUNT_PARENTS). Only org, building, account_member and the providers say it when
+// inserted.
 
 const IDENTITY = `
 -- what the platform remembers of itself: initialized (its first start ended)
@@ -125,7 +126,7 @@ CREATE TABLE platform.space (
 	CONSTRAINT space_name_in_floor UNIQUE (floor_id, name) DEFERRABLE INITIALLY DEFERRED
 );
 
--- building_id: the main site of the organization
+-- building_id: the main site of the organization; geo_providers: the data providers whose key, of its account, it may use
 CREATE TABLE platform.org (
 	id                                   uuid PRIMARY KEY DEFAULT uuidv7(),
 	account_id                           uuid         NOT NULL REFERENCES platform.account(id),
@@ -138,13 +139,10 @@ CREATE TABLE platform.org (
 	gpu_usage_enabled                    boolean      NOT NULL DEFAULT false,
 	rag_enabled                          boolean      NOT NULL DEFAULT false,
 	llm_enabled                          boolean      NOT NULL DEFAULT false,
-	llm_provider_type                    varchar(20)  NOT NULL DEFAULT 'openai',
-	llm_provider_url                     varchar(255),
-	llm_allowed_models                   text[]       NOT NULL DEFAULT '{}',
-	hashed_llm_provider_api_key          text,
 	llm_monthly_token_limit              bigint       NOT NULL DEFAULT 0,
 	llm_token_warning_percent            smallint     NOT NULL DEFAULT 80,
 	llm_token_notified                   varchar(20)  NOT NULL DEFAULT '',
+	geo_providers                        text[]       NOT NULL DEFAULT '{}',
 	telegram_enabled                     boolean      NOT NULL DEFAULT false,
 	hashed_telegram_bot_token            text         NOT NULL DEFAULT '',
 	hashed_telegram_webhook_secret_token text         NOT NULL DEFAULT '',
@@ -184,16 +182,41 @@ CREATE TABLE platform.org_building (
 );
 CREATE INDEX idx_org_building_building ON platform.org_building (building_id);
 
+-- the LLM providers of an account, which pays them, and the models of each one that its organizations may use
+-- (docs/arquitectura_cuentas.md §15). position: the order they were chosen in; the first one is that of the nodes without any
+CREATE TABLE platform.llm_provider (
+	id            uuid PRIMARY KEY DEFAULT uuidv7(),
+	account_id    uuid         NOT NULL REFERENCES platform.account(id) ON DELETE CASCADE,
+	name          varchar(80)  NOT NULL,
+	type          varchar(20)  NOT NULL,
+	url           varchar(255) NOT NULL,
+	encrypted_key text         NOT NULL DEFAULT '',
+	key_end       varchar(4)   NOT NULL DEFAULT '',
+	updated_by    varchar(255) NOT NULL DEFAULT '',
+	created       timestamptz  NOT NULL DEFAULT now(),
+	updated       timestamptz  NOT NULL DEFAULT now(),
+	UNIQUE (account_id, name)
+);
+
+CREATE TABLE platform.org_llm_model (
+	org_id      uuid         NOT NULL REFERENCES platform.org(id) ON DELETE CASCADE,
+	provider_id uuid         NOT NULL REFERENCES platform.llm_provider(id) ON DELETE CASCADE,
+	model       varchar(190) NOT NULL,
+	account_id  uuid         NOT NULL REFERENCES platform.account(id),
+	position    integer      NOT NULL DEFAULT 0,
+	PRIMARY KEY (org_id, provider_id, model)
+);
+CREATE INDEX idx_org_llm_model_provider ON platform.org_llm_model (provider_id);
+
 -- the keys of the data providers of the maps
 CREATE TABLE platform.geo_provider_key (
-	org_id        uuid         NOT NULL REFERENCES platform.org(id) ON DELETE CASCADE,
+	account_id    uuid         NOT NULL REFERENCES platform.account(id) ON DELETE CASCADE,
 	provider      varchar(40)  NOT NULL,
-	account_id    uuid         NOT NULL REFERENCES platform.account(id),
 	encrypted_key text         NOT NULL,
 	key_end       varchar(4)   NOT NULL DEFAULT '',
 	updated_by    varchar(255) NOT NULL DEFAULT '',
 	updated_at    timestamptz  NOT NULL DEFAULT now(),
-	PRIMARY KEY (org_id, provider)
+	PRIMARY KEY (account_id, provider)
 );
 
 -- where the alarms of a group are sent

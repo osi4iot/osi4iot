@@ -2,80 +2,65 @@ package nodes
 
 import (
 	"strings"
+
+	"pipelines/common"
 )
 
-// The LLM model of an AI node.
-//
-// The organization has one LLM provider: a type (the API pipelines
-// talks to), a URL and a key. The node stores the model id the provider
-// knows, as its model list shows it: "gpt-4o" on OpenAI,
-// "anthropic/claude-sonnet-4.5" on OpenRouter, "llama3.1:8b" on Ollama.
-// The agent engines take "<type>:<id>".
-//
-// Nodes made before stored the provider in the model ("openai:gpt-4o");
-// those are used as they are.
+// The models of the nodes of AI: those that the account grants to the organization (common/llm.go). These are the
+// conditions that each kind of node puts on them.
 
-// llmProviderPrefixes are the providers a stored model may start with.
-var llmProviderPrefixes = map[string]bool{
-	"openai": true, "anthropic": true, "google": true, "gemini": true,
-	"ollama": true, "azure": true, "deepseek": true, "bedrock": true,
-}
-
-// splitLegacyLlmModel returns the provider and id of a model stored as
-// "<provider>:<id>"; ok is false for a bare id. Only a known provider
-// counts: Ollama's ids have a colon of their own ("llama3.1:8b").
-func splitLegacyLlmModel(model string) (provider, id string, ok bool) {
-	p, rest, found := strings.Cut(model, ":")
-	if !found || !llmProviderPrefixes[strings.ToLower(p)] {
-		return "", model, false
+// openAICompatibleURL is the OpenAI-compatible chat API of the provider of a model, for the nodes that call it themselves
+// (translations); "" when it has none.
+func openAICompatibleURL(m common.LlmModel) string {
+	switch m.ProviderType {
+	case "openai", "deepseek":
+		return m.ProviderURL
+	case "google":
+		return geminiOpenAICompatibleURL
+	case "ollama":
+		return strings.TrimSuffix(strings.TrimSuffix(m.ProviderURL, "/v1"), "/api") + "/v1"
 	}
-	return strings.ToLower(p), rest, true
+	return ""
 }
 
-// namesOpenAIModelsWithPrefix: providers whose ids for OpenAI's models
-// are openai/<model> (Groq for OpenAI's open models, OpenRouter for all
-// of them), where nodes made before stored openai:<model>.
-func namesOpenAIModelsWithPrefix(url string) bool {
-	u := strings.ToLower(url)
-	return strings.Contains(u, "api.groq.com") || strings.Contains(u, "openrouter.ai")
+// translationModel is the model of a translation; model "": gpt-4o-mini (fast and cheap) when the organization has it, else
+// its first one with an OpenAI-compatible API.
+func translationModel(models []common.LlmModel, model string) (common.LlmModel, error) {
+	usable := func(m common.LlmModel) bool { return openAICompatibleURL(m) != "" }
+	return common.PickLlmModel(models, model, usable, "translations need a provider with an OpenAI-compatible API",
+		"openai:"+translatorDefaultModel)
 }
 
-// resolveLlmModel gives the "<type>:<id>" the agent engines take.
-func resolveLlmModel(model, providerType, providerURL string) string {
-	model = strings.TrimSpace(model)
-	if provider, id, ok := splitLegacyLlmModel(model); ok {
-		if provider == "openai" && namesOpenAIModelsWithPrefix(providerURL) && !strings.Contains(id, "/") {
-			return "openai:openai/" + id
+// imageModel is the model that reads the images of the chat of an agent; model "": the usual one of the provider of the
+// agent, the agent's own, or another of the organization.
+func imageModel(models []common.LlmModel, model string, agent common.LlmModel) (common.LlmModel, error) {
+	usable := func(m common.LlmModel) bool {
+		return m.ProviderType == "openai" || m.ProviderType == "google" || m.ProviderType == "bedrock"
+	}
+	const needs = "reading images needs an OpenAI-compatible provider, Google or Amazon Bedrock"
+	usual := []string{"openai:" + aiAgentImageDefaultModel, "google:" + aiAgentImageDefaultGoogleModel}
+	if model == "" {
+		var same []common.LlmModel
+		for _, m := range models {
+			if m.ProviderName == agent.ProviderName {
+				same = append(same, m)
+			}
 		}
-		return provider + ":" + id
-	}
-	providerType = strings.ToLower(strings.TrimSpace(providerType))
-	if providerType == "" {
-		providerType = "openai"
-	}
-	return providerType + ":" + model
-}
-
-// llmModelID gives the id the provider knows, for the nodes that call an
-// OpenAI-compatible API themselves (Translator).
-func llmModelID(model, providerURL string) string {
-	model = strings.TrimSpace(model)
-	if provider, id, ok := splitLegacyLlmModel(model); ok {
-		if provider == "openai" && namesOpenAIModelsWithPrefix(providerURL) && !strings.Contains(id, "/") {
-			return "openai/" + id
-		}
-		return id
-	}
-	return model
-}
-
-// defaultLlmModel is the model of a node that has none: the
-// organization's first allowed model, or the platform's default.
-func defaultLlmModel(allowed []string, platformDefault string) string {
-	for _, m := range allowed {
-		if strings.TrimSpace(m) != "" {
-			return strings.TrimSpace(m)
+		if m, err := common.PickLlmModel(same, "", usable, needs, append(usual, agent.EngineName())...); err == nil {
+			return m, nil
 		}
 	}
-	return platformDefault
+	return common.PickLlmModel(models, model, usable, needs, usual...)
+}
+
+// openAIVoiceModel is a model of transcription or of voice of OpenAI, if the organization has it: no other provider gives
+// them.
+func openAIVoiceModel(models []common.LlmModel, id string) (common.LlmModel, bool) {
+	m, err := common.PickLlmModel(models, id, common.LlmModel.IsOpenAI, "it is not of OpenAI")
+	return m, err == nil
+}
+
+// noVoiceModel is what the user is told without it.
+func noVoiceModel(id string) string {
+	return "the organization does not have the model " + id + " of OpenAI: the administrator of its account grants it"
 }

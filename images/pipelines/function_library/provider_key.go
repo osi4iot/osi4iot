@@ -10,8 +10,8 @@ import (
 
 const openMeteoDomain = ".open-meteo.com"
 
-// providerURL is the request of a script to a data provider with the key of the organization (Organization admin › Data
-// providers). The key goes only to the servers of its provider, by https: a script cannot send it anywhere else.
+// providerURL is the request of a script to a data provider with the key that the organization may use, that of its
+// account (Account admin › Providers). The key goes only to the servers of its provider, by https: a script cannot send it anywhere else.
 //
 // openmeteo: with a key, the commercial server (customer-<server>) and the key; without it, the free one, for
 // non-commercial use only.

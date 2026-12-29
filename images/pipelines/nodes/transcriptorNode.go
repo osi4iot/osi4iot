@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"maps"
@@ -31,8 +32,6 @@ type TranscriptorNode struct {
 
 func CreateTranscriptorNode(node common.NodeData, fm common.Manager, p common.Pipeline) (*TranscriptorNode, error) {
 	orgId := p.GetOrgId()
-	providerUrl := fm.GetOrgLlmProviderUrl(orgId)
-	providerApiKey := fm.GetOrgLlmProviderApiKey(orgId)
 	groupId := p.GetGroupId()
 	orgLlmEnabled := fm.GetOrgLlmEnabled(orgId)
 	groupLlmEnabled := fm.GetGroupLlmEnabled(groupId)
@@ -42,14 +41,10 @@ func CreateTranscriptorNode(node common.NodeData, fm common.Manager, p common.Pi
 		return nil, fmt.Errorf("LLM functionality is not enabled for the organization or group")
 	}
 
-	if providerUrl != "https://api.openai.com/v1" {
-		fm.Log().Errorf("TranscriptorNode %s: LLM provider must be OpenAI", node.NodeUid)
-		return nil, fmt.Errorf("LLM provider URL must be configured to OpenAI")
-	}
-
-	if providerApiKey == "" {
-		fm.Log().Errorf("TranscriptorNode %s: API key must be configured", node.NodeUid)
-		return nil, fmt.Errorf("API key must be configured")
+	llm, ok := openAIVoiceModel(fm.GetOrgLlmModels(orgId), whisperModel)
+	if !ok {
+		fm.Log().Errorf("TranscriptorNode %s: %s", node.NodeUid, noVoiceModel(whisperModel))
+		return nil, errors.New(noVoiceModel(whisperModel))
 	}
 
 	// "auto": the language is detected from the audio. A message can choose
@@ -80,7 +75,7 @@ func CreateTranscriptorNode(node common.NodeData, fm common.Manager, p common.Pi
 			status:     common.NodeStatusCreated,
 		},
 		Language: language,
-		APIKey:   providerApiKey,
+		APIKey:   llm.APIKey,
 		// metered: the audio seconds (and tokens) of each transcription are recorded (llmusage)
 		httpClient: llmusage.Client(0),
 	}, nil

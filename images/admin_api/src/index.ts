@@ -25,7 +25,6 @@ import process_env from "./config/api_config";
 import S3FolderController from "./components/s3_folder/s3_folder.controller";
 import GroupKnowledgeController from "./components/group/groupKnowledge.controller";
 import BaseMapController from "./components/baseMap/baseMap.controller";
-import LlmModelsController from "./components/organization/llmModels.controller";
 import AlarmHistoryController from "./components/alarmHistory/alarmHistory.controller";
 import ApprovalHistoryController from "./components/approvalHistory/approvalHistory.controller";
 import { ensureHistoryRetention } from "./utils/eventHistory/eventHistory";
@@ -36,7 +35,7 @@ import ViewerLayoutController from "./components/viewerLayout/viewerLayout.contr
 import TimeSeriesController from "./components/timeSeries/timeSeries.controller";
 import ChatAttachmentController from "./components/chatAttachment/chatAttachment.controller";
 import FemJobController from "./components/femJob/femJob.controller";
-import GeoProviderKeyController from "./components/geoProviderKey/geoProviderKey.controller";
+import ProviderController from "./components/provider/provider.controller";
 import { startFemJobEvents } from "./components/femJob/femJobEvents";
 import {
 	scheduleChatAttachmentsCleanup,
@@ -84,7 +83,6 @@ const main = async (): Promise<void> => {
 			new GroupController(),
 			new GroupKnowledgeController(),
 			new BaseMapController(),
-			new LlmModelsController(),
 			new LlmUsageController(),
 			new AlarmHistoryController(),
 			new ApprovalHistoryController(),
@@ -92,7 +90,7 @@ const main = async (): Promise<void> => {
 			new ChatAttachmentController(),
 			new FemJobController(),
 			new AssetGraphController(),
-			new GeoProviderKeyController(),
+			new ProviderController(),
 			new TimeSeriesController(),
 			new SkillController(),
 			new AssetController(),

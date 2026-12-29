@@ -50,6 +50,7 @@ type AiAgentNode struct {
 	// the slide of the 3D Model panel the prompt sees (fem_solver__from_scene)
 	femModelSlide string
 
+	llm         common.LlmModel                      // the model of its organization that answers
 	agentConfig llmagent.Config                      // channels and callbacks are set in Start
 	stops       promptStops                          // the prompts that their users can stop (aiAgentStop.go)
 	sendAnswer  func(common.Message, *logger.Logger) // nil: to the outputs
@@ -212,8 +213,6 @@ func aiAgentDebug() bool {
 
 func CreateAiAgentNode(ctx context.Context, node common.NodeData, fm common.Manager, p common.Pipeline) (*AiAgentNode, error) {
 	orgId := p.GetOrgId()
-	providerUrl := fm.GetOrgLlmProviderUrl(orgId)
-	providerApiKey := fm.GetOrgLlmProviderApiKey(orgId)
 	groupId := p.GetGroupId()
 	orgLlmEnabled := fm.GetOrgLlmEnabled(orgId)
 	groupLlmEnabled := fm.GetGroupLlmEnabled(groupId)
@@ -223,22 +222,12 @@ func CreateAiAgentNode(ctx context.Context, node common.NodeData, fm common.Mana
 		return nil, fmt.Errorf("LLM functionality is not enabled for the organization or group")
 	}
 
-	if providerUrl == "" {
-		fm.Log().Errorf("AI Agent Node %s: LLM provider URL must be configured", node.NodeUid)
-		return nil, fmt.Errorf("LLM provider URL must be configured")
+	written, _ := node.Settings["llmModel"].(string)
+	llm, err := common.PickLlmModel(fm.GetOrgLlmModels(orgId), written, nil, "", fm.GetDefaultLlmModel())
+	if err != nil {
+		fm.Log().Errorf("AI Agent Node %s: %v", node.NodeUid, err)
+		return nil, err
 	}
-
-	if providerApiKey == "" {
-		fm.Log().Errorf("AI Agent Node %s: API key must be configured", node.NodeUid)
-		return nil, fmt.Errorf("API key must be configured")
-	}
-
-	llmModel, _ := node.Settings["llmModel"].(string)
-	if strings.TrimSpace(llmModel) == "" {
-		llmModel = defaultLlmModel(fm.GetOrgLlmAllowedModels(orgId), fm.GetDefaultLlmModel())
-	}
-	// "<provider type>:<model id>" (see llmModel.go).
-	llmModel = resolveLlmModel(llmModel, fm.GetOrgLlmProviderType(orgId), providerUrl)
 
 	// JSON numbers arrive as float64: the float32 assertion alone never
 	// matched, and the default was always used.
@@ -405,9 +394,9 @@ func CreateAiAgentNode(ctx context.Context, node common.NodeData, fm common.Mana
 
 	// No max tokens: the providers use the model's own limit.
 	agentConfig := llmagent.Config{
-		Model:          llmModel,
-		ProviderURL:    providerUrl,
-		ProviderAPIKey: providerApiKey,
+		Model:          llm.EngineName(),
+		ProviderURL:    llm.ProviderURL,
+		ProviderAPIKey: llm.APIKey,
 		SystemPrompt:   systemPrompt,
 		Temperature:    float64(llmTemperature),
 		TopP:           float64(llmTopP),
@@ -433,6 +422,7 @@ func CreateAiAgentNode(ctx context.Context, node common.NodeData, fm common.Mana
 			Ctx:        nil,
 			status:     common.NodeStatusCreated,
 		},
+		llm:               llm,
 		agentConfig:       agentConfig, // the configuration; channels and callbacks are set in Start
 		femResultsServer:  femResultsServer,
 		documentsServer:   documentsServer,
@@ -888,9 +878,9 @@ func (n *AiAgentNode) handleInputWires(log *logger.Logger, processor func(llmage
 						if !ok || text == "" {
 							text = "no prompt"
 						}
-						// the group reached its monthly LLM token limit: the answer says so, nothing goes to the provider
+						// the organization or the group reached its monthly LLM token limit: the answer says so, nothing goes to the provider
 						if refusal := n.llmLimitReached(); refusal != "" {
-							log.Warnf("AiAgentNode %s: prompt of %s not sent: the group reached its LLM token limit", n.NodeUid, userName)
+							log.Warnf("AiAgentNode %s: prompt of %s not sent: the LLM token limit was reached", n.NodeUid, userName)
 							out := message.NewMessageFromPayload(utils.CreateCommonMessage(utils.ParseMessage(refusal), nil))
 							out.SetSender(sender)
 							n.sendToOutputs(out, log)

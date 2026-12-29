@@ -2058,12 +2058,12 @@ export const WeatherSettingsEditor: FC<{ settings: WeatherSettings; onChange: On
     // the sources of a point: no grid nor variables
     const pointOnly = warnings || glofas;
     const sourceHint = forecast || source === "glofas"
-        ? "(free for non-commercial use; with the organization's key, commercial)"
+        ? "(free for non-commercial use; with the key of the account, commercial)"
         : ecmwf
           ? "(CC BY 4.0, without a key)"
           : era5
-            ? "(the key of CDS of the organization: Organization admin › Data providers)"
-          : "(the key of AEMET of the organization: Organization admin › Data providers)";
+            ? "(with the key of CDS of the account, if the organization may use it)"
+          : "(with the key of AEMET of the account, if the organization may use it)";
     return (
         <>
             <FormGroup>

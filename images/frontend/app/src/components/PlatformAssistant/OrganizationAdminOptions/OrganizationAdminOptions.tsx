@@ -10,7 +10,7 @@ import { OrgsManagedProvider } from '../../../contexts/orgsManagedOptions';
 import OrgsManagedContainer from './OrgsManagedContainer';
 import LlmUsageContainer from './LlmUsageContainer';
 import FemUsageContainer from './FemUsageContainer';
-import GeoProviderKeysContainer from './GeoProviderKeysContainer';
+import OrgProvidersContainer from './OrgProvidersContainer';
 import { reloadTable, reloadTables, usePersistentState, useTable, useTablesPending } from '../../../state';
 
 
@@ -110,8 +110,8 @@ loading ?
                             {optionToShow === ORG_ADMIN_OPTIONS.FEM_USAGE &&
                                 <FemUsageContainer orgsManaged={orgsManagedTable} />
                             }
-                            {optionToShow === ORG_ADMIN_OPTIONS.DATA_PROVIDERS &&
-                                <GeoProviderKeysContainer orgsManaged={orgsManagedTable} />
+                            {optionToShow === ORG_ADMIN_OPTIONS.MODELS_AND_DATA &&
+                                <OrgProvidersContainer orgsManaged={orgsManagedTable} />
                             }
                         </>
                 }

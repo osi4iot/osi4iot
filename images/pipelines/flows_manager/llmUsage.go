@@ -17,11 +17,11 @@ const llmUsageFlushInterval = 30 * time.Second
 // crossed its monthly token limit (or its warning percentage): the 3D viewer also shows them in the chat.
 const LlmTokenLimitDescription = "LLM token limit"
 
-// llmBlockedGroupsInterval: how often admin_api is asked which groups reached their monthly token limit.
-const llmBlockedGroupsInterval = time.Minute
+// llmBlockedInterval: how often admin_api is asked which organizations and groups reached their monthly token limit.
+const llmBlockedInterval = time.Minute
 
 // StartLlmUsageMeter starts sending the nodes' LLM usage to admin_api until ctx ends, and keeping which
-// groups reached their monthly token limit (blocked until the month ends: llmusage/groups.go).
+// organizations and groups reached their monthly token limit (blocked until the month ends: llmusage/groups.go).
 func (fm *FlowsManager) StartLlmUsageMeter(ctx context.Context) {
 	llmusage.OnGroupThreshold(fm.notifyGroupTokenLimit)
 	llmusage.Start(ctx, fm.Admin.PostLlmUsage, fm.notifyLlmTokenLimit, llmUsageFlushInterval, fm.log)
@@ -29,15 +29,15 @@ func (fm *FlowsManager) StartLlmUsageMeter(ctx context.Context) {
 		refresh := func() {
 			askCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
 			defer cancel()
-			groups, err := fm.Admin.GetLlmBlockedGroups(askCtx)
+			orgs, groups, err := fm.Admin.GetLlmBlocked(askCtx)
 			if err != nil {
-				fm.log.Warnf("LLM usage: the groups blocked by their token limit could not be read: %v", err)
+				fm.log.Warnf("LLM usage: those stopped by their token limit could not be read: %v", err)
 				return
 			}
-			llmusage.SetBlockedGroups(groups)
+			llmusage.SetBlocked(orgs, groups)
 		}
 		refresh()
-		ticker := time.NewTicker(llmBlockedGroupsInterval)
+		ticker := time.NewTicker(llmBlockedInterval)
 		defer ticker.Stop()
 		for {
 			select {
@@ -85,17 +85,18 @@ func (fm *FlowsManager) notifyGroupTokenLimit(status llmusage.GroupStatus, logSu
 }
 
 // notifyLlmTokenLimit publishes, in the pipeline logs of the nodes that consumed, that the organization
-// crossed the warning percentage or the limit of its monthly tokens. Nothing is blocked.
+// crossed the warning percentage or reached its monthly token limit (then its LLM operations stop until the month ends).
 func (fm *FlowsManager) notifyLlmTokenLimit(status llmusage.OrgStatus, logSubjects []string) {
 	level := "info"
 	var text string
 	if status.Notify == "limit" {
 		level = "error"
 		text = fmt.Sprintf("The organization has reached its monthly LLM token limit: %s of %s tokens in %s. "+
-			"The AI tools keep working; the organization administrator can review the usage in AI usage.",
+			"The AI tools of all its groups are stopped until the month ends or the administrator of the account raises the limit.",
 			formatThousands(status.MonthTokens), formatThousands(status.MonthlyTokenLimit), status.Month)
 	} else {
-		text = fmt.Sprintf("The organization has used %d %% of its monthly LLM token limit: %s of %s tokens in %s.",
+		text = fmt.Sprintf("The organization has used %d %% of its monthly LLM token limit: %s of %s tokens in %s. "+
+			"At the limit its AI tools stop until the month ends.",
 			percentOf(status.MonthTokens, status.MonthlyTokenLimit), formatThousands(status.MonthTokens),
 			formatThousands(status.MonthlyTokenLimit), status.Month)
 	}

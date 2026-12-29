@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"strings"
 
+	"pipelines/common"
 	"pipelines/llmagent"
 	"pipelines/llmusage"
 )
@@ -21,21 +22,12 @@ import (
 // what the image model may write about one image (its JSON of fields of at most aiAgentAttachmentFieldMax)
 const aiAgentImageBedrockMaxTokens = 8000
 
-// bedrockImageReader: the node's image model (without "imageModel", the agent's own model: a Bedrock model with
-// vision, Claude, Nova, Llama 4…) in the region of the provider URL.
-func (n *AiAgentNode) bedrockImageReader(apiKey, providerURL string) *imageReader {
-	model, _ := n.Settings["imageModel"].(string)
-	model = strings.TrimSpace(model)
-	if p, id, ok := strings.Cut(model, ":"); ok && p == "bedrock" {
-		model = id
-	}
-	if model == "" {
-		_, model = splitAgentModel(n.agentConfig.Model)
-	}
+// bedrockImageReader reads with a model of Bedrock with vision (Claude, Nova, Llama 4…), in the region of the provider URL.
+func bedrockImageReader(m common.LlmModel) *imageReader {
 	return &imageReader{
-		ProviderURL:  bedrockRuntimeURL(providerURL),
-		APIKey:       apiKey,
-		Model:        model,
+		ProviderURL:  bedrockRuntimeURL(m.ProviderURL),
+		APIKey:       m.APIKey,
+		Model:        m.ID,
 		ProviderType: "bedrock",
 		HTTPClient:   llmusage.Client(0), // metered: the tokens of each image are recorded
 	}

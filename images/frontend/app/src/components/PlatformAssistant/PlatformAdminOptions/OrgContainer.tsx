@@ -7,6 +7,7 @@ import { useTable } from '../../../state';
 import { accountNames } from '../AccountAdminOptions/accountModel';
 import CreateOrganization from './CreateOrganization';
 import EditOrganization from './EditOrganization';
+import { OrgProvidersValues, orgProvidersOf } from './OrgProvidersFields';
 import { ORGS_OPTIONS } from '../Utils/platformAssistantOptions';
 import { useOrgsDispatch, setOrgsOptionToShow, useOrgsOptionToShow } from '../../../contexts/orgsOptions';
 
@@ -24,7 +25,7 @@ export interface IOrgAdminData {
     password: string;
 }
 
-export interface IOrgInputData {
+export interface IOrgInputData extends Partial<OrgProvidersValues> {
     name: string;
     acronym: string;
     // (that of its sites, if it has any)
@@ -32,11 +33,6 @@ export interface IOrgInputData {
     // its main site and all of them (null: without sites)
     buildingId: Id | null;
     buildingIds?: Id[];
-    // The form's LLM provider fields (see CreateOrganization).
-    llmProviderType?: string;
-    llmProviderUrl?: string;
-    llmProviderApiKey?: string;
-    llmAllowedModelsText?: string;
     orgAdminArray: IOrgAdminData[];
 }
 
@@ -47,11 +43,7 @@ const initialOrgData = {
     // (the form takes the first one of the account)
     buildingId: null,
     natsAccessControl: "Pub & Sub",
-    llmEnabled: false,
-    llmProviderUrl: "https://api.openai.com/v1",
-    llmProviderType: "openai",
-    llmProviderApiKey: "",
-    llmAllowedModelsText: "",
+    ...orgProvidersOf(),
     telegramEnabled: false,
     telegramBotToken: "",
     gpuUsageEnabled: false,

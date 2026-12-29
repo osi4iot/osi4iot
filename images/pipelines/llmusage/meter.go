@@ -57,6 +57,7 @@ type OrgStatus struct {
 	MonthTokens       int64  `json:"monthTokens"`
 	MonthlyTokenLimit int64  `json:"monthlyTokenLimit"`
 	WarningPercent    int    `json:"warningPercent"`
+	Blocked           bool   `json:"blocked"`
 	// "warning" or "limit" when this batch crossed a threshold not notified yet this month
 	Notify string `json:"notify"`
 }

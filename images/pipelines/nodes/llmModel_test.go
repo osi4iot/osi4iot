@@ -1,55 +1,64 @@
 package nodes
 
-import "testing"
+import (
+	"testing"
 
-func TestResolveLlmModel(t *testing.T) {
-	const openrouter = "https://openrouter.ai/api/v1"
-	const groq = "https://api.groq.com/openai/v1"
-	cases := []struct {
-		model, providerType, url, want string
-	}{
-		// Bare ids take the organization's provider type.
-		{"anthropic/claude-sonnet-4.5", "openai", openrouter, "openai:anthropic/claude-sonnet-4.5"},
-		{"meta-llama/llama-3.3-70b-instruct:free", "openai", openrouter, "openai:meta-llama/llama-3.3-70b-instruct:free"},
-		{"gpt-4o", "", "https://api.openai.com/v1", "openai:gpt-4o"},
-		{"llama3.1:8b", "ollama", "http://ollama:11434", "ollama:llama3.1:8b"},
-		{"claude-sonnet-4-5", "anthropic", "", "anthropic:claude-sonnet-4-5"},
-		{"openai/gpt-oss-120b", "openai", groq, "openai:openai/gpt-oss-120b"},
-		// Models stored with their provider are kept.
-		{"openai:gpt-4o-mini", "openai", "https://api.openai.com/v1", "openai:gpt-4o-mini"},
-		{"anthropic:claude-3-7-sonnet", "openai", openrouter, "anthropic:claude-3-7-sonnet"},
-		// ...with Groq's and OpenRouter's naming of OpenAI's models.
-		{"openai:gpt-oss-120b", "openai", groq, "openai:openai/gpt-oss-120b"},
-		{"openai:gpt-4o-mini", "openai", openrouter, "openai:openai/gpt-4o-mini"},
-		{"openai:openai/gpt-oss-20b", "openai", groq, "openai:openai/gpt-oss-20b"},
+	"pipelines/common"
+)
+
+func TestNodeModels(t *testing.T) {
+	bedrock := common.LlmModel{ID: "eu.anthropic.claude-haiku-5-5", ProviderName: "AWS", ProviderType: "bedrock", ProviderURL: "eu-west-1", APIKey: "k"}
+	openai := func(id string) common.LlmModel {
+		return common.LlmModel{ID: id, ProviderName: "OpenAI", ProviderType: "openai", ProviderURL: "https://api.openai.com/v1", APIKey: "k"}
 	}
-	for _, c := range cases {
-		if got := resolveLlmModel(c.model, c.providerType, c.url); got != c.want {
-			t.Errorf("resolveLlmModel(%q, %q, %q) = %q, want %q", c.model, c.providerType, c.url, got, c.want)
-		}
+	all := []common.LlmModel{bedrock, openai("gpt-4o"), openai("gpt-4o-mini"), openai("gpt-5-mini"), openai("gpt-4o-mini-transcribe")}
+
+	if m, err := translationModel(all, ""); err != nil || m.ID != "gpt-4o-mini" {
+		t.Errorf("translation: %v %v", m, err)
+	}
+	if m, err := translationModel(all[:2], ""); err != nil || m.ID != "gpt-4o" {
+		t.Errorf("translation without its usual model: %v %v", m, err)
+	}
+	if _, err := translationModel(all[:1], ""); err == nil {
+		t.Error("Bedrock has no OpenAI-compatible API")
+	}
+
+	// the images go to the provider of the agent, unless it cannot read them
+	if m, err := imageModel(all, "", bedrock); err != nil || m.ID != bedrock.ID {
+		t.Errorf("images of an agent of Bedrock: %v %v", m, err)
+	}
+	if m, err := imageModel(all, "", all[1]); err != nil || m.ID != "gpt-5-mini" {
+		t.Errorf("images of an agent of OpenAI: %v %v", m, err)
+	}
+	if m, err := imageModel(all[:3], "", all[1]); err != nil || m.ID != "gpt-4o" {
+		t.Errorf("without the usual model, that of the agent: %v %v", m, err)
+	}
+	claude := common.LlmModel{ID: "claude", ProviderName: "Anthropic", ProviderType: "anthropic", APIKey: "k"}
+	if m, err := imageModel(append(all, claude), "", claude); err != nil || m.ID != "gpt-5-mini" {
+		t.Errorf("images of an agent of Anthropic: %v %v", m, err)
+	}
+	if _, err := imageModel(all, "gpt-9", all[1]); err == nil {
+		t.Error("an image model that was not granted")
+	}
+
+	if _, ok := openAIVoiceModel(all, whisperModel); !ok {
+		t.Error("the transcription was granted")
+	}
+	if _, ok := openAIVoiceModel(all, ttsDefaultModel); ok {
+		t.Error("the voice was not")
 	}
 }
 
-func TestLlmModelID(t *testing.T) {
-	cases := []struct{ model, url, want string }{
-		{"openai:gpt-4o-mini", "https://api.openai.com/v1", "gpt-4o-mini"},
-		{"anthropic/claude-sonnet-4.5", "https://openrouter.ai/api/v1", "anthropic/claude-sonnet-4.5"},
-		{"openai:gpt-4o-mini", "https://openrouter.ai/api/v1", "openai/gpt-4o-mini"},
-		{"openai:gpt-oss-120b", "https://api.groq.com/openai/v1", "openai/gpt-oss-120b"},
-		{"llama3.1:8b", "http://ollama:11434/v1", "llama3.1:8b"},
-	}
-	for _, c := range cases {
-		if got := llmModelID(c.model, c.url); got != c.want {
-			t.Errorf("llmModelID(%q, %q) = %q, want %q", c.model, c.url, got, c.want)
+func TestOpenAICompatibleURL(t *testing.T) {
+	for _, c := range []struct{ kind, url, want string }{
+		{"openai", "https://openrouter.ai/api/v1", "https://openrouter.ai/api/v1"},
+		{"ollama", "http://ollama:11434", "http://ollama:11434/v1"},
+		{"ollama", "http://ollama:11434/v1", "http://ollama:11434/v1"},
+		{"google", "https://generativelanguage.googleapis.com", geminiOpenAICompatibleURL},
+		{"anthropic", "https://api.anthropic.com", ""},
+	} {
+		if got := openAICompatibleURL(common.LlmModel{ProviderType: c.kind, ProviderURL: c.url}); got != c.want {
+			t.Errorf("%s %s: %q", c.kind, c.url, got)
 		}
-	}
-}
-
-func TestDefaultLlmModel(t *testing.T) {
-	if got := defaultLlmModel([]string{"", " openai/gpt-4o-mini "}, "openai:gpt-oss-120b"); got != "openai/gpt-4o-mini" {
-		t.Errorf("got %q", got)
-	}
-	if got := defaultLlmModel(nil, "openai:gpt-oss-120b"); got != "openai:gpt-oss-120b" {
-		t.Errorf("got %q", got)
 	}
 }

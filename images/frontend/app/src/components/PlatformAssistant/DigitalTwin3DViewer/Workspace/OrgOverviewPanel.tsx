@@ -481,7 +481,7 @@ const KeyCards: FC<{
                 {meter(ai.fraction ?? 0, ai.tone === "ok" ? "info" : ai.tone)}
                 <span className="sub">
                     {data.ai.monthlyTokenLimit > 0
-                        ? `Warning at ${data.ai.warningPercent || 80}% of the organization's limit`
+                        ? `Warning at ${data.ai.warningPercent || 80}% of the organization's limit, which stops the AI tools`
                         : "The organization has no monthly limit"}
                 </span>
             </Card>

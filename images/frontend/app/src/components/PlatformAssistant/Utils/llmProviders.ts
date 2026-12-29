@@ -1,4 +1,4 @@
-// LLM providers of the organizations (see admin_api's llmModels.ts).
+// The LLM and data providers of the accounts (admin_api: components/provider).
 //
 // "openai" is any OpenAI-compatible API: OpenAI itself, OpenRouter (one
 // key for the models of OpenAI, Anthropic, Google, Meta, Mistral,
@@ -28,7 +28,6 @@ export const LLM_PROVIDER_DEFAULT_URLS: Record<string, string> = {
 
 export const isDefaultLlmProviderUrl = (url: string): boolean =>
     url === "" ||
-    url === "https://api.openai.com/v1" ||
     Object.values(LLM_PROVIDER_DEFAULT_URLS).includes(url);
 
 export interface ILlmModelInfo {
@@ -45,21 +44,46 @@ export interface ILlmModelList {
     listed: boolean;
     error?: string;
     models: ILlmModelInfo[];
-    allowedModels?: string[];
 }
 
-// The allowed models are edited as text, one id per line.
-export const parseAllowedModels = (text: string): string[] =>
-    Array.from(
-        new Set(
-            (text || "")
-                .split(/[\n,]/)
-                .map((m) => m.trim())
-                .filter((m) => m !== ""),
-        ),
-    );
+// A LLM provider of an account
+export interface ILlmProvider {
+    id: Id;
+    name: string;
+    type: string;
+    url: string;
+    keyEnd: string; // the last characters of its key ("": it has none)
+    updatedBy: string;
+    updated: string;
+    organizations: string[]; // the names of those with some model of it
+}
 
-export const formatAllowedModels = (models?: string[]): string => (models || []).join("\n");
+// A model that an organization may use
+export interface ILlmGrant {
+    providerId: Id;
+    model: string;
+}
+
+// It transcribes or speaks: it is not to talk to (admin_api, llmModelUse; pipelines, common/llm.go)
+export const isVoiceModel = (id: string): boolean => /transcribe|whisper|(^|[-/])tts(-|$)/i.test(id);
+
+export interface IGeoProviderKey {
+    provider: string;
+    label: string;
+    set: boolean;
+    keyEnd?: string;
+    updatedBy?: string;
+    updatedAt?: string;
+    organizations: string[]; // the names of those that may use it
+}
+
+// what each key of a data provider is for, and where it is asked for
+export const GEO_PROVIDER_HELP: Record<string, { use: string; url: string }> = {
+    aemet: { use: "Observation of the stations and warnings of Spain (Weather node)", url: "https://opendata.aemet.es/centrodedescargas/altaUsuario" },
+    openmeteo: { use: "Open-Meteo for commercial use (without a key, only non-commercial use)", url: "https://open-meteo.com/en/pricing" },
+    meteofrance: { use: "AROME of Météo-France", url: "https://portail-api.meteofrance.fr" },
+    cds: { use: "ERA5 reanalysis of the Copernicus Climate Data Store", url: "https://cds.climate.copernicus.eu" },
+};
 
 export const formatLlmModelLabel = (m: ILlmModelInfo): string => {
     const details: string[] = [];

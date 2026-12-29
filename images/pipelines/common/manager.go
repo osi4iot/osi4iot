@@ -127,10 +127,8 @@ type Manager interface {
 
 	GetEncryptionSecretKey() string
 	GetOrgLlmEnabled(orgId string) bool
-	GetOrgLlmProviderApiKey(orgId string) string
-	GetOrgLlmProviderUrl(orgId string) string
-	GetOrgLlmProviderType(orgId string) string
-	GetOrgLlmAllowedModels(orgId string) []string
+	// GetOrgLlmModels are the models that its account grants to an organization (llm.go): PickLlmModel chooses among them.
+	GetOrgLlmModels(orgId string) []LlmModel
 	GetGroupLlmEnabled(groupId string) bool
 	GetDefaultLlmModel() string
 	GetDefaultLlmTemperature() float32
@@ -172,8 +170,8 @@ type Manager interface {
 	RemoveSlideFemModel(ctx context.Context, groupId, digitalTwinId string, slideId, fem string) (bool, error)
 	// SaveSlideGeoSet saves a geo set in a slide of the digital twin's Viewer (geo.SaveToSlide, the Weather node;
 	// admin_api geoSets.ts): dir holds its manifest.json and the folder of its Parquet files; false: it already had it.
-	// GetGeoProviderKey is the key of a data provider of the maps (aemet, openmeteo, meteofrance, cds) of an
-	// organization, decrypted; "" when it has none.
+	// GetGeoProviderKey is the key of a data provider of the maps (aemet, openmeteo, meteofrance, cds) that an
+	// organization may use, that of its account, decrypted; "" when it has none.
 	GetGeoProviderKey(ctx context.Context, orgId string, provider string) (string, error)
 	SaveSlideGeoSet(ctx context.Context, groupId, digitalTwinId string, slideId, name, version, dir string) (bool, error)
 	// RemoveSlideGeoSet removes a geo set of a slide (geo.RemoveFromSlide); false: it had none of that name.

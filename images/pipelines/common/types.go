@@ -26,11 +26,7 @@ type Org struct {
 	City                             string                         `json:"city"`
 	BuildingId                       string                         `json:"buildingId"`
 	LlmEnabled                       bool                           `json:"llmEnabled"`
-	LlmProviderUrl                   string                         `json:"llmProviderUrl"`
-	LlmProviderType                  string                         `json:"llmProviderType"`
-	LlmAllowedModels                 []string                       `json:"llmAllowedModels"`
-	HashedLlmProviderApiKey          string                         `json:"hashedLlmProviderApiKey"`
-	LlmProviderApiKey                string                         `json:"llmProviderApiKey"`
+	LlmProviders                     []LlmProvider                  `json:"llmProviders"`
 	TelegramEnabled                  bool                           `json:"telegramEnabled"`
 	HashedTelegramBotToken           string                         `json:"hashedTelegramBotToken"`
 	TelegramBotToken                 string                         `json:"telegramBotToken"`
@@ -61,7 +57,7 @@ type Group struct {
 	GpuUsageEnabled               bool   `json:"gpuUsageEnabled"`
 	RagEnabled                    bool   `json:"ragEnabled"`
 	// ChatAttachmentsEnabled: the files attached to the chat of the group's digital twins may be sent to the
-	// organization's LLM provider (off by default; see ChatAttachmentsAllowed)
+	// LLM provider of the organization (off by default; see ChatAttachmentsAllowed)
 	ChatAttachmentsEnabled bool `json:"chatAttachmentsEnabled"`
 	// Timezone is the group's IANA time zone ("" not set: UTC), for the
 	// AI agents' times when the user's own is not known.

@@ -40,6 +40,7 @@ const must = async (name: string, answer: Promise<IAnswer>): Promise<IAnswer> =>
 	check(name, got.status >= 200 && got.status < 300, `${got.status} ${got.text.slice(0, 300)}`);
 	return got;
 };
+const json = async (token: string, url: string): Promise<any> => JSON.parse((await call(token, "GET", url)).text);
 const refused = async (name: string, answer: Promise<IAnswer>): Promise<void> => {
 	const got = await answer;
 	check(`refused: ${name}`, got.status >= 400 && got.status < 500, `${got.status} ${got.text.slice(0, 300)}`);
@@ -72,10 +73,14 @@ const makeAccount = async (root: string, mark: string) => {
 		buildingId: buildingId, floorNumber: 0, floorFileName: `${mark}.geojson`, floorFileLastModifDate: "x", name: `${mark} floor`,
 		geoJsonData: geoJson(square(2.11, 41.38, 0.01), square(2.112, 41.382, 0.002)),
 	}));
+	const provider = { name: `${mark} models`, type: "openai", url: `http://127.0.0.1:9/${mark}`, key: `${mark}secretkey` };
+	const { id: providerId } = JSON.parse((await must(`${mark}: a LLM provider`, call(token, "POST", `/account/${accountId}/llm_provider`, provider))).text);
+	await must(`${mark}: a key of data`, call(token, "PUT", `/account/${accountId}/geo_provider_key/aemet`, { key: `${mark}geokey` }));
 	const orgAdmin = user(`${mark}org`);
 	const organization = {
 		name: "Production", acronym: "PROD", buildingId: buildingId, natsAccessControl: "Pub & Sub",
-		llmEnabled: true, llmProviderUrl: `http://127.0.0.1:9/${mark}`, llmProviderApiKey: `${mark}key`, gpuUsageEnabled: true, telegramEnabled: false,
+		llmEnabled: true, llmModels: [{ providerId, model: "gpt-x" }, { providerId, model: "gpt-4o-mini-transcribe" }], geoProviders: ["aemet"],
+		llmMonthlyTokenLimit: 1000, gpuUsageEnabled: true, telegramEnabled: false,
 		femPool: "taken", orgAdminArray: [orgAdmin],
 	};
 	await refused(`${mark}: an organization with a role`, call(token, "POST", "/organization", { ...organization, role: "Main" }));
@@ -97,7 +102,7 @@ const makeAccount = async (root: string, mark: string) => {
 	const first = async (table: string, more = ""): Promise<any> => one(`SELECT * FROM platform."${table}" WHERE account_id = $1 ${more} ORDER BY id DESC LIMIT 1`, [accountId]);
 	const asset = await first("asset");
 	return {
-		mark, token, accountId, org, group, asset,
+		mark, token, accountId, providerId, provider, org, group, asset,
 		logins: { admin: admin.login, org: orgAdmin.login, editor: editor.login, viewer: viewer.login },
 		building: await first("building"), floor: await first("floor"), space: await first("space"), topic: await first("topic"),
 		sensor: await first("sensor"), node: await first("asset_graph_node"),
@@ -108,7 +113,7 @@ const makeAccount = async (root: string, mark: string) => {
 };
 // An organization without sites: nothing physical is made in it, and it may be given its sites later, and lose them
 const bare = (name: string) => ({
-	name, acronym: name.toUpperCase(), natsAccessControl: "Pub & Sub", llmEnabled: false, llmProviderUrl: "", llmProviderApiKey: "", gpuUsageEnabled: false,
+	name, acronym: name.toUpperCase(), natsAccessControl: "Pub & Sub", llmEnabled: false, gpuUsageEnabled: false,
 	telegramEnabled: false, orgAdminArray: [] as unknown[],
 });
 const withoutSites = async (root: string): Promise<void> => {
@@ -182,7 +187,6 @@ const routes = (): { method: string; path: string }[] => {
 
 // An asset taken to a file and made again with it: with its devices, sensors, subassets and the files and pipeline of its twin
 const assetFiles = async (a: Account, b: Account): Promise<void> => {
-	const json = async (token: string, url: string): Promise<any> => JSON.parse((await call(token, "GET", url)).text);
 	const icon = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4" fill="#0a5"/></svg>';
 	const topic = (topicRef: string) => ({ topicRef, topicType: "dev2pdb", description: "Data", natsAccessControl: "Pub & Sub" });
 	const first = await json(a.token, `/asset_file/${a.group.id}/${a.asset.id}`);
@@ -256,12 +260,73 @@ const fill = (route: string, other: Account, own?: Account, written: Written = "
 		orgId: (own ?? other).org.id, groupId: (own ?? other).group.id, accountId: (own ?? other).accountId, userId: other.userId, propName: "id",
 		propValue: itemOf()?.id, assetId: other.asset.id, digitalTwinId: other.twin?.id, nodeUid: other.node?.node_uid, floorId: other.floor.id,
 		buildingId: other.building.id, spaceId: other.space?.id, topicId: other.topic.id, mlModelId: other.model?.id, id: other.channel?.id,
-		login: other.logins.viewer, whoToRemove: "allNotOrgAdminUsers", provider: "aemet", folderName: other.folder?.foldername, fileName: "a.txt",
+		login: other.logins.viewer, whoToRemove: "allNotOrgAdminUsers", provider: "aemet", providerId: other.providerId, folderName: other.folder?.foldername, fileName: "a.txt",
 		folder: "3dModel", date: "2026-01-01", initDate: "2026-01-01", finalDate: "2026-12-31", skillName: "test", refreshTokenId: randomUUID(), telegramUserId: 1, eventId: 1, jobId: 1, token: "x",
 	};
 	return route.replace(/:(\w+)/g, (_, name: string) =>
 		encodeURIComponent(writeId(String(values[name] ?? 1), /^(assetId|digitalTwinId|topicId|mlModelId|propValue|floorId|buildingId|spaceId|userId|id)$/.test(name) ? written : ""))
 	);
+};
+
+// The providers of an account and what its organizations may use of them (docs/arquitectura_cuentas.md §15)
+const providers = async (root: string, a: Account, b: Account): Promise<void> => {
+	const [own, org] = [`/account/${a.accountId}/llm_provider`, `/organization/id/${a.org.id}`];
+	const orgAdmin = await login(a.logins.org);
+	await refused("A grants a model of a provider of B", call(a.token, "PATCH", org, { llmModels: [{ providerId: b.providerId, model: "gpt-x" }] }));
+	await refused("A makes an organization with it", call(a.token, "POST", "/organization", { ...a.organization, name: "Other", acronym: "OTH", llmModels: [{ providerId: b.providerId, model: "gpt-x" }] }));
+	await refused("A sends its key to another address without writing it", call(a.token, "PUT", `${own}/${a.providerId}`, { ...a.provider, key: "", url: "http://a.invalid" }));
+	await refused("A changes the provider of B by its account", call(a.token, "PUT", `${own}/${b.providerId}`, a.provider));
+	await refused("two providers with the same name", call(a.token, "POST", own, a.provider));
+	await refused("one without a key", call(a.token, "POST", own, { ...a.provider, name: "Other", key: "" }));
+	await refused("one whose address is a file", call(a.token, "POST", own, { ...a.provider, name: "Other", url: "file:///etc/passwd" }));
+	await must("A changes its name, and keeps its key", call(a.token, "PUT", `${own}/${a.providerId}`, { ...a.provider, key: "", name: `${a.mark} renamed` }));
+	await refused("the administrator of the organization sees the providers", call(orgAdmin, "GET", `${own}s`));
+	await refused("or changes what it may use", call(orgAdmin, "PATCH", org, { llmModels: [] }));
+	await refused("or sets a key of data", call(orgAdmin, "PUT", `/account/${a.accountId}/geo_provider_key/cds`, { key: "x" }));
+
+	const answers = [
+		await must("A lists its providers", call(a.token, "GET", `${own}s`)),
+		await must("A lists its keys of data", call(a.token, "GET", `/account/${a.accountId}/geo_provider_keys`)),
+		await must("A reads its organization", call(a.token, "GET", org)),
+		await must("its administrator sees what it has", call(orgAdmin, "GET", `/organization_providers/${a.org.id}`)),
+		await must("the models of a group", call(orgAdmin, "GET", `/group_llm_models/${a.group.id}`)),
+	].map((answer) => answer.text);
+	check("nobody sees a key", answers.every((text) => !/secretkey|geokey|encrypted|hashed/i.test(text)), answers);
+	check("the nodes choose among the models granted, without those of voice", JSON.parse(answers[4]).models.map((m: any) => m.id).join() === "gpt-x", answers[4]);
+	const given = (await json(root, `/organization_full_info/id/${a.org.id}`)).llmProviders;
+	check("pipelines gets the providers with something granted", given?.length === 1 && given[0].encryptedKey !== "" && given[0].models.join() === "gpt-x,gpt-4o-mini-transcribe", given);
+
+	const secret = `/geo_provider_key_secret/${a.org.id}`;
+	await must("pipelines gets the key of data granted", call(root, "GET", `${secret}/aemet`));
+	await must("A takes it away from its organization", call(a.token, "PATCH", org, { geoProviders: [] }));
+	await refused("pipelines gets it no more", call(root, "GET", `${secret}/aemet`));
+
+	// a pipeline with a model that the organization does not have
+	await db.query(`UPDATE platform."group" SET llm_enabled = true WHERE id = $1`, [a.group.id]);
+	const twin = await one("SELECT id FROM platform.digital_twin WHERE account_id = $1 LIMIT 1", [a.accountId]);
+	if (twin) {
+		const save = (settings: object) => call(a.token, "PATCH", `/digital_twin_pipeline/${a.group.id}/${twin.id}`, {
+			pipelineFileName: "p.json", pipelineFileLastModifDate: "x",
+			nodes: [{ nodeUid: "n1", name: "Agent", type: "AiAgent", x: 0, y: 0, numOutputs: 1, settings: JSON.stringify({ systemPrompt: "x", ...settings }), wires: [[]], debug: "off" }],
+		});
+		await must("a pipeline with a model granted", save({ llmModel: "gpt-x" }));
+		await must("written as before, with its provider", save({ llmModel: "openai:gpt-x" }));
+		const wrong = await save({ llmModel: "gpt-other" });
+		check("not with another one", wrong.status >= 400 && /gpt-other of the node/.test(wrong.text), wrong);
+		check("nor for its images", (await save({ llmModel: "gpt-x", imageModel: "gpt-other" })).status >= 400);
+	} else check("A has a digital twin to try its models", false);
+
+	// the limit of the organization
+	const blocked = async () => (await json(root, "/llm_usage_blocked")).orgs.includes(a.org.id);
+	check("below its limit it is not stopped", !(await blocked()));
+	const used = JSON.parse((await must("it uses its tokens", call(root, "POST", "/llm_usage", { records: [{ orgId: a.org.id, groupId: a.group.id, source: "ai_agent", inputTokens: 1000 }] }))).text);
+	check("at its limit it is stopped, and told once", used.orgs[0].blocked && used.orgs[0].notify === "limit" && (await blocked()), used);
+	await must("A raises it", call(a.token, "PATCH", org, { llmMonthlyTokenLimit: 0 }));
+	check("and it goes on", !(await blocked()));
+	const left = await one("SELECT count(*)::int AS n FROM platform.org_llm_model WHERE org_id = $1", [a.org.id]);
+	check("what was not sent stays as it was", left.n === 2, left);
+	await must("A deletes its provider", call(a.token, "DELETE", `${own}/${a.providerId}`));
+	check("and its organization has no models", (await json(orgAdmin, `/organization_providers/${a.org.id}`)).models.length === 0);
 };
 
 // A body that most routes accept, with what is of `other` in its references
@@ -327,7 +392,6 @@ const main = async (): Promise<void> => {
 	check("two accounts with the same names", a.org.name === b.org.name && a.building.name === b.building.name);
 	for (const [what, value] of Object.entries(b)) if (value === undefined) console.log(`     (B has no ${what})`);
 
-	const json = async (token: string, url: string): Promise<any> => JSON.parse((await call(token, "GET", url)).text);
 
 	// the organization chosen when signing in: the lists of the pages are only of it
 	const orgA = a.org.id;
@@ -383,7 +447,7 @@ const main = async (): Promise<void> => {
 	await refused("A gives its organization the site of B", call(a.token, "PUT", `/organization_buildings/${a.org.id}`, { buildingIds: [a.building.id, b.building.id], mainBuildingId: a.building.id }));
 	await refused("A moves its floor to the site of B", call(a.token, "PATCH", `/building_floor/${a.floor.id}`, { buildingId: b.building.id }));
 	await refused("A makes an organization with a name it has", call(a.token, "POST", "/organization", a.organization));
-	await refused("A tries the key of B in its own address", call(a.token, "POST", "/organization_llm_models_preview", { llmProviderType: "openai", llmProviderUrl: "http://a.invalid", orgId: b.org.id }));
+	await providers(root, a, b);
 	await assetFiles(a, b);
 	await must("A changes its organization", call(a.token, "PATCH", `/organization/id/${a.org.id}`, { name: "Production 2", femPool: "taken", gpuUsageEnabled: true }));
 	await refused("nor makes it the main one", call(a.token, "PATCH", `/organization/id/${a.org.id}`, { role: "Main" }));

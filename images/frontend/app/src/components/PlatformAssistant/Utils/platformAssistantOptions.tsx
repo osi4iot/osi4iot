@@ -29,6 +29,7 @@ export const ACCOUNT_ADMIN_OPTIONS = {
     USERS: "Account users",
     SITES: "Sites",
     MAPS: "Maps",
+    PROVIDERS: "Providers",
     ORGS: "Organizations",
 }
 
@@ -69,7 +70,7 @@ export const ORG_ADMIN_OPTIONS = {
     GROUPS: "Groups",
     AI_USAGE: "AI usage",
     FEM_USAGE: "FEM usage",
-    DATA_PROVIDERS: "Data providers"
+    MODELS_AND_DATA: "Models and data"
 }
 
 export const ORGS_MANAGED_OPTIONS = {

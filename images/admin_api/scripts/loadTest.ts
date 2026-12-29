@@ -140,7 +140,7 @@ const main = async () => {
 	await api(token, "POST", "/building_floor", { buildingId, floorNumber: 0, floorFileName: "a.geojson", floorFileLastModifDate: "x", geoJsonData: geoJson });
 	for (let i = 0; i < 4; i++) {
 		await api(token, "POST", "/organization", {
-			name: `Org ${i}`, acronym: `ORG${i}`, buildingId, natsAccessControl: "Pub & Sub", llmEnabled: false, llmProviderUrl: "", llmProviderApiKey: "",
+			name: `Org ${i}`, acronym: `ORG${i}`, buildingId, natsAccessControl: "Pub & Sub", llmEnabled: false,
 			gpuUsageEnabled: false, telegramEnabled: false, orgAdminArray: [],
 		});
 	}

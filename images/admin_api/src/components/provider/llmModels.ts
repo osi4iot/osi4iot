@@ -1,11 +1,9 @@
 import needle from "needle";
-import { decrypt } from "../../utils/encryptAndDecrypt/encryptAndDecrypt";
-import IOrganization from "./interfaces/organization.interface";
 
-// LLM providers of the organizations
+// The models that an LLM provider offers, asked to it here because its key
+// must not reach the browser (llmProvider.ts: the providers of an account).
 //
-// An organization has one LLM provider: its type, URL and API key. The
-// type says which API pipelines talks to; "openai" is any
+// A provider has a type, a URL and an API key. The type says which API pipelines talks to; "openai" is any
 // OpenAI-compatible API: OpenAI itself, OpenRouter (one key for the
 // models of OpenAI, Anthropic, Google, Meta, Mistral, DeepSeek...), Groq,
 // vLLM, LM Studio... A node stores only the model id (e.g.
@@ -18,9 +16,14 @@ export const LLM_PROVIDER_TYPES = ["openai", "anthropic", "google", "ollama", "a
 export type LlmProviderType = (typeof LLM_PROVIDER_TYPES)[number];
 export const DEFAULT_LLM_PROVIDER_TYPE: LlmProviderType = "openai";
 
+// What a model is for: "chat" (AI agents, translations, images), or OpenAI's
+// transcription and voices, which only the nodes of voice use.
+export type LlmModelUse = "chat" | "transcription" | "speech";
+
 export interface ILlmModelInfo {
 	id: string;
 	name: string;
+	use?: LlmModelUse; // (none: chat)
 	contextLength?: number;
 	// USD per million tokens, when the provider says (OpenRouter).
 	inputPricePerMTokens?: number;
@@ -50,6 +53,17 @@ const cache = new Map<string, ICacheEntry>();
 // Models that are not chat models (OpenAI's and Groq's /models list
 // everything: embeddings, speech, images...).
 const NON_CHAT_MODEL = /(embed|whisper|tts|dall-e|moderation|transcribe|davinci|babbage|text-similarity|guard|image|audio|realtime|search-preview|sora)/i;
+
+// By its id (pipelines, common/llm.go: the same rule).
+export const llmModelUse = (id: string): LlmModelUse =>
+	/transcribe|whisper/i.test(id) ? "transcription" : /(^|[-/])tts(-|$)/i.test(id) ? "speech" : "chat";
+
+// The models of OpenAI that the nodes of voice use: its list has them among
+// many others.
+const OPENAI_VOICE_MODELS: ILlmModelInfo[] = [
+	{ id: "gpt-4o-mini-transcribe", name: "Speech to text", supportsTools: false },
+	{ id: "tts-1", name: "Text to speech", supportsTools: false },
+].map((m) => ({ ...m, use: llmModelUse(m.id) }));
 
 const trimSlash = (url: string): string => (url || "").trim().replace(/\/+$/, "");
 
@@ -129,7 +143,7 @@ const listOpenAICompatible = async (url: string, apiKey: string): Promise<ILlmMo
 		}));
 	}
 	const body = await httpGetJSON(`${base}/models`, { Authorization: `Bearer ${apiKey}` });
-	return (body.data || [])
+	const models: ILlmModelInfo[] = (body.data || [])
 		.filter((m) => typeof m.id === "string" && !NON_CHAT_MODEL.test(m.id))
 		.map((m) => ({
 			id: m.id,
@@ -137,6 +151,7 @@ const listOpenAICompatible = async (url: string, apiKey: string): Promise<ILlmMo
 			contextLength: m.context_window ?? m.context_length ?? undefined,
 			supportsTools: null as boolean | null,
 		}));
+	return /^https:\/\/api\.openai\.com(\/|$)/i.test(base) ? [...models, ...OPENAI_VOICE_MODELS] : models;
 };
 
 const listAnthropic = async (url: string, apiKey: string): Promise<ILlmModelInfo[]> => {
@@ -225,37 +240,21 @@ export const normalizeLlmProviderType = (type?: string): LlmProviderType => {
 	return LLM_PROVIDER_TYPES.includes(t) ? t : DEFAULT_LLM_PROVIDER_TYPE;
 };
 
-// The models the organization's provider offers, as the provider lists
-// them (cached for an hour). Never throws: a provider that cannot be
-// asked gives listed=false and the error.
-export const getProviderLlmModels = async (org: IOrganization, refresh = false): Promise<ILlmModelList> => {
-	const providerType = normalizeLlmProviderType(org.llmProviderType);
-	const url = trimSlash(org.llmProviderUrl);
-	const key = `${org.id}|${providerType}|${url}|${org.hashedLlmProviderApiKey || ""}`;
-	const cached = cache.get(key);
+// The models a provider offers, as it lists them. Never throws: one that
+// cannot be asked gives listed=false and the error. cacheKey: what tells it
+// apart (its list is kept for an hour); without it, it is always asked.
+export const getProviderLlmModels = async (
+	provider: { type: string; url: string; apiKey: () => string },
+	cacheKey?: string,
+	refresh = false
+): Promise<ILlmModelList> => {
+	const cached = cacheKey === undefined ? undefined : cache.get(cacheKey);
 	if (!refresh && cached && cached.expires > Date.now()) return cached.list;
-
-	let list: ILlmModelList;
-	if (!org.llmEnabled) {
-		list = { providerType, listed: false, error: "LLM is not enabled for this organization", models: [] };
-	} else {
-		const apiKey = org.hashedLlmProviderApiKey ? decrypt(org.hashedLlmProviderApiKey) : "";
-		list = await listProviderModels(providerType, url, apiKey);
-	}
-	// Failures are cached for a minute only: a typo in the URL is
-	// usually fixed at once.
-	cache.set(key, { expires: Date.now() + (list.error ? 60 * 1000 : CACHE_TTL_MS), list });
+	const list = await listProviderModels(normalizeLlmProviderType(provider.type), trimSlash(provider.url), provider.apiKey());
+	// Failures are cached for a minute only: they are usually fixed at once.
+	if (cacheKey !== undefined) cache.set(cacheKey, { expires: Date.now() + (list.error ? 60 * 1000 : CACHE_TTL_MS), list });
 	return list;
 };
-
-// The models of provider settings not saved yet (the organization forms
-// before saving). Not cached. Never throws.
-export const previewProviderLlmModels = async (
-	providerTypeName: string | undefined,
-	providerUrl: string | undefined,
-	apiKey: string
-): Promise<ILlmModelList> =>
-	listProviderModels(normalizeLlmProviderType(providerTypeName), trimSlash(providerUrl || ""), apiKey);
 
 // Asks the provider for its models. Never throws: a provider that cannot
 // be asked gives listed=false and the error.
@@ -299,17 +298,4 @@ const listProviderModels = async (
 		const message = error instanceof Error ? error.message : String(error);
 		return { providerType, listed: false, error: message, models: [] };
 	}
-};
-
-// The models a group's pipelines may use: the provider's list, narrowed
-// to the organization's allowed models when it has any. Allowed models
-// the provider does not list (or that could not be listed) are kept, so
-// the platform admin's choice always shows.
-export const getAllowedLlmModels = async (org: IOrganization): Promise<ILlmModelList> => {
-	const list = await getProviderLlmModels(org);
-	const allowed = (org.llmAllowedModels || []).filter((m) => m && m.trim() !== "");
-	if (allowed.length === 0) return list;
-	const byId = new Map(list.models.map((m) => [m.id, m]));
-	const models = allowed.map((id) => byId.get(id) || { id, name: id, supportsTools: null });
-	return { ...list, listed: true, models };
 };

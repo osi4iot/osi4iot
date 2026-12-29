@@ -131,7 +131,7 @@ export const NAV_LAYERS: NavLayer[] = [
             { option: ORG_ADMIN_OPTIONS.GROUPS, label: "Groups", icon: UsersRound },
             { option: ORG_ADMIN_OPTIONS.AI_USAGE, label: "AI usage", icon: Gauge },
             { option: ORG_ADMIN_OPTIONS.FEM_USAGE, label: "FEM usage", icon: ServerCog },
-            { option: ORG_ADMIN_OPTIONS.DATA_PROVIDERS, label: "Data providers", icon: KeyRound },
+            { option: ORG_ADMIN_OPTIONS.MODELS_AND_DATA, label: "Models and data", icon: KeyRound },
         ],
     },
     {
@@ -146,6 +146,7 @@ export const NAV_LAYERS: NavLayer[] = [
             { option: ACCOUNT_ADMIN_OPTIONS.USERS, label: "Account users", icon: Users },
             { option: ACCOUNT_ADMIN_OPTIONS.SITES, label: "Sites", icon: Building },
             { option: ACCOUNT_ADMIN_OPTIONS.MAPS, label: "Maps", icon: MapIcon },
+            { option: ACCOUNT_ADMIN_OPTIONS.PROVIDERS, label: "Providers", icon: KeyRound },
             { option: ACCOUNT_ADMIN_OPTIONS.ORGS, label: "Organizations", icon: Landmark },
         ],
     },

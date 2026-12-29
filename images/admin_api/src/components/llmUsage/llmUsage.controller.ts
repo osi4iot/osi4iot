@@ -12,8 +12,9 @@
 //   GET /llm_usage_trend/:orgId
 //       Monthly totals of the organization over the last years (the long-term trend, kept longer than the
 //       detail): { months: [{ month, ...totals, byModel, bySource }], retentionYears }.
-//   PUT /llm_usage_limit/:orgId
-//       { monthlyTokenLimit, warningPercent }: 0 = no limit. Only a warning: nothing is blocked.
+//   GET /llm_usage_blocked
+//       { orgs, groups }: those that have reached their monthly limit (pipelines). That of an organization is set by the
+//       administrator of its account, with the organization (organization.dto.ts).
 import { type Id, newRouter } from "../../types/id";
 import { NextFunction, Request, Response } from "express";
 import IController from "../../interfaces/controller.interface";
@@ -33,7 +34,7 @@ import {
 	LLM_USAGE_RETENTION_DAYS,
 	LLM_USAGE_TREND_RETENTION_YEARS,
 	normalizeUsageRecord,
-	updateOrgTokenLimit,
+	blockedOrgs,
 	updateOrgTokenStatus,
 	getGroupsTokenUsage,
 	updateGroupTokenLimit,
@@ -75,13 +76,12 @@ class LlmUsageController implements IController {
 			.post(`${this.path}`, superAdminAuth, this.postUsage)
 			.get(`${this.path}/:orgId`, organizationAdminAuth, organizationExists, this.getUsage)
 			.get(`${this.path}_trend/:orgId`, organizationAdminAuth, organizationExists, this.getTrend)
-			.put(`${this.path}_limit/:orgId`, organizationAdminAuth, organizationExists, this.putLimit)
 			// the monthly token limit of each group: set by the administrator of its organization; pipelines asks
 			// which groups have reached theirs (they are blocked until the month ends)
 			.get(`${this.path}_groups/:orgId`, organizationAdminAuth, organizationExists, this.getGroupsUsage)
 			.put(`${this.path}_group_limit/:orgId/:groupId`, organizationAdminAuth, organizationExists, this.putGroupLimit)
 			.get(`${this.path}_group/:groupId`, groupExists, groupAdminAuth, this.getGroupUsage)
-			.get(`${this.path}_blocked_groups`, superAdminAuth, this.getBlockedGroups);
+			.get(`${this.path}_blocked`, superAdminAuth, this.getBlocked);
 	}
 
 	private postUsage = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
@@ -142,9 +142,10 @@ class LlmUsageController implements IController {
 		try {
 			// with the organization's warning percentage and the state of the month: what the group's
 			// administrator sees (Group admin → AI usage)
-			const [[usage], orgLimit] = await Promise.all([
+			const [[usage], orgLimit, orgTokens] = await Promise.all([
 				getGroupsTokenUsage(req.group.orgId, req.group.id),
 				getOrgTokenLimit(req.group.orgId),
+				getMonthTokens(req.group.orgId),
 			]);
 			if (!usage) {
 				res.status(200).send(null);
@@ -156,6 +157,8 @@ class LlmUsageController implements IController {
 				...usage,
 				month: new Date().toISOString().slice(0, 7),
 				warningPercent: orgLimit.warningPercent,
+				// (that of its organization stops all its groups)
+				orgStopped: orgLimit.monthlyTokenLimit > 0 && orgTokens >= orgLimit.monthlyTokenLimit,
 				state: limit <= 0 ? "none" : percent >= 100 ? "stopped" : percent >= orgLimit.warningPercent ? "warning" : "ok",
 			});
 		} catch (error) {
@@ -163,10 +166,10 @@ class LlmUsageController implements IController {
 		}
 	};
 
-	private getBlockedGroups = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+	private getBlocked = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
 		try {
-			const status = await updateGroupTokenStatus(null);
-			res.status(200).send({ groups: status.filter((g) => g.blocked).map((g) => g.groupId) });
+			const [status, orgs] = await Promise.all([updateGroupTokenStatus(null), blockedOrgs()]);
+			res.status(200).send({ orgs, groups: status.filter((g) => g.blocked).map((g) => g.groupId) });
 		} catch (error) {
 			next(error);
 		}
@@ -205,25 +208,6 @@ class LlmUsageController implements IController {
 		try {
 			const months = await getUsageTrend(req.organization.id);
 			res.status(200).send({ months, retentionYears: LLM_USAGE_TREND_RETENTION_YEARS });
-		} catch (error) {
-			next(error);
-		}
-	};
-
-	private putLimit = async (req: IRequestWithOrganization, res: Response, next: NextFunction): Promise<void> => {
-		try {
-			const body = (req.body || {}) as { monthlyTokenLimit?: unknown; warningPercent?: unknown };
-			const limit = Number(body.monthlyTokenLimit);
-			const percent = body.warningPercent === undefined ? 80 : Number(body.warningPercent);
-			if (!Number.isInteger(limit) || limit < 0 || limit > 1e15) {
-				throw new HttpException(req, res, 400, "monthlyTokenLimit must be a whole number, 0 for no limit");
-			}
-			if (!Number.isInteger(percent) || percent < 1 || percent > 100) {
-				throw new HttpException(req, res, 400, "warningPercent must be a whole number between 1 and 100");
-			}
-			const orgId = req.organization.id;
-			await updateOrgTokenLimit(orgId, limit, percent);
-			res.status(200).send({ monthlyTokenLimit: limit, warningPercent: percent });
 		} catch (error) {
 			next(error);
 		}

@@ -3,7 +3,7 @@ package llmusage
 import "testing"
 
 func TestGroupLimits(t *testing.T) {
-	SetBlockedGroups(nil)
+	SetBlocked(nil, nil)
 	var told []string
 	OnGroupThreshold(func(s GroupStatus, subjects []string) {
 		told = append(told, s.Notify+":"+subjects[0])
@@ -21,9 +21,13 @@ func TestGroupLimits(t *testing.T) {
 	if GroupBlocked("7") {
 		t.Error("still blocked")
 	}
-	SetBlockedGroups([]string{"9"})
+	SetBlocked([]string{"o1"}, []string{"9"})
 	if !GroupBlocked("9") || GroupBlocked("7") {
 		t.Error("set")
 	}
-	SetBlockedGroups(nil)
+	UpdateOrgs([]OrgStatus{{OrgID: "o1"}, {OrgID: "o2", Blocked: true}})
+	if OrgBlocked("o1") || !OrgBlocked("o2") {
+		t.Error("blocked organizations")
+	}
+	SetBlocked(nil, nil)
 }

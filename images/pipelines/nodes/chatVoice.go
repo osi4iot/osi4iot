@@ -43,26 +43,33 @@ const (
 	chatVoiceMaxTTSChars = 4000
 )
 
+// chatVoiceAccess is what the chat of a digital twin may use of OpenAI's transcription and voices
 type chatVoiceAccess struct {
-	orgId, groupId string
-	apiKey         string
-	providerURL    string
-	llmEnabled     bool
+	models  []common.LlmModel // none: LLM is not enabled in the organization or in the group
+	stopped string            // the monthly token limit was reached
 }
 
 func chatVoiceAccessOf(fm common.Manager, dt *common.DigitalTwin) chatVoiceAccess {
-	return chatVoiceAccess{
-		orgId:       dt.OrgId,
-		groupId:     dt.GroupId,
-		apiKey:      fm.GetOrgLlmProviderApiKey(dt.OrgId),
-		providerURL: fm.GetOrgLlmProviderUrl(dt.OrgId),
-		llmEnabled:  fm.GetOrgLlmEnabled(dt.OrgId) && fm.GetGroupLlmEnabled(dt.GroupId),
+	access := chatVoiceAccess{stopped: llmStopped(dt.OrgId, dt.GroupId)}
+	if fm.GetOrgLlmEnabled(dt.OrgId) && fm.GetGroupLlmEnabled(dt.GroupId) {
+		access.models = fm.GetOrgLlmModels(dt.OrgId)
 	}
+	return access
 }
 
-// OpenAI's transcription and voices: the organization's LLM provider is OpenAI (its key is OpenAI's)
-func (a chatVoiceAccess) canUseOpenAI() bool {
-	return a.llmEnabled && a.apiKey != "" && strings.Contains(a.providerURL, "api.openai.com")
+// keyOf is the key of OpenAI for one of its models of voice, or why it cannot be used
+func (a chatVoiceAccess) keyOf(model string) (string, error) {
+	if a.stopped != "" {
+		return "", errors.New(a.stopped)
+	}
+	if len(a.models) == 0 {
+		return "", errors.New("LLM is not enabled for the organization or the group, or the organization has no models")
+	}
+	m, ok := openAIVoiceModel(a.models, model)
+	if !ok {
+		return "", errors.New(noVoiceModel(model))
+	}
+	return m.APIKey, nil
 }
 
 // HandleChatVoiceRequest answers a voice request of a user of the digital twin's chat
@@ -82,8 +89,9 @@ func HandleChatVoiceRequest(ctx context.Context, fm common.Manager, digitalTwinI
 	started := time.Now()
 	switch kind {
 	case "stt":
-		if !access.canUseOpenAI() {
-			respondChatVoiceError(msg, "speech to text needs the organization's OpenAI API key and LLM enabled in the organization and the group")
+		apiKey, err := access.keyOf(whisperModel)
+		if err != nil {
+			respondChatVoiceError(msg, "speech to text: "+err.Error())
 			return
 		}
 		sttCtx, cancel := context.WithTimeout(ctx, chatVoiceSTTTimeout)
@@ -91,7 +99,7 @@ func HandleChatVoiceRequest(ctx context.Context, fm common.Manager, digitalTwinI
 		usageCtx, counter := llmusage.WithCounter(sttCtx)
 		contentType := msg.Header.Get("Content-Type")
 		language := msg.Header.Get("Payload-Language")
-		text, err := chatVoiceTranscribe(usageCtx, llmusage.Client(0), access.apiKey, msg.Data, contentType, language,
+		text, err := chatVoiceTranscribe(usageCtx, llmusage.Client(0), apiKey, msg.Data, contentType, language,
 			chatVoiceLanguageHint(dt, language))
 		attribution.Source = llmusage.SourceTranscriptor
 		llmusage.Add(attribution, chatVoiceUsage(counter.Usage(), whisperModel))
@@ -202,13 +210,14 @@ func chatVoiceSynthesize(ctx context.Context, access chatVoiceAccess, attributio
 	} else {
 		edgeErr = fmt.Errorf("no Edge voice for %q", language)
 	}
-	if !access.canUseOpenAI() {
+	apiKey, err := access.keyOf(ttsDefaultModel)
+	if err != nil {
 		return nil, "", edgeErr
 	}
 	openaiCtx, cancel := context.WithTimeout(ctx, chatVoiceTTSTimeout)
 	defer cancel()
 	usageCtx, counter := llmusage.WithCounter(openaiCtx)
-	audio, err := chatVoiceOpenAITTS(usageCtx, llmusage.Client(0), access.apiKey, text)
+	audio, err := chatVoiceOpenAITTS(usageCtx, llmusage.Client(0), apiKey, text)
 	usage := chatVoiceUsage(counter.Usage(), ttsDefaultModel)
 	if usage.Requests > 0 {
 		usage.Characters = len([]rune(text))

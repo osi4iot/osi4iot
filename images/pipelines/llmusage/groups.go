@@ -1,12 +1,13 @@
 package llmusage
 
-// The monthly token limit of each group (README, "Permissions"): set by the
-// administrator of its organization in admin_api. A group that reaches it is
+// The monthly token limits (README, "Monthly token limits"): that of an
+// organization, set by the administrator of its account, and that of each
+// group, set by the administrator of its organization. One that reaches it is
 // blocked until the month ends: its nodes do not call the LLM provider (AI
 // agents, translations, transcriptions, voices). admin_api says which groups
-// are blocked in the answer to each batch of usage (the groups of the batch)
-// and when asked for all of them (SetBlockedGroups, every minute), so that a
-// blocked group, which consumes nothing any more, is unblocked when the month
+// are blocked in the answer to each batch of usage (those of the batch)
+// and when asked for all of them (SetBlocked, every minute), so that a
+// blocked one, which consumes nothing any more, is unblocked when the month
 // changes or its limit is raised.
 
 import (
@@ -32,6 +33,7 @@ type GroupNotifier func(status GroupStatus, logSubjects []string)
 
 var (
 	groupsMu      sync.RWMutex
+	blockedOrgs   = map[string]bool{}
 	blockedGroups = map[string]bool{}
 	groupNotifier GroupNotifier
 )
@@ -50,15 +52,38 @@ func GroupBlocked(groupID string) bool {
 	return blockedGroups[groupID]
 }
 
-// SetBlockedGroups replaces the blocked groups (all of them, as admin_api says).
-func SetBlockedGroups(groupIDs []string) {
-	next := make(map[string]bool, len(groupIDs))
-	for _, id := range groupIDs {
-		next[id] = true
+// OrgBlocked says whether an organization reached its monthly token limit, which stops all its groups.
+func OrgBlocked(orgID string) bool {
+	groupsMu.RLock()
+	defer groupsMu.RUnlock()
+	return blockedOrgs[orgID]
+}
+
+// SetBlocked replaces the blocked organizations and groups (all of them, as admin_api says).
+func SetBlocked(orgIDs, groupIDs []string) {
+	set := func(ids []string) map[string]bool {
+		next := make(map[string]bool, len(ids))
+		for _, id := range ids {
+			next[id] = true
+		}
+		return next
 	}
 	groupsMu.Lock()
 	defer groupsMu.Unlock()
-	blockedGroups = next
+	blockedOrgs, blockedGroups = set(orgIDs), set(groupIDs)
+}
+
+// UpdateOrgs takes admin_api's answer for the organizations of a batch.
+func UpdateOrgs(statuses []OrgStatus) {
+	groupsMu.Lock()
+	defer groupsMu.Unlock()
+	for _, s := range statuses {
+		if s.Blocked {
+			blockedOrgs[s.OrgID] = true
+		} else {
+			delete(blockedOrgs, s.OrgID)
+		}
+	}
 }
 
 // UpdateGroups takes admin_api's answer for the groups of a batch of records: who is blocked now, and the

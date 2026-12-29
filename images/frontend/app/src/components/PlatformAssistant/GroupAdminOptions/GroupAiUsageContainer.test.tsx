@@ -36,4 +36,10 @@ describe("Group admin → AI usage", () => {
         expect(screen.getByText("No limit")).toBeInTheDocument();
         expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
     });
+
+    it("says when it is the organization that reached its limit", () => {
+        render(<GroupUsageCard usage={usage({ state: "ok", orgStopped: true })} />);
+        expect(screen.getByText(/the organization has reached its monthly limit/)).toBeInTheDocument();
+        expect(screen.queryByText("Within the limit")).toBeNull();
+    });
 });

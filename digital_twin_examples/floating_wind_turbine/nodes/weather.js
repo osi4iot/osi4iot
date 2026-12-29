@@ -2,7 +2,7 @@
 // Asks Open-Meteo for the wind and the waves of three days, each every 30 min (one of them per message), keeps them in
 // the twin's store, and with the weather of now calculates how the platform answers it (common.js: some ms), for the
 // nodes "Motion" and "Virtual sensors". Output 1: the forecast, for the slide site; output 2: its worst, for the alarms.
-// With the key of Open-Meteo of the organization (Organization admin > Data providers), its commercial service.
+// With the key of Open-Meteo of the account (Account admin > Providers), if the organization may use it, its commercial service.
 // The place: off the east coast of Gran Canaria.
 const LAT = 28.0599, LON = -15.3323;
 const EVERY = 1800;

@@ -127,7 +127,6 @@ export interface IOrgManaged {
     orgHash: string;
     natsAccessControl: string;
     llmEnabled: boolean;
-    llmProviderUrl: string;
     gpuUsageEnabled: boolean;
     ragEnabled?: boolean;
 }

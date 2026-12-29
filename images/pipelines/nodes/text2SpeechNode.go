@@ -204,21 +204,11 @@ func CreateText2SpeechNode(node common.NodeData, fm common.Manager, p common.Pip
 	switch mode {
 	case ttsModeOpenAI:
 		orgId := p.GetOrgId()
-		providerUrl := fm.GetOrgLlmProviderUrl(orgId)
-		providerApiKey = fm.GetOrgLlmProviderApiKey(orgId)
 		groupId := p.GetGroupId()
 
 		if !(fm.GetOrgLlmEnabled(orgId) && fm.GetGroupLlmEnabled(groupId)) {
 			fm.Log().Errorf("Text2SpeechNode %s: LLM functionality is not enabled for the organization or group", node.NodeUid)
 			return nil, fmt.Errorf("LLM functionality is not enabled for the organization or group")
-		}
-		if providerUrl != "https://api.openai.com/v1" {
-			fm.Log().Errorf("Text2SpeechNode %s: LLM provider must be OpenAI for openai mode", node.NodeUid)
-			return nil, fmt.Errorf("LLM provider URL must be configured to OpenAI")
-		}
-		if providerApiKey == "" {
-			fm.Log().Errorf("Text2SpeechNode %s: API key must be configured for openai mode", node.NodeUid)
-			return nil, fmt.Errorf("API key must be configured")
 		}
 		voice, _ = node.Settings["voice"].(string)
 		if voice == "" {
@@ -228,6 +218,12 @@ func CreateText2SpeechNode(node common.NodeData, fm common.Manager, p common.Pip
 		if model == "" {
 			model = ttsDefaultModel
 		}
+		llm, ok := openAIVoiceModel(fm.GetOrgLlmModels(orgId), model)
+		if !ok {
+			fm.Log().Errorf("Text2SpeechNode %s: %s", node.NodeUid, noVoiceModel(model))
+			return nil, errors.New(noVoiceModel(model))
+		}
+		providerApiKey, model = llm.APIKey, llm.ID
 
 	case ttsModeEdgeTTS:
 		// voice is resolved from: explicit "voice" > language+voice_type > default.
@@ -380,23 +376,22 @@ func (n *Text2SpeechNode) processMessage(msg common.Message, log *logger.Logger)
 
 var errNoOpenAIFallback = errors.New("no OpenAI fallback")
 
-// openAIFallback reads the text with OpenAI's voice when edge-tts failed: only when the organization's LLM
-// provider is OpenAI with its API key and LLM is enabled in the organization and the group (read now: they can
+// openAIFallback reads the text with OpenAI's voice when edge-tts failed: only when the organization has
+// that model of OpenAI and LLM is enabled in the organization and the group (read now: they can
 // change without restarting the pipeline)
 func (n *Text2SpeechNode) openAIFallback(msg common.Message, text string) ([]byte, error) {
 	if off, ok := n.Settings["openaiFallback"].(bool); ok && !off {
 		return nil, errNoOpenAIFallback
 	}
 	orgId := n.Pipeline.GetOrgId()
-	apiKey := n.Fm.GetOrgLlmProviderApiKey(orgId)
-	if apiKey == "" || !strings.Contains(n.Fm.GetOrgLlmProviderUrl(orgId), "api.openai.com") ||
-		!(n.Fm.GetOrgLlmEnabled(orgId) && n.Fm.GetGroupLlmEnabled(n.Pipeline.GetGroupId())) {
+	llm, granted := openAIVoiceModel(n.Fm.GetOrgLlmModels(orgId), ttsDefaultModel)
+	if !granted || !(n.Fm.GetOrgLlmEnabled(orgId) && n.Fm.GetGroupLlmEnabled(n.Pipeline.GetGroupId())) {
 		return nil, errNoOpenAIFallback
 	}
 	ctx, cancel := context.WithTimeout(n.Ctx, chatVoiceTTSTimeout)
 	defer cancel()
 	usageCtx, counter := llmusage.WithCounter(ctx)
-	audio, err := chatVoiceOpenAITTS(usageCtx, llmusage.Client(0), apiKey, text)
+	audio, err := chatVoiceOpenAITTS(usageCtx, llmusage.Client(0), llm.APIKey, text)
 	if usage := counter.Usage(); usage.Requests > 0 {
 		usage.Characters = len([]rune(text))
 		n.recordLlmUsage(llmusage.SourceText2Speech, messageUserName(msg), "openai", ttsDefaultModel, usage)

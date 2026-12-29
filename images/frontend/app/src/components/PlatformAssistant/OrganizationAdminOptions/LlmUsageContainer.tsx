@@ -1,10 +1,9 @@
 // "AI usage" section of the organization admin: what the organization's nodes consumed of its LLM
 // provider (tokens, audio seconds, characters) in a month, by day and broken down by provider and model,
-// node type, group, digital twin, node and user, plus the monthly token limit (a warning only).
+// node type, group, digital twin, node and user, plus the monthly token limits: that of the organization, set by its account, and those of its groups.
 import { FC, useCallback, useEffect, useMemo, useState } from "react";
 import styled from "styled-components";
 import { AxiosError, AxiosResponse } from "axios";
-import { toast } from "react-toastify";
 import { ChevronLeft, ChevronRight, RefreshCw } from "lucide-react";
 
 import { useAuthDispatch, useAuthState } from "../../../contexts/authContext";
@@ -895,28 +894,12 @@ const Breakdown: FC<{ summary: LlmUsageSummary }> = ({ summary }) => {
 
 // ---------------------------------------------------------------- limit
 
-const LimitCard: FC<{
-    summary: LlmUsageSummary;
-    saving: boolean;
-    onSave: (limit: number, percent: number) => void;
-}> = ({ summary, saving, onSave }) => {
-    const [limitText, setLimitText] = useState(String(summary.monthlyTokenLimit || 0));
-    const [percentText, setPercentText] = useState(String(summary.warningPercent || 80));
-    useEffect(() => {
-        setLimitText(String(summary.monthlyTokenLimit || 0));
-        setPercentText(String(summary.warningPercent || 80));
-    }, [summary.monthlyTokenLimit, summary.warningPercent]);
-
+const LimitCard: FC<{ summary: LlmUsageSummary }> = ({ summary }) => {
     const limit = summary.monthlyTokenLimit;
     const used = summary.monthTokens;
     const ratio = limit > 0 ? used / limit : 0;
     const status = limit <= 0 ? "none" : ratio >= 1 ? "over" : ratio * 100 >= summary.warningPercent ? "warning" : "ok";
     const fillColor = status === "over" ? c.danger : status === "warning" ? "#ffc233" : c.accent;
-    const parsedLimit = Number(limitText.replace(/[\s,._]/g, ""));
-    const parsedPercent = Number(percentText);
-    const valid =
-        Number.isInteger(parsedLimit) && parsedLimit >= 0 && Number.isInteger(parsedPercent) && parsedPercent >= 1 && parsedPercent <= 100;
-    const changed = parsedLimit !== limit || parsedPercent !== summary.warningPercent;
 
     return (
         <Card aria-labelledby="llm-usage-limit">
@@ -931,7 +914,7 @@ const LimitCard: FC<{
                         {limit > 0 && (
                             <span role="status">
                                 {status === "over"
-                                    ? "Limit reached"
+                                    ? "Limit reached: stopped"
                                     : status === "warning"
                                       ? `Over ${summary.warningPercent} %`
                                       : `${Math.floor(ratio * 100)} %`}
@@ -952,32 +935,12 @@ const LimitCard: FC<{
                         </div>
                     )}
                 </Progress>
-                <Field>
-                    Monthly limit (tokens)
-                    <input
-                        inputMode="numeric"
-                        value={limitText}
-                        aria-describedby="llm-usage-limit-note"
-                        onChange={(e) => setLimitText(e.target.value)}
-                    />
-                </Field>
-                <Field>
-                    Warn at (%)
-                    <input
-                        className="short"
-                        inputMode="numeric"
-                        value={percentText}
-                        onChange={(e) => setPercentText(e.target.value)}
-                    />
-                </Field>
-                <PrimaryButton type="button" disabled={!valid || !changed || saving} onClick={() => onSave(parsedLimit, parsedPercent)}>
-                    {saving ? "Saving…" : "Save"}
-                </PrimaryButton>
             </LimitRow>
             <Note id="llm-usage-limit-note">
-                0 means no limit. When the organization's tokens reach the warning percentage and the limit, the users
-                are told once a month in the pipeline logs and in the chat of the digital twins; the AI tools keep
-                working (each group can also have a limit of its own, below, which stops it). The usage is kept for {summary.retentionDays ?? 400} days and then deleted.
+                The administrator of the account sets it. At the warning percentage and at the limit the users are told once a
+                month in the pipeline logs and in the chat of the digital twins; at the limit the AI tools of all the groups
+                stop until the month ends or it is raised. Each group can also have a limit of its own, below. The usage is
+                kept for {summary.retentionDays ?? 400} days and then deleted.
             </Note>
         </Card>
     );
@@ -1097,7 +1060,6 @@ const LlmUsageContainer: FC<LlmUsageContainerProps> = ({ orgsManaged }) => {
     const [month, setMonth] = usePersistentState<string>("org.llmUsage.month", currentMonth());
     const [summary, setSummary] = useState<LlmUsageSummary | null>(null);
     const [loading, setLoading] = useState(false);
-    const [saving, setSaving] = useState(false);
     const [showTable, setShowTable] = useState(false);
     const [groupsUsage, setGroupsUsage] = useState<GroupTokenUsage[]>([]);
     const loadGroupsUsage = useCallback(
@@ -1163,19 +1125,6 @@ const LlmUsageContainer: FC<LlmUsageContainerProps> = ({ orgsManaged }) => {
     useEffect(() => {
         loadTrend();
     }, [loadTrend]);
-
-    const saveLimit = (limit: number, percent: number) => {
-        if (!selectedOrgId) return;
-        setSaving(true);
-        getAxiosInstance(refreshToken, authDispatch)
-            .put(`${baseUrl}/llm_usage_limit/${selectedOrgId}`, { monthlyTokenLimit: limit, warningPercent: percent }, axiosAuth(accessToken))
-            .then(() => {
-                toast.success(limit > 0 ? "Monthly token limit saved" : "Monthly token limit removed");
-                load();
-            })
-            .catch((error: AxiosError) => axiosErrorHandler(error, authDispatch))
-            .finally(() => setSaving(false));
-    };
 
     const isCurrentMonth = month === currentMonth();
     const retentionDays = summary?.retentionDays ?? 400;
@@ -1267,7 +1216,7 @@ const LlmUsageContainer: FC<LlmUsageContainerProps> = ({ orgsManaged }) => {
                         </Tile>
                     </Tiles>
 
-                    <LimitCard summary={summary} saving={saving} onSave={saveLimit} />
+                    <LimitCard summary={summary} />
 
                     <GroupLimitsCard groups={groupsUsage} onSave={saveGroupLimit} />
 

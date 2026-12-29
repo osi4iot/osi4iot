@@ -25,6 +25,8 @@ export interface GroupUsage {
     monthlyTokenLimit: number; // 0: no limit
     warningPercent: number;
     state: GroupUsageState;
+    // its organization reached its own limit, which stops all its groups
+    orgStopped?: boolean;
 }
 
 const intFormat = new Intl.NumberFormat();
@@ -184,9 +186,15 @@ export const GroupUsageCard: FC<{ usage: GroupUsage }> = ({ usage }) => {
                     <div className="marker" style={{ left: `${usage.warningPercent}%` }} title={`Warning at ${usage.warningPercent} %`} />
                 </div>
             )}
-            <div className="state" style={{ color: STATE_COLOR[usage.state] }}>
-                {STATE_TEXT[usage.state]}
-            </div>
+            {usage.orgStopped ? (
+                <div className="state" style={{ color: c.danger }}>
+                    Stopped: the organization has reached its monthly limit
+                </div>
+            ) : (
+                <div className="state" style={{ color: STATE_COLOR[usage.state] }}>
+                    {STATE_TEXT[usage.state]}
+                </div>
+            )}
         </Card>
     );
 };

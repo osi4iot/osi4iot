@@ -1083,7 +1083,7 @@ const NodePropertiesPanel: React.FC<NodePropertiesPanelProps> = ({
                                         groupId={digitalTwinSelected.groupId}
                                         value={formData.imageModel || ""}
                                         onChange={(model) => handleInputChange("imageModel", model)}
-                                        emptyLabel="Default (gpt-5-mini; gemini-2.5-flash with Google; the agent's model with Bedrock)"
+                                        emptyLabel="Default (gpt-5-mini or gemini-2.5-flash if granted; else the agent's model)"
                                     />
                                     <div style={{ color: "#9a9a9a", fontSize: 11, marginTop: 4 }}>
                                         Reads once the images attached to the chat (it needs vision): it transcribes

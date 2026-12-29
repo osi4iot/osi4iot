@@ -8,7 +8,7 @@ export const ACCOUNT_PARENTS: Record<string, Reference[]> = {
 	space: [["floor", "floor_id"]],
 	org_member: [["org", "org_id"]],
 	org_building: [["org", "org_id"], ["building", "building_id"]],
-	geo_provider_key: [["org", "org_id"]],
+	org_llm_model: [["org", "org_id"], ["llm_provider", "provider_id"]],
 	notification_channel: [["org", "org_id"]],
 	group: [
 		["org", "org_id"],

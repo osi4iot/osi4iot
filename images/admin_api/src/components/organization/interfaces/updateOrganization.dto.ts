@@ -1,7 +1,9 @@
 import { IsId } from "../../../utils/validators/isId";
 import type { Id } from "../../../types/id";
-import { IsInt, Matches, Max, Min, IsArray, IsBoolean, IsIn, IsOptional, IsString, ValidateIf } from "class-validator";
-import { LLM_PROVIDER_TYPES } from "../llmModels";
+import { Type } from "class-transformer";
+import { ArrayMaxSize, IsArray, IsBoolean, IsIn, IsInt, IsOptional, IsString, Matches, Max, Min, ValidateIf, ValidateNested } from "class-validator";
+import { GEO_PROVIDERS } from "../../provider/geoProviderKey";
+import LlmGrantDto from "./llmGrant.dto";
 import { OrgRoleOption } from "./orgRoleOptions";
 
 class UpdateOrganizationDto {
@@ -27,27 +29,32 @@ class UpdateOrganizationDto {
 	@IsBoolean()
 	public llmEnabled: boolean;
 
-	@IsString()
-	@ValidateIf((obj) => obj.llmEnabled === true)
-	public llmProviderUrl: string;
-
-	@IsBoolean()
-	public changeLlmProviderApiKey: boolean;
-
-	@ValidateIf((obj) => obj.llmEnabled === true && obj.changeLlmProviderApiKey === true)
-	@IsString()
-	public llmProviderApiKey: string;
-
-	@IsOptional()
-	@IsIn(LLM_PROVIDER_TYPES as unknown as string[], {
-		message: `llmProviderType must be one of: ${LLM_PROVIDER_TYPES.join(", ")}`,
-	})
-	public llmProviderType?: string;
-
+	// What it may use of the LLM providers of its account (provider/llmProvider.ts; none: nothing), in order: the first one is
+	// that of the nodes without a model
 	@IsOptional()
 	@IsArray()
-	@IsString({ each: true })
-	public llmAllowedModels?: string[];
+	@ArrayMaxSize(500)
+	@ValidateNested({ each: true })
+	@Type(() => LlmGrantDto)
+	public llmModels?: LlmGrantDto[];
+
+	// The tokens it may use in a month (0: no limit; at the limit its AI tools stop), and the percentage that warns
+	@IsOptional()
+	@IsInt()
+	@Min(0)
+	@Max(1e15)
+	public llmMonthlyTokenLimit?: number;
+
+	@IsOptional()
+	@IsInt()
+	@Min(1)
+	@Max(100)
+	public llmTokenWarningPercent?: number;
+
+	// The data providers of its account whose key it may use
+	@IsOptional()
+	@IsIn(GEO_PROVIDERS as unknown as string[], { each: true, message: `geoProviders are some of: ${GEO_PROVIDERS.join(", ")}` })
+	public geoProviders?: string[];
 
 	@IsBoolean()
 	public gpuUsageEnabled: boolean;

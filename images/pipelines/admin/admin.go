@@ -92,11 +92,7 @@ func (a *Admin) GetOrgs(ctx context.Context, secretEncryptionKey string) []*comm
 	}
 
 	for _, org := range orgs {
-		if org.LlmEnabled && org.HashedLlmProviderApiKey != "" {
-			hashedApiKey := org.HashedLlmProviderApiKey
-			llmProviderApiKey, _ := utils.Decrypt(hashedApiKey, secretEncryptionKey)
-			org.LlmProviderApiKey = llmProviderApiKey
-		}
+		a.decryptLlmKeys(org, secretEncryptionKey)
 		if org.TelegramEnabled {
 			if org.HashedTelegramBotToken != "" {
 				hashedTelegramBotToken := org.HashedTelegramBotToken
@@ -114,6 +110,24 @@ func (a *Admin) GetOrgs(ctx context.Context, secretEncryptionKey string) []*comm
 	return orgs
 }
 
+// decryptLlmKeys decrypts the keys of the LLM providers of an organization, whose context is the account and the provider
+// (admin_api llmProvider.ts). A provider whose key cannot be decrypted is left without it: its nodes say so.
+func (a *Admin) decryptLlmKeys(org *common.Org, secretEncryptionKey string) {
+	for i := range org.LlmProviders {
+		p := &org.LlmProviders[i]
+		if p.EncryptedKey == "" {
+			continue
+		}
+		keyContext := fmt.Sprintf("account:%s:llm:%s", org.AccountId, p.Id)
+		key, err := utils.DecryptWithContext(p.EncryptedKey, secretEncryptionKey, &keyContext)
+		if err != nil {
+			a.log.Errorf("the key of the LLM provider %s of org %s could not be decrypted: %v", p.Name, org.Id, err)
+			continue
+		}
+		p.ApiKey = key
+	}
+}
+
 func (a *Admin) GetOrg(ctx context.Context, orgId string, secretEncryptionKey string) *common.Org {
 	url := fmt.Sprintf("%s/organization_full_info/id/%s", a.baseUrl, orgId)
 	response, err := utils.HttpGetWithJwt(ctx, url, a.accessToken)
@@ -128,15 +142,7 @@ func (a *Admin) GetOrg(ctx context.Context, orgId string, secretEncryptionKey st
 		a.log.Errorf("failed to unmarshal org %s: %v", orgId, err)
 		return nil
 	}
-	if org.LlmEnabled && org.LlmProviderUrl != "" {
-		hashedApiKey := org.HashedLlmProviderApiKey
-		llmProviderApiKey, err := utils.Decrypt(hashedApiKey, secretEncryptionKey)
-		if err != nil {
-			a.log.Errorf("failed to decrypt LLM provider API key for org %s: %v", orgId, err)
-			return nil
-		}
-		org.LlmProviderApiKey = llmProviderApiKey
-	}
+	a.decryptLlmKeys(&org, secretEncryptionKey)
 
 	if org.TelegramEnabled && org.HashedTelegramBotToken != "" {
 		hashedTelegramBotToken := org.HashedTelegramBotToken
@@ -895,9 +901,9 @@ func (a *Admin) FemJobRequest(ctx context.Context, method, path string, body any
 	return resp.StatusCode, answer, err
 }
 
-// GetGeoProviderKey is the encrypted key of a data provider of the maps of an organization (admin_api
-// geoProviderKey.ts); "" when it has none.
-func (a *Admin) GetGeoProviderKey(ctx context.Context, orgId string, provider string) (string, error) {
+// GetGeoProviderKey is the encrypted key of a data provider of the maps that an organization may use, and the account it is
+// of (admin_api geoProviderKey.ts); "" when it has none.
+func (a *Admin) GetGeoProviderKey(ctx context.Context, orgId string, provider string) (accountId string, encryptedKey string, err error) {
 	a.mutex.RLock()
 	token := a.accessToken
 	a.mutex.RUnlock()
@@ -905,15 +911,16 @@ func (a *Admin) GetGeoProviderKey(ctx context.Context, orgId string, provider st
 	response, err := utils.HttpGetWithJwt(ctx, url, token)
 	if err != nil {
 		if strings.Contains(err.Error(), "status code: 404") {
-			return "", nil
+			return "", "", nil
 		}
-		return "", err
+		return "", "", err
 	}
 	var answer struct {
+		AccountId    string `json:"accountId"`
 		EncryptedKey string `json:"encryptedKey"`
 	}
 	if err := json.Unmarshal(response, &answer); err != nil {
-		return "", fmt.Errorf("unexpected answer of admin_api: %w", err)
+		return "", "", fmt.Errorf("unexpected answer of admin_api: %w", err)
 	}
-	return answer.EncryptedKey, nil
+	return answer.AccountId, answer.EncryptedKey, nil
 }

@@ -28,14 +28,22 @@ func (n *BaseNode) recordLlmUsage(source, userName, providerType, model string, 
 	}, usage)
 }
 
-// llmLimitReached is the answer of a node whose group reached its monthly LLM token limit (llmusage/groups.go):
-// it does not call the provider until the month ends or the limit is raised. "" when it may.
+// llmLimitReached is the answer of a node whose organization or group reached its monthly LLM token limit
+// (llmusage/groups.go): it does not call the provider until the month ends or the limit is raised. "" when it may.
 func (n *BaseNode) llmLimitReached() string {
-	if !llmusage.GroupBlocked(n.Pipeline.GetGroupId()) {
-		return ""
+	return llmStopped(n.Pipeline.GetOrgId(), n.Pipeline.GetGroupId())
+}
+
+func llmStopped(orgId, groupId string) string {
+	if llmusage.OrgBlocked(orgId) {
+		return "The organization has reached its monthly LLM token limit: the AI tools are stopped until the month ends " +
+			"or the administrator of its account raises the limit."
 	}
-	return "The group has reached its monthly LLM token limit: the AI tools are stopped until the month ends " +
-		"or the organization administrator raises the limit."
+	if llmusage.GroupBlocked(groupId) {
+		return "The group has reached its monthly LLM token limit: the AI tools are stopped until the month ends " +
+			"or the organization administrator raises the limit."
+	}
+	return ""
 }
 
 // messageUserName is who sent a message, when known: the verified sender or its "userName" field.

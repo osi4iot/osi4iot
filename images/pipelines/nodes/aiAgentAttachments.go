@@ -279,43 +279,19 @@ func (r *imageReader) complete(ctx context.Context, request map[string]any) (str
 
 // imageReaderOf gives the node's image reader, or why there is none (a sentence for the agent and the log).
 func (n *AiAgentNode) imageReaderOf() (*imageReader, string) {
-	orgId := n.Pipeline.GetOrgId()
-	apiKey := n.Fm.GetOrgLlmProviderApiKey(orgId)
-	if apiKey == "" {
-		return nil, "the organization's LLM provider has no API key"
+	written, _ := n.Settings["imageModel"].(string)
+	model, err := imageModel(n.Fm.GetOrgLlmModels(n.Pipeline.GetOrgId()), strings.TrimSpace(written), n.llm)
+	if err != nil {
+		return nil, err.Error()
 	}
-	providerType := strings.ToLower(strings.TrimSpace(n.Fm.GetOrgLlmProviderType(orgId)))
-	providerURL := strings.TrimRight(strings.TrimSpace(n.Fm.GetOrgLlmProviderUrl(orgId)), "/")
-	switch providerType {
-	case "", "openai":
-		providerType = "openai"
-		if providerURL == "" {
-			providerURL = "https://api.openai.com/v1"
-		}
-	case "google", "gemini":
-		providerURL = geminiOpenAICompatibleURL
-	case "bedrock":
-		return n.bedrockImageReader(apiKey, providerURL), ""
-	default:
-		return nil, fmt.Sprintf("reading images needs an OpenAI-compatible LLM provider, Google or Amazon Bedrock (the organization's is %q)", providerType)
-	}
-	model, _ := n.Settings["imageModel"].(string)
-	model = strings.TrimSpace(model)
-	if model == "" {
-		model = aiAgentImageDefaultModel
-		if providerType != "openai" {
-			model = aiAgentImageDefaultGoogleModel
-		}
-	}
-	model = llmModelID(model, providerURL)
-	if namesOpenAIModelsWithPrefix(providerURL) && !strings.Contains(model, "/") && isReasoningModel(model) {
-		model = "openai/" + model // OpenRouter's id of OpenAI's models
+	if model.ProviderType == "bedrock" {
+		return bedrockImageReader(model), ""
 	}
 	return &imageReader{
-		ProviderURL:  providerURL,
-		APIKey:       apiKey,
-		Model:        model,
-		ProviderType: providerType,
+		ProviderURL:  openAICompatibleURL(model),
+		APIKey:       model.APIKey,
+		Model:        model.ID,
+		ProviderType: model.ProviderType,
 		HTTPClient:   llmusage.Client(0), // metered: the tokens of each image are recorded
 	}, ""
 }

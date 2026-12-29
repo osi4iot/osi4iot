@@ -9,7 +9,7 @@ import (
 	"pipelines/utils"
 )
 
-// The keys of the data providers of the maps, read from admin_api (geoProviderKey.ts) and kept a few minutes in
+// The keys of the data providers of the maps that each organization may use, those of its account, read from admin_api (geoProviderKey.ts) and kept a few minutes in
 // memory, so that a node that asks every few minutes does not ask admin_api each time; a key changed by the
 // administrator is used at most geoKeyTTL later.
 const geoKeyTTL = 5 * time.Minute
@@ -32,13 +32,13 @@ func (fm *FlowsManager) GetGeoProviderKey(ctx context.Context, orgId string, pro
 	if ok && time.Since(entry.read) < geoKeyTTL {
 		return entry.key, nil
 	}
-	encrypted, err := fm.Admin.GetGeoProviderKey(ctx, orgId, provider)
+	accountId, encrypted, err := fm.Admin.GetGeoProviderKey(ctx, orgId, provider)
 	if err != nil {
 		return "", fmt.Errorf("the key of %s could not be read: %w", provider, err)
 	}
 	key := ""
 	if encrypted != "" {
-		context := fmt.Sprintf("org:%s:geo:%s", orgId, provider)
+		context := fmt.Sprintf("account:%s:geo:%s", accountId, provider)
 		key, err = utils.DecryptWithContext(encrypted, fm.EncryptionSecretKey, &context)
 		if err != nil {
 			return "", fmt.Errorf("the key of %s could not be decrypted: %w", provider, err)

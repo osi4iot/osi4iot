@@ -15,6 +15,7 @@ import { areCyclesInPipeline, areThereInjectTopicsInPublish } from "./pipeline_c
 import IDigitalTwin from "./digitalTwin.interface";
 import { getGroupByProp } from "../group/groupDAL";
 import { getOrganizationByProp } from "../organization/organizationDAL";
+import { pipelineModelsProblem } from "../provider/llmProvider";
 
 // Función auxiliar para generar un UID único basado en el nombre
 export const createDigitalTwinPipeline = async (
@@ -52,6 +53,8 @@ export const createDigitalTwinPipeline = async (
 			}
 		}
 	}
+	const modelsProblem = await pipelineModelsProblem(group.orgId, pipelineNodes);
+	if (modelsProblem) throw new Error(modelsProblem);
 
 	// Primer paso: procesar todos los nodos y generar UIDs si es necesario
 	pipelineNodes.forEach((node) => {
@@ -111,6 +114,8 @@ export const updateDigitalTwinPipeline = async (
 			}
 		}
 	}
+	const modelsProblem = await pipelineModelsProblem(group.orgId, pipelineData.nodes);
+	if (modelsProblem) throw new Error(modelsProblem);
 
 	pipelineData.nodes.forEach((node) => {
 		if (!node.nodeUid) {

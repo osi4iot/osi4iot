@@ -11,7 +11,6 @@ import (
 	"pipelines/llmusage"
 	"pipelines/logger"
 	"pipelines/utils"
-	"strings"
 
 	"pipelines/message"
 )
@@ -25,6 +24,7 @@ type TranslatorNode struct {
 	BaseNode
 	TargetLanguage string
 	ProviderURL    string
+	ProviderType   string
 	Model          string
 	APIKey         string
 	httpClient     *http.Client
@@ -32,8 +32,6 @@ type TranslatorNode struct {
 
 func CreateTranslatorNode(node common.NodeData, fm common.Manager, p common.Pipeline) (*TranslatorNode, error) {
 	orgId := p.GetOrgId()
-	providerUrl := fm.GetOrgLlmProviderUrl(orgId)
-	providerApiKey := fm.GetOrgLlmProviderApiKey(orgId)
 	groupId := p.GetGroupId()
 	orgLlmEnabled := fm.GetOrgLlmEnabled(orgId)
 	groupLlmEnabled := fm.GetGroupLlmEnabled(groupId)
@@ -43,30 +41,17 @@ func CreateTranslatorNode(node common.NodeData, fm common.Manager, p common.Pipe
 		return nil, fmt.Errorf("LLM functionality is not enabled for the organization or group")
 	}
 
-	if providerUrl == "" {
-		fm.Log().Errorf("TranslatorNode %s: Url for LLM provider must be configured", node.NodeUid)
-		return nil, fmt.Errorf("LLM provider URL must be configured")
-	}
-
-	if providerApiKey == "" {
-		fm.Log().Errorf("TranslatorNode %s: API key must be configured", node.NodeUid)
-		return nil, fmt.Errorf("API key must be configured")
-	}
-
 	targetLanguage, _ := node.Settings["targetLanguage"].(string)
 	if targetLanguage == "" {
 		targetLanguage = "English"
 	}
 
-	// The Translator calls an OpenAI-compatible chat API itself: OpenAI,
-	// OpenRouter, Groq, Ollama's /v1... (organizations of type "openai").
-	llmModel, _ := node.Settings["llmModel"].(string)
-	if strings.TrimSpace(llmModel) == "" {
-		llmModel = defaultLlmModel(fm.GetOrgLlmAllowedModels(orgId), translatorDefaultModel)
-	}
-	llmModel = llmModelID(llmModel, providerUrl)
-	if t := fm.GetOrgLlmProviderType(orgId); t != "openai" {
-		fm.Log().Warnf("TranslatorNode %s: the organization's LLM provider is of type %q; the Translator needs an OpenAI-compatible API", node.NodeUid, t)
+	// The Translator calls an OpenAI-compatible chat API itself.
+	written, _ := node.Settings["llmModel"].(string)
+	llm, err := translationModel(fm.GetOrgLlmModels(orgId), written)
+	if err != nil {
+		fm.Log().Errorf("TranslatorNode %s: %v", node.NodeUid, err)
+		return nil, err
 	}
 
 	logTopic := fm.GetTopicByTopicRef(p.GetAssetId(), p.GetDigitalTwinId(), "dtmlog")
@@ -90,9 +75,10 @@ func CreateTranslatorNode(node common.NodeData, fm common.Manager, p common.Pipe
 			status:     common.NodeStatusCreated,
 		},
 		TargetLanguage: targetLanguage,
-		ProviderURL:    strings.TrimRight(providerUrl, "/"),
-		Model:          llmModel,
-		APIKey:         providerApiKey,
+		ProviderURL:    openAICompatibleURL(llm),
+		Model:          llm.ID,
+		ProviderType:   llm.ProviderType,
+		APIKey:         llm.APIKey,
 		// metered: the tokens of each translation are recorded (llmusage)
 		httpClient: llmusage.Client(0),
 	}, nil
@@ -137,7 +123,7 @@ func (n *TranslatorNode) processMessage(msg common.Message, log *logger.Logger) 
 		n.sendToOutputs(msg, log)
 		return nil
 	}
-	// the group reached its monthly LLM token limit: the message goes on unchanged, without calling the provider
+	// the organization or the group reached its monthly LLM token limit: the message goes on unchanged, without calling the provider
 	if refusal := n.llmLimitReached(); refusal != "" {
 		n.HandleWarn(refusal)
 		n.sendToOutputs(msg, log)
@@ -148,7 +134,7 @@ func (n *TranslatorNode) processMessage(msg common.Message, log *logger.Logger) 
 
 	usageCtx, counter := llmusage.WithCounter(n.Ctx)
 	translated, err := n.translateText(usageCtx, msgToTranslate, log)
-	n.recordLlmUsage(llmusage.SourceTranslator, messageUserName(msg), n.Fm.GetOrgLlmProviderType(n.Pipeline.GetOrgId()),
+	n.recordLlmUsage(llmusage.SourceTranslator, messageUserName(msg), n.ProviderType,
 		n.Model, counter.Usage())
 	if err != nil {
 		log.Errorf("TranslatorNode %s: failed to translate: %v", n.NodeUid, err)

@@ -398,6 +398,62 @@ una sola no se pregunta; la última elegida se propone de nuevo; se cambia desde
 - `pnpm test:schema` (admin_api): las reglas del esquema, en un PostgreSQL desechable.
 - **Falta** una plataforma real: pipelines con cuentas, los ficheros del bucket y el despliegue con la CLI.
 
+## 15. Proveedores de la cuenta: LLM y datos (2026-12-29)
+
+El administrador de la cuenta paga lo que gastan sus organizaciones. Por eso las claves de los proveedores de LLM y de
+datos son **de la cuenta**, y él decide qué puede usar cada organización. Antes cada organización tenía un solo proveedor
+de LLM con su clave, y su administrador ponía las de los proveedores de datos.
+
+### 15.1 Decisiones
+
+1. **Varios proveedores de LLM por cuenta**, cada uno con nombre, tipo, URL y clave. La transcripción y las voces solo
+   funcionan con OpenAI: con un único proveedor de Bedrock se perderían.
+2. **Una organización solo usa los modelos que se le conceden.** Sin ninguno marcado no puede usar ninguno (antes, lista
+   vacía = todos). Los de transcripción y voz de OpenAI se conceden igual, marcándolos.
+3. **El límite mensual de tokens de la organización lo pone el administrador de la cuenta y corta** al alcanzarse, como el
+   de los grupos. 0 = sin límite.
+4. **El servicio gratuito de Open-Meteo sigue abierto a todas.** El permiso solo decide quién usa la clave de pago.
+5. **Los gemelos no cambian:** un nodo guarda solo el id del modelo, y la plataforma busca qué proveedor concedido lo
+   ofrece. Si lo ofrecen varios, el más antiguo de la cuenta.
+6. Sin migraciones: la plataforma se instala de cero.
+
+### 15.2 Datos
+
+| Tabla | Contenido |
+|---|---|
+| `llm_provider` | Los de una cuenta: `name` (único en ella), `type`, `url`, `encrypted_key`, `key_end`. |
+| `org_llm_model` | Lo concedido: organización, proveedor y modelo, con su orden (`position`). El primero es el modelo por defecto. El trigger de `account_id` impide conceder un proveedor de otra cuenta. |
+| `geo_provider_key` | Pasa a ser de la cuenta: una clave por `(account_id, provider)`. |
+| `org.geo_providers` | Los proveedores de datos cuya clave puede usar la organización. |
+
+Desaparecen de `org` el tipo, la URL, la clave y los modelos permitidos.
+
+Las claves se cifran con un contexto que dice de quién son (`account:<id>:llm:<proveedor>` y `account:<id>:geo:<proveedor>`),
+así que una copiada a otra fila no se descifra. Al navegador solo llegan sus 4 últimos caracteres. Cambiar el tipo o la URL
+de un proveedor exige escribir otra vez su clave: si no, bastaría con cambiar la dirección para que la plataforma la
+enviara a otro sitio.
+
+### 15.3 Quién hace qué
+
+- **Administrador de la cuenta:** los proveedores, en *Account admin → Providers*; lo que se concede a cada organización y
+  su límite de tokens, al crearla o editarla.
+- **Administrador de la organización:** ve qué modelos y datos tiene, sin claves (*Organization admin → Models and data*),
+  y decide qué grupos usan LLM y con qué límite.
+- **Editor:** en los nodos elige entre los modelos concedidos.
+
+### 15.4 Dónde se comprueba
+
+1. **admin_api, al guardar un pipeline:** rechaza un modelo no concedido y dice en qué nodo está. Al importar un asset, el
+   gemelo se crea con el pipeline por defecto y se avisa, como ya pasaba sin LLM.
+2. **pipelines, al crear el nodo:** recibe de admin_api solo los proveedores con algo concedido. Un modelo que no está no
+   se llama, y el error del nodo lo explica.
+3. **Al cambiar lo concedido o una clave,** admin_api avisa a pipelines, que rehace los pipelines con nodos de LLM de esa
+   organización: lo retirado deja de usarse sin esperar a un reinicio.
+4. **El límite de tokens** se mira antes de cada operación. pipelines sabe qué organizaciones y grupos lo han alcanzado por
+   la respuesta a cada envío de consumo (30 s) y preguntando cada minuto: se puede pasar algo del límite, no mucho.
+5. **Las claves de datos** se piden a admin_api, que solo da las concedidas. pipelines las guarda 5 minutos: lo que tarda
+   como mucho en notarse un cambio.
+
 ## Anexo A. Pruebas de carga del 2026-12-10
 
 Gemelos de `Digital_twin_examples/Prueba_carga_CPU` (fuera de git):

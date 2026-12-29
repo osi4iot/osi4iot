@@ -85,9 +85,9 @@ func chatChannelLanguage(dt *common.DigitalTwin) string {
 // TranscribeChatAudio transcribes the audio of a channel with OpenAI (as the chat's voice service); language
 // "" is the chat's (chatChannelLanguage)
 func TranscribeChatAudio(ctx context.Context, fm common.Manager, dt *common.DigitalTwin, userName string, audio []byte, contentType, language string) (string, error) {
-	access := chatVoiceAccessOf(fm, dt)
-	if !access.canUseOpenAI() {
-		return "", errors.New("speech to text needs the organization's OpenAI API key and LLM enabled in the organization and the group")
+	apiKey, err := chatVoiceAccessOf(fm, dt).keyOf(whisperModel)
+	if err != nil {
+		return "", err
 	}
 	if language == "" {
 		language = chatChannelLanguage(dt)
@@ -95,7 +95,7 @@ func TranscribeChatAudio(ctx context.Context, fm common.Manager, dt *common.Digi
 	sttCtx, cancel := context.WithTimeout(ctx, chatChannelSTTTimeout)
 	defer cancel()
 	usageCtx, counter := llmusage.WithCounter(sttCtx)
-	text, err := chatVoiceTranscribe(usageCtx, llmusage.Client(0), access.apiKey, audio, contentType, language,
+	text, err := chatVoiceTranscribe(usageCtx, llmusage.Client(0), apiKey, audio, contentType, language,
 		chatVoiceLanguageHint(dt, language))
 	llmusage.Add(llmusage.Attribution{
 		OrgID: dt.OrgId, GroupID: dt.GroupId, DigitalTwinID: dt.Id, DigitalTwinUID: dt.DigitalTwinUid,

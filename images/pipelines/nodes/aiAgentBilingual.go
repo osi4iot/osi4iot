@@ -6,7 +6,6 @@ package nodes
 
 import (
 	"context"
-	"strings"
 	"time"
 
 	"pipelines/llmusage"
@@ -24,16 +23,6 @@ func (n *AiAgentNode) bilingualPair() (string, string, bool) {
 	return chatBilingualPair(dt.ChatAssistantLanguage, dt.ChatAssistantSecondLanguage)
 }
 
-// chatTranslationModel: gpt-4o-mini (fast and cheap) when the organization allows it, else its first model
-func chatTranslationModel(allowed []string, providerURL string) string {
-	for _, m := range allowed {
-		if strings.HasSuffix(strings.TrimSpace(m), translatorDefaultModel) {
-			return llmModelID(m, providerURL)
-		}
-	}
-	return llmModelID(defaultLlmModel(allowed, translatorDefaultModel), providerURL)
-}
-
 // translateTurn translates a question and its answer (the text the chat shows of it) when the chat is
 // bilingual. ok = false when it is not, or the translation failed (the answer goes untranslated)
 func (n *AiAgentNode) translateTurn(userName, question, answer string) (chatTurnTranslation, bool) {
@@ -42,15 +31,11 @@ func (n *AiAgentNode) translateTurn(userName, question, answer string) (chatTurn
 		return chatTurnTranslation{}, false
 	}
 	log := n.Fm.Log()
-	orgId := n.Pipeline.GetOrgId()
-	providerURL := n.Fm.GetOrgLlmProviderUrl(orgId)
-	apiKey := n.Fm.GetOrgLlmProviderApiKey(orgId)
-	if providerURL == "" || apiKey == "" {
-		log.Warnf("AiAgentNode %s: bilingual chat without the organization's LLM provider URL or API key: not translated", n.NodeUid)
+	model, err := translationModel(n.Fm.GetOrgLlmModels(n.Pipeline.GetOrgId()), "")
+	if err != nil {
+		log.Warnf("AiAgentNode %s: bilingual chat, not translated: %v", n.NodeUid, err)
 		return chatTurnTranslation{}, false
 	}
-	providerType := n.Fm.GetOrgLlmProviderType(orgId)
-	model := chatTranslationModel(n.Fm.GetOrgLlmAllowedModels(orgId), providerURL)
 	parent := n.Ctx
 	if parent == nil {
 		parent = context.Background()
@@ -58,10 +43,10 @@ func (n *AiAgentNode) translateTurn(userName, question, answer string) (chatTurn
 	ctx, cancel := context.WithTimeout(parent, chatTranslationTimeout)
 	defer cancel()
 	usageCtx, counter := llmusage.WithCounter(ctx)
-	translator := &chatTranslator{ProviderURL: providerURL, APIKey: apiKey, Model: model, HTTPClient: llmusage.Client(0)}
+	translator := &chatTranslator{ProviderURL: openAICompatibleURL(model), APIKey: model.APIKey, Model: model.ID, HTTPClient: llmusage.Client(0)}
 	started := time.Now()
 	tr, err := translator.Translate(usageCtx, primary, secondary, question, chatAnswerText(answer))
-	n.recordLlmUsage(llmusage.SourceTranslator, userName, providerType, model, counter.Usage())
+	n.recordLlmUsage(llmusage.SourceTranslator, userName, model.ProviderType, model.ID, counter.Usage())
 	if err != nil {
 		log.Errorf("AiAgentNode %s: the turn of %s could not be translated (%s <-> %s): %v", n.NodeUid, userName, primary, secondary, err)
 		n.publishAgentLog("warning", "Bilingual chat", "The answer could not be translated: "+err.Error())

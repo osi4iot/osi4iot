@@ -2,9 +2,10 @@
 // The rows are time series data, so they live in the metrics database (TimescaleDB, iot_data_db) as the
 // hypertable iot_data.llm_usage with a retention policy: they are deleted after LLM_USAGE_RETENTION_DAYS.
 // The admin database keeps only each organization's settings: its monthly token limit, the warning
-// percentage and which threshold was already notified this month. Crossing the warning percentage and
-// the limit is notified once per month (pipelines tells the users in the logs and the chat); nothing is
-// blocked.
+// percentage and which threshold was already notified this month, which the administrator of its account
+// sets with the organization. Crossing the warning percentage and the limit is notified once per month
+// (pipelines tells the users in the logs and the chat). An organization that reaches its limit is blocked
+// until the month ends: pipelines refuses the LLM operations of all its groups.
 import { type Id, isId } from "../../types/id";
 import pool, { readQuery } from "../../config/dbconfig";
 import timescaledb_pool, { timescaledbReadQuery } from "../../config/timescaledb_config";
@@ -52,6 +53,7 @@ export interface IOrgTokenStatus {
 	monthTokens: number;
 	monthlyTokenLimit: number; // 0: no limit
 	warningPercent: number;
+	blocked: boolean;
 	// set when this batch crossed a threshold not notified yet this month
 	notify: "warning" | "limit" | null;
 }
@@ -222,7 +224,7 @@ export const updateOrgTokenStatus = async (orgIds: Id[]): Promise<IOrgTokenStatu
 					orgId,
 				]);
 			}
-			status.push({ orgId, month, monthTokens, monthlyTokenLimit: limit, warningPercent, notify });
+			status.push({ orgId, month, monthTokens, monthlyTokenLimit: limit, warningPercent, blocked: limit > 0 && monthTokens >= limit, notify });
 		}
 		await client.query("COMMIT");
 		return status;
@@ -246,14 +248,14 @@ export const getOrgTokenLimit = async (orgId: Id): Promise<{ monthlyTokenLimit: 
 	};
 };
 
-// A new limit (or warning percentage) is notified again when it is crossed: the month's notification
-// is cleared.
-export const updateOrgTokenLimit = async (orgId: Id, monthlyTokenLimit: number, warningPercent: number): Promise<void> => {
-	await pool.query(
-		`UPDATE platform.org SET llm_monthly_token_limit = $1, llm_token_warning_percent = $2, llm_token_notified = ''
-		 WHERE id = $3;`,
-		[monthlyTokenLimit, warningPercent, orgId]
+// The organizations that have reached their limit, now
+export const blockedOrgs = async (): Promise<Id[]> => {
+	const limits = await pool.query<{ id: Id; limit: number }>(
+		`SELECT id, llm_monthly_token_limit::float8 AS "limit" FROM platform.org WHERE llm_monthly_token_limit > 0`
 	);
+	if (limits.rows.length === 0) return [];
+	const tokens = await monthTokensByOrg(limits.rows.map((row) => row.id));
+	return limits.rows.filter((row) => (tokens.get(row.id) ?? 0) >= row.limit).map((row) => row.id);
 };
 
 export interface IUsageTotals {
@@ -475,9 +477,9 @@ export const getUsageTrend = async (orgId: Id): Promise<IUsageTrendMonth[]> => {
 };
 
 // ── The monthly token limit of each group (README, "Permissions") ───────────────────────────────────────────────
-// Set by the administrator of its organization (0: none). Unlike the organization's limit, which only warns, a
-// group that reaches its limit is blocked until the month ends: pipelines refuses its LLM operations (AI agents,
-// translations, transcriptions, voices). The warning percentage is the organization's.
+// Set by the administrator of its organization (0: none). A group that reaches its limit is blocked until the month
+// ends: pipelines refuses its LLM operations (AI agents, translations, transcriptions, voices). The warning percentage
+// is the organization's.
 
 export interface IGroupTokenStatus {
 	groupId: Id;

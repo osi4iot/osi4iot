@@ -1,4 +1,5 @@
 import type { Id } from "../../../types/id";
+import type { ILlmGrant, ILlmProviderOfOrg } from "../../provider/llmProvider";
 import { OrgRoleOption } from "./orgRoleOptions";
 
 export default interface IOrganization {
@@ -13,14 +14,12 @@ export default interface IOrganization {
 	orgHash: string;
 	natsAccessControl: string;
 	llmEnabled: boolean;
-	llmProviderUrl: string;
-	// "openai" (any OpenAI-compatible API: OpenAI, OpenRouter, Groq...),
-	// "anthropic", "google", "ollama", "azure", "deepseek" or "bedrock".
-	llmProviderType: string;
-	// The models the organization's AI nodes may use; empty: all the
-	// provider offers.
-	llmAllowedModels: string[];
-	hashedLlmProviderApiKey: string;
+	// what it may use of the providers of its account
+	llmModels: ILlmGrant[];
+	llmMonthlyTokenLimit: number; // 0: no limit
+	llmTokenWarningPercent: number;
+	geoProviders: string[];
+	llmProviders?: ILlmProviderOfOrg[]; // (only for pipelines)
 	gpuUsageEnabled: boolean;
 	ragEnabled?: boolean;
 	telegramEnabled: boolean;

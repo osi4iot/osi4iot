@@ -75,7 +75,7 @@ describe("LlmUsage helpers", () => {
 });
 
 describe("LlmUsageContainer", () => {
-    it("shows the month's usage, the limit and saves a new limit", async () => {
+    it("shows the month's usage, and the limit, which the account sets", async () => {
         get.mockImplementation((url: string) =>
             Promise.resolve(
                 url.includes("/llm_usage_trend/")
@@ -112,10 +112,8 @@ describe("LlmUsageContainer", () => {
         expect(within(table).getByText("Text2Speech")).toBeInTheDocument();
         expect(within(table).getByText("120 chars")).toBeInTheDocument();
 
-        fireEvent.change(screen.getByLabelText("Monthly limit (tokens)"), { target: { value: "2,000,000" } });
-        fireEvent.click(screen.getByRole("button", { name: "Save" }));
-        await waitFor(() => expect(put).toHaveBeenCalled());
-        expect(put.mock.calls[0][0]).toMatch(/\/llm_usage_limit\/7$/);
-        expect(put.mock.calls[0][1]).toEqual({ monthlyTokenLimit: 2000000, warningPercent: 80 });
+        expect(screen.queryByLabelText("Monthly limit (tokens)")).toBeNull();
+        expect(screen.getByText(/The administrator of the account sets it/)).toBeInTheDocument();
+        expect(put).not.toHaveBeenCalled();
     });
 });
