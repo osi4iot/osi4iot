@@ -1002,3 +1002,6 @@ la cadena completa de un topic, para copiarla). Las demás imágenes son las de 
 
 CLI 2.0.108 (2026-12-29): frontend 2.0.68 («Geolocation type» de un asset, con los fijos fuera de un site; solo los botones de
 copiar en los detalles de un topic). Las demás imágenes son las de la 2.0.107.
+
+CLI 2.0.109 (2026-12-29): frontend 2.0.69 («Geolocate asset» solo en los assets fijos en un site). Las demás imágenes son las de
+la 2.0.108.
