@@ -7,7 +7,7 @@
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo } from "react";
 import * as THREE from "three";
-import { behindFemMesh } from "../ViewerTools/ViewerUtils";
+import { behindFemMesh, isBackdrop } from "../ViewerTools/ViewerUtils";
 
 const DARK = new THREE.Color("#16202b");
 const LIGHT = new THREE.Color("#ffffff");
@@ -17,6 +17,47 @@ export const meshLineColor = (material: THREE.Material | THREE.Material[] | unde
     const color = ((Array.isArray(material) ? material[0] : material) as THREE.MeshStandardMaterial | undefined)?.color;
     if (!color) return LIGHT;
     return 0.2126 * color.r + 0.7152 * color.g + 0.0722 * color.b > 0.1 ? DARK : LIGHT;
+};
+
+// A mesh of squares (extras.quads of the glTF, the faces of the domain of a wind around buildings): each two triangles,
+// a b c and a c d, are one, drawn without its diagonal
+const isQuads = (mesh: THREE.Mesh) => String(mesh.userData.quads) === "true" && !mesh.geometry.index && mesh.geometry.getAttribute("position").count % 6 === 0;
+const QUAD_EDGES = [0, 1, 1, 2, 2, 5, 5, 0];
+const QUAD_OPACITY = 0.25;
+
+const quadLines = (mesh: THREE.Mesh): THREE.LineSegments => {
+    const from = mesh.geometry.getAttribute("position");
+    const positions: number[] = [];
+    for (let i = 0; i < from.count; i += 6) for (const k of QUAD_EDGES) positions.push(from.getX(i + k), from.getY(i + k), from.getZ(i + k));
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+    const material = new THREE.LineBasicMaterial({ color: LIGHT, toneMapped: false, transparent: true, opacity: QUAD_OPACITY, depthWrite: false });
+    const line = new THREE.LineSegments(geometry, material);
+    follow(line, mesh);
+    return line;
+};
+
+// The lines of a wall around the model fade with it: its opacity lets see what it encloses. Those of the other objects
+// stay, to see the mesh of a translucent one
+const fade = (mesh: THREE.Mesh, line: THREE.Object3D) => {
+    if (!isBackdrop(mesh)) return;
+    const wall = mesh.material as THREE.Material;
+    const lines = (line as THREE.LineSegments).material as THREE.Material;
+    lines.opacity = QUAD_OPACITY * Math.min(1, wall.opacity / (wall.userData.gltfOriginal?.opacity || 1));
+};
+
+// the lines are drawn where their mesh is at that moment
+const follow = (line: THREE.Object3D, mesh: THREE.Mesh, before?: () => void) => {
+    line.renderOrder = 1; // after the translucent surfaces
+    line.matrixAutoUpdate = false;
+    line.matrixWorldAutoUpdate = false;
+    line.matrixWorld.copy(mesh.matrixWorld);
+    line.frustumCulled = false; // its place is known when it is drawn
+    line.raycast = () => undefined;
+    line.onBeforeRender = () => {
+        line.matrixWorld.copy(mesh.matrixWorld);
+        before?.();
+    };
 };
 
 const lineOf = (mesh: THREE.Mesh): THREE.Mesh => {
@@ -42,16 +83,9 @@ const lineOf = (mesh: THREE.Mesh): THREE.Mesh => {
     // the same list: the shape keys are animated in it
     line.morphTargetInfluences = mesh.morphTargetInfluences;
     line.morphTargetDictionary = mesh.morphTargetDictionary;
-    line.renderOrder = 1; // after the translucent surfaces
-    line.matrixAutoUpdate = false;
-    line.matrixWorldAutoUpdate = false;
-    line.matrixWorld.copy(mesh.matrixWorld);
-    line.frustumCulled = false; // its place is known when it is drawn
-    line.raycast = () => undefined;
-    line.onBeforeRender = () => {
-        line.matrixWorld.copy(mesh.matrixWorld);
+    follow(line, mesh, () => {
         if (skinned.isSkinnedMesh) (line as THREE.SkinnedMesh).bindMatrixInverse.copy(skinned.bindMatrixInverse);
-    };
+    });
     return line;
 };
 
@@ -69,26 +103,33 @@ export interface MeshLines {
 
 export const createMeshLines = (obj: THREE.Object3D): MeshLines => {
     const group = new THREE.Group();
-    const pairs: { mesh: THREE.Mesh; line: THREE.Mesh }[] = [];
+    const pairs: { mesh: THREE.Mesh; line: THREE.Mesh | THREE.LineSegments }[] = [];
     obj.traverse((child) => {
         const mesh = child as THREE.Mesh;
         // (the root of an object with children has a material even if it is not a mesh)
         if (!mesh.isMesh || !mesh.geometry?.getAttribute("position")) return;
         // the surface a little behind its lines, which lie in its plane
         behindFemMesh(mesh.material);
-        const line = lineOf(mesh);
+        const line = isQuads(mesh) ? quadLines(mesh) : lineOf(mesh);
         pairs.push({ mesh, line });
         group.add(line);
     });
     const update = () => {
-        for (const { mesh, line } of pairs) line.visible = shown(mesh);
+        for (const { mesh, line } of pairs) {
+            line.visible = shown(mesh);
+            fade(mesh, line);
+        }
     };
     update();
     return {
         group,
         update,
-        // the geometry is that of the object: only the materials are of the lines
-        dispose: () => pairs.forEach(({ line }) => (line.material as THREE.Material).dispose()),
+        // (the geometry of the others is that of the object)
+        dispose: () =>
+            pairs.forEach(({ mesh, line }) => {
+                (line.material as THREE.Material).dispose();
+                if (line.geometry !== mesh.geometry) line.geometry.dispose();
+            }),
     };
 };
 

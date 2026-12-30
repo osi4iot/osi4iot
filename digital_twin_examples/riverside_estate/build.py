@@ -552,10 +552,10 @@ to see its name, its height and its collection.
 
 The box is the domain, the air that is calculated: the wind enters by the blue face and leaves by the orange one, and
 slips along the sides and the top. Each of the 12 directions has its own, turned with the wind: choose one and draw it
-again. The walls between you and the buildings are not drawn, only their edges.
+again. The opacity of its collection (Generic) fades its walls and their mesh, to see the buildings.
 
-The grid button of each collection (Generic) shows the triangles of this geometry, which are not the cells of OpenFOAM: its
-mesher then fits them to it, of 1 m on the buildings, and what is smaller is lost.
+The grid button of each collection shows its mesh: on the walls of the domain, the cells that OpenFOAM starts with; on the
+rest, the triangles of this geometry. The mesher then divides those cells near the ground and the buildings and fits them, of 1 m on the buildings, and what is smaller is lost.
 
 Heights: Dirección General del Catastro. Buildings: © OpenStreetMap contributors (ODbL)."""
 

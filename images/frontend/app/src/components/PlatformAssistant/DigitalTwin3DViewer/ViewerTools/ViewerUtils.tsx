@@ -727,9 +727,19 @@ const giveDefaultObjectMaterialColor = (obj: any) => {
 	return materialColor;
 }
 
-// A wall that encloses the model (extras.backdrop of the glTF: the faces of the domain of a wind around buildings). It is
-// seen only from its front, turned inwards: those between the camera and the model do not veil it, nor take its clicks.
+// A wall that encloses the model (extras.backdrop of the glTF: the faces of the domain of a wind around buildings),
+// translucent. Its front looks inwards: those between the camera and the model let its clicks pass.
 export const isBackdrop = (obj: THREE.Object3D) => String(obj.userData.backdrop) === "true";
+export const pickFromInside = (obj: THREE.Mesh) => {
+	const normal = new THREE.Vector3();
+	obj.raycast = (ray, intersects) => {
+		const hits: THREE.Intersection[] = [];
+		THREE.Mesh.prototype.raycast.call(obj, ray, hits);
+		for (const hit of hits) {
+			if (hit.face && normal.copy(hit.face.normal).transformDirection(obj.matrixWorld).dot(ray.ray.direction) < 0) intersects.push(hit);
+		}
+	};
+};
 
 const noEmitColor = new THREE.Color(0, 0, 0);
 export const findMaterial = (obj: any, materials: Record<string, THREE.MeshStandardMaterial>) => {
@@ -742,8 +752,8 @@ export const findMaterial = (obj: any, materials: Record<string, THREE.MeshStand
 				objMaterial.opacity = 1;
 				// Both faces, except for the glass and liquids of glTF (KHR_materials_transmission): with
 				// both faces their back walls are refracted too, and they look milky. They keep the
-				// side of the model (doubleSided). So do the walls around a model.
-				if (!isBackdrop(obj) && !((objMaterial as THREE.MeshPhysicalMaterial).transmission > 0)) objMaterial.side = 2;
+				// side of the model (doubleSided).
+				if (!((objMaterial as THREE.MeshPhysicalMaterial).transmission > 0)) objMaterial.side = 2;
 				if (objMaterial.name === "") {
 					objMaterial.name = `${obj.name}_material`;
 				}
@@ -882,6 +892,7 @@ export const sortObjects: (
 		obj.material = findMaterial(obj, materials);
 		if (obj.userData.type !== "femObject") cloneDescendantMaterials(obj);
 		setQuaternionIniRecursively(obj);
+		if (isBackdrop(obj) && obj.isMesh) pickFromInside(obj);
 		switch (obj.userData.type) {
 			case "sensor":
 				{

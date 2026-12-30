@@ -72,17 +72,17 @@ func (c heightCounts) payload() map[string]any {
 	out := map[string]any{"total": c.Total, "height": c.Height, "levels": c.Levels, "catastro": c.Catastro, "added": c.Added, "assumed": c.Assumed,
 		"assumedHeight": cfdDefaultHeight, "analysed": analysed}
 	if d := c.domain; d != nil {
-		out["domain"] = map[string]any{"direction": d.Direction, "length": math.Round(d.Length), "width": math.Round(d.Width), "height": math.Round(d.Height)}
+		out["domain"] = map[string]any{"direction": d.Direction, "length": math.Round(d.Length), "width": math.Round(d.Width), "height": math.Round(d.Height), "cell": d.Cell}
 	}
 	return out
 }
 
-// cfdDomain is the box of air of a direction (where the wind comes from): along the wind, across it and up, in metres
-type cfdDomain struct{ Direction, Length, Width, Height float64 }
+// cfdDomain is the box of air of a direction (where the wind comes from): along the wind, across it and up, and the size
+// of the cells it starts with, in metres
+type cfdDomain struct{ Direction, Length, Width, Height, Cell float64 }
 
 // cfdModelGroups is the collections of the model, in the order the viewer lists them, and their colours (sRGB); a wall is a
-// face of the domain, translucent and seen only from inside, so that it does not hide what it encloses (the viewer reads
-// its extras.backdrop)
+// face of the domain, translucent, through which the viewer picks what it encloses (extras.backdrop)
 var cfdModelGroups = []struct {
 	key, name, hex string
 	wall           bool
@@ -206,7 +206,8 @@ func cfdModelGlb(model map[string]any, from, analysed []string, direction float6
 	return glb, drawn, err
 }
 
-// addDomain adds the box of the domain: its faces, named by what the air does there, and its edges
+// addDomain adds the box of the domain: its faces, named by what the air does there and cut in the cells of blockMesh (the
+// viewer draws them as squares: extras.quads), and its edges
 func (w *glbWriter) addDomain(d cfd.Domain) *cfdDomain {
 	wind := fmt.Sprintf("wind from %g°", math.Round(d.Direction))
 	for _, f := range []struct {
@@ -218,7 +219,7 @@ func (w *glbWriter) addDomain(d cfd.Domain) *cfdDomain {
 		{d.Sides, "Sides, the air slips", "slip"},
 		{d.Top, "Top, the air slips", "slip"},
 	} {
-		w.add(f.name, f.kind, f.shape.Triangles, map[string]any{"backdrop": "true"})
+		w.add(f.name, f.kind, f.shape.Triangles, map[string]any{"backdrop": "true", "quads": "true"})
 	}
 	var edges [][3][3]float64
 	thick := math.Max(d.Length, d.Width) / 800
@@ -229,7 +230,7 @@ func (w *glbWriter) addDomain(d cfd.Domain) *cfdDomain {
 		edges = append(edges, bar(d.Corners[k], d.Corners[4+k], thick)...)
 	}
 	w.add(fmt.Sprintf("Domain of %.0f x %.0f x %.0f m, %s", d.Length, d.Width, d.Height, wind), "edges", edges, map[string]any{})
-	return &cfdDomain{d.Direction, d.Length, d.Width, d.Height}
+	return &cfdDomain{d.Direction, d.Length, d.Width, d.Height, d.Cell}
 }
 
 // bar is a square bar from a to b, half its side beyond each: lines have the same width at any zoom, and many cards draw
@@ -346,7 +347,7 @@ func (w *glbWriter) bytes() ([]byte, error) {
 		for k, v := range rgb {
 			color[k] = math.Round(math.Pow(float64(v)/255, 2.2)*1e4) / 1e4 // linear, as glTF has them
 		}
-		material := map[string]any{"name": c.name + " " + c.key, "doubleSided": !c.wall,
+		material := map[string]any{"name": c.name + " " + c.key, "doubleSided": true,
 			"pbrMetallicRoughness": map[string]any{"baseColorFactor": color, "metallicFactor": 0, "roughnessFactor": 0.9}}
 		if c.wall {
 			color[3] = cfdWallOpacity
