@@ -750,7 +750,7 @@ claves y AEMET, luego la interpolación de los sensores propios, el radar en tes
 - **Corregido**: el nodo FEM Runner de tipo `flood` rechazaba los números enteros de un nodo Function (goja los da como
   int64): `payload.flood` pasa ahora por JSON.
 - **Gemelo de ejemplo `digital_twin_examples/riverside_estate`**: una nave de un polígono de Paiporta junto al barranco
-  del Poyo (situación aproximada). El MDT del IGN a 15 m, la previsión de Open-Meteo con alarmas de racha y lluvia, el
+  del Poyo (extremo oeste del Polígon Industrial L'Estació). El MDT del IGN a 15 m, la previsión de Open-Meteo con alarmas de racha y lluvia, el
   viento local (FEM Runner `wind`, 10 y 30 m) y un pórtico de la nave resuelto con su hora más fuerte, un simulador de
   avenidas (hidrograma triangular por el borde oeste más lluvia, FEM Runner `flood`) con un informe y una alarma del
   agua en la nave, y un chat con `geo_data`. `runner/` ejecuta sus nodos Function con el go.fem y geo de pipelines

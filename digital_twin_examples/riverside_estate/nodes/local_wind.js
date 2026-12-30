@@ -4,7 +4,7 @@
 // the warehouse as a probe: the wind adjusted to the terrain, whose end solves the frame of the slide "warehouse". The
 // texts go to dtm2sim (output 1). Nothing is calculated by itself when a forecast arrives.
 const SLIDE = "site";
-const WAREHOUSE = { name: "warehouse", lon: -0.4185, lat: 39.4268 };
+const WAREHOUSE = { name: "warehouse", lon: -0.41725, lat: 39.43235 };
 const WIND_KEY = "riverside_wind_forecast";
 
 function process(msg) {

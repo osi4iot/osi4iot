@@ -1,11 +1,12 @@
 # Riverside estate
 
-A warehouse in an industrial estate of Paiporta (Valencia), beside the Barranco del Poyo: the example of the Map panel
-(docs/mapas.md, deliveries M6 and M7; docs/cfd_viento.md §15–17). The place is approximate (`CENTER` and `WAREHOUSE` in `build.py`, and the same constants
-in the nodes): check it on the map before showing it.
+A warehouse at the west end of the Polígon Industrial L'Estació of Paiporta (Valencia), some 200 m from the Barranco del
+Poyo: the example of the Map panel (docs/mapas.md, deliveries M6 and M7; docs/cfd_viento.md §15–17). It stands where there
+is a real one, but its size and the yard beside it are invented. To move it, change `CENTER` and `WAREHOUSE` in `build.py`,
+and the same constants in the nodes.
 
 Load `viewer_data.zip` in a digital twin (**Viewer data › Load files…**). Its asset is the warehouse: give it its
-position (−0.4185, 39.4268) so that the chat and the Assets layer find it.
+position (−0.41725, 39.43235) so that the chat and the Assets layer find it.
 
 ## What it does
 
@@ -38,6 +39,8 @@ more than half a metre of water?".
 
 - `nodes/*.js`: the Function nodes.
 - `scenes/yard.glb`: the scene of the slide yard, written by `build.py`.
+- `map.txt`: the position of the asset, and a base map for the slides **site** and **buildings** (optional: they open with
+  the orthophoto). The administrator of the account makes it once in **Account admin → Maps**.
 - `runner/`: runs them through a session with the go.fem and geo of `images/pipelines` (the geo sets of the bucket
   are simulated), and stops on what is wrong.
 - `build.py`: runs `runner/`, then writes `pipeline.yml`, `viewer_config.json` and `viewer_data.zip`. Run

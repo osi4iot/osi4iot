@@ -1,0 +1,16 @@
+Base map of the slides "Site" and "Buildings"
+Account admin -> Maps -> new map, with these values:
+
+Name:      valencia
+Area:      A box, by its coordinates
+Box:       -0.60, 39.30, -0.25, 39.55
+Last zoom: 15
+
+(Box: west, south, east, north, in degrees)
+
+It is optional: both maps open with the orthophoto PNOA of the IGN, which covers the base map.
+To see it: settings of the Map panel -> Base map: valencia, save, and hide the layer "Orthophoto PNOA".
+
+Warehouse geolocation (the asset)
+Longitude=-0.41725
+Latitude=39.43235

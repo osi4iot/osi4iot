@@ -9,7 +9,7 @@
 const SLIDE = "site";
 const CENTER = { lon: -0.4170, lat: 39.4280 }; // that of the Raster node
 const RADIUS = 1500; // m, that of the Raster node
-const WAREHOUSE = { name: "warehouse", lon: -0.4185, lat: 39.4268 };
+const WAREHOUSE = { name: "warehouse", lon: -0.41725, lat: 39.43235 };
 const INLET_KEY = "riverside_inlet";
 
 function inlet(geo, kv) {

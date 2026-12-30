@@ -31,16 +31,18 @@ function process(msg) {
     out[SLIDE] = panel;
     if ("accepted" in p) {
         if (!p.accepted) {
-            panel.state = "❌ The warehouse was not loaded: " + p.error;
-            return [{ topic: msg.topic, payload: out }];
+            panel.state = "❌ The warehouse was not loaded: " + p.error +
+                (String(p.error).includes("no cases of OpenFOAM")
+                    ? "\n\nPress **Calculate this wind** in the slide **Buildings** first, and wait until it ends." : "");
+            return { topic: msg.topic, payload: out }; // one output: the message, not a list
         }
         panel.state = "⏳ The warehouse is being solved (job `" + p.jobId + "`).";
         if (p.windLoad) panel.loads = loadsTable(p.windLoad);
-        return [{ topic: msg.topic, payload: out }];
+        return { topic: msg.topic, payload: out };
     }
     if (!("attempts" in p)) return null; // progress
     panel.state = p.state === "done"
         ? "✅ The warehouse under this wind is drawn in the 3D panel: its displacements and the stresses of its walls and roof."
         : "❌ The warehouse " + p.state + (p.error ? ": " + p.error : "");
-    return [{ topic: msg.topic, payload: out }];
+    return { topic: msg.topic, payload: out };
 }

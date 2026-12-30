@@ -174,7 +174,7 @@ nodes:
       // leeward, roof -0.9 windward and -0.5 leeward. A sketch to see the order of the effects, not a design.
       const SITE = "site";
       const SLIDE = "warehouse";
-      const WAREHOUSE = { lon: -0.4185, lat: 39.4268 };
+      const WAREHOUSE = { lon: -0.41725, lat: 39.43235 };
       const SPAN = 20, EAVES = 8, RIDGE = 10, SPACING = 6; // m
       const DEAD = 0.3; // kN/m² of the roof (sheeting and purlins)
       const GUST = 1.7; // peak over the mean hourly speed
@@ -355,15 +355,15 @@ nodes:
     onlyOnChange: false
     cfdSource: osm
     cfdGeojson: '{"type": "FeatureCollection", "features": [{"type": "Feature", "properties": {"name": "Warehouse", "height":
-      10, "roof:shape": "gabled", "roof:height": 2}, "geometry": {"type": "Polygon", "coordinates": [[[-0.4186161, 39.4266109],
-      [-0.4183838, 39.4266109], [-0.4183838, 39.4269892], [-0.4186161, 39.4269892], [-0.4186161, 39.4266109]]]}}]}'
+      10, "roof:shape": "gabled", "roof:height": 2}, "geometry": {"type": "Polygon", "coordinates": [[[-0.4173661, 39.4321609],
+      [-0.4171338, 39.4321609], [-0.4171338, 39.4325392], [-0.4173661, 39.4325392], [-0.4173661, 39.4321609]]]}}]}'
     cfdOsmRadius: 250
     cfdSceneSlide: ''
     cfdSceneLon: 0
     cfdSceneLat: 0
     cfdSceneBearing: 0
-    cfdLon: -0.4185
-    cfdLat: 39.4268
+    cfdLon: -0.41725
+    cfdLat: 39.43235
     cfdRadius: 150
     cfdResolution: 3
     cfdDirections: 12
@@ -378,7 +378,7 @@ nodes:
     cfdTerrainSet: terrain
     cfdTerrainVariable: elevation
     cfdGroundRoughness: 0.05
-    cfdScenes: '[{"slide": "yard", "lon": -0.4181516, "lat": 39.4268, "bearing": 0}]'
+    cfdScenes: '[{"slide": "yard", "lon": -0.4169016, "lat": 39.43235, "bearing": 0}]'
   wires:
   - - nodeEndUid: OacXd62C37ueTiT3rWf6
   - - nodeEndUid: OacXd62C37ueTiT3rWf6
@@ -569,7 +569,7 @@ nodes:
       const SLIDE = "site";
       const CENTER = { lon: -0.4170, lat: 39.4280 }; // that of the Raster node
       const RADIUS = 1500; // m, that of the Raster node
-      const WAREHOUSE = { name: "warehouse", lon: -0.4185, lat: 39.4268 };
+      const WAREHOUSE = { name: "warehouse", lon: -0.41725, lat: 39.43235 };
       const INLET_KEY = "riverside_inlet";
 
       function inlet(geo, kv) {
@@ -648,7 +648,7 @@ nodes:
       // The first job calculates the directions with OpenFOAM (long); the next ones only mix them. The texts go to dtm2sim
       // (output 1).
       const SLIDE = "buildings";
-      const DOOR = { name: "door", lon: -0.4185, lat: 39.42658 }; // a few metres south of the warehouse
+      const DOOR = { name: "door", lon: -0.41725, lat: 39.43213 }; // a few metres south of the warehouse
       const FORECAST_KEY = "riverside_cfd_forecast";
       const COMPASS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
       const compass = (deg) => COMPASS[Math.round(((deg % 360) + 360) % 360 / 45) % 8];
@@ -993,8 +993,8 @@ nodes:
     minInterval: 0
     onlyOnChange: true
     cfdLoads: true
-    cfdLoadLon: -0.4186161
-    cfdLoadLat: 39.4266109
+    cfdLoadLon: -0.4173661
+    cfdLoadLat: 39.4321609
     cfdLoadBearing: 0
     cfdLoadZ: 0
     cfdLoadGust: 1.5
@@ -1047,18 +1047,20 @@ nodes:
           out[SLIDE] = panel;
           if ("accepted" in p) {
               if (!p.accepted) {
-                  panel.state = "❌ The warehouse was not loaded: " + p.error;
-                  return [{ topic: msg.topic, payload: out }];
+                  panel.state = "❌ The warehouse was not loaded: " + p.error +
+                      (String(p.error).includes("no cases of OpenFOAM")
+                          ? "\n\nPress **Calculate this wind** in the slide **Buildings** first, and wait until it ends." : "");
+                  return { topic: msg.topic, payload: out }; // one output: the message, not a list
               }
               panel.state = "⏳ The warehouse is being solved (job `" + p.jobId + "`).";
               if (p.windLoad) panel.loads = loadsTable(p.windLoad);
-              return [{ topic: msg.topic, payload: out }];
+              return { topic: msg.topic, payload: out };
           }
           if (!("attempts" in p)) return null; // progress
           panel.state = p.state === "done"
               ? "✅ The warehouse under this wind is drawn in the 3D panel: its displacements and the stresses of its walls and roof."
               : "❌ The warehouse " + p.state + (p.error ? ": " + p.error : "");
-          return [{ topic: msg.topic, payload: out }];
+          return { topic: msg.topic, payload: out };
       }
   wires:
   - - nodeEndUid: QJGQeJUYgghkJPrGbTvc
@@ -1073,8 +1075,8 @@ nodes:
     source: ign-mdt
     url: ''
     center: point
-    lon: -0.4185
-    lat: 39.4268
+    lon: -0.41725
+    lat: 39.43235
     radiusKm: 0.6
     resolutionM: 5
     variable: elevation
@@ -1168,8 +1170,8 @@ nodes:
     minInterval: 0
     onlyOnChange: true
     cfdLoads: true
-    cfdLoadLon: -0.4181516
-    cfdLoadLat: 39.4268
+    cfdLoadLon: -0.4169016
+    cfdLoadLat: 39.43235
     cfdLoadBearing: 0
     cfdLoadZ: 0
     cfdLoadGust: 1.5
@@ -1223,18 +1225,20 @@ nodes:
           out[SLIDE] = panel;
           if ("accepted" in p) {
               if (!p.accepted) {
-                  panel.state = "❌ The yard was not loaded: " + p.error;
-                  return [{ topic: msg.topic, payload: out }];
+                  panel.state = "❌ The yard was not loaded: " + p.error +
+                      (String(p.error).includes("no cases of OpenFOAM")
+                          ? "\n\nPress **Calculate this wind** in the slide **Buildings** first, and wait until it ends." : "");
+                  return { topic: msg.topic, payload: out }; // one output: the message, not a list
               }
               panel.state = "⏳ The yard is being solved (job `" + p.jobId + "`).";
               if (p.windLoad) panel.loads = loadsTable(p.windLoad);
-              return [{ topic: msg.topic, payload: out }];
+              return { topic: msg.topic, payload: out };
           }
           if (!("attempts" in p)) return null; // progress
           panel.state = p.state === "done"
               ? "✅ The tanks and the canopy under this wind are drawn over the scene: their displacements and stresses."
               : "❌ The yard " + p.state + (p.error ? ": " + p.error : "");
-          return [{ topic: msg.topic, payload: out }];
+          return { topic: msg.topic, payload: out };
       }
   wires:
   - - nodeEndUid: QJGQeJUYgghkJPrGbTvc
@@ -1253,7 +1257,7 @@ nodes:
       // the warehouse as a probe: the wind adjusted to the terrain, whose end solves the frame of the slide "warehouse". The
       // texts go to dtm2sim (output 1). Nothing is calculated by itself when a forecast arrives.
       const SLIDE = "site";
-      const WAREHOUSE = { name: "warehouse", lon: -0.4185, lat: 39.4268 };
+      const WAREHOUSE = { name: "warehouse", lon: -0.41725, lat: 39.43235 };
       const WIND_KEY = "riverside_wind_forecast";
 
       function process(msg) {

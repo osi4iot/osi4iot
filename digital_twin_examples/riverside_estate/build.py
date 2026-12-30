@@ -30,9 +30,11 @@ WAREHOUSE_SLIDE = "warehouse"
 BUILDINGS_SLIDE = "buildings"
 LOADS_SLIDE = "loads"
 YARD_SLIDE = "yard"
-# an industrial estate beside the Barranco del Poyo (Paiporta, Valencia); approximate, to check on the map
+# CENTER: that of the terrain, with the Barranco del Poyo (Barranc de Xiva) coming in by its west edge. WAREHOUSE: the west
+# end of the Polígon Industrial L'Estació (Paiporta, Valencia), where there is a real warehouse of 26 × 33 m, some 200 m
+# from the ravine, with open ground to its east for the yard
 CENTER = (-0.4170, 39.4280)
-WAREHOUSE = (-0.4185, 39.4268)
+WAREHOUSE = (-0.41725, 39.43235)
 # the warehouse as it is drawn and calculated: 20 m east to west (the span of the frame), 42 m south to north (7 bays of
 # 6 m), 9 m high on average (8 m to the eaves, 10 m to the ridge); its south-west corner is the origin of the box of the
 # slide loads
@@ -520,11 +522,11 @@ def buildings_slide():
          "h": 8, "map": buildings_map()},
         # OpenFOAM's log while it runs, the jobs waiting and Cancel for the Editors.
         {"id": f"{s}-logs", "type": "femRunnerLogs", "title": "FEM runner logs", "x": 0, "y": 8, "w": 8, "h": 4},
-        {"id": f"{s}-sim", "type": "simulator", "x": 8, "y": 0, "w": 4, "h": 4, "title": "A wind to calculate",
+        {"id": f"{s}-sim", "type": "simulator", "x": 8, "y": 0, "w": 4, "h": 6, "title": "A wind to calculate",
          "format": WIND_SIMULATOR},
-        {"id": f"{s}-cfd", "type": "markdown", "title": "The wind at the door", "x": 8, "y": 4, "w": 4, "h": 4,
+        {"id": f"{s}-cfd", "type": "markdown", "title": "The wind at the door", "x": 8, "y": 6, "w": 4, "h": 3,
          "text": f"{{{{dtm2sim.{s}.cfd}}}}"},
-        {"id": f"{s}-about", "type": "markdown", "title": "How it is calculated", "x": 8, "y": 8, "w": 4, "h": 4,
+        {"id": f"{s}-about", "type": "markdown", "title": "How it is calculated", "x": 8, "y": 9, "w": 4, "h": 3,
          "text": prose(BUILDINGS_ABOUT)},
     ]}
 
@@ -563,11 +565,11 @@ def loads_slide():
     return {"id": s, "title": "The warehouse under the wind of OpenFOAM", "tag": "Loads", "panels": [
         {"id": f"{s}-3d", "type": "model", "title": "The warehouse as a box of shells", "x": 0, "y": 0, "w": 8,
          "h": 12, "modelFromPipeline": True},
-        {"id": f"{s}-sim", "type": "simulator", "x": 8, "y": 0, "w": 4, "h": 4, "title": "A wind on the warehouse",
+        {"id": f"{s}-sim", "type": "simulator", "x": 8, "y": 0, "w": 4, "h": 6, "title": "A wind on the warehouse",
          "format": LOADS_SIMULATOR},
-        {"id": f"{s}-loads", "type": "markdown", "title": "The loads", "x": 8, "y": 4, "w": 4, "h": 4,
+        {"id": f"{s}-loads", "type": "markdown", "title": "The loads", "x": 8, "y": 6, "w": 4, "h": 3,
          "text": f"{{{{dtm2sim.{s}.state}}}}\n\n{{{{dtm2sim.{s}.loads}}}}"},
-        {"id": f"{s}-about", "type": "markdown", "title": "How it is loaded", "x": 8, "y": 8, "w": 4, "h": 4,
+        {"id": f"{s}-about", "type": "markdown", "title": "How it is loaded", "x": 8, "y": 9, "w": 4, "h": 3,
          "text": prose(LOADS_ABOUT)},
     ]}
 
@@ -603,11 +605,11 @@ def yard_slide():
     return {"id": s, "title": "The tanks and the canopy under the wind of OpenFOAM", "tag": "Yard", "panels": [
         {"id": f"{s}-3d", "type": "model", "title": "The yard: its scene and its structure under the wind", "x": 0,
          "y": 0, "w": 8, "h": 12},
-        {"id": f"{s}-sim", "type": "simulator", "x": 8, "y": 0, "w": 4, "h": 4, "title": "A wind on the yard",
+        {"id": f"{s}-sim", "type": "simulator", "x": 8, "y": 0, "w": 4, "h": 6, "title": "A wind on the yard",
          "format": YARD_SIMULATOR},
-        {"id": f"{s}-loads", "type": "markdown", "title": "The loads", "x": 8, "y": 4, "w": 4, "h": 4,
+        {"id": f"{s}-loads", "type": "markdown", "title": "The loads", "x": 8, "y": 6, "w": 4, "h": 3,
          "text": f"{{{{dtm2sim.{s}.state}}}}\n\n{{{{dtm2sim.{s}.loads}}}}"},
-        {"id": f"{s}-about", "type": "markdown", "title": "How it is loaded", "x": 8, "y": 8, "w": 4, "h": 4,
+        {"id": f"{s}-about", "type": "markdown", "title": "How it is loaded", "x": 8, "y": 9, "w": 4, "h": 3,
          "text": prose(YARD_ABOUT)},
     ]}
 

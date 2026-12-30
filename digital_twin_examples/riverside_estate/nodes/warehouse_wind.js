@@ -10,7 +10,7 @@
 // leeward, roof -0.9 windward and -0.5 leeward. A sketch to see the order of the effects, not a design.
 const SITE = "site";
 const SLIDE = "warehouse";
-const WAREHOUSE = { lon: -0.4185, lat: 39.4268 };
+const WAREHOUSE = { lon: -0.41725, lat: 39.43235 };
 const SPAN = 20, EAVES = 8, RIDGE = 10, SPACING = 6; // m
 const DEAD = 0.3; // kN/m² of the roof (sheeting and purlins)
 const GUST = 1.7; // peak over the mean hourly speed

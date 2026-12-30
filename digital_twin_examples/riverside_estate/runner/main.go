@@ -102,6 +102,27 @@ func (r runtime) call(name string, f goja.Callable, payload map[string]any) []ma
 	return out
 }
 
+// callOne is call for a node of one output, which must answer with the message itself: the pipeline refuses a list
+// ("processed data is not of type Message")
+func (r runtime) callOne(name string, f goja.Callable, payload map[string]any) []map[string]any {
+	v, err := f(goja.Undefined(), r.vm.ToValue(map[string]any{"topic": "t", "payload": payload}))
+	if err != nil {
+		fail("%s: %v", name, err)
+	}
+	data, err := json.Marshal(v.Export())
+	if err != nil {
+		fail("%s: %v", name, err)
+	}
+	var out map[string]any
+	if json.Unmarshal(data, &out) != nil {
+		fail("%s: a node of one output answers with a message, not with a list: %s", name, data)
+	}
+	if out == nil {
+		return nil
+	}
+	return []map[string]any{out}
+}
+
 func check(ok bool, format string, a ...any) {
 	if !ok {
 		fail(format, a...)
@@ -305,15 +326,17 @@ func main() {
 	check(ridge > 9.5 && ridge < 10, "the ridge of the warehouse at 10 m: %.2f", ridge)
 	solved(sent["model"], "the warehouse")
 	loads := r.load(filepath.Join(dir, "loads_report.js"))
-	fmt.Println(text(r.call("loads", loads, map[string]any{"accepted": false, "error": "the cases have no pressures"}), "loads", "state"))
-	out = r.call("loads", loads, map[string]any{"accepted": true, "jobId": "j5", "windLoad": map[string]any{
+	fmt.Println(text(r.callOne("loads", loads, map[string]any{"accepted": false, "error": "the cases have no pressures"}), "loads", "state"))
+	check(strings.Contains(text(r.callOne("loads", loads, map[string]any{"accepted": false, "error": "the digital twin has no cases of OpenFOAM"}),
+		"loads", "state"), "Calculate this wind"), "what to do without the cases of OpenFOAM")
+	out = r.callOne("loads", loads, map[string]any{"accepted": true, "jobId": "j5", "windLoad": map[string]any{
 		"speed": 30.0, "direction": 240.0, "key": "0123456789abcdef", "faces": 1800.0, "loaded": 1800.0, "q": 1102.5,
 		"minPressure": -1650.0, "maxPressure": 640.0, "force": []any{120000.0, 60000.0, 540000.0}, "warnings": []any{}}})
 	fmt.Println(text(out, "loads", "state"))
 	fmt.Println(text(out, "loads", "loads"))
 	check(strings.Contains(text(out, "loads", "loads"), "| Vertical force | 540 kN (uplift) |"), "the uplift")
-	check(r.call("loads", loads, map[string]any{"jobId": "j5", "state": "running"}) == nil, "a progress message")
-	fmt.Println(text(r.call("loads", loads, map[string]any{"jobId": "j5", "state": "done", "attempts": 1}), "loads", "state"))
+	check(r.callOne("loads", loads, map[string]any{"jobId": "j5", "state": "running"}) == nil, "a progress message")
+	fmt.Println(text(r.callOne("loads", loads, map[string]any{"jobId": "j5", "state": "done", "attempts": 1}), "loads", "state"))
 	// the yard: its scene as the node cfd_wind reads it, and the structure that fem.FromScene makes of it
 	meshes, err := fem.ReadSceneMeshes(yard)
 	check(err == nil, "the scene of the yard: %v", err)
@@ -345,12 +368,12 @@ func main() {
 	check(canopy > 20 && top > 9.5 && top <= 10, "the canopy (%v shells near 5 m) and the tops of the tanks (%.2f)", canopy, top)
 	solved(sent["model"], "the yard")
 	yardReport := r.load(filepath.Join(dir, "yard_report.js"))
-	out = r.call("yard report", yardReport, map[string]any{"accepted": true, "jobId": "j6", "windLoad": map[string]any{
+	out = r.callOne("yard report", yardReport, map[string]any{"accepted": true, "jobId": "j6", "windLoad": map[string]any{
 		"speed": 30.0, "direction": 270.0, "key": "0123456789abcdef", "faces": 900.0, "loaded": 880.0, "q": 1265.6,
 		"minPressure": -1900.0, "maxPressure": 1000.0, "force": []any{250000.0, 1000.0, 30000.0}, "warnings": []any{}}})
 	fmt.Println(text(out, "yard", "state"))
 	fmt.Println(text(out, "yard", "loads"))
 	check(strings.Contains(text(out, "yard", "loads"), "| Horizontal force | 250 kN |"), "the force on the yard")
-	fmt.Println(text(r.call("yard report", yardReport, map[string]any{"jobId": "j6", "state": "done", "attempts": 1}), "yard", "state"))
+	fmt.Println(text(r.callOne("yard report", yardReport, map[string]any{"jobId": "j6", "state": "done", "attempts": 1}), "yard", "state"))
 	fmt.Println("all the steps passed")
 }
