@@ -283,6 +283,10 @@ func (n *FemRunnerNode) cfdPayload(payload map[string]any) (map[string]any, *hei
 	if heights.Assumed > 0 {
 		warnings = append(warnings, fmt.Sprintf("%d of the %d buildings have no height in their data: they are taken as %g m high", heights.Assumed, heights.Total, cfdDefaultHeight))
 	}
+	if r.mesh {
+		// the slide keeps what it shows until the mesh is there; the minimum interval and the last wind are not for it
+		return r.meshPayload(model, geoSet), &heights, "", warnings, nil
+	}
 	if c.ModelSlide != "" {
 		if heights.domain, err = n.drawCfdModel(ctx, c.ModelSlide, model, r); err != nil {
 			if r.draw {

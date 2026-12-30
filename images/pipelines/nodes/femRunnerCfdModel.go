@@ -98,12 +98,14 @@ var cfdModelGroups = []struct {
 	{"inlet", cfdDomainGroup, "#4aa3ff", true},
 	{"outlet", cfdDomainGroup, "#ff9f4a", true},
 	{"slip", cfdDomainGroup, "#c3ccd6", true},
+	{"section", cfdSectionGroup, "#c9a6e8", true},
 	{"edges", cfdDomainGroup, "#dfe7ef", false},
 	{"domainGround", cfdDomainGroup, "#6f746c", false},
 }
 
 const (
 	cfdDomainGroup  = "Domain of the calculation"
+	cfdSectionGroup = "Section along the wind" // of the mesh of OpenFOAM (femRunnerCfdMesh.go)
 	cfdWallOpacity  = 0.25
 	cfdGroundPieces = 5.0 // the size of the pieces of the ground of the grid, m
 )
@@ -163,29 +165,13 @@ func cfdModelGlb(model map[string]any, from, analysed []string, direction float6
 	}
 	domain := cases.Domain(direction, margin)
 	w := newGlbWriter()
-	// the viewer takes the dots and the slashes out of the names: 12.1 m would be 121 m
-	readable := strings.NewReplacer("/", " ", ".", ",", ":", " ", "[", "(", "]", ")")
 	object := func(name, group string, height float64, triangles [][3][3]float64, extras map[string]any) {
-		label := name
-		if height > 0 {
-			label += fmt.Sprintf(" (%g m)", math.Round(height*10)/10)
-		}
-		if slices.Contains(analysed, name) {
-			group, label = "analysed", "ANALYSED "+label
-		}
-		w.add(readable.Replace(label), group, triangles, extras)
+		label, group := cfdObjectName(name, group, height, analysed)
+		w.add(label, group, triangles, extras)
 	}
 	for k, s := range buildings {
-		f := heightAssumed
-		if k < len(from) {
-			f = from[k]
-		}
-		name := s.Name
-		if name == "" {
-			name = fmt.Sprintf("Building %d", k+1)
-		}
-		object(name, f, cases.Buildings[k].Height, s.Triangles,
-			map[string]any{"height": cases.Buildings[k].Height, "heightFrom": map[bool]string{true: "assumed", false: f}[f == heightAssumed]})
+		name, f, extras := cfdBuildingObject(s.Name, k, from, cases.Buildings[k].Height)
+		object(name, f, cases.Buildings[k].Height, s.Triangles, extras)
 	}
 	for _, s := range surfaces {
 		object(s.Name, "scene", 0, s.Triangles, map[string]any{})
@@ -197,13 +183,33 @@ func cfdModelGlb(model map[string]any, from, analysed []string, direction float6
 		w.add("Ground around", "domainGround", domain.Ground.Triangles, map[string]any{})
 	}
 	drawn := w.addDomain(domain)
-	// the viewer lists the collections as it finds them
-	slices.SortStableFunc(w.nodes, func(a, b map[string]any) int { return a["order"].(int) - b["order"].(int) })
-	for _, n := range w.nodes {
-		delete(n, "order")
-	}
 	glb, err := w.bytes()
 	return glb, drawn, err
+}
+
+// cfdObjectName is the name of an object in the viewer and its group: those analysed have their own
+func cfdObjectName(name, group string, height float64, analysed []string) (string, string) {
+	label := name
+	if height > 0 {
+		label += fmt.Sprintf(" (%g m)", math.Round(height*10)/10)
+	}
+	if slices.Contains(analysed, name) {
+		group, label = "analysed", "ANALYSED "+label
+	}
+	// the viewer takes the dots and the slashes out of the names: 12.1 m would be 121 m
+	return strings.NewReplacer("/", " ", ".", ",", ":", " ", "[", "(", "]", ")").Replace(label), group
+}
+
+// cfdBuildingObject is the name of the building k of a job, its group (where its height comes from) and its extras
+func cfdBuildingObject(name string, k int, from []string, height float64) (string, string, map[string]any) {
+	f := heightAssumed
+	if k < len(from) {
+		f = from[k]
+	}
+	if name == "" {
+		name = fmt.Sprintf("Building %d", k+1)
+	}
+	return name, f, map[string]any{"height": height, "heightFrom": map[bool]string{true: "assumed", false: f}[f == heightAssumed]}
 }
 
 // addDomain adds the box of the domain: its faces, named by what the air does there and cut in the cells of blockMesh (the
@@ -313,18 +319,25 @@ func (w *glbWriter) add(name, material string, triangles [][3][3]float64, extras
 	if len(points) == 0 {
 		return
 	}
-	view := func(values []float32) int {
-		at := w.bin.Len()
-		_ = binary.Write(&w.bin, binary.LittleEndian, values)
-		w.bufViews = append(w.bufViews, map[string]any{"buffer": 0, "byteOffset": at, "byteLength": 4 * len(values), "target": 34962})
-		w.accessors = append(w.accessors, map[string]any{"bufferView": len(w.bufViews) - 1, "componentType": 5126, "count": len(values) / 3, "type": "VEC3"})
-		return len(w.accessors) - 1
-	}
-	position := view(points)
+	position := w.view(points, 4*len(points), 34962, 5126, len(points)/3, "VEC3")
 	w.accessors[position]["min"], w.accessors[position]["max"] = lo, hi
-	normal := view(normals)
-	w.meshes = append(w.meshes, map[string]any{"name": name, "primitives": []any{map[string]any{
-		"attributes": map[string]any{"POSITION": position, "NORMAL": normal}, "material": w.materials[material]}}})
+	normal := w.view(normals, 4*len(normals), 34962, 5126, len(normals)/3, "VEC3")
+	w.object(name, material, map[string]any{"attributes": map[string]any{"POSITION": position, "NORMAL": normal}}, extras)
+}
+
+// view adds values to the buffer, and gives their accessor
+func (w *glbWriter) view(values any, size, target, component, count int, kind string) int {
+	at := w.bin.Len()
+	_ = binary.Write(&w.bin, binary.LittleEndian, values)
+	w.bufViews = append(w.bufViews, map[string]any{"buffer": 0, "byteOffset": at, "byteLength": size, "target": target})
+	w.accessors = append(w.accessors, map[string]any{"bufferView": len(w.bufViews) - 1, "componentType": component, "count": count, "type": kind})
+	return len(w.accessors) - 1
+}
+
+// object adds the object of a primitive
+func (w *glbWriter) object(name, material string, primitive, extras map[string]any) {
+	primitive["material"] = w.materials[material]
+	w.meshes = append(w.meshes, map[string]any{"name": name, "primitives": []any{primitive}})
 	extras["collectionName"] = cfdModelGroups[w.materials[material]].name
 	w.nodes = append(w.nodes, map[string]any{"name": name, "mesh": len(w.meshes) - 1, "extras": extras, "order": w.materials[material]})
 }
@@ -332,6 +345,11 @@ func (w *glbWriter) add(name, material string, triangles [][3][3]float64, extras
 func (w *glbWriter) bytes() ([]byte, error) {
 	if len(w.nodes) == 0 {
 		return nil, errors.New("there is nothing to draw")
+	}
+	// the viewer lists the collections as it finds them
+	slices.SortStableFunc(w.nodes, func(a, b map[string]any) int { return a["order"].(int) - b["order"].(int) })
+	for _, n := range w.nodes {
+		delete(n, "order")
 	}
 	roots := make([]int, len(w.nodes))
 	for k := range roots {
@@ -380,16 +398,21 @@ func (n *FemRunnerNode) drawCfdModel(ctx context.Context, slide string, model ma
 	if err != nil {
 		return nil, fmt.Errorf("the model of the calculation was not drawn: %w", err)
 	}
+	return domain, n.saveCfdModel(ctx, slide, glb)
+}
+
+// saveCfdModel leaves a model as the 3D model of a slide, and tells the open viewers
+func (n *FemRunnerNode) saveCfdModel(ctx context.Context, slide string, glb []byte) error {
 	version := glbVersion(glb)
 	if _, err := n.Fm.SaveSlideScene(ctx, n.GetGroupId(), n.GetDigitalTwinId(), slide,
 		map[string]any{"version": version, "glb": base64.StdEncoding.EncodeToString(glb)}); err != nil {
-		return nil, fmt.Errorf("the model of the calculation was not left in the slide %s: %s", slide, strings.TrimSpace(err.Error()))
+		return fmt.Errorf("the model of the calculation was not left in the slide %s: %s", slide, strings.TrimSpace(err.Error()))
 	}
 	// the viewers that are open load it; also if the slide already had it, for one that does not show it yet
 	if err := notifySlideScene(n.Fm, n.GetAssetId(), n.GetDigitalTwinId(), slide, version); err != nil {
-		return nil, fmt.Errorf("the model of the calculation is in the slide %s, but the open viewers were not told (reload the page): %w", slide, err)
+		return fmt.Errorf("the model of the calculation is in the slide %s, but the open viewers were not told (reload the page): %w", slide, err)
 	}
-	return domain, nil
+	return nil
 }
 
 // strongestFrom is where the strongest wind of the message comes from (0, the north, without one)

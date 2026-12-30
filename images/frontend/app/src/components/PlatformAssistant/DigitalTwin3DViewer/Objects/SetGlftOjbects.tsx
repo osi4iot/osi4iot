@@ -1,5 +1,6 @@
 import { useGLTF } from '@react-three/drei';
 import { FC, useEffect } from 'react'
+import { isPolygons } from './meshLines';
 import { IAssetObject, IFemSimulationObject, IGenericObject, ISensorObject } from '../Main/Model';
 import { AssetState, FemSimObjectVisibilityState, generateInitialAssetsState, generateInitialGenericObjectsState, generateInitialSensorsState, GenericObjectState, IDigitalTwinGltfData, ObjectVisibilityState, SensorState, sortObjects } from '../ViewerTools/ViewerUtils';
 
@@ -97,7 +98,9 @@ const SetGltfObjects: FC<SetGltfObjectsProps> = ({
                     hide: false,
                     highlight: false,
                     opacity: 1.0,
-                    showDeepObjects: false
+                    showDeepObjects: false,
+                    // a model that is a mesh (that of a wind around buildings) shows it from the start
+                    ...(genericObjects.some((obj) => obj.collectionName === collectionName && isPolygons(obj.node)) ? { showMesh: true } : {}),
                 };
             }
             setInitialGenericObjectsVisibilityState(initialGenericObjectsVisibilityState);;

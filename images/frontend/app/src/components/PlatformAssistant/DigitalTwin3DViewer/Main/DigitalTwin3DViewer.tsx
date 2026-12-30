@@ -335,7 +335,7 @@ const cameraOfModel = (view: CameraView | undefined, model: string | undefined):
 // colecciones que siguen existiendo
 const mergeVisibilityState = <T,>(initial: Record<string, T>, previous: Record<string, T> | undefined) => {
     const merged: Record<string, T> = {};
-    for (const key of Object.keys(initial)) merged[key] = previous?.[key] ?? initial[key];
+    for (const key of Object.keys(initial)) merged[key] = { ...initial[key], ...previous?.[key] };
     return merged;
 };
 

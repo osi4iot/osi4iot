@@ -476,18 +476,43 @@ nodes:
           return lines.join("\n");
       }
 
+      // the job of the button Draw the mesh: OpenFOAM only makes the mesh of a direction, and the node draws it in the slide
+      function meshReport(p) {
+          if ("accepted" in p) {
+              return p.accepted ? "⏳ The mesh is asked for (job `" + p.jobId + "`): OpenFOAM makes it when its turn comes, after a wind that is being calculated." :
+                  "❌ The mesh was refused: " + p.error;
+          }
+          if (!("attempts" in p)) return "⏳ OpenFOAM is making the mesh: " + fmt((p.wallSeconds || 0) / 60, 0) + " min. It takes some minutes.";
+          if (p.state !== "done") return "❌ The mesh " + p.state + (p.error ? ": " + p.error : "");
+          if (p.drawError) return "❌ The mesh is made, but it was not drawn: " + p.drawError;
+          const m = (p.result || {}).mesh || {};
+          const thousands = (x) => fmt((x || 0) / 1000, 0) + " 000";
+          const lines = ["**The mesh of OpenFOAM**, for the wind from " + fmt(m.direction, 0) + "°: about " + thousands(m.cells) + " cells, " +
+              fmt(100 * (m.hexahedra || 0) / (m.cells || 1), 0) + "% of them hexahedra, from " + fmt(m.cell, 0) + " m far away to " + fmt(m.cellSize, 1) +
+              " m on the buildings. The box is " + fmt(m.length, 0) + " × " + fmt(m.width, 0) + " × " + fmt(m.height, 0) + " m."];
+          const lost = m.lost || [];
+          if (lost.length > 0) lines.push("", "⚠️ Too small for the cells, not in the calculation (" + lost.length + "): " + lost.slice(0, 8).join(", ") + (lost.length > 8 ? "…" : "") + ".");
+          if (m.full) lines.push("", "⚠️ The mesher reached the most cells of the settings: some buildings may have larger cells.");
+          return lines.join("\n");
+      }
+
       function process(msg) {
           const p = msg.payload || {};
           const out = {}; // no $slide: the values of the other nodes stay
           const panel = {};
+          if (p.mesh === true) {
+              out[GEOMETRY] = { mesh: meshReport(p) };
+              if (p.buildings) out[GEOMETRY].state = heightsReport(p.buildings);
+              return [{ topic: msg.topic, payload: out }, null];
+          }
           out[SLIDE] = panel;
           if ("accepted" in p) {
-              if (p.buildings) out[GEOMETRY] = { state: heightsReport(p.buildings) };
+              if (p.buildings) out[GEOMETRY] = { state: heightsReport(p.buildings), mesh: "" };
               if (p.skipped) { // drawn, or the same buildings and winds as the last job
                   delete out[SLIDE];
                   return p.buildings ? [{ topic: msg.topic, payload: out }, null] : null;
               }
-              if (!p.accepted && !p.buildings) out[GEOMETRY] = { state: "❌ " + p.error };
+              if (!p.accepted && !p.buildings) out[GEOMETRY] = { mesh: "❌ " + p.error };
               panel.cfd = p.accepted ? "⏳ The wind around the buildings is sent (job `" + p.jobId + "`): it is calculated when its turn comes." : "❌ The wind around the buildings was refused: " + p.error;
               return [{ topic: msg.topic, payload: out }, null];
           }
@@ -681,8 +706,8 @@ nodes:
       // The first job calculates the directions with OpenFOAM (long); the next ones only mix them. The texts go to dtm2sim
       // (output 1).
       const SLIDE = "buildings";
-      const GEOMETRY = "geometry"; // its button leaves there the geometry of the calculation (payload.cfd.draw),
-      // with the domain of the wind of its slider
+      const GEOMETRY = "geometry"; // its buttons leave there the geometry of the calculation (payload.cfd.draw) or the mesh that
+      // OpenFOAM makes of it (payload.cfd.mesh, a job of some minutes), with the domain of the wind of its slider
       const DOOR = { name: "door", lon: -0.41725, lat: 39.43213 }; // a few metres south of the warehouse
       const FORECAST_KEY = "riverside_cfd_forecast";
       const COMPASS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
@@ -691,12 +716,15 @@ nodes:
       function process(msg) {
           const p = msg.payload || {};
           if (p.$slide === GEOMETRY) {
-              if (p.draw !== 1) return null;
+              if (p.draw !== 1 && p.mesh !== 1) return null;
               const drawn = {};
-              drawn[GEOMETRY] = { state: "⏳ The buildings and their heights are being read (the first time, up to a minute or two)." };
+              const reading = "⏳ The buildings and their heights are being read (the first time, up to a minute or two).";
+              drawn[GEOMETRY] = p.mesh === 1 ? { mesh: reading + " Then OpenFOAM makes the mesh." } : { state: reading, mesh: "" };
               const time = new Date().toISOString().slice(0, 19) + "Z";
               const from = Number(p.direction === undefined ? 270 : p.direction);
-              return [{ topic: msg.topic, payload: drawn }, { topic: msg.topic, payload: { cfd: { draw: true, times: [{ time: time, speed: 1, direction: from }] } } }];
+              const cfd = { times: [{ time: time, speed: 1, direction: from }] };
+              cfd[p.mesh === 1 ? "mesh" : "draw"] = true;
+              return [{ topic: msg.topic, payload: drawn }, { topic: msg.topic, payload: { cfd: cfd } }];
           }
           if (p.$slide !== SLIDE) return null; // the simulator of another slide
           const speed = Number(p.speed === undefined ? 10 : p.speed);

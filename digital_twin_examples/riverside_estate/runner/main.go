@@ -304,6 +304,19 @@ func main() {
 	check(strings.Contains(text(out, "geometry", "state"), "157 buildings") && strings.Contains(text(out, "buildings", "cfd"), "j9"), "the job accepted")
 	check(r.call("cfd report", cfd, map[string]any{"accepted": false, "skipped": true, "reason": "the same"}) == nil, "a job skipped")
 
+	// the mesh of OpenFOAM: a job of its own, told in the slide of the geometry
+	out = r.call("wind scenario", scenarioWind, map[string]any{"$slide": "geometry", "mesh": 1, "draw": 0, "direction": 90})
+	asked, _ := payloadOf(out, 1)["cfd"].(map[string]any)
+	check(asked["mesh"] == true && asked["draw"] == nil && strings.Contains(text(out, "geometry", "mesh"), "OpenFOAM"), "the mesh asked: %v", asked)
+	out = r.call("cfd report", cfd, map[string]any{"accepted": true, "mesh": true, "jobId": "j10", "buildings": counts})
+	check(strings.Contains(text(out, "geometry", "mesh"), "j10") && strings.Contains(text(out, "geometry", "state"), "157 buildings") && payloadOf(out, 0)["buildings"] == nil, "the mesh accepted")
+	out = r.call("cfd report", cfd, map[string]any{"jobId": "j10", "mesh": true, "state": "done", "attempts": 1, "drawn": true, "result": map[string]any{
+		"mesh": map[string]any{"direction": 90.0, "cells": 712345.0, "hexahedra": 655000.0, "cell": 8.0, "cellSize": 1.0, "length": 832.0, "width": 608.0,
+			"height": 154.0, "lost": []any{"Building 7"}, "full": true}}})
+	fmt.Println(text(out, "geometry", "mesh"))
+	check(strings.Contains(text(out, "geometry", "mesh"), "about 712 000 cells, 92% of them hexahedra, from 8 m far away to 1.0 m") &&
+		strings.Contains(text(out, "geometry", "mesh"), "Building 7") && payloadOf(out, 0)["buildings"] == nil, "the mesh drawn: %s", text(out, "geometry", "mesh"))
+
 	// a flood scenario, and its report
 	scenario := r.load(filepath.Join(dir, "flood_scenario.js"))
 	check(r.call("scenario", scenario, map[string]any{"$slide": "warehouse", "simulate": 1}) == nil, "a message of another slide")

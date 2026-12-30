@@ -44,6 +44,19 @@ describe("the mesh of the objects that are not FEM", () => {
         expect(line.morphTargetInfluences).toBe(mesh.morphTargetInfluences);
     });
 
+    it("of polygons has their edges, each once, and none of the triangles inside them", () => {
+        // a pentagon 0 1 2 3 4 and a square 1 5 6 2 beside it, which starts at another corner than the pentagon
+        const geometry = new THREE.BufferGeometry();
+        geometry.setAttribute("position", new THREE.Float32BufferAttribute([0, 0, 0, 1, 0, 0, 1, 1, 0, 0.5, 1.5, 0, 0, 1, 0, 2, 0, 0, 2, 1, 0], 3));
+        geometry.setIndex([0, 1, 2, 0, 2, 3, 0, 3, 4, 1, 5, 6, 1, 6, 2]);
+        const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial());
+        mesh.userData = { polygons: "true" };
+        const line = createMeshLines(mesh).group.children[0] as THREE.LineSegments;
+        expect(line.isLineSegments).toBe(true);
+        expect(line.geometry.getAttribute("position")).toBe(geometry.getAttribute("position"));
+        expect([...line.geometry.index!.array]).toEqual([0, 1, 1, 2, 2, 3, 3, 4, 4, 0, 1, 5, 5, 6, 6, 2]);
+    });
+
     it("of squares has no diagonals, and that of a wall around the model fades with it", () => {
         const geometry = new THREE.BufferGeometry();
         geometry.setAttribute("position", new THREE.Float32BufferAttribute([0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 0, 0, 1, 1, 0, 0, 1, 0], 3));

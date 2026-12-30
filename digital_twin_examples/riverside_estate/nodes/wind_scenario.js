@@ -6,8 +6,8 @@
 // The first job calculates the directions with OpenFOAM (long); the next ones only mix them. The texts go to dtm2sim
 // (output 1).
 const SLIDE = "buildings";
-const GEOMETRY = "geometry"; // its button leaves there the geometry of the calculation (payload.cfd.draw),
-// with the domain of the wind of its slider
+const GEOMETRY = "geometry"; // its buttons leave there the geometry of the calculation (payload.cfd.draw) or the mesh that
+// OpenFOAM makes of it (payload.cfd.mesh, a job of some minutes), with the domain of the wind of its slider
 const DOOR = { name: "door", lon: -0.41725, lat: 39.43213 }; // a few metres south of the warehouse
 const FORECAST_KEY = "riverside_cfd_forecast";
 const COMPASS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
@@ -16,12 +16,15 @@ const compass = (deg) => COMPASS[Math.round(((deg % 360) + 360) % 360 / 45) % 8]
 function process(msg) {
     const p = msg.payload || {};
     if (p.$slide === GEOMETRY) {
-        if (p.draw !== 1) return null;
+        if (p.draw !== 1 && p.mesh !== 1) return null;
         const drawn = {};
-        drawn[GEOMETRY] = { state: "⏳ The buildings and their heights are being read (the first time, up to a minute or two)." };
+        const reading = "⏳ The buildings and their heights are being read (the first time, up to a minute or two).";
+        drawn[GEOMETRY] = p.mesh === 1 ? { mesh: reading + " Then OpenFOAM makes the mesh." } : { state: reading, mesh: "" };
         const time = new Date().toISOString().slice(0, 19) + "Z";
         const from = Number(p.direction === undefined ? 270 : p.direction);
-        return [{ topic: msg.topic, payload: drawn }, { topic: msg.topic, payload: { cfd: { draw: true, times: [{ time: time, speed: 1, direction: from }] } } }];
+        const cfd = { times: [{ time: time, speed: 1, direction: from }] };
+        cfd[p.mesh === 1 ? "mesh" : "draw"] = true;
+        return [{ topic: msg.topic, payload: drawn }, { topic: msg.topic, payload: { cfd: cfd } }];
     }
     if (p.$slide !== SLIDE) return null; // the simulator of another slide
     const speed = Number(p.speed === undefined ? 10 : p.speed);

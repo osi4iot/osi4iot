@@ -677,3 +677,30 @@ En `riverside_estate` ninguno de los 157 edificios de OpenStreetMap a 250 m de l
   ha dibujado después.
 - **Ejemplo**: `riverside_estate` tiene la diapositiva *The geometry of the calculation*. Con 8 casos a la vez en un
   i7-12700K, las direcciones de 670 000 celdas tardan unos 42 min y las de 1 M unos 64: unas dos horas en total.
+
+## 21. Ver la malla de OpenFOAM (2026-12-30, sin probar en una plataforma)
+
+Los triángulos de la geometría (§20) son la forma de las superficies, no celdas. `payload.cfd.mesh = true` dibuja las de
+verdad en la misma diapositiva (`cfdModelSlide`):
+
+- **Un trabajo que solo malla.** El nodo manda un `cfd_wind` con `cfd.mesh = {direction}` (la dirección calculada más próxima al
+  viento más fuerte del mensaje) y sin diapositiva. `femgo` hace el caso de esa dirección con los mismos ficheros y las mismas
+  herramientas que su cálculo (`cfd.MakeMesh`: `blockMesh`, `surfaceFeatureExtract`, `snappyHexMesh`, `checkMesh`) y no llama a
+  `simpleFoam`. `TestOpenFOAMMesh` compara cara a cara la malla dibujada con la que deja un cálculo: es la misma.
+- **Qué se dibuja**: las caras de las celdas (cuadriláteros y, donde cambia el tamaño, polígonos de más lados) sobre cada
+  edificio, el terreno y la caja, y en la colección *Section along the wind* las caras entre las celdas de uno y otro lado
+  del plano vertical que pasa por el centro según el viento. Son caras enteras de la malla: la sección va a escalones donde
+  el plano corta celdas. Cada cara del parche `buildings` se asigna al edificio más cercano; colecciones y colores, los de la geometría.
+- **Edificios perdidos**: los que se quedan sin ninguna cara (menores que las celdas), en `payload.result.mesh.lost`; y
+  `full` avisa de que se llegó a `maxCells`: `snappyHexMesh` deja de refinar sin decirlo.
+- **Formato**: `mesh.bin` (gzip; `cfd.ReadMesh`) en la carpeta del trabajo. El nodo hace el glb: cada cara es un abanico de
+  triángulos indexados con `extras.polygons`, del que el visor recupera los polígonos y dibuja solo sus aristas (`meshLines.ts`). La
+  malla se ve encendida desde el principio.
+- **Mensajes**: los de ese trabajo llevan `payload.mesh = true`; el del final, `drawn` o `drawError`. Con `onNew = cancel` una malla
+  no cancela un viento ni al revés. No cuentan el intervalo mínimo ni *Only when the winds change*. Ocupa el turno de un `cfd_wind`: puede
+  esperar a que acabe un cálculo.
+- **Versiones**: necesita un `fem_runner` con fem_go_lib v0.44.0. Uno anterior no conoce `cfd.mesh`: rechaza el trabajo
+  enseguida, porque su `geo` va sin rejilla, en vez de calcular durante horas.
+- **Riverside** (viento del oeste, 211 edificios de OSM y el Catastro, con un relieve inventado y sin la escena *Yard* ni la nave a dos aguas):
+  2,5 min con una CPU, 691 000 celdas (92 % hexaedros), 170 000 caras dibujadas, `mesh.bin` 3 MB y glb 6,3 MB. Dos construcciones
+  se pierden, y la malla **llega a las 600 000 celdas pedidas**: en el centro de las cubiertas grandes quedan celdas de 2 m en vez de 1.

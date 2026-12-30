@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"sync"
 	"time"
 
@@ -147,6 +148,7 @@ func (n *FemRunnerNode) submit(from common.Message, topic string, state map[stri
 	}
 	var windLoad map[string]any
 	var heights *heightCounts // of the buildings of a wind around them
+	var mesh *cfdMeshJob      // only their mesh
 	if kind, err := n.cfg.femRunnerType(payload); err == nil && n.cfg.CfdLoads.On && (kind == "viewer" || kind == "solve") {
 		var notes []string
 		if payload, windLoad, notes, err = n.addCfdLoads(payload); err != nil {
@@ -183,12 +185,16 @@ func (n *FemRunnerNode) submit(from common.Message, topic string, state map[stri
 			return false, nil
 		}
 	}
+	if m, ok := payload["cfdMesh"].(*cfdMeshJob); ok {
+		mesh = m
+	}
 	body, err := n.cfg.femJobBody(payload, n.GetDigitalTwinId(), n.NodeUid)
 	if err != nil {
 		return false, n.refuse(from, topic, state, err, log)
 	}
 	if n.cfg.OnNew == femRunnerOnNewCancel {
-		n.cancelJobs(pending, log)
+		// a mesh does not stop hours of calculation, nor a wind the mesh
+		n.cancelJobs(slices.DeleteFunc(slices.Clone(pending), func(j *femRunnerJob) bool { return (j.Mesh != nil) != (mesh != nil) }), log)
 	} else if len(pending) >= femRunnerMaxPending {
 		return false, n.refuse(from, topic, state, fmt.Errorf("the node already has %d FEM jobs that have not ended", len(pending)), log)
 	}
@@ -203,9 +209,12 @@ func (n *FemRunnerNode) submit(from common.Message, topic string, state map[stri
 	if heights != nil {
 		out["buildings"] = heights.payload()
 	}
+	if mesh != nil {
+		out["mesh"] = true
+	}
 	if out["accepted"] == true {
 		job := &femRunnerJob{JobId: out["jobId"].(string), Kind: fmt.Sprint(out["fem_runner_type"]), Topic: topic,
-			State: state, Submitted: time.Now().UTC().Format(time.RFC3339Nano)}
+			State: state, Submitted: time.Now().UTC().Format(time.RFC3339Nano), Mesh: mesh}
 		if err := modifyState(n.Ctx, n.state, n.state.key(job.JobId), func(*femRunnerJob) (*femRunnerJob, error) {
 			return job, nil
 		}); err != nil {
@@ -515,8 +524,14 @@ func (n *FemRunnerNode) finish(job *femRunnerJob, event *femJobEvent, log *logge
 	if file := resultFile(job.Kind, a.State, a.Files); file != "" {
 		result = n.result(ctx, job.JobId, file, log)
 	}
-	n.sendToOutput(message.NewMessage(job.Topic, endPayload(job, a, result), stateOrEmpty(job.State), "", nil),
-		femRunnerOutputEnd, log)
+	end := endPayload(job, a, result)
+	if job.Mesh != nil && a.State == "done" {
+		if err := n.finishMesh(job, end); err != nil {
+			end["drawError"] = err.Error()
+			n.HandleWarn(fmt.Sprintf("The mesh of the FEM job %s: %v", job.JobId, err))
+		}
+	}
+	n.sendToOutput(message.NewMessage(job.Topic, end, stateOrEmpty(job.State), "", nil), femRunnerOutputEnd, log)
 	if a.State != "done" {
 		n.HandleWarn(fmt.Sprintf("FEM job %s ended %s: %s", job.JobId, a.State, a.Error))
 	}

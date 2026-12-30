@@ -24,6 +24,53 @@ export const meshLineColor = (material: THREE.Material | THREE.Material[] | unde
 const isQuads = (mesh: THREE.Mesh) => String(mesh.userData.quads) === "true" && !mesh.geometry.index && mesh.geometry.getAttribute("position").count % 6 === 0;
 const QUAD_EDGES = [0, 1, 1, 2, 2, 5, 5, 0];
 const QUAD_OPACITY = 0.25;
+const POLYGON_OPACITY = 0.35;
+
+// A mesh of polygons (extras.polygons of the glTF: the faces of the mesh of OpenFOAM), each a fan of triangles from one of
+// its corners: the triangles that go on with the same first corner, each from where the one before ends, are one polygon
+// (whoever writes them starts the next one at another corner). It is drawn without the edges inside the polygons, each
+// edge once.
+export const isPolygons = (obj: THREE.Object3D) => String(obj.userData.polygons) === "true";
+const polygonEdges = (index: ArrayLike<number>, points: number): Uint32Array => {
+    const seen = new Set<number>();
+    const edges: number[] = [];
+    const add = (a: number, b: number) => {
+        const key = Math.min(a, b) * points + Math.max(a, b);
+        if (seen.has(key)) return;
+        seen.add(key);
+        edges.push(a, b);
+    };
+    for (let i = 0; i + 2 < index.length; ) {
+        const first = index[i];
+        add(first, index[i + 1]);
+        let last: number;
+        do {
+            add(index[i + 1], index[i + 2]);
+            last = index[i + 2];
+            i += 3;
+        } while (i + 2 < index.length && index[i] === first && index[i + 1] === last);
+        add(last, first);
+    }
+    return new Uint32Array(edges);
+};
+
+const polygonLines = (mesh: THREE.Mesh): THREE.LineSegments => {
+    const from = mesh.geometry.getAttribute("position");
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", from);
+    geometry.setIndex(new THREE.BufferAttribute(polygonEdges(mesh.geometry.index!.array, from.count), 1));
+    const wall = isBackdrop(mesh);
+    const material = new THREE.LineBasicMaterial({
+        color: wall ? LIGHT : meshLineColor(mesh.material),
+        toneMapped: false,
+        transparent: true,
+        opacity: wall ? QUAD_OPACITY : POLYGON_OPACITY,
+        depthWrite: false,
+    });
+    const line = new THREE.LineSegments(geometry, material);
+    follow(line, mesh);
+    return line;
+};
 
 const quadLines = (mesh: THREE.Mesh): THREE.LineSegments => {
     const from = mesh.geometry.getAttribute("position");
@@ -110,7 +157,7 @@ export const createMeshLines = (obj: THREE.Object3D): MeshLines => {
         if (!mesh.isMesh || !mesh.geometry?.getAttribute("position")) return;
         // the surface a little behind its lines, which lie in its plane
         behindFemMesh(mesh.material);
-        const line = isQuads(mesh) ? quadLines(mesh) : lineOf(mesh);
+        const line = isPolygons(mesh) && mesh.geometry.index ? polygonLines(mesh) : isQuads(mesh) ? quadLines(mesh) : lineOf(mesh);
         pairs.push({ mesh, line });
         group.add(line);
     });

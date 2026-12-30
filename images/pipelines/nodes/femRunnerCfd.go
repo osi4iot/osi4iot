@@ -22,11 +22,13 @@ package nodes
 // direction}] (m/s at 10 m, the direction it comes from in degrees).
 //
 // payload.cfd, all optional: {times, probes: [{name, lon, lat}], buildings, hours, directions, heights, roughness,
-// groundRoughness, cellSize, set, comfort, method, inletTurbulence, draw}
+// groundRoughness, cellSize, set, comfort, method, inletTurbulence, draw, mesh}
 //
 // With cfdCatastro the buildings of OpenStreetMap without a height take that of the Spanish cadastre,
 // which also adds the buildings that it lacks (femRunnerCfdCatastro.go); with cfdModelSlide the geometry calculated is left as the 3D model of a slide, and
 // payload.cfd.draw = true leaves it without calculating, with the domain of the direction of times (femRunnerCfdModel.go).
+// payload.cfd.mesh = true sends a job that only makes the mesh of that direction with OpenFOAM, which takes the place of the
+// geometry in the slide when it ends (femRunnerCfdMesh.go).
 //
 // The method is steady (RANS) or les: transient, some hours for each direction, over a flat ground and without pressures
 // (docs/cfd_viento.md §19).
@@ -315,6 +317,7 @@ type cfdRequest struct {
 	terrain   *floodTerrain // the elevation of cfdTerrainSet (the node reads it)
 	osm       bool          // the buildings came from OpenStreetMap: its attribution
 	draw      bool          // payload.cfd.draw: only the model of the slide ModelSlide, without calculating
+	mesh      bool          // payload.cfd.mesh: only the mesh of a direction, for the slide ModelSlide
 	from      []string      // cfdJob gives it: where the height of each building of the job comes from, in their order
 	analysed  []string      // cfdJob gives it: the buildings and objects of the scenes whose pressures are for the loads
 }
@@ -329,7 +332,7 @@ func readCfdRequest(c cfdConfig, payload map[string]any, now time.Time) (*cfdReq
 		req = m
 	}
 	known := []string{"times", "probes", "buildings", "hours", "directions", "heights", "roughness", "groundRoughness", "cellSize",
-		"set", "comfort", "method", "inletTurbulence", "draw"}
+		"set", "comfort", "method", "inletTurbulence", "draw", "mesh"}
 	for k := range req {
 		if !slices.Contains(known, k) {
 			return nil, fmt.Errorf("payload.cfd.%s is not known: %s", k, strings.Join(known, ", "))
@@ -449,16 +452,23 @@ func readCfdRequest(c cfdConfig, payload map[string]any, now time.Time) (*cfdReq
 	}
 	r := &cfdRequest{c: c, now: now, comfort: comfort}
 	var err error
-	if v, ok := req["draw"]; ok {
-		if r.draw, ok = v.(bool); !ok {
-			return nil, errors.New("payload.cfd.draw is true or false")
+	for key, dst := range map[string]*bool{"draw": &r.draw, "mesh": &r.mesh} {
+		v, ok := req[key]
+		if !ok {
+			continue
 		}
-		if r.draw && c.ModelSlide == "" {
-			return nil, errors.New("payload.cfd.draw needs the slide of the calculation model, in the settings of the node")
+		if *dst, ok = v.(bool); !ok {
+			return nil, fmt.Errorf("payload.cfd.%s is true or false", key)
+		}
+		if *dst && c.ModelSlide == "" {
+			return nil, fmt.Errorf("payload.cfd.%s needs the slide of the calculation model, in the settings of the node", key)
 		}
 	}
-	if r.draw {
-		// the geometry does not depend on the winds, but the domain drawn is that of their direction
+	if r.draw && r.mesh {
+		return nil, errors.New("payload.cfd.draw leaves the geometry and payload.cfd.mesh the mesh, in the same slide: one of them")
+	}
+	if r.draw || r.mesh {
+		// the geometry does not depend on the winds, but the domain drawn, and the mesh, are those of their direction
 		r.comfort, r.times = false, []cfdWindTime{{At: now, Speed: 1}}
 		if v, ok := req["times"]; ok {
 			r.times, err = readCfdTimes(v)

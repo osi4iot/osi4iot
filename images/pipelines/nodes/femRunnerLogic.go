@@ -188,6 +188,7 @@ func (cfg *femRunnerConfig) femJobBody(payload map[string]any, digitalTwinId str
 	if err != nil {
 		return nil, err
 	}
+	slide := cfg.Slide
 	body := map[string]any{"kind": kind, "digitalTwinId": digitalTwinId, "source": "pipeline", "nodeUid": nodeUid}
 	switch kind {
 	case "viewer", "solve":
@@ -242,13 +243,17 @@ func (cfg *femRunnerConfig) femJobBody(payload map[string]any, digitalTwinId str
 			return nil, fmt.Errorf("a wind around buildings needs the slide of the node: its results go there")
 		}
 		body["cfd"], body["geo"] = model, geoSet
+		if model["mesh"] != nil {
+			// a file for the node (finishMesh), not a geo set of the slide
+			slide = ""
+		}
 	}
 	if viewer, ok := payload["viewer"].(map[string]any); ok && kind != "solve" && !femRunnerGeoKind(kind) {
 		body["viewer"] = viewer
 	}
 	// the results of solve are numbers: they come in the end message, not in a slide
-	if cfg.Slide != "" && kind != "solve" {
-		body["slide"] = cfg.Slide
+	if slide != "" && kind != "solve" {
+		body["slide"] = slide
 		if cfg.Fem != "" && !femRunnerGeoKind(kind) {
 			body["fem"] = cfg.Fem
 		}
@@ -267,6 +272,7 @@ type femRunnerJob struct {
 	Topic     string         `json:"topic"`
 	State     map[string]any `json:"state,omitempty"`
 	Submitted string         `json:"submitted"`
+	Mesh      *cfdMeshJob    `json:"mesh,omitempty"` // a job of the mesh of a wind around buildings
 }
 
 func (j *femRunnerJob) submittedAt() time.Time {
@@ -344,6 +350,9 @@ func acceptedPayload(status int, answer []byte) map[string]any {
 func progressPayload(job *femRunnerJob, e femJobEvent) map[string]any {
 	p := map[string]any{"jobId": job.JobId, "fem_runner_type": job.Kind, "state": e.State, "attempt": e.Attempt,
 		"cpuSeconds": e.CpuSeconds, "wallSeconds": e.WallSeconds}
+	if job.Mesh != nil {
+		p["mesh"] = true
+	}
 	if e.Total > 0 {
 		p["done"], p["total"] = e.Done, e.Total
 	}
@@ -357,6 +366,9 @@ func progressPayload(job *femRunnerJob, e femJobEvent) map[string]any {
 func endPayload(job *femRunnerJob, a femJobAnswer, result any) map[string]any {
 	p := map[string]any{"jobId": job.JobId, "fem_runner_type": job.Kind, "state": a.State, "attempts": a.Attempt,
 		"cpuSeconds": a.CpuSeconds, "wallSeconds": a.WallSeconds, "peakMemoryMB": a.PeakMemoryMb}
+	if job.Mesh != nil {
+		p["mesh"] = true
+	}
 	if a.Error != "" {
 		p["error"] = a.Error
 	}
