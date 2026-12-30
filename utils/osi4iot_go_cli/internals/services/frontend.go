@@ -55,7 +55,7 @@ func FrontendService(
 		}
 	}
 
-	image := utils.GetServiceImage(pd, "frontend", "ghcr.io/osi4iot/frontend_nats:2.0.86")
+	image := utils.GetServiceImage(pd, "frontend", "ghcr.io/osi4iot/frontend_nats:2.0.87")
 	return NewService("frontend", pd, sd).
 		WithImage(image).
 		WithAnnotationsLabels(annotationsLabels).
