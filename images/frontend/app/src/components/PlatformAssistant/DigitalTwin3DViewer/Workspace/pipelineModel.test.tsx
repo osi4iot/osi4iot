@@ -101,7 +101,7 @@ describe("the panel whose model the pipeline can replace", () => {
         render(<PipelineModelOption checked={false} scope="slide-1" model="pump.glb" onChange={onChange} />);
         fireEvent.click(screen.getByLabelText(label));
         expect(onChange).not.toHaveBeenCalled();
-        expect(screen.getByRole("alertdialog")).toHaveTextContent("its sensors are lost");
+        expect(screen.getByRole("alertdialog")).toHaveTextContent("it stays with its sensors");
         fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
         expect(onChange).not.toHaveBeenCalled();
         fireEvent.click(screen.getByLabelText(label));

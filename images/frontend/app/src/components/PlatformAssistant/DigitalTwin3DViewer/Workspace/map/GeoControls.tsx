@@ -7,13 +7,13 @@ import { MAP_LAYER_LABELS, MapLayer, MapTimeFollow } from "./mapPanel";
 import { colormapGradient } from "./geoField";
 import type { GeoLayerState } from "./geoLayers";
 
-// the foot of the map that the bar of time takes (px): its 10 px from the edge and its height
-export const TIME_BAR_SPACE = 44;
+// the height of the bar of time (px), which goes over the credits of the map (--map-foot, MapView)
+export const TIME_BAR_HEIGHT = 36;
 
 const Bar = styled.div`
     position: absolute;
     left: 50%;
-    bottom: 10px;
+    bottom: var(--map-foot, 34px);
     box-sizing: border-box;
     transform: translateX(-50%);
     display: flex;
@@ -318,7 +318,7 @@ export const ValueTip: FC<{ at: { x: number; y: number }; lines: string[]; width
 const SeriesBox = styled.div`
     position: absolute;
     right: 10px;
-    bottom: 80px;
+    bottom: calc(var(--map-foot, 34px) + ${TIME_BAR_HEIGHT + 10}px);
     width: min(320px, calc(100% - 20px));
     padding: 8px 10px;
     border-radius: 8px;

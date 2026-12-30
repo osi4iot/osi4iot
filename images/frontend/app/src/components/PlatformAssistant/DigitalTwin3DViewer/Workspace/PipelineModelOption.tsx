@@ -69,8 +69,9 @@ const PipelineModelOption: FC<PipelineModelProps> = ({ checked, scope, model, di
             {confirm ? (
                 <div role="alertdialog" aria-label="Let the pipeline replace the 3D model">
                     <p className="confirm">
-                        {model} was loaded by hand: the next model of the pipeline replaces it, with its FEM results, and its sensors are lost.
-                        Download it first if you want to keep it.
+                        {model} was loaded by hand. The FEM models of the pipeline are drawn over it, and it stays with its sensors. A scene that the
+                        pipeline saves (the geometry of a wind calculation, or one of an AI agent) does replace it: download it first if you
+                        want to keep it.
                     </p>
                     <div className="actions">
                         <SecondaryButton type="button" onClick={() => setConfirm(false)}>

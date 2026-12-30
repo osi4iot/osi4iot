@@ -19,7 +19,7 @@ import { DEM_PROTOCOL, DemSource, demMaxZoom, demProtocol, registerDem, withTerr
 import { GeoSetAccess, bilinear, indexOf, readGeoTime, variableOf } from "./geoSets";
 import { EMPTY_IMAGE } from "./geoField";
 import { ParticleOverlay } from "./particles";
-import { FieldLegends, FleetLegend, LayerMenu, PointSeries, SeriesView, TIME_BAR_SPACE, TimeBar, ValueTip } from "./GeoControls";
+import { FieldLegends, FleetLegend, LayerMenu, PointSeries, SeriesView, TIME_BAR_HEIGHT, TimeBar, ValueTip } from "./GeoControls";
 import { BACKGROUND, baseMapSourceUrl, mapStyle, pmtilesProtocol } from "./mapStyle";
 
 type MapLibre = typeof import("maplibre-gl");
@@ -41,21 +41,22 @@ export const loadMapLibre = (): Promise<MapLibre> => {
     return loading;
 };
 
-const Wrap = styled.div<{ $background: string; $bar: boolean }>`
+const Wrap = styled.div<{ $background: string }>`
     position: absolute;
     inset: 0;
     background: ${({ $background }) => $background};
 
-    /* the credits are on white: the light text of the platform would not be seen */
+    /* the credits are on white: the light text of the platform would not be seen (index.css gives it to every div, so also
+       to the one inside, which has the text) */
     .maplibregl-ctrl-attrib,
+    .maplibregl-ctrl-attrib div,
     .maplibregl-ctrl-attrib a {
         font-size: 10px;
         color: #111;
     }
-    /* the scale and the credits, however many lines they take, stay over the bar of time */
-    .maplibregl-ctrl-bottom-left,
+    /* the credits are at the foot, beside the scale; what goes over them (the bar of time) is at --map-foot, their height */
     .maplibregl-ctrl-bottom-right {
-        bottom: ${({ $bar }) => ($bar ? `${TIME_BAR_SPACE}px` : 0)};
+        max-width: calc(100% - 110px);
     }
 `;
 
@@ -78,7 +79,7 @@ const Notice = styled.div`
 // background, and it says so at its foot, without covering them
 const FootNotice = styled(Notice)<{ $bar: boolean }>`
     top: auto;
-    bottom: ${({ $bar }) => 34 + ($bar ? TIME_BAR_SPACE : 0)}px;
+    bottom: calc(var(--map-foot, 34px) + ${({ $bar }) => ($bar ? TIME_BAR_HEIGHT + 6 : 0)}px);
     transform: translateX(-50%);
     padding: 6px 10px;
     font-size: 12px;
@@ -174,6 +175,7 @@ export const MapView: FC<MapViewProps> = ({
     const [shown, setShown] = useState<Record<string, boolean>>({});
     const options = useMemo(() => withShown(panelOptions, shown), [panelOptions, shown]);
     const container = useRef<HTMLDivElement>(null);
+    const wrap = useRef<HTMLDivElement>(null);
     const mapRef = useRef<MapLibreMap | null>(null);
     const [lib, setLib] = useState<MapLibre | null>(null);
     const [failed, setFailed] = useState<string | null>(null);
@@ -312,8 +314,15 @@ export const MapView: FC<MapViewProps> = ({
         if (goToRef.current) go(map, goToRef.current);
         const resize = new ResizeObserver(() => map.resize());
         resize.observe(container.current);
+        // the credits take one line or several, or only their button: what is over them moves with them
+        const corners = [".maplibregl-ctrl-bottom-right", ".maplibregl-ctrl-bottom-left"].flatMap((c) => container.current?.querySelector<HTMLElement>(c) ?? []);
+        const foot = new ResizeObserver(() =>
+            wrap.current?.style.setProperty("--map-foot", `${Math.max(10, ...corners.map((c) => c.offsetHeight))}px`),
+        );
+        corners.forEach((c) => foot.observe(c));
         return () => {
             resize.disconnect();
+            foot.disconnect();
             map.remove();
             mapRef.current = null;
             setLoaded(false);
@@ -499,7 +508,7 @@ export const MapView: FC<MapViewProps> = ({
     }, [loaded, geoList.length]);
 
     return (
-        <Wrap $background={BACKGROUND[options.theme]} $bar={time.timeline.length > 0} role="region" aria-label={label}>
+        <Wrap ref={wrap} $background={BACKGROUND[options.theme]} role="region" aria-label={label}>
             <div ref={container} style={{ position: "absolute", inset: 0 }} data-testid="map-canvas" />
             {vectorLayers.map((l) => (
                 <canvas
