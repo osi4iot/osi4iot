@@ -28,6 +28,7 @@ type ServiceUpdateProgress struct {
 	Total        int
 	UpdateStatus string
 	Message      string
+	Old          int // running with an image other than that of the service
 }
 
 func FindServiceDataByName(pd *osi_types.PlatformData, serviceName string) (int, *osi_types.ServiceData, error) {
@@ -440,6 +441,7 @@ func MonitorServiceUpdateWithProgressBar(dc *osi_types.DockerClient, serviceID s
 			}
 
 			progress := analyzeTaskProgress(tasks, targetReplicas)
+			progress.Old = oldTasks(tasks, service)
 
 			// Scaling to zero is a legitimate target (the patroni
 			// restore stops every node before clearing its volumes),
@@ -496,17 +498,10 @@ func MonitorServiceUpdateWithProgressBar(dc *osi_types.DockerClient, serviceID s
 				targetReplicas,
 			)
 
-			if isUpdate && service.UpdateStatus != nil {
-				status += fmt.Sprintf(" | Update: %s", service.UpdateStatus.State)
-			}
-
-			// Clear line and write new status
-			clearLine()
-			fmt.Print(status)
-
 			allStable := uint64(progress.Running) == targetReplicas &&
 				progress.Preparing == 0 &&
-				progress.Failed == 0
+				progress.Failed == 0 &&
+				progress.Old == 0
 
 			if allStable {
 				if allRunningStableSince.IsZero() {
@@ -516,7 +511,16 @@ func MonitorServiceUpdateWithProgressBar(dc *osi_types.DockerClient, serviceID s
 				allRunningStableSince = time.Time{} // Reset timer if not all running or if there are preparing/failed tasks
 			}
 
-			if isUpdateComplete(progress, targetReplicas, service, isUpdate, allRunningStableSince, stableThreshold) {
+			complete := isUpdateComplete(progress, targetReplicas, service, isUpdate, allRunningStableSince, stableThreshold)
+			if isUpdate && service.UpdateStatus != nil {
+				status += " | Update: " + updateLabel(service.UpdateStatus.State, complete)
+			}
+
+			// Clear line and write new status
+			clearLine()
+			fmt.Print(status)
+
+			if complete {
 				fmt.Println()
 				if progress.Failed > 0 {
 					return fmt.Errorf("service update completed with %d failed tasks", progress.Failed)
@@ -582,6 +586,31 @@ func buildTaskStats(progress ServiceUpdateProgress) string {
 	}
 
 	return strings.Join(stats, " | ")
+}
+
+// oldTasks is how many running tasks still have an image other than that of the service: those that a rolling update has
+// yet to replace
+func oldTasks(tasks []swarm.Task, service swarm.Service) int {
+	spec := service.Spec.TaskTemplate.ContainerSpec
+	if spec == nil {
+		return 0
+	}
+	old := 0
+	for _, task := range tasks {
+		if task.Status.State == swarm.TaskStateRunning && task.Spec.ContainerSpec != nil && task.Spec.ContainerSpec.Image != spec.Image {
+			old++
+		}
+	}
+	return old
+}
+
+// updateLabel is the state of an update as it is shown. The swarm says "updating" until it stops watching the new tasks
+// (Monitor of the update config, 20 s or more), when they have been running for a while and the wait is over.
+func updateLabel(state swarm.UpdateState, complete bool) string {
+	if complete || state == swarm.UpdateStateCompleted {
+		return "updated"
+	}
+	return string(state)
 }
 
 func isUpdateComplete(
