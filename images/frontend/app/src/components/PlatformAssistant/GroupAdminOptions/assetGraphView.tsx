@@ -194,8 +194,20 @@ export const Page = styled.div`
     button:hover:not(:disabled) {
         background: ${c.hover};
     }
-    button:disabled {
+    /* the button that makes or saves, in blue; that of what deletes keeps its red */
+    button[type="submit"]:not(.danger) {
+        color: white;
+        background: ${c.accentStrong};
+        border-color: ${c.accentStrong};
+    }
+    button[type="submit"]:not(.danger):hover:not(:disabled) {
+        background: ${c.accentHover};
+    }
+    button:disabled,
+    button[type="submit"]:not(.danger):disabled {
         color: ${c.textDisabled};
+        background: ${c.raised};
+        border-color: ${c.border};
         cursor: default;
     }
 `;

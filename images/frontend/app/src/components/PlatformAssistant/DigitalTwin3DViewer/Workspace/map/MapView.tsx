@@ -19,7 +19,7 @@ import { DEM_PROTOCOL, DemSource, demMaxZoom, demProtocol, registerDem, withTerr
 import { GeoSetAccess, bilinear, indexOf, readGeoTime, variableOf } from "./geoSets";
 import { EMPTY_IMAGE } from "./geoField";
 import { ParticleOverlay } from "./particles";
-import { FieldLegends, FleetLegend, LayerMenu, PointSeries, SeriesView, TimeBar, ValueTip } from "./GeoControls";
+import { FieldLegends, FleetLegend, LayerMenu, PointSeries, SeriesView, TIME_BAR_SPACE, TimeBar, ValueTip } from "./GeoControls";
 import { BACKGROUND, baseMapSourceUrl, mapStyle, pmtilesProtocol } from "./mapStyle";
 
 type MapLibre = typeof import("maplibre-gl");
@@ -41,13 +41,21 @@ export const loadMapLibre = (): Promise<MapLibre> => {
     return loading;
 };
 
-const Wrap = styled.div<{ $background: string }>`
+const Wrap = styled.div<{ $background: string; $bar: boolean }>`
     position: absolute;
     inset: 0;
     background: ${({ $background }) => $background};
 
-    .maplibregl-ctrl-attrib {
+    /* the credits are on white: the light text of the platform would not be seen */
+    .maplibregl-ctrl-attrib,
+    .maplibregl-ctrl-attrib a {
         font-size: 10px;
+        color: #111;
+    }
+    /* the scale and the credits, however many lines they take, stay over the bar of time */
+    .maplibregl-ctrl-bottom-left,
+    .maplibregl-ctrl-bottom-right {
+        bottom: ${({ $bar }) => ($bar ? `${TIME_BAR_SPACE}px` : 0)};
     }
 `;
 
@@ -68,9 +76,9 @@ const Notice = styled.div`
 
 // a map without a base map nor anything that takes its place (a raster, tiles of a service): its layers float on a plain
 // background, and it says so at its foot, without covering them
-const FootNotice = styled(Notice)`
+const FootNotice = styled(Notice)<{ $bar: boolean }>`
     top: auto;
-    bottom: 34px;
+    bottom: ${({ $bar }) => 34 + ($bar ? TIME_BAR_SPACE : 0)}px;
     transform: translateX(-50%);
     padding: 6px 10px;
     font-size: 12px;
@@ -491,7 +499,7 @@ export const MapView: FC<MapViewProps> = ({
     }, [loaded, geoList.length]);
 
     return (
-        <Wrap $background={BACKGROUND[options.theme]} role="region" aria-label={label}>
+        <Wrap $background={BACKGROUND[options.theme]} $bar={time.timeline.length > 0} role="region" aria-label={label}>
             <div ref={container} style={{ position: "absolute", inset: 0 }} data-testid="map-canvas" />
             {vectorLayers.map((l) => (
                 <canvas
@@ -518,7 +526,7 @@ export const MapView: FC<MapViewProps> = ({
                     })
                 }
             />
-            {tip && <ValueTip at={tip} lines={tip.lines} />}
+            {tip && <ValueTip at={tip} lines={tip.lines} width={container.current?.clientWidth} />}
             {series && <SeriesView series={{ ...series, now: shownTime }} onClose={() => setSeries(null)} />}
             {time.timeline.length > 0 && (
                 <TimeBar
@@ -540,7 +548,7 @@ export const MapView: FC<MapViewProps> = ({
             ) : missingBase ? (
                 <Notice>The base map {options.basemap} is not among those of the account: its administrator adds it in Account admin → Maps</Notice>
             ) : withoutBaseMap(options) ? (
-                <FootNotice role="status">No base map chosen: choose one in the settings of the panel</FootNotice>
+                <FootNotice $bar={time.timeline.length > 0} role="status">No base map chosen: choose one in the settings of the panel</FootNotice>
             ) : null}
         </Wrap>
     );

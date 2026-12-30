@@ -7,10 +7,14 @@ import { MAP_LAYER_LABELS, MapLayer, MapTimeFollow } from "./mapPanel";
 import { colormapGradient } from "./geoField";
 import type { GeoLayerState } from "./geoLayers";
 
+// the foot of the map that the bar of time takes (px): its 10 px from the edge and its height
+export const TIME_BAR_SPACE = 44;
+
 const Bar = styled.div`
     position: absolute;
     left: 50%;
-    bottom: 28px;
+    bottom: 10px;
+    box-sizing: border-box;
     transform: translateX(-50%);
     display: flex;
     align-items: center;
@@ -289,7 +293,7 @@ export const FieldLegends: FC<{ states: GeoLayerState[]; radar?: number }> = ({ 
     );
 };
 
-const Tip = styled.div`
+const Tip = styled.div<{ $left: boolean }>`
     position: absolute;
     padding: 4px 7px;
     border-radius: 5px;
@@ -298,12 +302,13 @@ const Tip = styled.div`
     font-size: 11px;
     pointer-events: none;
     white-space: nowrap;
-    transform: translate(12px, -50%);
+    transform: translate(${({ $left }) => ($left ? "calc(-100% - 12px)" : "12px")}, -50%);
 `;
 
-export const ValueTip: FC<{ at: { x: number; y: number }; lines: string[] }> = ({ at, lines }) =>
+// width: that of the map; in its right half the values go to the left of the pointer, so that the edge does not cut them
+export const ValueTip: FC<{ at: { x: number; y: number }; lines: string[]; width?: number }> = ({ at, lines, width }) =>
     lines.length === 0 ? null : (
-        <Tip style={{ left: at.x, top: at.y }} role="tooltip">
+        <Tip $left={!!width && at.x > width / 2} style={{ left: at.x, top: at.y }} role="tooltip">
             {lines.map((l) => (
                 <div key={l}>{l}</div>
             ))}
