@@ -15,9 +15,9 @@ import (
 
 // The mesh of a wind around buildings, to see it (docs/cfd_viento.md §21). payload.cfd.mesh sends a job cfd_wind that only
 // makes the mesh of a direction, with the case and the tools of its calculation (cfd.MakeMesh): the same cells. Its file
-// has the faces of those cells on each building, the ground and the box, and those between the two sides of an upright
-// section along the wind. When the job ends the node draws them, polygon by polygon, as the 3D model of the slide of the
-// calculation model, with the collections and colours of the geometry (femRunnerCfdModel.go).
+// has the faces of those cells on each building, the ground and the box. When the job ends the node draws them, polygon by
+// polygon, as the 3D model of the slide of the calculation model, with the collections and colours of the geometry
+// (femRunnerCfdModel.go).
 
 const (
 	cfdMeshFile = "mesh.bin" // of femgo (cmd/femgo/job_cfd.go)
@@ -107,9 +107,8 @@ func cfdMeshGlb(m *cfd.Mesh, job *cfdMeshJob) ([]byte, error) {
 			w.addPolygons("Sides, the air slips", "slip", p, extras)
 		case cfd.MeshTop:
 			w.addPolygons("Top, the air slips", "slip", p, extras)
-		case cfd.MeshSection:
-			w.addPolygons("Cells along the "+wind, "section", p, extras)
 		}
+		// not cfd.MeshSection, the cells of the air along the wind: in the middle of the box it looks like a wall
 	}
 	glb, err := w.bytes()
 	if err == nil && len(glb) > cfdMeshMaxBytes {

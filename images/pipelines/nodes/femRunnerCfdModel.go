@@ -98,14 +98,12 @@ var cfdModelGroups = []struct {
 	{"inlet", cfdDomainGroup, "#4aa3ff", true},
 	{"outlet", cfdDomainGroup, "#ff9f4a", true},
 	{"slip", cfdDomainGroup, "#c3ccd6", true},
-	{"section", cfdSectionGroup, "#c9a6e8", true},
 	{"edges", cfdDomainGroup, "#dfe7ef", false},
 	{"domainGround", cfdDomainGroup, "#6f746c", false},
 }
 
 const (
 	cfdDomainGroup  = "Domain of the calculation"
-	cfdSectionGroup = "Section along the wind" // of the mesh of OpenFOAM (femRunnerCfdMesh.go)
 	cfdWallOpacity  = 0.25
 	cfdGroundPieces = 5.0 // the size of the pieces of the ground of the grid, m
 )

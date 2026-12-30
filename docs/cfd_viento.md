@@ -678,7 +678,7 @@ En `riverside_estate` ninguno de los 157 edificios de OpenStreetMap a 250 m de l
 - **Ejemplo**: `riverside_estate` tiene la diapositiva *The geometry of the calculation*. Con 8 casos a la vez en un
   i7-12700K, las direcciones de 670 000 celdas tardan unos 42 min y las de 1 M unos 64: unas dos horas en total.
 
-## 21. Ver la malla de OpenFOAM (2026-12-30, sin probar en una plataforma)
+## 21. Ver la malla de OpenFOAM (2026-12-30)
 
 Los triángulos de la geometría (§20) son la forma de las superficies, no celdas. `payload.cfd.mesh = true` dibuja las de
 verdad en la misma diapositiva (`cfdModelSlide`):
@@ -688,9 +688,9 @@ verdad en la misma diapositiva (`cfdModelSlide`):
   herramientas que su cálculo (`cfd.MakeMesh`: `blockMesh`, `surfaceFeatureExtract`, `snappyHexMesh`, `checkMesh`) y no llama a
   `simpleFoam`. `TestOpenFOAMMesh` compara cara a cara la malla dibujada con la que deja un cálculo: es la misma.
 - **Qué se dibuja**: las caras de las celdas (cuadriláteros y, donde cambia el tamaño, polígonos de más lados) sobre cada
-  edificio, el terreno y la caja, y en la colección *Section along the wind* las caras entre las celdas de uno y otro lado
-  del plano vertical que pasa por el centro según el viento. Son caras enteras de la malla: la sección va a escalones donde
-  el plano corta celdas. Cada cara del parche `buildings` se asigna al edificio más cercano; colecciones y colores, los de la geometría.
+  edificio, el terreno y la caja. `mesh.bin` trae además una
+  sección vertical según el viento (`cfd.MeshSection`), que el nodo no dibuja desde el 2026-12-30: en medio de la caja parecía una pared.
+  Cada cara del parche `buildings` se asigna al edificio más cercano; colecciones y colores, los de la geometría.
 - **Edificios perdidos**: los que se quedan sin ninguna cara (menores que las celdas), en `payload.result.mesh.lost`; y
   `full` avisa de que se llegó a `maxCells`: `snappyHexMesh` deja de refinar sin decirlo.
 - **Formato**: `mesh.bin` (gzip; `cfd.ReadMesh`) en la carpeta del trabajo. El nodo hace el glb: cada cara es un abanico de

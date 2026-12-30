@@ -70,8 +70,10 @@ func TestCfdMeshGlb(t *testing.T) {
 	part := cfd.MeshPart{Kind: cfd.MeshBuilding, Name: "Nave", Points: [][3]float32{{0, 0, 0}, {1, 0, 0}, {1, 1, 0}, {0.5, 1.5, 0}, {0, 1, 0}, {-1, 1, 0}, {-1, 0, 0}},
 		Counts: []uint32{5, 4, 4}, Corners: []uint32{0, 1, 2, 3, 4, 0, 4, 5, 6, 1, 2, 3, 4}}
 	wall := part
-	wall.Kind, wall.Name = cfd.MeshSection, ""
-	glb, err := cfdMeshGlb(&cfd.Mesh{MeshInfo: cfd.MeshInfo{Direction: 270}, Parts: []cfd.MeshPart{wall, part}},
+	wall.Kind, wall.Name = cfd.MeshInlet, ""
+	section := wall
+	section.Kind = cfd.MeshSection
+	glb, err := cfdMeshGlb(&cfd.Mesh{MeshInfo: cfd.MeshInfo{Direction: 270}, Parts: []cfd.MeshPart{wall, section, part}},
 		&cfdMeshJob{Slide: "model", From: []string{heightTag}, Heights: []float64{12.1}, Analysed: []string{"Nave"}})
 	if err != nil {
 		t.Fatal(err)
@@ -97,7 +99,10 @@ func TestCfdMeshGlb(t *testing.T) {
 	if n := doc.Nodes[0]; n.Name != "ANALYSED Nave (12,1 m)" || n.Extras["collectionName"] != "Analysed" || n.Extras["polygons"] != "true" || n.Extras["backdrop"] != nil || n.Extras["faces"] != 3.0 {
 		t.Fatalf("%+v", n)
 	}
-	if n := doc.Nodes[1]; n.Extras["collectionName"] != cfdSectionGroup || n.Extras["backdrop"] != "true" {
+	if len(doc.Nodes) != 2 { // the section is not drawn
+		t.Fatalf("%+v", doc.Nodes)
+	}
+	if n := doc.Nodes[1]; n.Extras["collectionName"] != cfdDomainGroup || n.Extras["backdrop"] != "true" {
 		t.Fatalf("%+v", n)
 	}
 	p := doc.Meshes[0].Primitives[0]

@@ -557,9 +557,9 @@ again. The opacity of its collection (Generic) fades its walls and their mesh, t
 
 *Draw the mesh of OpenFOAM* takes some minutes more: OpenFOAM makes the mesh of that direction as in its calculation, without
 calculating the wind, and its real cells take the place of the geometry: their faces on the buildings, the ground and
-the box, and in the collection **Section along the wind** those that cut the air through the warehouse. It shows how each
-building is resolved, and which ones are smaller than the cells and are lost. While a wind is being calculated it may wait
-for its end.
+the box. It shows how each building is resolved, and which ones are smaller than the cells and are lost. Where the size of
+the cells halves, four small faces meet a large one: OpenFOAM works with cells of any number of faces, so it needs no
+transition elements. While a wind is being calculated it may wait for its end.
 
 The grid button of each collection shows or hides its mesh. In the geometry they are the triangles that describe each
 surface, not cells, and on the walls of the box the cells that OpenFOAM starts with.
