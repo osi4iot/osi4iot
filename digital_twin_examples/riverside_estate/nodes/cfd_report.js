@@ -90,7 +90,7 @@ function meshReport(p) {
     if (p.state !== "done") return "❌ The mesh " + p.state + (p.error ? ": " + p.error : "");
     if (p.drawError) return "❌ The mesh is made, but it was not drawn: " + p.drawError;
     const m = (p.result || {}).mesh || {};
-    const thousands = (x) => fmt((x || 0) / 1000, 0) + " 000";
+    const thousands = (x) => (String(Math.round((x || 0) / 1000)) + "000").replace(/\B(?=(\d{3})+$)/g, " ");
     const lines = ["**The mesh of OpenFOAM**, for the wind from " + fmt(m.direction, 0) + "°: about " + thousands(m.cells) + " cells, " +
         fmt(100 * (m.hexahedra || 0) / (m.cells || 1), 0) + "% of them hexahedra, from " + fmt(m.cell, 0) + " m far away to " + fmt(m.cellSize, 1) +
         " m on the buildings. The box is " + fmt(m.length, 0) + " × " + fmt(m.width, 0) + " × " + fmt(m.height, 0) + " m."];

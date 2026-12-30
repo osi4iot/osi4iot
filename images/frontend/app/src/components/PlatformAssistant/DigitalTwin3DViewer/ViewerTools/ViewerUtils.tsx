@@ -1375,7 +1375,6 @@ export const readFemSimulationInfo = (
 // The colours and the legend of each result. A legend is made when it is first shown: a model that is updated by
 // messages (femUpdate.ts) has new ones each time.
 export const createFemSimulationInfo = (legendRenderer: THREE.WebGLRenderer, femResultData: any): Record<string, IResultRenderInfo> => {
-	const colorMap = 'rainbow';
 	const numberOfColors = 256; //512;
 	const legendLayout: string = 'vertical';
 	legendRenderer.autoClear = false;
@@ -1389,7 +1388,7 @@ export const createFemSimulationInfo = (legendRenderer: THREE.WebGLRenderer, fem
 	for (let ires = 0; ires < resultFields.length; ires++) {
 		const legendCamera = new THREE.PerspectiveCamera(20, 0.5, 1, 10000);
 		legendCamera.position.set(11, 9.5, 40);
-		const resultLut = new Lut(colorMap, numberOfColors);
+		const resultLut = new Lut(resultFields[ires].diverging ? 'pushpull' : 'rainbow', numberOfColors);
 		let maxValue = resultFields[ires].maxValue;
 		if (resultFields[ires].maxValue === resultFields[ires].minValue) maxValue += 1.0e-5;
 		resultLut.setMax(maxValue);

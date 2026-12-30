@@ -27,7 +27,7 @@ export interface IBuiltinSkill {
 const VIEWER_UI_OPTIONS_SKILL_MD = `---
 name: viewer-ui-options
 description: "Change the digital twin's 3D viewer from the chat: show, hide or highlight objects, sensor markers, FEM results, deformation, mesh, labels, legend, lights; set or start and stop the simulator; go to a slide or frame; show a panel full page (maximized) or full screen, or restore it; set the time range of the charts; play, pause or stop the FEM animation. Use it whenever the user asks to show, hide, mark, locate or highlight something, or where something is ('where are the sensors?', '¿dónde están los sensores?', 'márcalos'); to go to a slide or frame (next, previous, by title); to put a panel full page (maximize, enlarge) or full screen, or restore it; to change the period or refresh of the charts ('last 6 hours', 'ayer'); to play or pause an animation; or to start or stop the simulator: the viewer does it."
-version: "1.41"
+version: "1.42"
 tags: [viewer, output-format]
 ---
 
@@ -142,7 +142,7 @@ questions about values, counts, documents, explanations.
 | femSimulationResult | string | result drawn on the mesh (a name from the system prompt or fem_results__results-list); "None result" draws none |
 | showFemSimulationDeformation | boolean | draw the deformed shape |
 | showFemAnimation | boolean | the bar that plays the results over the 3D model (the Animation switch of the FEM tab). Without it, the bar is shown when the results have steps (instants, load steps, a mode that vibrates); true shows it too for results of a single state, which go from 0 to their size; false hides it: "quita la animación". Choose also a femSimulationResult or the deformation: without them nothing changes |
-| showFemLoads | boolean | the loads (red arrows; distributed loads as a band of small arrows) of a model of fem_solver or of a pipeline, on the surface of the bars. Shown unless hidden: "hide the loads" is false, "show them" true |
+| showFemLoads | boolean | the loads (red arrows; distributed loads as a band of small arrows; pressures outside the surface, red where they push and blue where they suck; the result Load_Pressure shows them as colours) of a model of fem_solver or of a pipeline, on the surface of the bars. Shown unless hidden: "hide the loads" is false, "show them" true |
 | showFemSupports | boolean | the supports (blue: a pyramid where a node is held, with two cylinders under it if it moves in one direction and four spheres if it moves in two, a cube where it is fixed, springs), as showFemLoads |
 | showFemRotation | boolean | a body of revolution with the load spin (a spinning disc) is drawn turning, slowly. Shown turning unless false: "stop the disc" is false |
 | showFemForceReactions | boolean | the forces of the reactions of a static result (green arrows, Rx, Ry, Rz at each support; the pointer tells the value). Hidden unless true: "show the reactions" sets it and showFemMomentReactions true |

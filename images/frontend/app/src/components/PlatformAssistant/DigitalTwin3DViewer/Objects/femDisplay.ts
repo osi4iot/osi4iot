@@ -75,6 +75,8 @@ export interface FemResultField {
     maxValue: number;
     derived?: FemDerived;
     vector?: FemVector;
+    // its sign matters: its colours go from blue (negative) through white (zero) to red
+    diverging?: boolean;
     // only a component of others: not offered
     hidden?: boolean;
 }
@@ -208,8 +210,8 @@ const isDiagramField = (data: any, field: string) => isFemResultData(data) && da
 export type FemRole = "coloured" | "plain" | "line" | "diagram" | "hidden";
 
 // the results that the bars have as zeros (fem_go_lib fem/FORMAT.md §11, Fields): those of the shells (Shell_Mx',
-// Shell_Top_Von_Mises…) and of the 2D solids
-const notOfBars = (field: string) => field.startsWith("Shell_") || /^(Stress_|Von_Mises$|Heat_Flux_[XYZ]$)/.test(field);
+// Shell_Top_Von_Mises…), of the 2D solids and of their surfaces
+const notOfBars = (field: string) => field.startsWith("Shell_") || /^(Stress_|Von_Mises$|Load_Pressure$|Heat_Flux_[XYZ]$)/.test(field);
 
 // (solidBars: without a result the bars are the solids of their sections too, without colours)
 export const femRole = (data: any, meshIndex: number, result: string, solidBars = false): FemRole => {

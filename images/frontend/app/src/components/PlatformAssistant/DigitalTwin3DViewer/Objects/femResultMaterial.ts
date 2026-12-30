@@ -5,6 +5,7 @@
 // on the lights of the scene: the faces facing the camera have the colour of the legend, the others are darker (to 60 %),
 // never lighter.
 import * as THREE from "three";
+import type Lut from "../Utils/Lut";
 
 export const FEM_VALUE = "femValue";
 // the darkest a face is, seen edgewise
@@ -140,6 +141,16 @@ export class FemResultMaterial extends THREE.ShaderMaterial {
             // the colours of the legend: not tone mapped (it takes the bright ones towards white)
             toneMapped: false,
         });
+    }
+
+    // the colours of the result shown: another table only when its colour map is another one
+    private mapname = "rainbow";
+    setLut(lut: Lut) {
+        if (lut.mapname === this.mapname) return;
+        this.mapname = lut.mapname;
+        (this.uniforms.lut.value as THREE.Texture).dispose();
+        this.uniforms.lut.value = lutTexture(lut.lut);
+        this.uniforms.lutSize.value = lut.lut.length;
     }
 
     // The viewer asks for an update at each frame (for the materials whose opacity or emissive it changes): here

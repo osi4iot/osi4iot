@@ -454,8 +454,8 @@ coefficient Cp at points about 2 m apart on its walls and roof, for each of the 
 to a FEM Runner node with *Loads of the wind of OpenFOAM*: it places the skin by the longitude and latitude of its
 south-west corner, mixes the two directions next to the wind's own, and loads
 each element with q · (Cp − 0.2), q = ½ ρ (gust · speed)², the inside of the warehouse at +0.2. The windward wall is
-pushed, the others and the roof are pulled, most at the windward edge of the roof; the table gives q, the range of the
-pressures and the force of the wind. A Function node does the same with `geo.CfdPressureLoads`.
+pushed (red arrows), the others and the roof are pulled (blue), most at the windward edge of the roof; the result
+*Load_Pressure* shows the same as colours, and the table gives q, the range of the pressures and the force of the wind. A Function node does the same with `geo.CfdPressureLoads`.
 
 It needs the cases with pressures: press *Calculate this wind* in **Buildings** once (some hours the first time).
 A sketch to see the order and the pattern of the loads, not a design."""
