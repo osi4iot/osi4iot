@@ -607,8 +607,8 @@ func oldTasks(tasks []swarm.Task, service swarm.Service) int {
 // updateLabel is the state of an update as it is shown. The swarm says "updating" until it stops watching the new tasks
 // (Monitor of the update config, 20 s or more), when they have been running for a while and the wait is over.
 func updateLabel(state swarm.UpdateState, complete bool) string {
-	if complete || state == swarm.UpdateStateCompleted {
-		return "updated"
+	if complete {
+		return string(swarm.UpdateStateCompleted)
 	}
 	return string(state)
 }

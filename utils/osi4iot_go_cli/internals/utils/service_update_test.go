@@ -8,7 +8,7 @@ import (
 )
 
 // The wait for an update ends while the swarm still says "updating" (it watches the new tasks for a while): the last
-// line says "updated"
+// line says "completed"
 func TestUpdateLabel(t *testing.T) {
 	service := swarm.Service{UpdateStatus: &swarm.UpdateStatus{State: swarm.UpdateStateUpdating}}
 	ready := ServiceUpdateProgress{Running: 1}
@@ -18,10 +18,10 @@ func TestUpdateLabel(t *testing.T) {
 	if got := updateLabel(service.UpdateStatus.State, stable(time.Second)); got != "updating" {
 		t.Errorf("while it waits: %q", got)
 	}
-	if got := updateLabel(service.UpdateStatus.State, stable(6*time.Second)); got != "updated" {
+	if got := updateLabel(service.UpdateStatus.State, stable(6*time.Second)); got != "completed" {
 		t.Errorf("at the end: %q", got)
 	}
-	if got := updateLabel(swarm.UpdateStateCompleted, false); got != "updated" {
+	if got := updateLabel(swarm.UpdateStateCompleted, false); got != "completed" {
 		t.Errorf("completed: %q", got)
 	}
 	if got := updateLabel(swarm.UpdateStateRollbackStarted, false); got != "rollback_started" {
