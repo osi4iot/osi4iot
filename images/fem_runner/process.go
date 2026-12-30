@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -33,10 +34,14 @@ type progress struct {
 	points                  pointCount
 	linesFrom               int // the new lines of the log
 	lines                   []string
+	warnings                []string
 }
 
 // the most of the standard error kept, for the message of a process that broke
 const stderrTail = 4 << 10
+
+// the most warnings kept of those told while it calculates
+const maxWarnings = 20
 
 // calculate runs the process of a job in dir. report tells how it goes, and whether it could; the lines of the log that
 // were not told are left in the result. up, for a study, uploads its checkpoints and partial sets as they come.
@@ -87,6 +92,10 @@ func (r *Runner) calculate(ctx context.Context, dir string, maxMemoryMB int, up 
 			case "log":
 				res.lastLog = e.Text
 				res.log.add(e.Text)
+			case "warning": // of a calculation that goes on for hours: told before its end
+				if len(res.warnings) < maxWarnings {
+					res.warnings = append(res.warnings, e.Text)
+				}
 			case "restored", "point", "case":
 				res.points = pointCount{e.Done, e.Total}
 			case "done":
@@ -129,10 +138,10 @@ func (r *Runner) calculate(ctx context.Context, dir string, maxMemoryMB int, up 
 				return
 			case <-tick.C:
 				mu.Lock()
-				p := progress{cpuSeconds: processCPU(cmd.Process.Pid), wallSeconds: time.Since(begin).Seconds(), lastLog: res.lastLog, points: res.points}
+				p := progress{cpuSeconds: processCPU(cmd.Process.Pid), wallSeconds: time.Since(begin).Seconds(), lastLog: res.lastLog, points: res.points, warnings: slices.Clone(res.warnings)}
 				p.linesFrom, p.lines = res.log.next()
 				mu.Unlock()
-				if key := fmt.Sprintf("%.0f %s %d", p.cpuSeconds, p.lastLog, p.points.done); key != last || len(p.lines) > 0 {
+				if key := fmt.Sprintf("%.0f %s %d %d", p.cpuSeconds, p.lastLog, p.points.done, len(p.warnings)); key != last || len(p.lines) > 0 {
 					last = key
 					if report(p) && len(p.lines) > 0 {
 						mu.Lock()

@@ -37,7 +37,7 @@ Paquete **`cfd`** de fem_go_lib y `femgo job` de tipo `cfd_wind`.
       "roughness": 0.3,
       "heights": [1.75, 10],
       "cellSize": 1,
-      "maxCells": 3000000,
+      "maxCells": 10000000,
       "iterations": 1500
     },
     "times": [{"t": 0, "speed": 8.2, "direction": 285}, ...]
@@ -704,3 +704,22 @@ verdad en la misma diapositiva (`cfdModelSlide`):
 - **Riverside** (viento del oeste, 211 edificios de OSM y el Catastro, con un relieve inventado y sin la escena *Yard* ni la nave a dos aguas):
   2,5 min con una CPU, 691 000 celdas (92 % hexaedros), 170 000 caras dibujadas, `mesh.bin` 3 MB y glb 6,3 MB. Dos construcciones
   se pierden, y la malla **llega a las 600 000 celdas pedidas**: en el centro de las cubiertas grandes quedan celdas de 2 m en vez de 1.
+
+## 22. El máximo de celdas es solo un tope, y los avisos (2026-12-30, sin probar en una plataforma)
+
+La malla la decide `cellSize`; `maxCells` no debe influir en ella. Riverside, con 1 m, necesita 1,58 M de celdas y el ejemplo
+la cortaba a 600 000: el 9 % de las cubiertas quedaba con celdas de 2 m y casi todo el aire junto a los edificios, con 4 m o más.
+
+- **Tope**: 10 M por defecto en fem_go_lib, el nodo y sus ajustes, y en el ejemplo. Las celdas lejanas salen de un caso de 3 M como
+  mucho (`backgroundCells`): un tope mayor no las cambia; uno menor las hace más grandes, como antes.
+- **Memoria**: ya no se reserva por el tope. Empieza una dirección y, con las celdas de su malla, `cfd.CaseMB` (2 kB por celda + 200 MB;
+  medido con 1,58 M: 2,9 GB `simpleFoam` y 2,4 GB `snappyHexMesh`) dice cuántas caben a la vez en la memoria del trabajo
+  (`Options.MemoryMB`, con un 10 % de margen).
+- **Avisos** (suceso `warning` de `femgo job`, `payload.warnings` del nodo mientras calcula, y al final): la malla llegó al tope
+  (`info.full` de cada caso: `snappyHexMesh` solo lo dice en su log, y luego descarta el interior de los edificios), y la memoria deja
+  calcular menos direcciones a la vez que las CPU.
+- **Se para, con su motivo**: una dirección que no cabe en la memoria, antes de calcularla; y una herramienta que mata el
+  sistema por falta de memoria (137). Las direcciones acabadas se conservan.
+- **Draw the mesh** dice la memoria de una dirección (`mesh.memoryMB`) y cuántas se calculan a la vez (`atATime`).
+- **Duración**: con 1,58 M, 5,2 s por iteración una sola dirección: unos 50 min con 500 iteraciones, más con varias a la vez. Las 12
+  pueden pasar de las 4 h del límite por defecto: `osi4iot service fem_runner on --max-seconds-cfd 86400`.

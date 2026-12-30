@@ -2749,9 +2749,9 @@ export const FemRunnerSettingsEditor: FC<{
                     />
                     <NumberField
                         label="Most cells of a case"
-                        hint="the mesh of a direction; about 2 kB each in memory"
+                        hint="only a limit: a mesh that reaches it is less fine than asked for, and a warning says so. About 2 kB of memory each"
                         value={settings.cfdMaxCells}
-                        fallback={3000000}
+                        fallback={10000000}
                         onChange={(v) => onChange("cfdMaxCells", Math.round(v))}
                     />
                     <FormGroup>

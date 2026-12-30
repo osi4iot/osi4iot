@@ -312,10 +312,17 @@ func main() {
 	check(strings.Contains(text(out, "geometry", "mesh"), "j10") && strings.Contains(text(out, "geometry", "state"), "157 buildings") && payloadOf(out, 0)["buildings"] == nil, "the mesh accepted")
 	out = r.call("cfd report", cfd, map[string]any{"jobId": "j10", "mesh": true, "state": "done", "attempts": 1, "drawn": true, "result": map[string]any{
 		"mesh": map[string]any{"direction": 90.0, "cells": 712345.0, "hexahedra": 655000.0, "cell": 8.0, "cellSize": 1.0, "length": 832.0, "width": 608.0,
-			"height": 154.0, "lost": []any{"Building 7"}, "full": true}}})
+			"height": 154.0, "lost": []any{"Building 7"}, "full": true, "memoryMB": 3364.0}, "jobMemoryMB": 13107.0, "atATime": 3.0}})
 	fmt.Println(text(out, "geometry", "mesh"))
 	check(strings.Contains(text(out, "geometry", "mesh"), "about 712 000 cells, 92% of them hexahedra, from 8 m far away to 1.0 m") &&
-		strings.Contains(text(out, "geometry", "mesh"), "Building 7") && payloadOf(out, 0)["buildings"] == nil, "the mesh drawn: %s", text(out, "geometry", "mesh"))
+		strings.Contains(text(out, "geometry", "mesh"), "Building 7") && strings.Contains(text(out, "geometry", "mesh"), "about 3.4 GB of memory: fem_runner does 3 at a time") && payloadOf(out, 0)["buildings"] == nil, "the mesh drawn: %s", text(out, "geometry", "mesh"))
+
+	// the warnings of the mesh and the memory, while it is calculated and at the end, once each
+	out = r.call("cfd report", cfd, map[string]any{"jobId": "j11", "state": "progress", "warnings": []any{"the mesh reached the most cells"}})
+	check(strings.Contains(text(out, "buildings", "cfd"), "⚠️ The mesh reached the most cells."), "the warning while it is calculated: %s", text(out, "buildings", "cfd"))
+	out = r.call("cfd report", cfd, map[string]any{"jobId": "j11", "state": "done", "attempts": 1, "warnings": []any{"the mesh reached the most cells"},
+		"result": map[string]any{"cases": []any{}, "times": []any{}, "maxSpeed": []any{5.0, 9.0}, "warnings": []any{"the mesh reached the most cells"}}})
+	check(strings.Count(text(out, "buildings", "cfd"), "reached the most cells") == 1, "the warning at the end: %s", text(out, "buildings", "cfd"))
 
 	// a flood scenario, and its report
 	scenario := r.load(filepath.Join(dir, "flood_scenario.js"))

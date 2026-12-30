@@ -26,6 +26,15 @@ func TestJobCfdCases(t *testing.T) {
 	if e.Pool != "shared" || e.Done != 4 || e.Total != 4 || e.Log != "1 cases calculated" || e.Attempt != 2 {
 		t.Errorf("the event %+v", e)
 	}
+	warned := false
+	b.mu.Lock()
+	for _, e := range b.events {
+		warned = warned || e.JobId == id && e.State == stateProgress && len(e.Warnings) == 1
+	}
+	b.mu.Unlock()
+	if !warned {
+		t.Error("the warning is not told while it calculates")
+	}
 }
 
 // The cache of a job cfd_wind is that of its organization, and its longest time is its own

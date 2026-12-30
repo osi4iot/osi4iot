@@ -97,8 +97,22 @@ function meshReport(p) {
     const lost = m.lost || [];
     if (lost.length > 0) lines.push("", "⚠️ Too small for the cells, not in the calculation (" + lost.length + "): " + lost.slice(0, 8).join(", ") + (lost.length > 8 ? "…" : "") + ".");
     if (m.full) lines.push("", "⚠️ The mesher reached the most cells of the settings: some buildings may have larger cells.");
+    const gb = (mb) => fmt(mb / 1000, 1) + " GB";
+    const at = (p.result || {}).atATime;
+    if (m.memoryMB && at === 0) {
+        lines.push("", "⚠️ **It does not fit in the memory**: calculating a direction takes about " + gb(m.memoryMB) + ", and fem_runner may use " +
+            gb((p.result || {}).jobMemoryMB) + ". Larger cells, a smaller area or more memory.");
+    } else if (m.memoryMB) {
+        lines.push("", "Calculating a direction takes about " + gb(m.memoryMB) + " of memory: fem_runner does " + at + " at a time.");
+    }
     return lines.join("\n");
 }
+
+// the mesh reached the most cells, or the memory allows few directions at a time: told while it is calculated and at the end
+const warningsOf = (p, r) => {
+    const all = (p.warnings || []).concat((r || {}).warnings || []);
+    return all.filter((w, k) => all.indexOf(w) === k).map((w) => "\n\n⚠️ " + w.charAt(0).toUpperCase() + w.slice(1) + ".").join("");
+};
 
 function process(msg) {
     const p = msg.payload || {};
@@ -124,7 +138,7 @@ function process(msg) {
         if ("jobId" in p) {
             const cases = p.total ? ", directions " + p.done + " of " + p.total : "";
             panel.cfd = "⏳ OpenFOAM is calculating" + (p.state === "running" ? " (started)" : "") + cases + ": " + fmt((p.wallSeconds || 0) / 60, 0) +
-                " min, CPU " + fmt((p.cpuSeconds || 0) / 60, 0) + " min";
+                " min, CPU " + fmt((p.cpuSeconds || 0) / 60, 0) + " min" + warningsOf(p);
         }
         return [{ topic: msg.topic, payload: out }, null];
     }
@@ -138,7 +152,7 @@ function process(msg) {
     }
     const r = p.result || {};
     if (r.comfort) {
-        panel.cfd = comfortReport(p, r);
+        panel.cfd = comfortReport(p, r) + warningsOf(p, r);
         return [{ topic: msg.topic, payload: out }, null];
     }
     const cases = r.cases || [];
@@ -166,7 +180,7 @@ function process(msg) {
             fmt(worst.speed * 3.6, 0) + " km/h) at " + timeOf(r.start, r.times[worst.t]) + " |");
     }
     lines.push("", "_Lawson: above 5 m/s it is unpleasant to stand, above 10 m/s to walk; gusts are some 1.5 times more._");
-    panel.cfd = lines.join("\n");
+    panel.cfd = lines.join("\n") + warningsOf(p, r);
     const alarm = worst ? { topic: msg.topic, payload: { door: Math.round(worst.speed * 10) / 10 } } : null;
     return [{ topic: msg.topic, payload: out }, alarm];
 }

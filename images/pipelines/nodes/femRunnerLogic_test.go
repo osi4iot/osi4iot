@@ -78,6 +78,9 @@ func TestFemRunnerPayloads(t *testing.T) {
 		t.Errorf("refused %v", refused)
 	}
 	job := &femRunnerJob{JobId: "fj_abcdefgh", Kind: "parametric"}
+	if p := progressPayload(job, femJobEvent{State: "progress", Warnings: []string{"the mesh reached the most cells"}}); len(p["warnings"].([]string)) != 1 {
+		t.Errorf("the warnings of a job that goes on: %v", p)
+	}
 	p := progressPayload(job, femJobEvent{State: "progress", Done: 3, Total: 8, Log: "point 3"})
 	if p["done"] != 3 || p["total"] != 8 || p["log"] != "point 3" {
 		t.Errorf("progress %v", p)

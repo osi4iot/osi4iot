@@ -327,6 +327,7 @@ type femJobEvent struct {
 	Set         string   `json:"set"`
 	Done        int      `json:"done"`
 	Total       int      `json:"total"`
+	Warnings    []string `json:"warnings"`
 }
 
 // acceptedPayload is the message of output 0 for an answer of admin_api to a submission.
@@ -358,6 +359,9 @@ func progressPayload(job *femRunnerJob, e femJobEvent) map[string]any {
 	}
 	if e.Log != "" {
 		p["log"] = e.Log
+	}
+	if len(e.Warnings) > 0 {
+		p["warnings"] = e.Warnings
 	}
 	return p
 }

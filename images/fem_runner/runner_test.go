@@ -147,6 +147,8 @@ func fakeStudy(dir string, total, crashAfter int, say func(map[string]any), done
 func fakeCfd(dir string, crashAfter int, say func(map[string]any), done func() int) int {
 	cache := filepath.Join(dir, "cache")
 	os.MkdirAll(cache, 0o755)
+	say(map[string]any{"event": "warning", "text": "the mesh reached the most cells"})
+	time.Sleep(200 * time.Millisecond) // told while it calculates
 	solved := 0
 	for k, d := range []string{"000.0", "090.0", "180.0", "270.0"} {
 		name := "case_" + d + ".bin"

@@ -142,7 +142,7 @@ func parseCfdConfig(settings map[string]any) (cfdConfig, error) {
 		Roughness:       settingNumber(settings, "cfdRoughness", 0.3),
 		GroundRoughness: settingNumber(settings, "cfdGroundRoughness", 0),
 		CellSize:        settingNumber(settings, "cfdCellSize", 1),
-		MaxCells:        int(settingNumber(settings, "cfdMaxCells", 3_000_000)),
+		MaxCells:        int(settingNumber(settings, "cfdMaxCells", cfdMaxCases)),
 		Iterations:      int(settingNumber(settings, "cfdIterations", 1500)),
 		Method:          settingString(settings, "cfdMethod", cfdMethodSteady),
 		Set:             settingString(settings, "cfdSet", "cfd_wind"),

@@ -925,7 +925,7 @@ const cfdWindProblems = (s: FemRunnerSettings, fem: string): string[] => {
     if (!(groundZ0 >= 0 && groundZ0 <= 5)) problems.push("The roughness length z0 of the ground between the buildings is from 0 to 5 m (0: that of the ground around; 0.01 to 0.05 streets and yards).");
     const size = s.cfdCellSize ?? 1;
     if (!(size >= 0.1 && size <= 50)) problems.push("The cells on the buildings are from 0.1 to 50 m.");
-    const maxCells = s.cfdMaxCells ?? 3_000_000;
+    const maxCells = s.cfdMaxCells ?? 10_000_000;
     if (!(Number.isInteger(maxCells) && maxCells >= 10_000 && maxCells <= 10_000_000)) problems.push("A case has from 10 000 to 10 million cells.");
     const method = s.cfdMethod ?? "steady";
     if (!["steady", "les"].includes(method)) problems.push("The method is steady or les.");
@@ -1663,7 +1663,7 @@ export const SIGNAL_DEFAULT_SETTINGS: Record<SignalNodeType, Record<string, unkn
         cfdRoughness: 0.3,
         cfdGroundRoughness: 0,
         cfdCellSize: 1,
-        cfdMaxCells: 3000000,
+        cfdMaxCells: 10000000,
         cfdIterations: 1500,
         cfdMethod: "steady",
         cfdInletTurbulence: "",

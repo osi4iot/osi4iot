@@ -61,7 +61,7 @@ type Event struct {
 	Error        string   `json:"error,omitempty"`     // failed, retrying, timeout
 	Files        []string `json:"files,omitempty"`     // done: the files of the results, under the job's output
 	Set          string   `json:"set,omitempty"`       // done: the folder of the set of results (viewer)
-	Warnings     []string `json:"warnings,omitempty"`
+	Warnings     []string `json:"warnings,omitempty"`  // done; progress: those told so far (a wind around buildings)
 	ResultBytes  int64    `json:"resultBytes,omitempty"`
 	// a study: its models done (solved, or restored from the checkpoints of an earlier attempt) and how many there are
 	Done  int `json:"done,omitempty"`
@@ -416,6 +416,7 @@ type attemptResult struct {
 	wallSeconds  float64
 	peakMemoryMB int
 	resultBytes  int64
+	warnings     []string // told while it calculated
 }
 
 func (a *attemptResult) errorText() string {
@@ -463,7 +464,7 @@ func (r *Runner) attempt(ctx context.Context, dir string, job JobMessage, attemp
 	}
 	res := r.calculate(ctx, dir, maxMemoryMB, up, func(p progress) bool {
 		return r.publish(job, Event{State: stateProgress, Attempt: attempt, CpuSeconds: p.cpuSeconds, WallSeconds: p.wallSeconds, Log: p.lastLog,
-			LinesFrom: p.linesFrom, Lines: p.lines, Done: p.points.done, Total: p.points.total})
+			LinesFrom: p.linesFrom, Lines: p.lines, Done: p.points.done, Total: p.points.total, Warnings: p.warnings})
 	})
 	if up != nil {
 		up.close() // the checkpoints and the partial sets, uploaded before the end is told
