@@ -166,6 +166,16 @@ func TestCfdModelGlb(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// it is left in the slide, and the open viewers are told
+	fm := &sceneManager{}
+	n := &FemRunnerNode{BaseNode: BaseNode{Fm: fm, Pipeline: scenePipeline{}}}
+	if err := n.drawCfdModel(context.Background(), "model", model, r.from); err != nil {
+		t.Fatal(err)
+	}
+	notice := fmt.Sprintf(`"newSlideModel":{"scene":true,"slide":"model","version":"%s"}`, glbVersion(glb))
+	if len(fm.saved) != 1 || len(fm.published) != 1 || !strings.HasPrefix(fm.published[0], "dtm2sim.") || !strings.Contains(fm.published[0], notice) {
+		t.Fatalf("saved %d, published %v", len(fm.saved), fm.published)
+	}
 	meshes, err := fem.ReadSceneMeshes(glb)
 	if err != nil || len(meshes) != 3 {
 		t.Fatalf("%v, %d objects", err, len(meshes))

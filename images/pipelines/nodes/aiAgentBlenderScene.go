@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"pipelines/common"
 	"strings"
 	"time"
 
@@ -110,8 +111,11 @@ func (n *AiAgentNode) saveBlenderScene(ctx context.Context) (map[string]any, err
 // notifySlideScene tells the open viewers of the digital twin: {"newSlideModel": {slide, version, scene: true}}; version
 // "": the slide was left without a scene ({slide, scene: true, removed: true})
 func (n *AiAgentNode) notifySlideScene(slide, version string) error {
-	p := n.Pipeline
-	topic := n.Fm.GetTopicByTopicRef(p.GetAssetId(), p.GetDigitalTwinId(), "dtm2sim")
+	return notifySlideScene(n.Fm, n.Pipeline.GetAssetId(), n.Pipeline.GetDigitalTwinId(), slide, version)
+}
+
+func notifySlideScene(fm common.Manager, assetId, digitalTwinId, slide, version string) error {
+	topic := fm.GetTopicByTopicRef(assetId, digitalTwinId, "dtm2sim")
 	if topic == nil {
 		return errors.New("the digital twin has no topic dtm2sim")
 	}
@@ -123,5 +127,5 @@ func (n *AiAgentNode) notifySlideScene(slide, version string) error {
 	if err != nil {
 		return err
 	}
-	return n.Fm.NatsPublish(utils.TopicToNatsSubject(topic.TopicType, topic.GroupUid, topic.TopicUid), msg)
+	return fm.NatsPublish(utils.TopicToNatsSubject(topic.TopicType, topic.GroupUid, topic.TopicUid), msg)
 }

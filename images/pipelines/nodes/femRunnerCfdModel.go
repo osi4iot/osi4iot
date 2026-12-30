@@ -219,9 +219,14 @@ func (n *FemRunnerNode) drawCfdModel(ctx context.Context, slide string, model ma
 	if err != nil {
 		return fmt.Errorf("the model of the calculation was not drawn: %w", err)
 	}
+	version := glbVersion(glb)
 	if _, err := n.Fm.SaveSlideScene(ctx, n.GetGroupId(), n.GetDigitalTwinId(), slide,
-		map[string]any{"version": glbVersion(glb), "glb": base64.StdEncoding.EncodeToString(glb)}); err != nil {
+		map[string]any{"version": version, "glb": base64.StdEncoding.EncodeToString(glb)}); err != nil {
 		return fmt.Errorf("the model of the calculation was not left in the slide %s: %s", slide, strings.TrimSpace(err.Error()))
+	}
+	// the viewers that are open load it; also if the slide already had it, for one that does not show it yet
+	if err := notifySlideScene(n.Fm, n.GetAssetId(), n.GetDigitalTwinId(), slide, version); err != nil {
+		return fmt.Errorf("the model of the calculation is in the slide %s, but the open viewers were not told (reload the page): %w", slide, err)
 	}
 	return nil
 }
