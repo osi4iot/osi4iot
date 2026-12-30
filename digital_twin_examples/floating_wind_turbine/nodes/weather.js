@@ -42,7 +42,7 @@ function process(msg) {
     kv.SetValue(LIVE_KEY, JSON.stringify({ at: now, r: pack(respond(c)) }));
 
     // the next 48 h, every hour: the power of the turbine and the waves
-    const site = { h: [], power: [], wind: [], hs: [], limit: [], source: c.source, text: "" };
+    const site = { h: [], power: [], wind: [], hs: [], limit: [], source: c.source, text: "", warnings: null };
     let energy = 0, worst = { hs: 0, wind: 0, hsAt: 0, windAt: 0 };
     for (let h = 0; h <= 48; h++) {
         const w = weatherAt(kv, now + h * 3600);
