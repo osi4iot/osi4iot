@@ -22,7 +22,11 @@ package nodes
 // direction}] (m/s at 10 m, the direction it comes from in degrees).
 //
 // payload.cfd, all optional: {times, probes: [{name, lon, lat}], buildings, hours, directions, heights, roughness,
-// groundRoughness, cellSize, set, comfort, method, inletTurbulence}
+// groundRoughness, cellSize, set, comfort, method, inletTurbulence, draw}
+//
+// With cfdCatastro the buildings of OpenStreetMap without a height take that of the Spanish cadastre,
+// which also adds the buildings that it lacks (femRunnerCfdCatastro.go); with cfdModelSlide the geometry calculated is left as the 3D model of a slide, and
+// payload.cfd.draw = true leaves it without calculating (femRunnerCfdModel.go).
 //
 // The method is steady (RANS) or les: transient, some hours for each direction, over a flat ground and without pressures
 // (docs/cfd_viento.md §19).
@@ -110,6 +114,11 @@ type cfdConfig struct {
 	// the buildings whose walls and roofs keep their pressures, for the loads of FEM models (none: the one at the
 	// centre, or the nearest)
 	LoadBuildings []string
+	// osm: the buildings without a height take that of the floors of the Spanish Catastro, and
+	// the buildings that it lacks are added (femRunnerCfdCatastro.go)
+	Catastro bool
+	// the slide whose 3D model is the geometry calculated (femRunnerCfdModel.go; none: it is not drawn)
+	ModelSlide string
 }
 
 func parseCfdConfig(settings map[string]any) (cfdConfig, error) {
@@ -136,6 +145,9 @@ func parseCfdConfig(settings map[string]any) (cfdConfig, error) {
 		Method:          settingString(settings, "cfdMethod", cfdMethodSteady),
 		Set:             settingString(settings, "cfdSet", "cfd_wind"),
 		Hours:           settingNumber(settings, "cfdHours", 48),
+
+		Catastro:   settingBool(settings, "cfdCatastro", false),
+		ModelSlide: strings.TrimSpace(settingString(settings, "cfdModelSlide", "")),
 
 		ComfortCriteria:  settingString(settings, "cfdComfortCriteria", cfdCriteriaLawson),
 		ComfortYears:     int(settingNumber(settings, "cfdComfortYears", 10)),
@@ -188,6 +200,10 @@ func (c cfdConfig) check() error {
 		return fmt.Errorf("the buildings come from %q, %q or %q", cfdSourceGeojson, cfdSourceOsm, cfdSourceScene)
 	case !(c.OsmRadius >= 20 && c.OsmRadius <= 2000):
 		return errors.New("the buildings of OpenStreetMap are taken from 20 to 2000 m around the centre")
+	case strings.Contains(c.ModelSlide, ":"):
+		return errors.New("the slide of the calculation model is that of a slide, not a frame")
+	case c.ModelSlide != "" && slices.ContainsFunc(c.Scenes, func(s cfdScene) bool { return s.Slide == c.ModelSlide }):
+		return fmt.Errorf("the slide %s has a scene of the buildings: the calculation model would take its place", c.ModelSlide)
 	case !(c.SceneLon >= -180 && c.SceneLon <= 180 && c.SceneLat >= -85 && c.SceneLat <= 85) || !finite(c.SceneBearing):
 		return errors.New("the origin of the scene is a longitude and a latitude, and its bearing a number of degrees")
 	case len(c.Scenes) > cfdMaxScenes:
@@ -263,6 +279,8 @@ type cfdBuilding struct {
 	// whether the tags said the height (the whole one, roof included), and the roof (nil: flat)
 	HeightGiven bool
 	Roof        *cfdRoof
+	// where the height comes from: heightTag, heightLevels, heightCatastro or heightAssumed
+	From string
 }
 
 // cfdSurface is a closed surface in metres of the UTM zone of the job, z up from the ground of its scene; over a
@@ -296,6 +314,8 @@ type cfdRequest struct {
 	grounds   []cfdSurface  // the objects of the scenes marked as ground
 	terrain   *floodTerrain // the elevation of cfdTerrainSet (the node reads it)
 	osm       bool          // the buildings came from OpenStreetMap: its attribution
+	draw      bool          // payload.cfd.draw: only the model of the slide ModelSlide, without calculating
+	from      []string      // cfdJob gives it: where the height of each building of the job comes from, in their order
 }
 
 func readCfdRequest(c cfdConfig, payload map[string]any, now time.Time) (*cfdRequest, error) {
@@ -308,7 +328,7 @@ func readCfdRequest(c cfdConfig, payload map[string]any, now time.Time) (*cfdReq
 		req = m
 	}
 	known := []string{"times", "probes", "buildings", "hours", "directions", "heights", "roughness", "groundRoughness", "cellSize",
-		"set", "comfort", "method", "inletTurbulence"}
+		"set", "comfort", "method", "inletTurbulence", "draw"}
 	for k := range req {
 		if !slices.Contains(known, k) {
 			return nil, fmt.Errorf("payload.cfd.%s is not known: %s", k, strings.Join(known, ", "))
@@ -428,7 +448,18 @@ func readCfdRequest(c cfdConfig, payload map[string]any, now time.Time) (*cfdReq
 	}
 	r := &cfdRequest{c: c, now: now, comfort: comfort}
 	var err error
-	if comfort {
+	if v, ok := req["draw"]; ok {
+		if r.draw, ok = v.(bool); !ok {
+			return nil, errors.New("payload.cfd.draw is true or false")
+		}
+		if r.draw && c.ModelSlide == "" {
+			return nil, errors.New("payload.cfd.draw needs the slide of the calculation model, in the settings of the node")
+		}
+	}
+	if r.draw {
+		// the geometry does not depend on the winds
+		r.comfort, r.times = false, []cfdWindTime{{At: now, Speed: 1}}
+	} else if comfort {
 		if req["times"] != nil {
 			return nil, errors.New("payload.cfd.comfort takes the climate of the site: not with times")
 		}
@@ -526,24 +557,25 @@ func readCfdTimes(v any) ([]cfdWindTime, error) {
 // buildingHeight is the height of a building from its tags or properties: height (m, "12 m" too), else its levels
 // buildingHeight is the height of a building from its tags, and whether they said it (else it is that of its walls:
 // its levels, or 9 m)
-func buildingHeight(tags map[string]any) (float64, bool) {
+// buildingHeight is the height that the tags of a building say, and where it comes from
+func buildingHeight(tags map[string]any) (float64, string) {
 	for _, key := range []string{"height", "building:height"} {
 		if h, ok := heightOf(tags[key]); ok {
-			return h, true
+			return h, heightTag
 		}
 	}
 	for _, key := range []string{"building:levels", "levels"} {
 		if n, ok := heightOf(tags[key]); ok && n >= 1 {
-			return n * cfdLevelHeight, false
+			return n * cfdLevelHeight, heightLevels
 		}
 	}
-	return cfdDefaultHeight, false
+	return cfdDefaultHeight, heightAssumed
 }
 
 // newCfdBuilding is a building of a footprint and its tags
 func newCfdBuilding(name string, fp [][2]float64, tags map[string]any) cfdBuilding {
-	h, given := buildingHeight(tags)
-	return cfdBuilding{Name: name, Footprint: fp, Height: h, HeightGiven: given, Roof: roofOf(tags)}
+	h, from := buildingHeight(tags)
+	return cfdBuilding{Name: name, Footprint: fp, Height: h, HeightGiven: from == heightTag, Roof: roofOf(tags), From: from}
 }
 
 func heightOf(v any) (float64, bool) {
@@ -784,7 +816,7 @@ func (r *cfdRequest) cfdJob() (model, geoSet map[string]any, warnings []string, 
 				model["roof"], model["height"] = roof, total
 			}
 		}
-		kept = append(kept, near{model, math.Hypot(mx-cx, my-cy)})
+		kept = append(kept, near{model, math.Hypot(mx-cx, my-cy), b.From})
 	}
 	if len(kept) > cfdMaxBuildings {
 		slices.SortFunc(kept, func(a, b near) int { return int(math.Copysign(1, a.dist-b.dist)) })
@@ -840,6 +872,7 @@ func (r *cfdRequest) cfdJob() (model, geoSet map[string]any, warnings []string, 
 	buildings := make([]map[string]any, len(kept))
 	for k, b := range kept {
 		buildings[k] = b.b
+		r.from = append(r.from, b.from)
 	}
 	triangles := 0
 	var surfaces []map[string]any
@@ -917,6 +950,9 @@ func (r *cfdRequest) cfdJob() (model, geoSet map[string]any, warnings []string, 
 	if r.osm {
 		attribution += "; buildings © OpenStreetMap contributors (ODbL)"
 	}
+	if slices.Contains(r.from, heightCatastro) || slices.Contains(r.from, heightCatastroBuilding) {
+		attribution += "; heights and buildings: Dirección General del Catastro"
+	}
 	if r.comfort {
 		attribution += "; climate: " + r.climate.Source
 	}
@@ -929,6 +965,7 @@ func (r *cfdRequest) cfdJob() (model, geoSet map[string]any, warnings []string, 
 type cfdNear struct {
 	b    map[string]any
 	dist float64
+	from string // of its height
 }
 
 // loadBuildings is the names of the buildings whose pressures are kept: those named (each must be a building in the

@@ -30,6 +30,7 @@ WAREHOUSE_SLIDE = "warehouse"
 BUILDINGS_SLIDE = "buildings"
 LOADS_SLIDE = "loads"
 YARD_SLIDE = "yard"
+GEOMETRY_SLIDE = "geometry"
 # CENTER: that of the terrain, with the Barranco del Poyo (Barranc de Xiva) coming in by its west edge. WAREHOUSE: the west
 # end of the Polígon Industrial L'Estació (Paiporta, Valencia), where there is a real warehouse of 26 × 33 m, some 200 m
 # from the ravine, with open ground to its east for the yard
@@ -262,7 +263,7 @@ def pipeline():
         wires=[[warehouse["nodeUid"]]] * 3, outputs=3)
     # the wind around the warehouse and the buildings of OpenStreetMap (OpenFOAM, in fem_runner). The jobs wait for
     # their turn (queue): one cancelled loses the directions it had not ended, and the first one takes a while. Cases of
-    # 600 000 cells and 500 iterations: some 20 min a direction, as many at once as the CPUs and the memory allow
+    # 600 000 cells and 500 iterations: some 40 to 65 min a direction with 8 at once, as many at once as the CPUs and the memory allow
     door_alarm = alarm("Wind at the door", 1200, 340, "payload.door", 8, 12, "m/s",
                        "The strongest mean wind at 1.75 m at the door of the warehouse (OpenFOAM)")
     cfd_report = node("Wind around the buildings", "Function", 980, 260,
@@ -271,7 +272,7 @@ def pipeline():
     cfd = node("FEM Runner: the wind around the buildings", "FemRunner", 760, 300, {
         "kind": "cfd_wind", "slide": BUILDINGS_SLIDE, "fem": "", "maxSeconds": 0, "onNew": "queue", "progress": True,
         "modelSource": "message", "femJson": "", "minInterval": 0, "onlyOnChange": False, "cfdSource": "osm",
-        "cfdGeojson": json.dumps(warehouse_geojson()), "cfdOsmRadius": 250, "cfdSceneSlide": "", "cfdSceneLon": 0, "cfdSceneLat": 0,
+        "cfdGeojson": json.dumps(warehouse_geojson()), "cfdOsmRadius": 250, "cfdCatastro": True, "cfdModelSlide": GEOMETRY_SLIDE, "cfdSceneSlide": "", "cfdSceneLon": 0, "cfdSceneLat": 0,
         "cfdSceneBearing": 0, "cfdLon": WAREHOUSE[0], "cfdLat": WAREHOUSE[1], "cfdRadius": 150, "cfdResolution": 3,
         "cfdDirections": 12, "cfdHeights": "1.75, 10", "cfdRoughness": 0.3, "cfdCellSize": 1, "cfdMaxCells": 600000,
         "cfdIterations": 500, "cfdSet": "cfd_wind", "cfdHours": 24, "cfdLoadBuildings": f"Warehouse, scene:{YARD_SLIDE}",
@@ -416,8 +417,8 @@ OpenStreetMap within 250 m of the warehouse (the warehouse itself with its gable
 the scene of the slide **Yard**, and the relief of the IGN (5 m) under them, and sends the wind asked for to
 `fem_runner`, which calculates the wind with OpenFOAM (steady RANS, k-ω SST, an atmospheric boundary layer with
 z₀ = 0.3 m coming in, a paved ground of z₀ = 0.05 m among the buildings) for 12 directions, once: the first job
-takes some 20 minutes a direction (600 000 cells, 500 iterations), as many at once as the CPUs and the memory of the
-service allow, some 45 minutes in all with 8 CPUs; the next jobs only mix the two directions next to each hour's own,
+takes some 40 to 65 minutes a direction (up to a million cells, 500 iterations), as many at once as the CPUs and the memory
+of the service allow, some two hours in all with 8 CPUs; the next jobs only mix the two directions next to each hour's own,
 in seconds. Nothing is calculated by itself: the simulator sends a job when asked, a wind chosen or the last forecast
 of Open-Meteo. The jobs wait for their turn, so that the first one ends; the panel *FEM runner logs* shows
 OpenFOAM's log, the jobs waiting and, for the Editors, Cancel. The map shows the wind at 1.75 m (a pedestrian) and at
@@ -454,7 +455,7 @@ each element with q · (Cp − 0.2), q = ½ ρ (gust · speed)², the inside of 
 pushed, the others and the roof are pulled, most at the windward edge of the roof; the table gives q, the range of the
 pressures and the force of the wind. A Function node does the same with `geo.CfdPressureLoads`.
 
-It needs the cases with pressures: press *Calculate this wind* in **Buildings** once (some 45 minutes the first time).
+It needs the cases with pressures: press *Calculate this wind* in **Buildings** once (some two hours the first time).
 A sketch to see the order and the pattern of the loads, not a design."""
 
 
@@ -528,6 +529,35 @@ def buildings_slide():
          "text": f"{{{{dtm2sim.{s}.cfd}}}}"},
         {"id": f"{s}-about", "type": "markdown", "title": "How it is calculated", "x": 8, "y": 9, "w": 4, "h": 3,
          "text": prose(BUILDINGS_ABOUT)},
+    ]}
+
+
+GEOMETRY_SIMULATOR = {"draw": {"type": "button", "label": "Draw the geometry"}}
+
+GEOMETRY_ABOUT = """**What is calculated.** The 3D model is the geometry that OpenFOAM receives: the buildings with their
+roofs, the tanks and the canopy of the slide **Yard** and the relief of the IGN, in metres from the warehouse. *Draw the
+geometry* leaves it here without calculating anything, and each wind that is calculated draws it again. Look at it before
+sending the first wind of the slide **Buildings**, which takes hours.
+
+The footprints are those of OpenStreetMap, which here does not say how high its buildings are. The heights come from the
+floors that the Spanish Catastro has of each building, 3 m each, or 8 m for an industrial hall of one floor: the mean of its
+parts, by area. The buildings that OpenStreetMap lacks are added from the Catastro too. Choose a building to see its name and its height.
+
+The mesher then fits its cells to this geometry, of 1 m on the buildings: what is smaller is lost.
+
+Heights: Dirección General del Catastro. Buildings: © OpenStreetMap contributors (ODbL)."""
+
+
+def geometry_slide():
+    s = GEOMETRY_SLIDE
+    return {"id": s, "title": "The geometry of the calculation", "tag": "Geometry", "panels": [
+        {"id": f"{s}-3d", "type": "model", "title": "What OpenFOAM receives", "x": 0, "y": 0, "w": 8, "h": 12},
+        {"id": f"{s}-sim", "type": "simulator", "x": 8, "y": 0, "w": 4, "h": 3, "title": "Geometry",
+         "format": GEOMETRY_SIMULATOR},
+        {"id": f"{s}-heights", "type": "markdown", "title": "The heights of the buildings", "x": 8, "y": 3, "w": 4, "h": 4,
+         "text": f"{{{{dtm2sim.{s}.state}}}}"},
+        {"id": f"{s}-about", "type": "markdown", "title": "What it is", "x": 8, "y": 7, "w": 4, "h": 5,
+         "text": prose(GEOMETRY_ABOUT)},
     ]}
 
 
@@ -623,7 +653,7 @@ def main():
         "exportedAt": "2026-12-23T12:00:00.000Z",
         "source": {"description": TITLE},
         "layout": {"version": 2, "time": {"from": "now-6h", "to": "now", "refresh": "1m"}, "simulatorPlaced": True,
-                   "slides": [site_slide(), warehouse_slide(), buildings_slide(), loads_slide(),
+                   "slides": [site_slide(), warehouse_slide(), geometry_slide(), buildings_slide(), loads_slide(),
                                                                    yard_slide()]},
     }
     pipeline_text = yaml.dump(pipeline(), allow_unicode=True, sort_keys=False, width=120)

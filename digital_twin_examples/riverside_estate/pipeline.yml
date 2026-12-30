@@ -358,6 +358,8 @@ nodes:
       10, "roof:shape": "gabled", "roof:height": 2}, "geometry": {"type": "Polygon", "coordinates": [[[-0.4173661, 39.4321609],
       [-0.4171338, 39.4321609], [-0.4171338, 39.4325392], [-0.4173661, 39.4325392], [-0.4173661, 39.4321609]]]}}]}'
     cfdOsmRadius: 250
+    cfdCatastro: true
+    cfdModelSlide: geometry
     cfdSceneSlide: ''
     cfdSceneLon: 0
     cfdSceneLat: 0
@@ -401,6 +403,7 @@ nodes:
       // A job of comfort (the button Calculate the comfort) mixes the same cases with the wind climate of ERA5:
       // payload.result.comfort has the share of the area in each class and the class at the door.
       const SLIDE = "buildings";
+      const GEOMETRY = "geometry"; // the slide of the geometry of the calculation
       const PEDESTRIAN = 0; // the first height: 1.75 m
 
       const fmt = (x, d) => (x === null || x === undefined || isNaN(x) ? "–" : Number(x).toFixed(d));
@@ -448,13 +451,30 @@ nodes:
           return lines.join("\n");
       }
 
+      // where the heights of the buildings come from (the colours are those of the model the node draws)
+      function heightsReport(b) {
+          const lines = ["**" + b.total + " buildings in the calculation**", "", "| Colour | Its height comes from | Buildings |", "|---|---|---|"];
+          const row = (mark, text, n) => { if (n > 0) lines.push("| " + mark + " | " + text + " | " + n + " |"); };
+          row("🟦 blue", "given in metres", b.height);
+          row("🟦 teal", "its floors in OpenStreetMap", b.levels);
+          row("🟩 green", "the floors of the Catastro", b.catastro);
+          row("🟨 yellow", "a building that only the Catastro has", b.added);
+          row("🟧 orange", "assumed: " + b.assumedHeight + " m", b.assumed);
+          return lines.join("\n");
+      }
+
       function process(msg) {
           const p = msg.payload || {};
           const out = {}; // no $slide: the values of the other nodes stay
           const panel = {};
           out[SLIDE] = panel;
           if ("accepted" in p) {
-              if (p.skipped) return null; // the same buildings and winds as the last job
+              if (p.buildings) out[GEOMETRY] = { state: heightsReport(p.buildings) };
+              if (p.skipped) { // drawn, or the same buildings and winds as the last job
+                  delete out[SLIDE];
+                  return p.buildings ? [{ topic: msg.topic, payload: out }, null] : null;
+              }
+              if (!p.accepted && !p.buildings) out[GEOMETRY] = { state: "❌ " + p.error };
               panel.cfd = p.accepted ? "⏳ The wind around the buildings is sent (job `" + p.jobId + "`): it is calculated when its turn comes." : "❌ The wind around the buildings was refused: " + p.error;
               return [{ topic: msg.topic, payload: out }, null];
           }
@@ -648,6 +668,7 @@ nodes:
       // The first job calculates the directions with OpenFOAM (long); the next ones only mix them. The texts go to dtm2sim
       // (output 1).
       const SLIDE = "buildings";
+      const GEOMETRY = "geometry"; // its button leaves there the geometry of the calculation (payload.cfd.draw)
       const DOOR = { name: "door", lon: -0.41725, lat: 39.43213 }; // a few metres south of the warehouse
       const FORECAST_KEY = "riverside_cfd_forecast";
       const COMPASS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
@@ -655,6 +676,12 @@ nodes:
 
       function process(msg) {
           const p = msg.payload || {};
+          if (p.$slide === GEOMETRY) {
+              if (p.draw !== 1) return null;
+              const drawn = {};
+              drawn[GEOMETRY] = { state: "⏳ The buildings and their heights are being read (the first time, up to a minute or two)." };
+              return [{ topic: msg.topic, payload: drawn }, { topic: msg.topic, payload: { cfd: { draw: true } } }];
+          }
           if (p.$slide !== SLIDE) return null; // the simulator of another slide
           const speed = Number(p.speed === undefined ? 10 : p.speed);
           const direction = Number(p.direction === undefined ? 270 : p.direction);

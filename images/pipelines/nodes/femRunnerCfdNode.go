@@ -49,7 +49,7 @@ type osmBuildings struct {
 // osmKvKey is the KV key of the buildings of a centre and radius
 func (n *FemRunnerNode) osmKvKey(key string) string {
 	sum := sha256.Sum256([]byte(key))
-	return n.state.prefix + "_osm." + hex.EncodeToString(sum[:8])
+	return n.state.prefix + "_osm2." + hex.EncodeToString(sum[:8])
 }
 
 // osmAround is the buildings of OpenStreetMap around a point: from the memory of the node, the digital twin's KV or
@@ -192,14 +192,18 @@ func (n *FemRunnerNode) sceneObjects(ctx context.Context, slide string) ([]scene
 	return out, nil
 }
 
-// cfdPayload is the payload of a wind around buildings with its model and geo set. skip: why it is not sent (the same
+// cfdDrawn is why payload.cfd.draw sends no job
+const cfdDrawn = "the geometry was left in the slide of the calculation model, without calculating"
+
+// cfdPayload is the payload of a wind around buildings with its model and geo set, and where the heights of its buildings
+// come from. skip: why it is not sent (the same
 // job as the last one, or sooner than the minimum interval)
-func (n *FemRunnerNode) cfdPayload(payload map[string]any) (map[string]any, string, []string, error) {
+func (n *FemRunnerNode) cfdPayload(payload map[string]any) (map[string]any, *heightCounts, string, []string, error) {
 	r, err := readCfdRequest(n.cfg.Cfd, payload, time.Now())
 	if err != nil {
-		return nil, "", nil, err
+		return nil, nil, "", nil, err
 	}
-	ctx, cancel := context.WithTimeout(n.Ctx, 2*time.Minute)
+	ctx, cancel := context.WithTimeout(n.Ctx, 4*time.Minute) // OpenStreetMap and up to catastroMaxTiles of the Catastro
 	defer cancel()
 	c := r.c
 	var warnings []string
@@ -213,12 +217,21 @@ func (n *FemRunnerNode) cfdPayload(payload map[string]any) (map[string]any, stri
 		case cfdSourceOsm:
 			var stale string
 			if r.buildings, stale, err = n.osmAround(ctx, c.Lon, c.Lat, c.OsmRadius); err != nil {
-				return nil, "", nil, err
+				return nil, nil, "", nil, err
 			}
 			if stale != "" {
 				warnings = append(warnings, stale)
 			}
 			r.osm = true
+			if c.Catastro {
+				var note string
+				if r.buildings, note, err = n.withCatastro(ctx, c.Lon, c.Lat, catastroReach(c), r.buildings); err != nil {
+					return nil, nil, "", nil, err
+				}
+				if note != "" {
+					warnings = append(warnings, note)
+				}
+			}
 			r.buildings = withExtra(r.buildings, r.extra)
 		case cfdSourceScene:
 			r.buildings = r.extra
@@ -232,9 +245,12 @@ func (n *FemRunnerNode) cfdPayload(payload map[string]any) (map[string]any, stri
 		if slide == "" {
 			slide = n.cfg.Slide
 		}
+		if slide == c.ModelSlide {
+			return nil, nil, "", nil, fmt.Errorf("the slide %s has a scene of the buildings: the calculation model would take its place", slide)
+		}
 		objects, err := n.sceneObjects(ctx, slide)
 		if err != nil {
-			return nil, "", nil, err
+			return nil, nil, "", nil, err
 		}
 		surfaces, grounds, left := sceneSurfaces(objects, sc, toUTM)
 		for k := range surfaces {
@@ -248,29 +264,44 @@ func (n *FemRunnerNode) cfdPayload(payload map[string]any) (map[string]any, stri
 	if c.TerrainSet != "" {
 		terrain, err := n.readTerrain(ctx, c.TerrainSet, c.TerrainVariable)
 		if err != nil {
-			return nil, "", nil, err
+			return nil, nil, "", nil, err
 		}
 		r.terrain = &terrain
 	}
 	if r.comfort {
 		if r.climate, err = n.climateAt(ctx, c.Lon, c.Lat, c.ComfortYears); err != nil {
-			return nil, "", nil, err
+			return nil, nil, "", nil, err
 		}
 	}
 	model, geoSet, more, err := r.cfdJob()
 	if err != nil {
-		return nil, "", nil, err
+		return nil, nil, "", nil, err
 	}
 	warnings = append(warnings, more...)
+	heights := countHeights(r.from)
+	if heights.Assumed > 0 {
+		warnings = append(warnings, fmt.Sprintf("%d of the %d buildings have no height in their data: they are taken as %g m high", heights.Assumed, heights.Total, cfdDefaultHeight))
+	}
+	if c.ModelSlide != "" {
+		if err := n.drawCfdModel(ctx, c.ModelSlide, model, r.from); err != nil {
+			if r.draw {
+				return nil, nil, "", nil, err
+			}
+			warnings = append(warnings, err.Error())
+		}
+	}
+	if r.draw {
+		return nil, &heights, cfdDrawn, warnings, nil
+	}
 	hash := cfdHash(model, geoSet)
 	n.cfdMu.Lock()
 	defer n.cfdMu.Unlock()
 	switch {
 	case n.cfg.OnlyOnChange && hash == n.cfdHash:
-		return nil, "the same buildings and winds as the last job", nil, nil
+		return nil, &heights, "the same buildings and winds as the last job", nil, nil
 	case n.cfg.MinInterval > 0 && time.Since(n.cfdLast) < n.cfg.MinInterval:
-		return nil, fmt.Sprintf("a wind was sent %s ago: the minimum interval is %s", time.Since(n.cfdLast).Round(time.Second), n.cfg.MinInterval), nil, nil
+		return nil, &heights, fmt.Sprintf("a wind was sent %s ago: the minimum interval is %s", time.Since(n.cfdLast).Round(time.Second), n.cfg.MinInterval), nil, nil
 	}
 	n.cfdLast, n.cfdHash = time.Now(), hash
-	return map[string]any{"fem_runner_type": "cfd_wind", "cfd": model, "geo": geoSet}, "", warnings, nil
+	return map[string]any{"fem_runner_type": "cfd_wind", "cfd": model, "geo": geoSet}, &heights, "", warnings, nil
 }

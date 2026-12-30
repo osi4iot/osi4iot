@@ -634,3 +634,34 @@ El nodo FEM Runner de tipo `cfd_wind` tiene **Method**: *Steady (RANS)*, el de s
 - **Confort**: se puede pedir, con un aviso en el resultado: toma las rachas, que no están validadas cerca del suelo.
 - **Comprobado en la imagen** con un cubo de 26 000–36 000 celdas: dos trabajos a la vez con 6 CPU cada uno, 70 y 92 s. Sin
   probar: mallas grandes en la imagen, arm64 y el recorrido entero en una plataforma.
+
+## 20. Las alturas del Catastro y ver la geometría que se calcula (2026-12-30, sin probar en una plataforma)
+
+En `riverside_estate` ninguno de los 157 edificios de OpenStreetMap a 250 m de la nave dice su altura: todos se calculaban a
+9 m, sin que nada lo dijera.
+
+- **Alturas del Catastro** (`cfdCatastro`, *Heights of the Catastro*; marcada en los nodos nuevos, apagada en los que ya
+  existen; solo con los edificios de OpenStreetMap). El servicio INSPIRE de la Dirección General del Catastro
+  (`wfsBU.aspx`, gratuito y sin clave) da las plantas sobre rasante de cada parte de un edificio. Orden: `height`, plantas de
+  OSM, Catastro, 9 m. La huella sigue siendo la de OSM; su altura es la media de las partes que tiene debajo, por
+  superficie y sin contar las de 0 plantas (patios, piscinas), a 3 m por planta y 8 m para las de una planta de uso
+  industrial o agrario. Si cubren menos del 30 % de la huella, no se toma.
+- **Cobertura**: España, con Canarias y Baleares; el País Vasco y Navarra tienen catastros propios y el servicio contesta que
+  no hay registros. Fuera de España no se pregunta.
+- **Teselas** de 200 m sobre el círculo que alcanza el cálculo, 49 como mucho (las más cercanas), 4 peticiones a la vez y 3
+  intentos: 1 km de Madrid no contesta en 50 s. En Riverside, 9 teselas en 18 s y altura para 144 de 156 edificios.
+- **Se guardan 30 días** en el KV del gemelo, porque las alturas forman parte de la clave de los casos. Si el servicio no
+  contesta sirve la copia vieja, con un aviso; sin copia **no se manda el trabajo**: serían horas con alturas equivocadas.
+- **Aviso** de cuántos edificios van a 9 m, y `payload.buildings` = {total, height, levels, catastro, added, assumed} en la salida 0.
+- **La geometría** (`cfdModelSlide`, *Slide of the calculation model*): el modelo 3D de esa diapositiva se sustituye por lo que
+  recibe `snappyHexMesh`, un objeto por edificio con su nombre y su altura y el color de dónde sale (azul en metros, verde
+  azulado plantas de OSM, verde Catastro, amarillo edificio que solo está en el Catastro, naranja supuesta, violeta escenas), más el terreno. Lo da
+  `cfd.Cases.Shapes` (fem_go_lib v0.41.0), con el mismo código que escribe `buildings.stl`; un test compara los triángulos.
+  `payload.cfd.draw = true` lo deja sin calcular. No es la malla ajustada: lo menor que una celda se pierde después.
+- **Edificios que OSM no tiene**: en Riverside faltaba el 22 % de la superficie construida a menos de 240 m, con un edificio
+  de 5 plantas y 1 400 m² a 118 m de la nave. Las partes del Catastro con alguna planta que OSM cubre en menos de la mitad se
+  añaden como edificios con su huella y su altura (55 en Riverside), sin las de menos de 10 m². Los patios interiores se
+  rellenan, como en los de OSM (el 2,6 % de la superficie). Se vuelven a comparar con OSM en cada trabajo, por si alguien los
+  ha dibujado después.
+- **Ejemplo**: `riverside_estate` tiene la diapositiva *The geometry of the calculation*. Con 8 casos a la vez en un
+  i7-12700K, las direcciones de 670 000 celdas tardan unos 42 min y las de 1 M unos 64: unas dos horas en total.

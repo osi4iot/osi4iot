@@ -284,6 +284,21 @@ func main() {
 	check((len(out) < 2 || out[1] == nil) && strings.Contains(comfort, "| 🟦 sitting | 42% |") && strings.Contains(comfort, "**At the door:** 🟩 standing; 5.3 m/s") &&
 		strings.Contains(comfort, "| ⚠️ unsafe for the frail and the cyclists or worse | 3% |"), "the comfort report: %s", comfort)
 
+	// the geometry of the calculation: its button asks for it without calculating, and the report says the heights
+	check(r.call("wind scenario", scenarioWind, map[string]any{"$slide": "geometry", "draw": 0}) == nil, "the geometry without its button")
+	out = r.call("wind scenario", scenarioWind, map[string]any{"$slide": "geometry", "draw": 1})
+	fmt.Println("geometry: " + text(out, "geometry", "state"))
+	draw, _ := payloadOf(out, 1)["cfd"].(map[string]any)
+	check(draw["draw"] == true && len(draw) == 1, "the geometry asked: %v", draw)
+	counts := map[string]any{"total": 157.0, "height": 1.0, "levels": 0.0, "catastro": 100.0, "added": 44.0, "assumed": 12.0, "assumedHeight": 9.0}
+	out = r.call("cfd report", cfd, map[string]any{"accepted": false, "skipped": true, "drawn": true, "reason": "drawn", "buildings": counts})
+	heights := text(out, "geometry", "state")
+	fmt.Println(heights)
+	check(strings.Contains(heights, "| the floors of the Catastro | 100 |") && strings.Contains(heights, "only the Catastro has | 44 |") && payloadOf(out, 0)["buildings"] == nil, "the heights: %s", heights)
+	out = r.call("cfd report", cfd, map[string]any{"accepted": true, "jobId": "j9", "buildings": counts})
+	check(strings.Contains(text(out, "geometry", "state"), "157 buildings") && strings.Contains(text(out, "buildings", "cfd"), "j9"), "the job accepted")
+	check(r.call("cfd report", cfd, map[string]any{"accepted": false, "skipped": true, "reason": "the same"}) == nil, "a job skipped")
+
 	// a flood scenario, and its report
 	scenario := r.load(filepath.Join(dir, "flood_scenario.js"))
 	check(r.call("scenario", scenario, map[string]any{"$slide": "warehouse", "simulate": 1}) == nil, "a message of another slide")

@@ -2598,12 +2598,29 @@ export const FemRunnerSettingsEditor: FC<{
                     {cfdSource === "osm" && (
                         <NumberField
                             label="Radius of the buildings (m)"
-                            hint="around the centre; their height from height, or building:levels × 3 m, or 9 m"
+                            hint="around the centre; their height from height, or building:levels × 3 m, or the Catastro, or 9 m"
                             value={settings.cfdOsmRadius}
                             fallback={300}
                             onChange={(v) => onChange("cfdOsmRadius", v)}
                         />
                     )}
+                    {cfdSource === "osm" && (
+                        <CheckLabel>
+                            <CheckboxInput
+                                type="checkbox"
+                                checked={!!settings.cfdCatastro}
+                                onChange={(e: { target: { checked: boolean } }) => onChange("cfdCatastro", e.target.checked)}
+                            />
+                            Heights and missing buildings from the Catastro (Spain, except the Basque Country and Navarre)
+                        </CheckLabel>
+                    )}
+                    <PathField
+                        label="Slide of the calculation model"
+                        hint="optional: its 3D model is replaced by the geometry that OpenFOAM receives, each building coloured by where its height comes from; payload.cfd.draw = true leaves it without calculating. The slide needs a 3D model panel"
+                        value={settings.cfdModelSlide}
+                        placeholder="not drawn"
+                        onChange={(v) => onChange("cfdModelSlide", v)}
+                    />
                     <JsonField
                         label={cfdSource === "geojson" ? "GeoJSON of the buildings" : "GeoJSON of more buildings"}
                         hint={

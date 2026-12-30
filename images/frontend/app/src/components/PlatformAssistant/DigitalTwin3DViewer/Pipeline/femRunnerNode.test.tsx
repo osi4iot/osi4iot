@@ -192,6 +192,9 @@ describe("FEM Runner node", () => {
         expect(femRunnerProblems({ ...les, cfdInletTurbulence: "0.2, 0.15" })[0]).toMatch(/three numbers/);
         expect(femRunnerProblems({ ...les, cfdTerrainSet: "mdt" })[0]).toMatch(/flat ground/);
         expect(femRunnerProblems({ ...les, cfdLoadBuildings: "Nave" })[0]).toMatch(/no pressures/);
+        expect(femRunnerProblems({ ...cfd, slide: "map", cfdModelSlide: "geometry", cfdScenes: scenes })).toEqual([]);
+        expect(femRunnerProblems({ ...cfd, slide: "map", cfdModelSlide: "tanks", cfdScenes: scenes })[0]).toMatch(/take another slide/);
+        expect(femRunnerProblems({ ...cfd, slide: "map", cfdModelSlide: "map", cfdSource: "scene", cfdSceneLon: 1, cfdSceneLat: 2 })[0]).toMatch(/take another slide/);
         expect(cfdHeightsOf("1.75, 10")).toEqual([1.75, 10]);
         expect(NODE_HELP.FemRunner.params?.some((p) => p.name === "Wind around buildings")).toBe(true);
         expect(NODE_HELP.FemRunner.params?.some((p) => p.name === "Comfort of the pedestrians")).toBe(true);

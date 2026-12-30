@@ -679,6 +679,11 @@ export interface FemRunnerSettings {
     cfdSource?: "geojson" | "osm" | "scene";
     cfdGeojson?: string;
     cfdOsmRadius?: number;
+    // the buildings of OpenStreetMap without a height take that of the floors of the Spanish Catastro, and
+    // the buildings that it lacks are added
+    cfdCatastro?: boolean;
+    // the slide whose 3D model is the geometry that is calculated (empty: it is not drawn)
+    cfdModelSlide?: string;
     cfdSceneSlide?: string;
     cfdSceneLon?: number;
     cfdSceneLat?: number;
@@ -854,6 +859,20 @@ export const cfdScenesProblems = (text: string): { count: number; problems: stri
     return { count: list.length, problems };
 };
 
+// the slides whose 3D scenes are buildings of the wind (an empty slide: the node's)
+const cfdSceneSlides = (s: FemRunnerSettings): string[] => {
+    const own = (s.slide ?? "").trim();
+    let list: unknown = [];
+    try {
+        list = JSON.parse((s.cfdScenes ?? "").trim() || "[]");
+    } catch {
+        // cfdScenesProblems says it
+    }
+    const slides = (Array.isArray(list) ? list : []).map((x) => String((x as { slide?: unknown } | null)?.slide ?? "").trim() || own);
+    if (slides.length === 0 && s.cfdSource === "scene") slides.push((s.cfdSceneSlide ?? "").trim() || own);
+    return slides;
+};
+
 // The checks of a wind around buildings, as pipelines makes them (femRunnerCfd.go, cfdConfig.check)
 const cfdWindProblems = (s: FemRunnerSettings, fem: string): string[] => {
     const problems: string[] = [];
@@ -876,6 +895,10 @@ const cfdWindProblems = (s: FemRunnerSettings, fem: string): string[] => {
     if (source === "osm" && !(radiusOsm >= 20 && radiusOsm <= 2000)) problems.push("The buildings of OpenStreetMap are taken from 20 to 2000 m around the centre.");
     const scenes = cfdScenesProblems(s.cfdScenes ?? "");
     problems.push(...scenes.problems);
+    const modelSlide = (s.cfdModelSlide ?? "").trim();
+    if (modelSlide.includes(":")) problems.push("The slide of the calculation model is a slide, not a frame.");
+    if (modelSlide !== "" && cfdSceneSlides(s).includes(modelSlide))
+        problems.push("The slide of the calculation model has a scene of the buildings, which the model would replace: take another slide.");
     if (source === "scene" && scenes.count === 0) {
         const lon = s.cfdSceneLon ?? 0;
         const lat = s.cfdSceneLat ?? 0;
@@ -1622,6 +1645,8 @@ export const SIGNAL_DEFAULT_SETTINGS: Record<SignalNodeType, Record<string, unkn
         cfdSource: "osm",
         cfdGeojson: "",
         cfdOsmRadius: 300,
+        cfdCatastro: true,
+        cfdModelSlide: "",
         cfdSceneSlide: "",
         cfdSceneLon: 0,
         cfdSceneLat: 0,

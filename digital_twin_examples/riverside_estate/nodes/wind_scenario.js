@@ -6,6 +6,7 @@
 // The first job calculates the directions with OpenFOAM (long); the next ones only mix them. The texts go to dtm2sim
 // (output 1).
 const SLIDE = "buildings";
+const GEOMETRY = "geometry"; // its button leaves there the geometry of the calculation (payload.cfd.draw)
 const DOOR = { name: "door", lon: -0.41725, lat: 39.43213 }; // a few metres south of the warehouse
 const FORECAST_KEY = "riverside_cfd_forecast";
 const COMPASS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
@@ -13,6 +14,12 @@ const compass = (deg) => COMPASS[Math.round(((deg % 360) + 360) % 360 / 45) % 8]
 
 function process(msg) {
     const p = msg.payload || {};
+    if (p.$slide === GEOMETRY) {
+        if (p.draw !== 1) return null;
+        const drawn = {};
+        drawn[GEOMETRY] = { state: "⏳ The buildings and their heights are being read (the first time, up to a minute or two)." };
+        return [{ topic: msg.topic, payload: drawn }, { topic: msg.topic, payload: { cfd: { draw: true } } }];
+    }
     if (p.$slide !== SLIDE) return null; // the simulator of another slide
     const speed = Number(p.speed === undefined ? 10 : p.speed);
     const direction = Number(p.direction === undefined ? 270 : p.direction);

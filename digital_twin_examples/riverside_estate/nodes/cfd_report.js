@@ -7,6 +7,7 @@
 // A job of comfort (the button Calculate the comfort) mixes the same cases with the wind climate of ERA5:
 // payload.result.comfort has the share of the area in each class and the class at the door.
 const SLIDE = "buildings";
+const GEOMETRY = "geometry"; // the slide of the geometry of the calculation
 const PEDESTRIAN = 0; // the first height: 1.75 m
 
 const fmt = (x, d) => (x === null || x === undefined || isNaN(x) ? "–" : Number(x).toFixed(d));
@@ -54,13 +55,30 @@ function comfortReport(p, r) {
     return lines.join("\n");
 }
 
+// where the heights of the buildings come from (the colours are those of the model the node draws)
+function heightsReport(b) {
+    const lines = ["**" + b.total + " buildings in the calculation**", "", "| Colour | Its height comes from | Buildings |", "|---|---|---|"];
+    const row = (mark, text, n) => { if (n > 0) lines.push("| " + mark + " | " + text + " | " + n + " |"); };
+    row("🟦 blue", "given in metres", b.height);
+    row("🟦 teal", "its floors in OpenStreetMap", b.levels);
+    row("🟩 green", "the floors of the Catastro", b.catastro);
+    row("🟨 yellow", "a building that only the Catastro has", b.added);
+    row("🟧 orange", "assumed: " + b.assumedHeight + " m", b.assumed);
+    return lines.join("\n");
+}
+
 function process(msg) {
     const p = msg.payload || {};
     const out = {}; // no $slide: the values of the other nodes stay
     const panel = {};
     out[SLIDE] = panel;
     if ("accepted" in p) {
-        if (p.skipped) return null; // the same buildings and winds as the last job
+        if (p.buildings) out[GEOMETRY] = { state: heightsReport(p.buildings) };
+        if (p.skipped) { // drawn, or the same buildings and winds as the last job
+            delete out[SLIDE];
+            return p.buildings ? [{ topic: msg.topic, payload: out }, null] : null;
+        }
+        if (!p.accepted && !p.buildings) out[GEOMETRY] = { state: "❌ " + p.error };
         panel.cfd = p.accepted ? "⏳ The wind around the buildings is sent (job `" + p.jobId + "`): it is calculated when its turn comes." : "❌ The wind around the buildings was refused: " + p.error;
         return [{ topic: msg.topic, payload: out }, null];
     }

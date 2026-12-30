@@ -146,6 +146,7 @@ func (n *FemRunnerNode) submit(from common.Message, topic string, state map[stri
 		return false, n.refuse(from, topic, state, fmt.Errorf("the jobs of the node: %w", err), log)
 	}
 	var windLoad map[string]any
+	var heights *heightCounts // of the buildings of a wind around them
 	if kind, err := n.cfg.femRunnerType(payload); err == nil && n.cfg.CfdLoads.On && (kind == "viewer" || kind == "solve") {
 		var notes []string
 		if payload, windLoad, notes, err = n.addCfdLoads(payload); err != nil {
@@ -170,14 +171,15 @@ func (n *FemRunnerNode) submit(from common.Message, topic string, state map[stri
 	} else if err == nil && kind == "cfd_wind" {
 		var skip string
 		var warnings []string
-		if payload, skip, warnings, err = n.cfdPayload(payload); err != nil {
+		if payload, heights, skip, warnings, err = n.cfdPayload(payload); err != nil {
 			return false, n.refuse(from, topic, state, err, log)
 		}
 		for _, w := range warnings {
 			n.HandleWarn("Wind around buildings: " + w)
 		}
 		if skip != "" {
-			n.sendToOutput(n.reply(from, topic, state, map[string]any{"accepted": false, "skipped": true, "reason": skip}), femRunnerOutputAccepted, log)
+			n.sendToOutput(n.reply(from, topic, state, map[string]any{"accepted": false, "skipped": true, "reason": skip,
+				"drawn": skip == cfdDrawn, "buildings": heights.payload()}), femRunnerOutputAccepted, log)
 			return false, nil
 		}
 	}
@@ -197,6 +199,9 @@ func (n *FemRunnerNode) submit(from common.Message, topic string, state map[stri
 	out := acceptedPayload(status, answer)
 	if windLoad != nil {
 		out["windLoad"] = windLoad
+	}
+	if heights != nil {
+		out["buildings"] = heights.payload()
 	}
 	if out["accepted"] == true {
 		job := &femRunnerJob{JobId: out["jobId"].(string), Kind: fmt.Sprint(out["fem_runner_type"]), Topic: topic,
