@@ -113,7 +113,7 @@ const GeoAsset: FC<GeoAssetProps> = ({
                 <br />
                 Description: {assetData.description}
                 <br />
-                Type: {assetData.assetType}
+                Geolocation type: {assetData.assetType}
                 <br />
                 Status: <span style={{ fontWeight: "bold" }}>{status.charAt(0).toUpperCase() + status.slice(1)}</span>
             </Tooltip>

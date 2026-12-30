@@ -74,7 +74,7 @@ const GeoAssetMarker: FC<GeoAssetMarkerProps> = ({
                 <br />
                 Description: {asset.description}
                 <br />
-                Type: {asset.assetType}
+                Geolocation type: {asset.assetType}
                 <br />
                 Status: <span style={{ fontWeight: "bold" }}>{status.charAt(0).toUpperCase() + status.slice(1)}</span>
             </Tooltip>

@@ -238,7 +238,12 @@ const NODE_DESCRIPTIONS: Record<string, string> = {
     Degradation: "Trend of a health indicator and its remaining useful life (RUL) to a failure threshold, with its history.",
     Approval: "Holds a message until a group administrator approves or rejects it, from the viewer or from Telegram.",
     FemRunner:
-        "Sends a long FEM calculation (a model, a parametric study or a reduced model) to the FEM runner and tells its progress and end.",
+        "Sends a long calculation to the FEM runner (a FEM model, a parametric study, a reduced model, a flood, the wind over the terrain or around buildings) and tells its progress and end.",
+    Weather:
+        "Reads the weather around the asset: the forecast of Open-Meteo, the AEMET stations or the AEMET warnings. Sends it as a message and saves it for the Map panels of a slide.",
+    SensorField:
+        "Makes a map of the platform's own sensors: interpolates their last values on a grid at every snapshot, and saves it for the Map panels of a slide.",
+    Raster: "Reads the terrain around the asset (Copernicus DEM, the MDT of the IGN) or any GeoTIFF, and saves it on a grid for the Map panels of a slide and for the flood and wind calculations.",
     IoTDb: "Writes or queries time-series data to/from the IoT database using SQL.",
     S3Storage: "Stores or retrieves files and objects from an S3-compatible storage bucket.",
     AssetState: "Reads or updates the state of a digital twin asset registered in the platform.",
@@ -975,7 +980,7 @@ export default function NodePalette({ collapsed = false, onToggle }: NodePalette
             </PaletteContainer>
 
             {/* Rendered outside PaletteContainer to avoid overflow clipping */}
-            <TooltipBox visible={tooltip.visible} top={tooltip.top} left={tooltip.left}>
+            <TooltipBox data-testid="node-tooltip" visible={tooltip.visible} top={tooltip.top} left={tooltip.left}>
                 {tooltip.text}
             </TooltipBox>
         </>
