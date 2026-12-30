@@ -75,8 +75,6 @@ export interface FemResultField {
     maxValue: number;
     derived?: FemDerived;
     vector?: FemVector;
-    // its sign matters: its colours go from blue (negative) through white (zero) to red
-    diverging?: boolean;
     // only a component of others: not offered
     hidden?: boolean;
 }

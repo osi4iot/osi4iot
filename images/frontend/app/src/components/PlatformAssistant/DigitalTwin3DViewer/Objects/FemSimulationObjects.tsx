@@ -188,10 +188,6 @@ const FemSimulationObjectBase: FC<FemSimulationObjectProps> = ({
         m.needsUpdate = true;
     }, [ownMaterial, color, femSimulationObject.originalMaterial]);
     const material = !coloured ? ownMaterial : Object.assign(femSimulationObject.femResultMaterial);
-    const shownLut = femSimulationGeneralInfo?.[femSimulationResult]?.resultLut;
-    useEffect(() => {
-        if (shownLut) femSimulationObject.femResultMaterial.setLut(shownLut);
-    }, [shownLut, femSimulationObject.femResultMaterial]);
 
     material.transparent = defOpacity * opacity === 1 ? false : true;
     let lastIntervalTime = 0;

@@ -28,23 +28,6 @@ describe("the material of the FEM results", () => {
         expect(bytes[mid] + bytes[mid + 2]).toBeLessThan(20);
     });
 
-    it("takes the table of a result whose sign matters: blue, white at zero and red", () => {
-        const m = new FemResultMaterial(new Lut("rainbow", 256).lut);
-        const table = () => (m.uniforms.lut.value as THREE.DataTexture).image.data as Uint8Array;
-        const rainbow = m.uniforms.lut.value;
-        m.setLut(new Lut("rainbow", 256));
-        expect(m.uniforms.lut.value).toBe(rainbow);
-        const lut = new Lut("pushpull", 256);
-        m.setLut(lut);
-        const bytes = table();
-        expect(m.uniforms.lutSize.value).toBe(lut.lut.length);
-        expect(bytes[2]).toBeGreaterThan(bytes[0] + 100);
-        const mid = 4 * Math.floor(lut.lut.length / 2);
-        expect(Math.min(bytes[mid], bytes[mid + 1], bytes[mid + 2])).toBeGreaterThan(245);
-        expect(bytes[bytes.length - 4]).toBeGreaterThan(bytes[bytes.length - 2] + 100);
-        m.dispose();
-    });
-
     it("takes the opacity and the highlight as the other materials, and is compiled again only for the transparency", () => {
         const m = new FemResultMaterial(new Lut("rainbow", 256).lut);
         expect(m.toneMapped).toBe(false);
