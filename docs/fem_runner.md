@@ -1029,3 +1029,8 @@ pipelines=0.25CPU-2500Mb`. Las demás imágenes son las de la 2.0.113.
 CLI 2.0.115 (2026-12-29): admin_api 2.0.51 y frontend 2.0.74 (los botones "Open the digital twin" e "Its settings" de Assets
 management y la página AI usage de Group admin, que aún convertían los ids en números). Las demás imágenes son las de la
 2.0.114.
+
+CLI 2.0.116 (2026-12-30): fem_runner 2.0.36 (una sola imagen, también para el viento con OpenFOAM, y fem_go_lib v0.40.0),
+admin_api 2.0.52, pipelines 2.0.47 (fem_go_lib v0.40.0) y frontend 2.0.75: el método transitorio (LES) y el permiso del viento
+por grupo (`docs/cfd_viento.md` §18 y §19). La imagen fem_runner_cfd ya no se usa. Necesita una plataforma instalada desde
+cero. Las demás imágenes son las de la 2.0.115.
