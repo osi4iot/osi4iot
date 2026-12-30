@@ -541,7 +541,10 @@ sending the first wind of the slide **Buildings**, which takes hours.
 
 The footprints are those of OpenStreetMap, which here does not say how high its buildings are. The heights come from the
 floors that the Spanish Catastro has of each building, 3 m each, or 8 m for an industrial hall of one floor: the mean of its
-parts, by area. The buildings that OpenStreetMap lacks are added from the Catastro too. Choose a building to see its name and its height.
+parts, by area. The buildings that OpenStreetMap lacks are added from the Catastro too. In red, what is analysed: the
+warehouse, the tanks and the canopy, whose pressures load the slides **Loads** and **Yard**. The others are in collections
+by where their height comes from, which the settings of the 3D model hide or make transparent (Generic). Choose a building
+to see its name, its height and its collection.
 
 The mesher then fits its cells to this geometry, of 1 m on the buildings: what is smaller is lost.
 

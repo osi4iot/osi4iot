@@ -162,14 +162,14 @@ func TestCfdModelGlb(t *testing.T) {
 	if n := countHeights(r.from); n.Total != 2 || n.Height != 1 || n.Levels != 1 || n.Assumed != 0 {
 		t.Fatalf("%+v", n)
 	}
-	glb, err := cfdModelGlb(model, r.from)
+	glb, err := cfdModelGlb(model, r.from, r.analysed)
 	if err != nil {
 		t.Fatal(err)
 	}
 	// it is left in the slide, and the open viewers are told
 	fm := &sceneManager{}
 	n := &FemRunnerNode{BaseNode: BaseNode{Fm: fm, Pipeline: scenePipeline{}}}
-	if err := n.drawCfdModel(context.Background(), "model", model, r.from); err != nil {
+	if err := n.drawCfdModel(context.Background(), "model", model, r.from, r.analysed); err != nil {
 		t.Fatal(err)
 	}
 	notice := fmt.Sprintf(`"newSlideModel":{"scene":true,"slide":"model","version":"%s"}`, glbVersion(glb))
@@ -180,9 +180,10 @@ func TestCfdModelGlb(t *testing.T) {
 	if err != nil || len(meshes) != 3 {
 		t.Fatalf("%v, %d objects", err, len(meshes))
 	}
-	found := false
+	found, collections := false, map[string]int{}
 	for _, m := range meshes {
-		if !strings.HasPrefix(m.Name, "Nave") {
+		collections[fmt.Sprint(m.Extras["collectionName"])]++
+		if !strings.Contains(m.Name, "Nave") {
 			continue
 		}
 		found = true
@@ -197,6 +198,16 @@ func TestCfdModelGlb(t *testing.T) {
 	}
 	if !found {
 		t.Fatal("there is no warehouse")
+	}
+	// the warehouse is at the centre: it is the one analysed
+	if len(collections) != 3 || collections["Analysed"] != 1 || collections["Height from its floors in the map"] != 1 || collections["Ground"] != 1 {
+		t.Fatalf("%v", collections)
+	}
+	if meshes[0].Name != "ANALYSED Nave (12 m)" {
+		t.Fatalf("%q", meshes[0].Name)
+	}
+	if a := r.analysedOf(model); len(a) != 1 || a[0] != (cfdAnalysed{"Nave", 12, "height"}) {
+		t.Fatalf("%+v", a)
 	}
 	for name, change := range map[string]func(map[string]any) map[string]any{
 		"a frame": func(s map[string]any) map[string]any { s["cfdModelSlide"] = "a:b"; return s },
@@ -264,7 +275,7 @@ func TestCatastroLive(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	glb, err := cfdModelGlb(model, r.from)
+	glb, err := cfdModelGlb(model, r.from, r.analysed)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 
 	"github.com/osi4iot/fem_go_lib/cfd"
@@ -17,7 +18,8 @@ import (
 // The geometry of a wind around buildings, to see what is calculated (docs/cfd_viento.md §20): with cfdModelSlide the node
 // leaves it as the 3D model of a slide each time it sends a job, or without sending one with payload.cfd.draw. It is
 // cfd.Cases.Shapes of the model sent: the very triangles that OpenFOAM's mesher receives, before it fits its cells to them
-// (cellSize). Each building is an object of its own, coloured by where its height comes from.
+// (cellSize). Each building is an object of its own, coloured and in a collection of the viewer by where
+// its height comes from; those analysed, whose pressures are for the loads, are in red in a collection of their own.
 
 // where the height of a building comes from
 const (
@@ -31,6 +33,8 @@ const (
 
 // heightCounts is how many buildings of the job have their height from each place
 type heightCounts struct {
+	analysed []cfdAnalysed // whose pressures are for the loads; the buildings are in the counts too
+
 	Total    int `json:"total"`
 	Height   int `json:"height"`
 	Levels   int `json:"levels"`
@@ -59,24 +63,63 @@ func countHeights(from []string) heightCounts {
 }
 
 func (c heightCounts) payload() map[string]any {
+	analysed := []map[string]any{}
+	for _, a := range c.analysed {
+		analysed = append(analysed, a.payload())
+	}
 	return map[string]any{"total": c.Total, "height": c.Height, "levels": c.Levels, "catastro": c.Catastro, "added": c.Added, "assumed": c.Assumed,
-		"assumedHeight": cfdDefaultHeight}
+		"assumedHeight": cfdDefaultHeight, "analysed": analysed}
 }
 
-// the colours of the model (sRGB)
-var cfdModelColors = []struct{ key, name, hex string }{
-	{heightTag, "Height given", "#3b82c4"},
-	{heightLevels, "Height from its floors", "#5fa8a0"},
+// cfdModelGroups is the collections of the model, in the order the viewer lists them, and their colours (sRGB)
+var cfdModelGroups = []struct{ key, name, hex string }{
+	{"analysed", "Analysed", "#e0243a"},
+	{heightTag, "Height given in metres", "#3b82c4"},
+	{heightLevels, "Height from its floors in the map", "#5fa8a0"},
 	{heightCatastro, "Height from the Catastro", "#58a55c"},
-	{heightCatastroBuilding, "Building of the Catastro", "#b5c334"},
+	{heightCatastroBuilding, "Building only in the Catastro", "#b5c334"},
 	{heightAssumed, "Height assumed", "#e07b39"},
-	{"scene", "Object of a scene", "#8e6bbf"},
+	{"scene", "Objects of the scenes", "#8e6bbf"},
 	{"ground", "Ground", "#8a8f86"},
 }
 
+// cfdAnalysed is a building whose pressures are for the loads, or an object of the scenes: From is as the fields of
+// heightCounts (or scene)
+type cfdAnalysed struct {
+	Name   string
+	Height float64
+	From   string
+}
+
+func (a cfdAnalysed) payload() map[string]any {
+	return map[string]any{"name": a.Name, "height": math.Round(a.Height*10) / 10, "from": a.From}
+}
+
+// analysedOf is what a job analyses
+func (r *cfdRequest) analysedOf(model map[string]any) []cfdAnalysed {
+	keys := map[string]string{heightTag: "height", heightLevels: "levels", heightCatastro: "catastro", heightCatastroBuilding: "added", heightAssumed: "assumed"}
+	cases, _ := model["cases"].(map[string]any)
+	buildings, _ := cases["buildings"].([]map[string]any)
+	var out []cfdAnalysed
+	seen := map[string]bool{}
+	for k, b := range buildings {
+		if name, _ := b["name"].(string); k < len(r.from) && slices.Contains(r.analysed, name) {
+			h, _ := b["height"].(float64)
+			out = append(out, cfdAnalysed{name, h, keys[r.from[k]]})
+			seen[name] = true
+		}
+	}
+	for _, name := range r.analysed {
+		if !seen[name] {
+			out = append(out, cfdAnalysed{Name: name, From: "scene"})
+		}
+	}
+	return out
+}
+
 // cfdModelGlb is the model of a job as a binary glTF, in metres from the centre of the area: y up, x the east and -z the
-// north, as the scenes are exported. from is where the height of each building comes from, in their order.
-func cfdModelGlb(model map[string]any, from []string) ([]byte, error) {
+// north, as the scenes are exported. from is where the height of each building comes from, in their order, and analysed the names of those whose pressures are kept.
+func cfdModelGlb(model map[string]any, from, analysed []string) ([]byte, error) {
 	data, err := json.Marshal(model["cases"])
 	if err != nil {
 		return nil, err
@@ -94,7 +137,18 @@ func cfdModelGlb(model map[string]any, from []string) ([]byte, error) {
 		ground = &cfd.Shape{Triangles: [][3][3]float64{{a, b, c}, {a, c, d}}}
 	}
 	w := newGlbWriter()
-	w.add("Ground", "ground", ground.Triangles, nil)
+	// the viewer takes the dots and the slashes out of the names: 12.1 m would be 121 m
+	readable := strings.NewReplacer("/", " ", ".", ",", ":", " ", "[", "(", "]", ")")
+	object := func(name, group string, height float64, triangles [][3][3]float64, extras map[string]any) {
+		label := name
+		if height > 0 {
+			label += fmt.Sprintf(" (%g m)", math.Round(height*10)/10)
+		}
+		if slices.Contains(analysed, name) {
+			group, label = "analysed", "ANALYSED "+label
+		}
+		w.add(readable.Replace(label), group, triangles, extras)
+	}
 	for k, s := range buildings {
 		f := heightAssumed
 		if k < len(from) {
@@ -104,11 +158,17 @@ func cfdModelGlb(model map[string]any, from []string) ([]byte, error) {
 		if name == "" {
 			name = fmt.Sprintf("Building %d", k+1)
 		}
-		w.add(fmt.Sprintf("%s (%.1f m)", name, cases.Buildings[k].Height), f, s.Triangles,
+		object(name, f, cases.Buildings[k].Height, s.Triangles,
 			map[string]any{"height": cases.Buildings[k].Height, "heightFrom": map[bool]string{true: "assumed", false: f}[f == heightAssumed]})
 	}
 	for _, s := range surfaces {
-		w.add(s.Name, "scene", s.Triangles, nil)
+		object(s.Name, "scene", 0, s.Triangles, map[string]any{})
+	}
+	w.add("Ground", "ground", ground.Triangles, map[string]any{})
+	// the viewer lists the collections as it finds them
+	slices.SortStableFunc(w.nodes, func(a, b map[string]any) int { return a["order"].(int) - b["order"].(int) })
+	for _, n := range w.nodes {
+		delete(n, "order")
 	}
 	return w.bytes()
 }
@@ -122,13 +182,14 @@ type glbWriter struct {
 
 func newGlbWriter() *glbWriter {
 	w := &glbWriter{materials: map[string]int{}}
-	for k, c := range cfdModelColors {
+	for k, c := range cfdModelGroups {
 		w.materials[c.key] = k
 	}
 	return w
 }
 
-// add adds an object from its triangles (x east, y north, z up), each with its own normal: the faces are flat
+// add adds an object from its triangles (x east, y north, z up), each with its own normal: the faces are flat.
+// material is the key of its group: its colour and its collection
 func (w *glbWriter) add(name, material string, triangles [][3][3]float64, extras map[string]any) {
 	lo, hi := [3]float32{math.MaxFloat32, math.MaxFloat32, math.MaxFloat32}, [3]float32{-math.MaxFloat32, -math.MaxFloat32, -math.MaxFloat32}
 	var points, normals []float32
@@ -166,11 +227,8 @@ func (w *glbWriter) add(name, material string, triangles [][3][3]float64, extras
 	normal := view(normals)
 	w.meshes = append(w.meshes, map[string]any{"name": name, "primitives": []any{map[string]any{
 		"attributes": map[string]any{"POSITION": position, "NORMAL": normal}, "material": w.materials[material]}}})
-	node := map[string]any{"name": name, "mesh": len(w.meshes) - 1}
-	if extras != nil {
-		node["extras"] = extras
-	}
-	w.nodes = append(w.nodes, node)
+	extras["collectionName"] = cfdModelGroups[w.materials[material]].name
+	w.nodes = append(w.nodes, map[string]any{"name": name, "mesh": len(w.meshes) - 1, "extras": extras, "order": w.materials[material]})
 }
 
 func (w *glbWriter) bytes() ([]byte, error) {
@@ -182,7 +240,7 @@ func (w *glbWriter) bytes() ([]byte, error) {
 		roots[k] = k
 	}
 	var materials []any
-	for _, c := range cfdModelColors {
+	for _, c := range cfdModelGroups {
 		var rgb [3]uint8
 		if _, err := fmt.Sscanf(c.hex, "#%02x%02x%02x", &rgb[0], &rgb[1], &rgb[2]); err != nil {
 			return nil, err
@@ -214,8 +272,8 @@ func (w *glbWriter) bytes() ([]byte, error) {
 }
 
 // drawCfdModel leaves the geometry of a job as the 3D model of the slide of the settings
-func (n *FemRunnerNode) drawCfdModel(ctx context.Context, slide string, model map[string]any, from []string) error {
-	glb, err := cfdModelGlb(model, from)
+func (n *FemRunnerNode) drawCfdModel(ctx context.Context, slide string, model map[string]any, from, analysed []string) error {
+	glb, err := cfdModelGlb(model, from, analysed)
 	if err != nil {
 		return fmt.Errorf("the model of the calculation was not drawn: %w", err)
 	}

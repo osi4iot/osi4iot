@@ -290,11 +290,13 @@ func main() {
 	fmt.Println("geometry: " + text(out, "geometry", "state"))
 	draw, _ := payloadOf(out, 1)["cfd"].(map[string]any)
 	check(draw["draw"] == true && len(draw) == 1, "the geometry asked: %v", draw)
-	counts := map[string]any{"total": 157.0, "height": 1.0, "levels": 0.0, "catastro": 100.0, "added": 44.0, "assumed": 12.0, "assumedHeight": 9.0}
+	counts := map[string]any{"total": 157.0, "height": 1.0, "levels": 0.0, "catastro": 100.0, "added": 44.0, "assumed": 12.0, "assumedHeight": 9.0,
+		"analysed": []any{map[string]any{"name": "Warehouse", "height": 8.5, "from": "height"}, map[string]any{"name": "Tank 1", "height": 0.0, "from": "scene"}}}
 	out = r.call("cfd report", cfd, map[string]any{"accepted": false, "skipped": true, "drawn": true, "reason": "drawn", "buildings": counts})
 	heights := text(out, "geometry", "state")
 	fmt.Println(heights)
-	check(strings.Contains(heights, "| the floors of the Catastro | 100 |") && strings.Contains(heights, "only the Catastro has | 44 |") && payloadOf(out, 0)["buildings"] == nil, "the heights: %s", heights)
+	check(strings.Contains(heights, "| the floors of the Catastro | 100 |") && strings.Contains(heights, "only the Catastro has | 44 |") &&
+		strings.Contains(heights, "**Warehouse** (8.5 m, given in metres), **Tank 1**.") && !strings.Contains(heights, "blue") && payloadOf(out, 0)["buildings"] == nil, "the heights: %s", heights)
 	out = r.call("cfd report", cfd, map[string]any{"accepted": true, "jobId": "j9", "buildings": counts})
 	check(strings.Contains(text(out, "geometry", "state"), "157 buildings") && strings.Contains(text(out, "buildings", "cfd"), "j9"), "the job accepted")
 	check(r.call("cfd report", cfd, map[string]any{"accepted": false, "skipped": true, "reason": "the same"}) == nil, "a job skipped")

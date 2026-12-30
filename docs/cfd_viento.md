@@ -655,7 +655,9 @@ En `riverside_estate` ninguno de los 157 edificios de OpenStreetMap a 250 m de l
 - **Aviso** de cuántos edificios van a 9 m, y `payload.buildings` = {total, height, levels, catastro, added, assumed} en la salida 0.
 - **La geometría** (`cfdModelSlide`, *Slide of the calculation model*): el modelo 3D de esa diapositiva se sustituye por lo que
   recibe `snappyHexMesh`, un objeto por edificio con su nombre y su altura y el color de dónde sale (azul en metros, verde
-  azulado plantas de OSM, verde Catastro, amarillo edificio que solo está en el Catastro, naranja supuesta, violeta escenas), más el terreno. Lo da
+  azulado plantas de OSM, verde Catastro, amarillo edificio que solo está en el Catastro, naranja supuesta, violeta escenas), más el terreno.
+  Cada origen es una colección del visor, y lo analizado (los edificios y objetos cuyas presiones se guardan) va en rojo, en la
+  colección *Analysed* y con `ANALYSED` en el nombre. Lo da
   `cfd.Cases.Shapes` (fem_go_lib v0.41.0), con el mismo código que escribe `buildings.stl`; un test compara los triángulos.
   `payload.cfd.draw = true` lo deja sin calcular. No es la malla ajustada: lo menor que una celda se pierde después.
 - **Edificios que OSM no tiene**: en Riverside faltaba el 22 % de la superficie construida a menos de 240 m, con un edificio

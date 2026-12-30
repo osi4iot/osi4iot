@@ -55,15 +55,25 @@ function comfortReport(p, r) {
     return lines.join("\n");
 }
 
-// where the heights of the buildings come from (the colours are those of the model the node draws)
+// what is analysed, and where the heights of the other buildings come from (the colours and the collections are those of
+// the model the node draws)
 function heightsReport(b) {
+    const ORIGIN = { height: "given in metres", levels: "from its floors in OpenStreetMap", catastro: "from the Catastro", added: "from the Catastro",
+        assumed: "assumed" };
+    const analysed = b.analysed || [];
+    const names = analysed.map((a) => "**" + a.name + "**" + (a.from === "scene" ? "" : " (" + fmt(a.height, 1) + " m, " + ORIGIN[a.from] + ")"));
     const lines = ["**" + b.total + " buildings in the calculation**", "", "| Colour | Its height comes from | Buildings |", "|---|---|---|"];
-    const row = (mark, text, n) => { if (n > 0) lines.push("| " + mark + " | " + text + " | " + n + " |"); };
-    row("🟦 blue", "given in metres", b.height);
-    row("🟦 teal", "its floors in OpenStreetMap", b.levels);
-    row("🟩 green", "the floors of the Catastro", b.catastro);
-    row("🟨 yellow", "a building that only the Catastro has", b.added);
-    row("🟧 orange", "assumed: " + b.assumedHeight + " m", b.assumed);
+    // those analysed are in red, not in the colour of their height
+    const row = (mark, text, from) => {
+        const n = (b[from] || 0) - analysed.filter((a) => a.from === from).length;
+        if (n > 0) lines.push("| " + mark + " | " + text + " | " + n + " |");
+    };
+    row("🟦 blue", "given in metres", "height");
+    row("🟦 teal", "its floors in OpenStreetMap", "levels");
+    row("🟩 green", "the floors of the Catastro", "catastro");
+    row("🟨 yellow", "a building that only the Catastro has", "added");
+    row("🟧 orange", "assumed: " + b.assumedHeight + " m", "assumed");
+    if (names.length > 0) lines.splice(1, 0, "", "🟥 In red, what is analysed: " + names.join(", ") + ".");
     return lines.join("\n");
 }
 

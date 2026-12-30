@@ -316,6 +316,7 @@ type cfdRequest struct {
 	osm       bool          // the buildings came from OpenStreetMap: its attribution
 	draw      bool          // payload.cfd.draw: only the model of the slide ModelSlide, without calculating
 	from      []string      // cfdJob gives it: where the height of each building of the job comes from, in their order
+	analysed  []string      // cfdJob gives it: the buildings and objects of the scenes whose pressures are for the loads
 }
 
 func readCfdRequest(c cfdConfig, payload map[string]any, now time.Time) (*cfdRequest, error) {
@@ -898,6 +899,7 @@ func (r *cfdRequest) cfdJob() (model, geoSet map[string]any, warnings []string, 
 	if err != nil {
 		return nil, nil, nil, err
 	}
+	r.analysed = pressures
 	cases := map[string]any{"grid": map[string]any{"x0": g.Origin[0], "y0": g.Origin[1], "dx": g.Dx, "nx": g.Nx, "ny": g.Ny},
 		"directions": c.Directions, "roughness": c.Roughness, "heights": c.Heights, "cellSize": c.CellSize,
 		"maxCells": c.MaxCells, "iterations": c.Iterations}
