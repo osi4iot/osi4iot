@@ -448,8 +448,9 @@ VDI 3783: acierto (|P − O| ≤ 0,25 |O| o ≤ 0,05), FAC2 (entre la mitad y el
   - **En el caso H la velocidad media acierta y sin sesgo**: 0,86 frente al 0,67 del cálculo estacionario. Allí el túnel midió
     las componentes de la velocidad media, así que no hay duda de qué se compara.
   - **La turbulencia del caso H sale alta** (k un 40–50 % mayor que la medida) porque entra alta: con la rugosidad de ese
-    ensayo (z0 1,07 m) la opción pone u_rms 0,34 U_H, y el túnel tiene 0,21. La turbulencia de entrada de `les.go`
-    se ajusta al caso C, no a terrenos muy rugosos.
+    ensayo (z0 1,07 m) la opción pone u_rms 0,34 U_H, y el túnel tiene 0,21. No es un error para un terreno real: 2,5 veces la
+    velocidad de fricción es lo que tiene una capa límite neutra sobre esa rugosidad, y se deja por defecto. Es el flujo
+    de ese túnel el que trae menos turbulencia de la que correspondería a su z0. Repetido con la suya, más abajo.
   - **Con vientos oblicuos el acierto queda en el umbral o por encima** (0,65 a 0,82) con las dos velocidades. La escalar
     de estos dos casos no se muestreó: se estima con la media y las tensiones de Reynolds, suponiendo rachas gaussianas.
   - **El exceso de la velocidad escalar no viene del suelo ni de la turbulencia lateral supuesta**: cambia 0,01, menos que
@@ -459,11 +460,34 @@ VDI 3783: acierto (|P − O| ≤ 0,25 |O| o ≤ 0,05), FAC2 (entre la mitad y el
   - **Conclusión**: para la velocidad **media**, el LES cumple el 0,66 de la VDI 3783-9 en el caso H y en el grupo de cubos
     a 0° (los tres casos) y 45°, y lo roza a 22,5° (0,65), si en el caso C la medida se toma como módulo de la velocidad
     media, que no es lo que los datos dicen medir. Las **rachas** no están validadas. Sin probar: 0 D y 2 D oblicuos.
+- **El caso H con la turbulencia del túnel en la entrada** (noche del 2026-12-29, `~/aij_convergencia/queue6.sh` y
+  `post6.py`; 0,95 M de celdas, 3 h 14 min con 8 núcleos). `cases.inletTurbulence` (fem_go_lib, solo con el LES) da las rms
+  de u, v y w en la entrada, divididas por la velocidad a 10 m. La prueba pone las medidas: 0,214, 0,153 y 0,126 U_H.
+  Todo lo demás es igual que en la noche anterior:
+
+  | Caso H | Turbulencia por defecto | La del túnel | Medida |
+  |---|---|---|---|
+  | Velocidad media: acierto / FAC2 / r | 0,86 / 0,97 / 0,98 | 0,88 / 0,97 / 0,97 | — |
+  | Velocidad media / U_H | 0,58 | 0,55 | 0,58 |
+  | k: acierto a z/H 1/16, 1/4 y 1/2 | 0,13 / 0,24 / 0,26 | 0,42 / 0,65 / 0,72 | — |
+  | k: FAC2 a las tres alturas | 0,89 / 0,73 / 0,72 | 1,00 / 1,00 / 1,00 | — |
+  | k media, calculada entre medida | 1,52 | 1,19 | 1 |
+  | rms de u, v, w / U_H | 0,316 / 0,257 / 0,196 | 0,280 / 0,230 / 0,171 | 0,261 / 0,205 / 0,155 |
+
+  - **La mayor parte del exceso de turbulencia venía de la entrada**: el de k baja del 52 % al 19 %, y el de las rms, al 7–12 %.
+    Delante del edificio queda un 11 %; a los lados y en la estela, un 18–22 %.
+  - **La velocidad media acierta igual, pero pierde el ajuste sin sesgo**: sale un 5 % baja, sobre todo a los lados del
+    edificio (0,73 frente a 0,78). Que antes la media coincidiera se debía en parte a la turbulencia de más.
+  - **La zona de aire que retrocede tras el edificio sale corta** en los dos cálculos: junto al suelo acaba a unos 11 m
+    de la fachada, y en el túnel a unos 13,5 m. Más cerca del edificio el retroceso también es algo más débil que el medido.
+  - **Conclusión**: con la turbulencia de entrada conocida, la k del LES se acerca a la medida (pasa de 0,66 a media altura, se queda
+    en 0,65 a un cuarto y no llega junto al suelo, 0,42, donde está el peatón). Las rachas a esa altura siguen **sin validar**;
+    en este ensayo salen altas, o sea, del lado de la seguridad.
 - **Pendiente: mejorar el cálculo del caso C** (cálculos largos, de noche, uno a la vez), por este orden:
   1. Hecho (arriba). Falta llevar a la prueba la velocidad escalar y el promedio de las iteraciones.
   2. Hecho (arriba): ninguno mejora los tres casos.
-  3. Hecho (arriba), también con vientos oblicuos y el caso H. Falta explicar el exceso de la velocidad escalar y que la
-     turbulencia de entrada valga para terrenos muy rugosos.
+  3. Hecho (arriba), también con vientos oblicuos y el caso H. El exceso de k del caso H venía en su mayor parte de la
+     entrada. Falta explicar el exceso de la velocidad escalar en el caso C.
   Objetivo: el acierto de la VDI 3783-9 (0,66), sin garantía de llegar.
 
 - **Sin validar**: los Cp (los ensayos miden velocidades, no presiones; solo se han contrastado con los valores típicos
