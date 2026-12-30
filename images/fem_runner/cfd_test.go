@@ -1,6 +1,7 @@
 package main
 
 import (
+	"strings"
 	"testing"
 )
 
@@ -37,23 +38,32 @@ func TestJobCfdLimits(t *testing.T) {
 	if e := b.ends(other, stateFailed); e.Error == "" {
 		t.Errorf("the cache of another organization: %+v", e)
 	}
+	method := b.submit("femjobs.shared.org_1", `{"fake": "done"}`, func(j *JobMessage) { j.Method = lesMethod })
+	if e := b.ends(method, stateFailed); !strings.Contains(e.Error, "method") {
+		t.Errorf("a method in a solve: %+v", e)
+	}
 	for _, c := range []struct {
 		pool           string
 		max, maxCFD    int
 		wantFEM, wantW int
+		wantLES        int
 	}{
-		{"", 0, 0, defaultSharedMaxSeconds, defaultCFDMaxSeconds},
-		{"", 7200, 28800, 7200, 28800},
-		{"acme", 0, 0, defaultExclusiveMaxSeconds, defaultExclusiveMaxSeconds},
-		{"acme", 600, 0, 600, 600},
+		{"", 0, 0, defaultSharedMaxSeconds, defaultCFDMaxSeconds, defaultLESMaxSeconds},
+		{"", 7200, 28800, 7200, 28800, 172800},
+		{"acme", 0, 0, defaultExclusiveMaxSeconds, defaultExclusiveMaxSeconds, defaultExclusiveMaxSeconds},
+		{"acme", 600, 0, 600, 600, 600},
 	} {
 		cfg := &Config{NATS: NATSConfig{ServersUrl: []string{"nats://x"}}, AwsS3: AwsS3Config{Bucket: "b"}, Pool: c.pool,
 			MaxSeconds: c.max, MaxSecondsCFD: c.maxCFD}
+		if c.maxCFD > 0 {
+			cfg.MaxSecondsLES = c.wantLES
+		}
 		if err := cfg.complete(); err != nil {
 			t.Fatal(err)
 		}
-		if fem, wind := cfg.maxSecondsOf("solve"), cfg.maxSecondsOf(cfdKind); fem != c.wantFEM || wind != c.wantW {
-			t.Errorf("%+v: %d and %d s", c, fem, wind)
+		fem, wind, les := cfg.maxSecondsOf("solve", ""), cfg.maxSecondsOf(cfdKind, ""), cfg.maxSecondsOf(cfdKind, lesMethod)
+		if fem != c.wantFEM || wind != c.wantW || les != c.wantLES {
+			t.Errorf("%+v: %d, %d and %d s", c, fem, wind, les)
 		}
 	}
 }

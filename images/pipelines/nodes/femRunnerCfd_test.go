@@ -400,3 +400,59 @@ func TestCfdLoadConfig(t *testing.T) {
 		}
 	}
 }
+
+// The transient method: the library takes the job, without pressures, and what it does not do is said
+func TestCfdJobLES(t *testing.T) {
+	base := func(more map[string]any) map[string]any {
+		s := map[string]any{"cfdSource": "geojson", "cfdGeojson": cfdTestGeojson, "cfdHours": 4.0, "cfdRadius": 100.0, "cfdDirections": 4.0,
+			"cfdMethod": "les", "cfdInletTurbulence": "0.2, 0.15, 0.12"}
+		for k, v := range more {
+			s[k] = v
+		}
+		return s
+	}
+	model, _, warnings, err := cfdJobFor(t, base(nil), weatherMessage(12))
+	if err != nil || len(warnings) != 1 || !strings.Contains(warnings[0], "4 directions") {
+		t.Fatal(err, warnings)
+	}
+	data, _ := json.Marshal(model)
+	var m cfd.Model
+	if err := json.Unmarshal(data, &m); err != nil {
+		t.Fatal(err)
+	}
+	m.Cases.Defaults()
+	if err := m.Check(); err != nil {
+		t.Fatal(err)
+	}
+	cases := model["cases"].(map[string]any)
+	if cases["method"] != "les" || cases["inletTurbulence"].([]float64)[1] != 0.15 || cases["pressures"] != nil {
+		t.Fatalf("%v", cases)
+	}
+	// a message may ask for the other method, without the turbulence of the settings
+	payload := weatherMessage(12)
+	payload["cfd"] = map[string]any{"method": "steady"}
+	if model, _, _, err = cfdJobFor(t, base(nil), payload); err != nil {
+		t.Fatal(err)
+	}
+	cases = model["cases"].(map[string]any)
+	if cases["method"] != nil || cases["inletTurbulence"] != nil || cases["pressures"] == nil {
+		t.Fatalf("%v", cases)
+	}
+	for name, c := range map[string]struct{ settings, payload map[string]any }{
+		"terrain":           {map[string]any{"cfdTerrainSet": "dem"}, nil},
+		"pressures":         {map[string]any{"cfdLoadBuildings": "Nave"}, nil},
+		"two numbers":       {map[string]any{"cfdInletTurbulence": "0.2, 0.1"}, nil},
+		"too much":          {map[string]any{"cfdInletTurbulence": "20, 15, 12"}, nil},
+		"unknown method":    {map[string]any{"cfdMethod": "des"}, nil},
+		"steady turbulence": {map[string]any{"cfdMethod": "steady"}, map[string]any{"inletTurbulence": []any{0.2, 0.1, 0.1}}},
+		"bad turbulence":    {nil, map[string]any{"inletTurbulence": "0.2"}},
+	} {
+		payload := weatherMessage(12)
+		if c.payload != nil {
+			payload["cfd"] = c.payload
+		}
+		if _, _, _, err := cfdJobFor(t, base(c.settings), payload); err == nil {
+			t.Errorf("%s: taken", name)
+		}
+	}
+}

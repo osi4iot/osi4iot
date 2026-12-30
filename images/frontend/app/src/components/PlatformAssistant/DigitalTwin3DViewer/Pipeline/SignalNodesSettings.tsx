@@ -2411,6 +2411,7 @@ export const FemRunnerSettingsEditor: FC<{
     const terrainJob = flood || wind;
     const geoJob = terrainJob || cfd;
     const cfdSource = settings.cfdSource ?? "osm";
+    const cfdLes = cfd && settings.cfdMethod === "les";
     return (
         <>
             <FormGroup>
@@ -2736,13 +2737,43 @@ export const FemRunnerSettingsEditor: FC<{
                         fallback={3000000}
                         onChange={(v) => onChange("cfdMaxCells", Math.round(v))}
                     />
-                    <NumberField
-                        label="Iterations"
-                        hint="the most of simpleFoam; it stops before when it converges"
-                        value={settings.cfdIterations}
-                        fallback={1500}
-                        onChange={(v) => onChange("cfdIterations", Math.round(v))}
-                    />
+                    <FormGroup>
+                        <Label>
+                            Method <Hint>(payload.cfd.method: steady or les)</Hint>
+                        </Label>
+                        <Select
+                            aria-label="Method"
+                            value={settings.cfdMethod ?? "steady"}
+                            onChange={(e: { target: { value: string } }) => onChange("cfdMethod", e.target.value)}
+                        >
+                            <option value="steady">Steady (RANS): minutes for each direction</option>
+                            <option value="les">Transient (LES): some hours, a better mean wind behind the buildings</option>
+                        </Select>
+                    </FormGroup>
+                    {cfdLes ? (
+                        <>
+                            <Note>
+                                About an hour or more of 8 CPUs for each direction, one after another: 12 directions are 8 to 12 hours. If it is
+                                interrupted, the directions already calculated are kept. Over a flat ground and without the pressures on the
+                                buildings. The gusts near the ground are not validated, nor the comfort that takes them.
+                            </Note>
+                            <PathField
+                                label="Turbulence of the wind that arrives"
+                                hint="if it was measured: its rms along the wind, across it and vertical, by the mean speed at 10 m; empty: that of the roughness of the ground around"
+                                value={settings.cfdInletTurbulence}
+                                placeholder="0.2, 0.15, 0.12"
+                                onChange={(v) => onChange("cfdInletTurbulence", v)}
+                            />
+                        </>
+                    ) : (
+                        <NumberField
+                            label="Iterations"
+                            hint="the most of simpleFoam; it stops before when it converges"
+                            value={settings.cfdIterations}
+                            fallback={1500}
+                            onChange={(v) => onChange("cfdIterations", Math.round(v))}
+                        />
+                    )}
                     <PathField
                         label="Geo set of the wind"
                         hint="the name of the results in the slide: a vector wind_<h>m for each height"

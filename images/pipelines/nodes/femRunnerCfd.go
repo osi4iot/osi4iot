@@ -22,7 +22,10 @@ package nodes
 // direction}] (m/s at 10 m, the direction it comes from in degrees).
 //
 // payload.cfd, all optional: {times, probes: [{name, lon, lat}], buildings, hours, directions, heights, roughness,
-// groundRoughness, cellSize, set, comfort}
+// groundRoughness, cellSize, set, comfort, method, inletTurbulence}
+//
+// The method is steady (RANS) or les: transient, some hours for each direction, over a flat ground and without pressures
+// (docs/cfd_viento.md §19).
 //
 // payload.cfd.comfort (true, or {criteria, years, roughness, set}) asks for the comfort of the pedestrians instead of
 // the winds of a forecast (femRunnerCfdComfort.go): the same cases with the wind climate of the centre (ERA5 through
@@ -63,6 +66,10 @@ const (
 	cfdSourceGeojson = "geojson"
 	cfdSourceOsm     = "osm"
 	cfdSourceScene   = "scene"
+
+	// how the cases are calculated: steady (RANS, minutes), or transient (LES, some hours for each direction)
+	cfdMethodSteady = "steady"
+	cfdMethodLES    = "les"
 )
 
 type cfdConfig struct {
@@ -88,6 +95,10 @@ type cfdConfig struct {
 	CellSize        float64 // the cells on the buildings (m)
 	MaxCells        int     // of a case
 	Iterations      int
+	Method          string // cfdMethodSteady or cfdMethodLES
+	// transient: the measured turbulence of the wind that arrives, its rms along, across and vertical by the mean speed at
+	// 10 m (none: that of a neutral boundary layer over the roughness)
+	InletTurbulence []float64
 	Set             string
 	Hours           float64 // of a forecast, those from the hour before now
 	// the comfort of the pedestrians: the criteria (lawson, nen8100), the years of ERA5, the roughness length of the
@@ -122,6 +133,7 @@ func parseCfdConfig(settings map[string]any) (cfdConfig, error) {
 		CellSize:        settingNumber(settings, "cfdCellSize", 1),
 		MaxCells:        int(settingNumber(settings, "cfdMaxCells", 3_000_000)),
 		Iterations:      int(settingNumber(settings, "cfdIterations", 1500)),
+		Method:          settingString(settings, "cfdMethod", cfdMethodSteady),
 		Set:             settingString(settings, "cfdSet", "cfd_wind"),
 		Hours:           settingNumber(settings, "cfdHours", 48),
 
@@ -140,6 +152,15 @@ func parseCfdConfig(settings map[string]any) (cfdConfig, error) {
 		return c, err
 	}
 	c.Heights = heights
+	if text := strings.TrimSpace(settingString(settings, "cfdInletTurbulence", "")); text != "" && c.Method == cfdMethodLES {
+		for _, part := range strings.Split(text, ",") {
+			x, err := strconv.ParseFloat(strings.TrimSpace(part), 64)
+			if err != nil {
+				return c, errCfdTurbulence
+			}
+			c.InletTurbulence = append(c.InletTurbulence, x)
+		}
+	}
 	if c.Scenes, err = parseCfdScenes(settings["cfdScenes"]); err != nil {
 		return c, err
 	}
@@ -149,8 +170,20 @@ func parseCfdConfig(settings map[string]any) (cfdConfig, error) {
 	return c, c.check()
 }
 
+var errCfdTurbulence = errors.New("the turbulence of the wind that arrives is three numbers over 0 and up to 1: its rms along the wind, across it and vertical, by the mean speed at 10 m (0.2, 0.15, 0.12)")
+
 func (c cfdConfig) check() error {
 	switch {
+	case c.Method != cfdMethodSteady && c.Method != cfdMethodLES:
+		return fmt.Errorf("the method is %q or %q (transient, some hours for each direction)", cfdMethodSteady, cfdMethodLES)
+	case len(c.InletTurbulence) > 0 && c.Method != cfdMethodLES:
+		return errors.New("the turbulence of the wind that arrives (inletTurbulence) is of the method les")
+	case len(c.InletTurbulence) != 0 && (len(c.InletTurbulence) != 3 || slices.ContainsFunc(c.InletTurbulence, func(x float64) bool { return !(x > 0 && x <= 1) })):
+		return errCfdTurbulence
+	case c.Method == cfdMethodLES && c.TerrainSet != "":
+		return errors.New("the method les is over a flat ground: leave the terrain empty, or take the steady one")
+	case c.Method == cfdMethodLES && len(c.LoadBuildings) > 0:
+		return errors.New("the method les keeps no pressures on the buildings: leave them empty, or take the steady one")
 	case c.Source != cfdSourceGeojson && c.Source != cfdSourceOsm && c.Source != cfdSourceScene:
 		return fmt.Errorf("the buildings come from %q, %q or %q", cfdSourceGeojson, cfdSourceOsm, cfdSourceScene)
 	case !(c.OsmRadius >= 20 && c.OsmRadius <= 2000):
@@ -275,7 +308,7 @@ func readCfdRequest(c cfdConfig, payload map[string]any, now time.Time) (*cfdReq
 		req = m
 	}
 	known := []string{"times", "probes", "buildings", "hours", "directions", "heights", "roughness", "groundRoughness", "cellSize",
-		"set", "comfort"}
+		"set", "comfort", "method", "inletTurbulence"}
 	for k := range req {
 		if !slices.Contains(known, k) {
 			return nil, fmt.Errorf("payload.cfd.%s is not known: %s", k, strings.Join(known, ", "))
@@ -304,6 +337,29 @@ func readCfdRequest(c cfdConfig, payload map[string]any, now time.Time) (*cfdReq
 			return nil, errors.New("payload.cfd.set is a text")
 		}
 		c.Set = s
+	}
+	if v, ok := req["method"]; ok {
+		s, ok := v.(string)
+		if !ok {
+			return nil, errors.New("payload.cfd.method is a text: steady or les")
+		}
+		if c.Method = s; s != cfdMethodLES {
+			c.InletTurbulence = nil // that of the settings
+		}
+	}
+	if v, ok := req["inletTurbulence"]; ok {
+		list, ok := v.([]any)
+		if !ok || len(list) != 3 {
+			return nil, fmt.Errorf("payload.cfd.inletTurbulence: %w", errCfdTurbulence)
+		}
+		c.InletTurbulence = nil
+		for _, x := range list {
+			n, ok := number(x)
+			if !ok {
+				return nil, fmt.Errorf("payload.cfd.inletTurbulence: %w", errCfdTurbulence)
+			}
+			c.InletTurbulence = append(c.InletTurbulence, n)
+		}
 	}
 	comfort := false
 	switch v := req["comfort"].(type) {
@@ -824,7 +880,13 @@ func (r *cfdRequest) cfdJob() (model, geoSet map[string]any, warnings []string, 
 	if len(surfaces) > 0 {
 		cases["surfaces"] = surfaces
 	}
-	if len(pressures) > 0 {
+	if c.Method == cfdMethodLES {
+		cases["method"] = cfdMethodLES
+		if len(c.InletTurbulence) > 0 {
+			cases["inletTurbulence"] = c.InletTurbulence
+		}
+		warnings = append(warnings, fmt.Sprintf("the transient method takes about an hour or more of 8 CPUs for each of the %d directions, the first time", c.Directions))
+	} else if len(pressures) > 0 {
 		cases["pressures"] = map[string]any{"buildings": pressures, "crs": crs}
 	}
 	var start time.Time

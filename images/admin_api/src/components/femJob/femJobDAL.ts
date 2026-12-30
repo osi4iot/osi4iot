@@ -98,6 +98,7 @@ export interface IFemJobRow {
 	byEditor: boolean;
 	streamSeq: number | null;
 	maxSeconds: number;
+	method: string; // of a cfd_wind: "" steady, "les" transient (hours a direction)
 	cpuSeconds: number;
 	wallSeconds: number;
 	peakMemoryMb: number;
@@ -123,7 +124,7 @@ export interface IFemJobRow {
 
 const JOB_COLUMNS = `id, org_id AS "orgId", group_id AS "groupId", digital_twin_id AS "digitalTwinId", asset_id AS "assetId",
 	kind, state, attempt, source, node_uid AS "nodeUid", user_name AS "userName", pool, slide, fem, by_editor AS "byEditor",
-	stream_seq AS "streamSeq", max_seconds AS "maxSeconds", cpu_seconds AS "cpuSeconds", wall_seconds AS "wallSeconds",
+	stream_seq AS "streamSeq", method, max_seconds AS "maxSeconds", cpu_seconds AS "cpuSeconds", wall_seconds AS "wallSeconds",
 	peak_memory_mb AS "peakMemoryMb", replica, log, error, warnings, files, set_name AS "setName",
 	result_bytes AS "resultBytes", saved_to_slide AS "savedToSlide", save_error AS "saveError",
 	cancel_requested AS "cancelRequested", dispatch, points_done AS "pointsDone", points_total AS "pointsTotal",
@@ -181,6 +182,7 @@ export interface INewFemJob {
 	fem: string;
 	byEditor: boolean;
 	maxSeconds: number;
+	method: string; // of a cfd_wind: "" steady, "les" transient (hours a direction)
 }
 
 // why a job is refused (the quota of the month, too many waiting), or the pool where it waits
@@ -229,7 +231,7 @@ export const admitFemJob = async (job: INewFemJob): Promise<FemJobAdmission> => 
 		const jobPool = typeof s.fem_pool === "string" && s.fem_pool !== "" ? s.fem_pool : "shared";
 		await client.query(
 			`INSERT INTO platform.fem_job (id, org_id, group_id, digital_twin_id, asset_id, kind, source, node_uid, user_name,
-			pool, slide, fem, by_editor, max_seconds, dispatch) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, 'input')`,
+			pool, slide, fem, by_editor, max_seconds, method, dispatch) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, 'input')`,
 			[
 				job.id,
 				job.orgId,
@@ -245,6 +247,7 @@ export const admitFemJob = async (job: INewFemJob): Promise<FemJobAdmission> => 
 				job.fem,
 				job.byEditor,
 				job.maxSeconds,
+				job.method,
 			]
 		);
 		await client.query("COMMIT");

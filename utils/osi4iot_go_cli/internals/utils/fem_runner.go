@@ -18,6 +18,8 @@ const (
 	DefaultFemRunnerMaxSeconds = 3600
 	// and one cfd_wind, the wind around buildings with OpenFOAM (docs/cfd_viento.md)
 	DefaultFemCfdMaxSeconds = 14400
+	// and one with its transient method (les), hours for each direction
+	DefaultFemLesMaxSeconds = 86400
 )
 
 // DefaultFemRunnerServiceData: one replica of 4 CPUs and 8 GB
@@ -65,6 +67,37 @@ func FemCfdMaxSeconds(pi osi_types.PlatformInfo) int {
 		return pi.FemCfdMaxSeconds
 	}
 	return DefaultFemCfdMaxSeconds
+}
+
+// FemLesMaxSeconds is the longest one with the transient method may take.
+func FemLesMaxSeconds(pi osi_types.PlatformInfo) int {
+	if pi.FemLesMaxSeconds > 0 {
+		return pi.FemLesMaxSeconds
+	}
+	return DefaultFemLesMaxSeconds
+}
+
+// FemRunnerTimes are the longest jobs of the shared pool asked in the CLI, in seconds (0: as they are): any job, a wind
+// around buildings and one with its transient method
+type FemRunnerTimes struct{ Job, Cfd, Les int }
+
+// Set writes down those asked.
+func (t FemRunnerTimes) Set(pi *osi_types.PlatformInfo) {
+	if t.Job > 0 {
+		pi.FemRunnerMaxSeconds = t.Job
+	}
+	if t.Cfd > 0 {
+		pi.FemCfdMaxSeconds = t.Cfd
+	}
+	if t.Les > 0 {
+		pi.FemLesMaxSeconds = t.Les
+	}
+}
+
+// Changes says whether any of those asked is not the one there is.
+func (t FemRunnerTimes) Changes(pi osi_types.PlatformInfo) bool {
+	return (t.Job > 0 && t.Job != FemRunnerMaxSeconds(pi)) || (t.Cfd > 0 && t.Cfd != FemCfdMaxSeconds(pi)) ||
+		(t.Les > 0 && t.Les != FemLesMaxSeconds(pi))
 }
 
 // Exclusive pools (docs/fem_runner.md, 6.4): the service fem_runner_<name> of each one, with the image of fem_runner.

@@ -839,6 +839,8 @@ workers.
   --max-seconds N  the longest a job may take (3600 by default); with on, it
                    replaces the configuration of a running service
   --max-seconds-cfd N  the longest a wind around buildings may take (14400 by default)
+  --max-seconds-les N  and one with the transient method (LES), some hours for each
+                   direction (86400 by default)
 
 Without an argument it shows whether it is on. With the platform stopped the
 choice is stored and used by the next 'osi4iot run'.
@@ -852,8 +854,10 @@ Examples:
 	ValidArgs: []string{"on", "off"},
 	Run: func(cmd *cobra.Command, args []string) {
 		pd := data.GetData()
-		maxSeconds, _ := cmd.Flags().GetInt("max-seconds")
-		maxSecondsCfd, _ := cmd.Flags().GetInt("max-seconds-cfd")
+		var times utils.FemRunnerTimes
+		times.Job, _ = cmd.Flags().GetInt("max-seconds")
+		times.Cfd, _ = cmd.Flags().GetInt("max-seconds-cfd")
+		times.Les, _ = cmd.Flags().GetInt("max-seconds-les")
 		if len(args) == 0 {
 			state := "off"
 			if pd.PlatformInfo.FemRunnerEnabled {
@@ -862,25 +866,24 @@ Examples:
 			fmt.Printf("fem_runner: %s\n", state)
 			if pd.PlatformInfo.FemRunnerEnabled {
 				fmt.Printf("Image: %s\n", utils.GetServiceImage(pd, utils.FemRunnerServiceName, utils.DefaultFemRunnerImage))
-				fmt.Printf("Longest job: %d s; a wind around buildings, %d s\n", utils.FemRunnerMaxSeconds(pd.PlatformInfo),
-					utils.FemCfdMaxSeconds(pd.PlatformInfo))
+				fmt.Printf("Longest job: %d s; a wind around buildings, %d s; with the transient method, %d s\n", utils.FemRunnerMaxSeconds(pd.PlatformInfo),
+					utils.FemCfdMaxSeconds(pd.PlatformInfo), utils.FemLesMaxSeconds(pd.PlatformInfo))
 			}
 			return
 		}
 		if args[0] != "on" && args[0] != "off" {
 			exitWithError(fmt.Sprintf("Unknown option '%s': use on or off", args[0]))
 		}
-		if min(maxSeconds, maxSecondsCfd) < 0 || max(maxSeconds, maxSecondsCfd) > 30*24*3600 {
-			exitWithError("--max-seconds and --max-seconds-cfd must be from 1 to 2592000 (30 days)")
+		if min(times.Job, times.Cfd, times.Les) < 0 || max(times.Job, times.Cfd, times.Les) > 30*24*3600 {
+			exitWithError("--max-seconds, --max-seconds-cfd and --max-seconds-les must be from 1 to 2592000 (30 days)")
 		}
 		on := args[0] == "on"
-		if on == pd.PlatformInfo.FemRunnerEnabled && (!on || ((maxSeconds == 0 || maxSeconds == utils.FemRunnerMaxSeconds(pd.PlatformInfo)) &&
-			(maxSecondsCfd == 0 || maxSecondsCfd == utils.FemCfdMaxSeconds(pd.PlatformInfo)))) {
+		if on == pd.PlatformInfo.FemRunnerEnabled && (!on || !times.Changes(pd.PlatformInfo)) {
 			fmt.Printf("fem_runner is already %s\n", args[0])
 			return
 		}
 		dc, _ := docker.GetManagerDC() // nil with the platform stopped: only the state is updated
-		applied, err := docker.SetFemRunnerService(pd, dc, on, maxSeconds, maxSecondsCfd)
+		applied, err := docker.SetFemRunnerService(pd, dc, on, times)
 		if err != nil {
 			exitWithError(fmt.Sprintf("Error turning fem_runner %s: %v", args[0], err))
 		}
@@ -1266,6 +1269,7 @@ func init() {
 	cmdService.AddCommand(subCmdServiceFemPool)
 	subCmdServiceFemRunner.Flags().Int("max-seconds", 0, "the longest a job may take, in seconds (3600 by default)")
 	subCmdServiceFemRunner.Flags().Int("max-seconds-cfd", 0, "the longest a wind around buildings may take, in seconds (14400 by default)")
+	subCmdServiceFemRunner.Flags().Int("max-seconds-les", 0, "the longest one with the transient method may take, in seconds (86400 by default)")
 	rootCmd.AddCommand(cmdService)
 
 	cmdCerts.AddCommand(subCmdCertsCheck)

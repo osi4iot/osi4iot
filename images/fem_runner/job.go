@@ -32,6 +32,8 @@ type JobMessage struct {
 		MaxMemoryMB int `json:"maxMemoryMB,omitempty"` // 0: that of the replica; never more
 	} `json:"limits"`
 	SubmittedAt string `json:"submittedAt,omitempty"`
+	// cfd_wind: "" steady, or "les", which may take longer
+	Method string `json:"method,omitempty"`
 	// cfd_wind: the folder of the cases already calculated of its digital twin (…/cfd_cache/), under which those of the
 	// job are at <key>/ (cfd.go)
 	Cache string `json:"cache,omitempty"`
@@ -127,6 +129,9 @@ func (j *JobMessage) check() error {
 	dir, name := path.Split(j.Input)
 	if dir != strings.TrimSuffix(j.Output, "out/") || !inputNames[name] {
 		return fmt.Errorf("input %q is not the input of the job", j.Input)
+	}
+	if j.Method != "" && (j.Kind != cfdKind || j.Method != lesMethod) {
+		return fmt.Errorf("the method %q is not of a job %s", j.Method, j.Kind)
 	}
 	if j.Limits.MaxSeconds < 0 || j.Limits.MaxMemoryMB < 0 {
 		return errors.New("the limits cannot be negative")
@@ -235,7 +240,7 @@ func (r *Runner) Run(ctx context.Context) error {
 	}()
 	defer func() { <-announced }()
 	r.log.Info("Waiting for FEM jobs", "pool", r.cfg.poolLabel(), "subject", r.cfg.poolSubject(),
-		"maxSeconds", r.cfg.MaxSeconds, "maxSecondsCfd", r.cfg.MaxSecondsCFD, "maxMemoryMB", r.cfg.MaxMemoryMB)
+		"maxSeconds", r.cfg.MaxSeconds, "maxSecondsCfd", r.cfg.MaxSecondsCFD, "maxSecondsLes", r.cfg.MaxSecondsLES, "maxMemoryMB", r.cfg.MaxMemoryMB)
 	for ctx.Err() == nil {
 		batch, err := cons.Fetch(1, jetstream.FetchMaxWait(r.cfg.Timing.Fetch))
 		if err != nil {
@@ -304,7 +309,7 @@ func (r *Runner) handle(ctx context.Context, msg jetstream.Msg) {
 
 	jobCtx, cancel := context.WithCancelCause(context.Background())
 	defer cancel(nil)
-	maxSeconds := r.cfg.maxSecondsOf(job.Kind)
+	maxSeconds := r.cfg.maxSecondsOf(job.Kind, job.Method)
 	if s := job.Limits.MaxSeconds; s > 0 && s < maxSeconds {
 		maxSeconds = s
 	}

@@ -14,21 +14,17 @@ import (
 	"github.com/osi4iot/osi4iot/utils/osi4iot/internals/utils"
 )
 
-// SetFemRunnerService turns fem_runner on or off ('osi4iot service fem_runner on|off'), and sets the longest a job may
-// take (maxSeconds > 0) and one cfd_wind (maxSecondsCfd > 0). With the platform running (dc and the auth_callout service) it is done at once: on, auth_callout
+// SetFemRunnerService turns fem_runner on or off ('osi4iot service fem_runner on|off'), and sets the longest the
+// jobs may take (times). With the platform running (dc and the auth_callout service) it is done at once: on, auth_callout
 // learns the NKey of fem_runner and the service is created, or its configuration replaced when it already runs; off, the
 // service is removed (the jobs still queued wait for it in FEM_JOBS, admin_api refuses no job meanwhile, and they expire
 // after 7 days). With the platform stopped only the state is changed, and the next 'osi4iot run' deploys it so.
 // applied: it was done on the swarm.
-func SetFemRunnerService(pd *pt.PlatformData, dc *pt.DockerClient, on bool, maxSeconds, maxSecondsCfd int) (applied bool, err error) {
-	previous, previousMax, previousCfd := pd.PlatformInfo.FemRunnerEnabled, pd.PlatformInfo.FemRunnerMaxSeconds, pd.PlatformInfo.FemCfdMaxSeconds
-	pd.PlatformInfo.FemRunnerEnabled = on
-	if maxSeconds > 0 {
-		pd.PlatformInfo.FemRunnerMaxSeconds = maxSeconds
-	}
-	if maxSecondsCfd > 0 {
-		pd.PlatformInfo.FemCfdMaxSeconds = maxSecondsCfd
-	}
+func SetFemRunnerService(pd *pt.PlatformData, dc *pt.DockerClient, on bool, times utils.FemRunnerTimes) (applied bool, err error) {
+	pi := &pd.PlatformInfo
+	previous, previousTimes := pi.FemRunnerEnabled, utils.FemRunnerTimes{Job: pi.FemRunnerMaxSeconds, Cfd: pi.FemCfdMaxSeconds, Les: pi.FemLesMaxSeconds}
+	pi.FemRunnerEnabled = on
+	times.Set(pi)
 	if on {
 		// the NKey is written down before any secret is built from it
 		if changed, err := utils.EnsureFemRunner(pd); err != nil {
@@ -51,8 +47,8 @@ func SetFemRunnerService(pd *pt.PlatformData, dc *pt.DockerClient, on bool, maxS
 			err = femRunnerOff(pd, dc)
 		}
 		if err != nil {
-			pd.PlatformInfo.FemRunnerEnabled, pd.PlatformInfo.FemRunnerMaxSeconds = previous, previousMax
-			pd.PlatformInfo.FemCfdMaxSeconds = previousCfd
+			pi.FemRunnerEnabled = previous
+			pi.FemRunnerMaxSeconds, pi.FemCfdMaxSeconds, pi.FemLesMaxSeconds = previousTimes.Job, previousTimes.Cfd, previousTimes.Les
 			return false, err
 		}
 		applied = true

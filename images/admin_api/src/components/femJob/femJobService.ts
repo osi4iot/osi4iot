@@ -62,6 +62,8 @@ export const GEO_JOB_KINDS: Partial<Record<FemJobKind, "flood" | "wind" | "cfd">
 	wind: "wind",
 	cfd_wind: "cfd",
 };
+// the methods of a cfd_wind besides the steady one (fem_go_lib, package cfd): les, transient, hours for each direction
+export const CFD_METHODS = ["les"];
 export const isGeoJob = (kind: FemJobKind): boolean => GEO_JOB_KINDS[kind] !== undefined;
 
 export interface IFemJobRequest {
@@ -131,6 +133,8 @@ export const readFemJobRequest = (body: unknown, trusted: boolean, userName: str
 			return "A wind around buildings needs cfd (its cases: the buildings, the grid, the directions and heights; and the winds of its times) and geo (the name, grid and start of its geo set)";
 		if (["model", "study", "points", "cases", "viewer", "fem", "flood", "wind"].some((k) => body[k] !== undefined))
 			return "A wind around buildings has only cfd and geo: its results are a geo set, not a FEM model";
+		if (body.cfd.cases.method !== undefined && !CFD_METHODS.includes(body.cfd.cases.method as string))
+			return `cfd.cases.method is the method of the wind around buildings: none (steady) or ${CFD_METHODS.join(", ")} (transient)`;
 		if (typeof body.geo.name !== "string" || !FLOOD_SET_NAME.test(body.geo.name))
 			return "geo.name is the name of the geo set of the wind: letters, digits, _ and -, at most 36";
 	} else if (kind === "wind") {
@@ -257,6 +261,7 @@ export const femJobMessage = (job: IFemJobRow, groupUid: string, folder: string)
 	input: `${folder}/input.json.zst`,
 	output: `${folder}/out/`,
 	limits: { maxSeconds: job.maxSeconds },
+	method: job.method || undefined, // les: the replicas give it longer
 	submittedAt: new Date(job.createdAt).toISOString(),
 	cache: job.kind === "cfd_wind" ? cfdCacheFolder(job.orgId, job.groupId, job.digitalTwinId) : undefined,
 });
@@ -327,6 +332,7 @@ export const submitFemJob = async (request: IFemJobRequest, target: IFemJobTarge
 		fem: request.fem,
 		byEditor: request.byEditor,
 		maxSeconds: request.maxSeconds,
+		method: ((request.cfd?.cases as Record<string, unknown> | undefined)?.method as string) ?? "",
 	};
 	if (request.kind === "cfd_wind" && !target.cfdEnabled) throw new FemJobRefused(NO_CFD, 403);
 	if (!(await femRunnerDeployed())) throw new FemJobRefused(NOT_DEPLOYED, 503);

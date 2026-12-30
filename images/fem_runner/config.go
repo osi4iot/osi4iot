@@ -23,6 +23,7 @@ type Config struct {
 	Pool              string       `yaml:"pool"`          // "": the shared pool; otherwise an exclusive one
 	MaxSeconds        int          `yaml:"maxSeconds"`    // the longest a job may take: 3600 shared, 86400 exclusive by default
 	MaxSecondsCFD     int          `yaml:"maxSecondsCfd"` // the longest a job cfd_wind may take: 14400 shared, maxSeconds in an exclusive pool by default
+	MaxSecondsLES     int          `yaml:"maxSecondsLes"` // and one with its transient method: 86400 shared, maxSeconds in an exclusive pool by default
 	MaxMemoryMB       int          `yaml:"maxMemoryMB"`   // what the matrices of a job may take; 0: 80 % of the container's memory
 	WorkDir           string       `yaml:"workDir"`       // where the jobs are calculated: temporary, the results go to S3
 	Femgo             string       `yaml:"femgo"`         // the femgo built with MUMPS
@@ -72,8 +73,11 @@ const (
 	defaultSharedMaxSeconds    = 3600
 	defaultExclusiveMaxSeconds = 86400
 	defaultCFDMaxSeconds       = 14400
-	// the wind around buildings, with OpenFOAM (cfd.go)
-	cfdKind = "cfd_wind"
+	defaultLESMaxSeconds       = 86400
+	// the wind around buildings, with OpenFOAM (cfd.go), and its transient method (package cfd of fem_go_lib): hours for
+	// each direction
+	cfdKind   = "cfd_wind"
+	lesMethod = "les"
 )
 
 func loadConfig(path string) (*Config, error) {
@@ -116,6 +120,12 @@ func (c *Config) complete() error {
 		c.MaxSecondsCFD = defaultCFDMaxSeconds
 		if c.Pool != "" {
 			c.MaxSecondsCFD = c.MaxSeconds
+		}
+	}
+	if c.MaxSecondsLES <= 0 {
+		c.MaxSecondsLES = defaultLESMaxSeconds
+		if c.Pool != "" {
+			c.MaxSecondsLES = c.MaxSeconds
 		}
 	}
 	c.MemoryMB = replicaMemoryMB()
@@ -195,9 +205,12 @@ const (
 	consumerMaxRetry = maxStudyAttempts + 1
 )
 
-// maxSecondsOf is the longest a job of a kind may take.
-func (c *Config) maxSecondsOf(kind string) int {
-	if kind == cfdKind {
+// maxSecondsOf is the longest a job of a kind (and method, for a cfd_wind) may take.
+func (c *Config) maxSecondsOf(kind, method string) int {
+	switch {
+	case kind == cfdKind && method == lesMethod:
+		return c.MaxSecondsLES
+	case kind == cfdKind:
 		return c.MaxSecondsCFD
 	}
 	return c.MaxSeconds

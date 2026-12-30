@@ -206,7 +206,7 @@ pool con dos réplicas o más nunca les da la última.
 
 ### 6.5 Duración máxima
 
-- `maxSeconds` del pool: 3600 en el compartido y 86 400 en los exclusivos por defecto; un `cfd_wind` del compartido, 14 400. Se configuran en la CLI, con
+- `maxSeconds` del pool: 3600 en el compartido y 86 400 en los exclusivos por defecto; un `cfd_wind` del compartido, 14 400, y 86 400 si su método es `les` (`method` en el mensaje del trabajo). Se configuran en la CLI, con
   la posibilidad de un valor por cuenta.
 - Al llegar al límite, el runner para el proceso hijo. Lo calculado hasta entonces queda en S3 (en un estudio, los puntos
   terminados) y el trabajo acaba con `timeout`.

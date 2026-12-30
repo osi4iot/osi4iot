@@ -612,6 +612,7 @@ CREATE TABLE platform.fem_job (
 	by_editor        boolean      NOT NULL DEFAULT false,
 	stream_seq       bigint,
 	max_seconds      integer      NOT NULL DEFAULT 0,
+	method           varchar(16)  NOT NULL DEFAULT '',
 	attempt_cpu      jsonb        NOT NULL DEFAULT '{}'::jsonb,
 	cpu_seconds      float8       NOT NULL DEFAULT 0,
 	wall_seconds     float8       NOT NULL DEFAULT 0,

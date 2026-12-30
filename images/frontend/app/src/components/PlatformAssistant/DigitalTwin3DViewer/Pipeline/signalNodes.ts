@@ -697,6 +697,10 @@ export interface FemRunnerSettings {
     cfdCellSize?: number;
     cfdMaxCells?: number;
     cfdIterations?: number;
+    // steady (RANS), or les: transient, some hours for each direction, with the turbulence of the wind that arrives, its
+    // rms along, across and vertical by the mean speed at 10 m ("0.2, 0.15, 0.12"; empty: that of the roughness)
+    cfdMethod?: "steady" | "les";
+    cfdInletTurbulence?: string;
     cfdSet?: string;
     cfdHours?: number;
     // the comfort of the pedestrians (payload.cfd.comfort; femRunnerCfdComfort.go): the criteria, the years of ERA5,
@@ -900,6 +904,16 @@ const cfdWindProblems = (s: FemRunnerSettings, fem: string): string[] => {
     if (!(size >= 0.1 && size <= 50)) problems.push("The cells on the buildings are from 0.1 to 50 m.");
     const maxCells = s.cfdMaxCells ?? 3_000_000;
     if (!(Number.isInteger(maxCells) && maxCells >= 10_000 && maxCells <= 10_000_000)) problems.push("A case has from 10 000 to 10 million cells.");
+    const method = s.cfdMethod ?? "steady";
+    if (!["steady", "les"].includes(method)) problems.push("The method is steady or les.");
+    if (method === "les") {
+        if (terrainSet !== "") problems.push("The transient method is over a flat ground: leave the terrain empty, or take the steady one.");
+        if (loadBuildings.length > 0) problems.push("The transient method keeps no pressures: leave their buildings empty, or take the steady one.");
+        const turbulence = (s.cfdInletTurbulence ?? "").trim();
+        const rms = turbulence.split(",").map((x) => (x.trim() === "" ? NaN : Number(x)));
+        if (turbulence !== "" && !(rms.length === 3 && rms.every((x) => x > 0 && x <= 1)))
+            problems.push("The turbulence of the wind that arrives is three numbers over 0 and up to 1 (0.2, 0.15, 0.12).");
+    }
     const iterations = s.cfdIterations ?? 1500;
     if (!(Number.isInteger(iterations) && iterations >= 10 && iterations <= 20_000)) problems.push("From 10 to 20 000 iterations.");
     if (!/^[A-Za-z0-9_-]{1,36}$/.test(s.cfdSet ?? "cfd_wind")) problems.push("The name of the geo set of the wind has letters, digits, _ and - (36 at most).");
@@ -1626,6 +1640,8 @@ export const SIGNAL_DEFAULT_SETTINGS: Record<SignalNodeType, Record<string, unkn
         cfdCellSize: 1,
         cfdMaxCells: 3000000,
         cfdIterations: 1500,
+        cfdMethod: "steady",
+        cfdInletTurbulence: "",
         cfdSet: "cfd_wind",
         cfdHours: 48,
         cfdComfortCriteria: "lawson",

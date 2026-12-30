@@ -609,6 +609,28 @@ una vez. La librería que usa pipelines no cambia.
 - **CLI**: se quita `osi4iot service fem_cfd`; `osi4iot service fem_runner on --max-seconds-cfd N`. Por defecto la réplica
   sigue teniendo 4 CPU y 8 GB; para el viento conviene `osi4iot service resources fem_runner=8CPU-16384Mb`.
 - **mpirun en la imagen** (para el método `les`, §14): funciona con 4 y 8 procesos, como el usuario `femrunner` y con los
-  64 MB de `/dev/shm` por defecto, y cancelar no deja procesos. Antes de ofrecerlo hay que cambiar dos cosas en
+  64 MB de `/dev/shm` por defecto, y cancelar no deja procesos. Para ofrecerlo (§19) se han cambiado dos cosas en
   fem_go_lib: `--bind-to none --oversubscribe` (sin ello dos réplicas de una máquina se atan a los mismos núcleos y van a la
   mitad, y falla con más procesos que núcleos físicos) y que `femgo` no cuente la memoria de un caso entero por proceso.
+
+## 19. El método transitorio (LES) en el nodo (2026-12-30, sin probar en una plataforma)
+
+El nodo FEM Runner de tipo `cfd_wind` tiene **Method**: *Steady (RANS)*, el de siempre y por defecto, o *Transient
+(LES)*, el de los ensayos del §14. En los mensajes, `payload.cfd.method` (`steady` o `les`) manda sobre el nodo.
+
+- **Turbulencia del viento que llega** (`cfdInletTurbulence`, `payload.cfd.inletTurbulence`): tres números, las rms a lo
+  largo del viento, de lado y en vertical, entre la velocidad media a 10 m. Vacía, la de la rugosidad del terreno. Solo
+  con `les`.
+- **Lo que no hace**: ni relieve ni presiones en las fachadas. Si el nodo pide un terreno o nombra edificios para las
+  presiones, da un error que lo dice; el edificio del centro, que el método estacionario muestrea sin pedirlo, no se pide.
+- **Duración**: 40–60 min por dirección con 8 CPU en los grupos pequeños del AIJ (0,7–0,8 M de celdas) y más de 3 h en
+  el caso H (0,95 M). Las direcciones van de una en una, cada una con todas las CPU de la réplica. El registro del trabajo
+  dice cada décima parte de los pasos y los minutos que quedan. Las direcciones acabadas se guardan: si se interrumpe,
+  solo se repite la que estaba a medias.
+- **Límite**: `maxSecondsLes`, 86 400 s en el pool compartido (`osi4iot service fem_runner on --max-seconds-les N`); en uno
+  exclusivo, el del pool. admin_api guarda el método en `platform.fem_job.method` y lo manda en el mensaje del trabajo.
+- **Memoria**: `femgo` limitaba los procesos por la memoria de un caso entero cada uno; con `les` el caso es uno solo y los
+  procesos lo comparten, así que usa todas las CPU.
+- **Confort**: se puede pedir, con un aviso en el resultado: toma las rachas, que no están validadas cerca del suelo.
+- **Comprobado en la imagen** con un cubo de 26 000–36 000 celdas: dos trabajos a la vez con 6 CPU cada uno, 70 y 92 s. Sin
+  probar: mallas grandes en la imagen, arm64 y el recorrido entero en una plataforma.

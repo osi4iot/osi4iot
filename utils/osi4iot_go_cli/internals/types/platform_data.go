@@ -88,11 +88,12 @@ type PlatformInfo struct {
 
 	// FemRunnerEnabled: the platform runs fem_runner (the long FEM calculations of a queue, images/fem_runner,
 	// docs/fem_runner.md), set by 'osi4iot service fem_runner on|off'. FemRunnerMaxSeconds is the longest a job of its
-	// shared pool may take (0: 3600), and FemCfdMaxSeconds one cfd_wind, the wind around buildings with OpenFOAM
-	// (0: 14400). Off in state files without them.
+	// shared pool may take (0: 3600), FemCfdMaxSeconds one cfd_wind, the wind around buildings with OpenFOAM
+	// (0: 14400), and FemLesMaxSeconds one with its transient method (0: 86400). Off in state files without them.
 	FemRunnerEnabled    bool `json:"FEM_RUNNER_ENABLED,omitempty"`
 	FemRunnerMaxSeconds int  `json:"FEM_RUNNER_MAX_SECONDS,omitempty"`
 	FemCfdMaxSeconds    int  `json:"FEM_CFD_MAX_SECONDS,omitempty"`
+	FemLesMaxSeconds    int  `json:"FEM_LES_MAX_SECONDS,omitempty"`
 	// FemPools are the exclusive pools of fem_runner (docs/fem_runner.md, 6.4), each the service fem_runner_<name>,
 	// set by 'osi4iot service fem_pool'. Which organizations use one is set in admin_api (femPool).
 	FemPools []FemPool `json:"FEM_POOLS,omitempty"`

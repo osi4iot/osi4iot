@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { SignalNodeSettings } from "./SignalNodesSettings";
 import {
     SIGNAL_DEFAULT_SETTINGS,
@@ -152,6 +152,20 @@ describe("FEM Runner node", () => {
         expect(screen.getByText("Cp inside")).toBeTruthy();
     });
 
+    it("offers the transient method of the wind around buildings, with its warning and its turbulence", () => {
+        const cfd = { ...SIGNAL_DEFAULT_SETTINGS.FemRunner, kind: "cfd_wind" as const, slide: "map" };
+        const onChange = vi.fn();
+        const { rerender } = render(<SignalNodeSettings type="FemRunner" formData={cfd} onChange={onChange} topicRefs={[]} />);
+        expect(screen.getByText("Iterations")).toBeTruthy();
+        expect(screen.queryByText("Turbulence of the wind that arrives")).toBeNull();
+        fireEvent.change(screen.getByLabelText("Method"), { target: { value: "les" } });
+        expect(onChange).toHaveBeenCalled();
+        rerender(<SignalNodeSettings type="FemRunner" formData={{ ...cfd, cfdMethod: "les" }} onChange={onChange} topicRefs={[]} />);
+        expect(screen.queryByText("Iterations")).toBeNull();
+        expect(screen.getByText("Turbulence of the wind that arrives")).toBeTruthy();
+        expect(screen.getByText(/8 to 12 hours/)).toBeTruthy();
+    });
+
     it("calculates the wind around buildings with OpenFOAM", () => {
         const cfd = { ...SIGNAL_DEFAULT_SETTINGS.FemRunner, kind: "cfd_wind" as const };
         expect(femRunnerProblems(cfd)[0]).toMatch(/needs the slide/);
@@ -173,6 +187,11 @@ describe("FEM Runner node", () => {
         expect(femRunnerProblems({ ...cfd, slide: "map", cfdScenes: '[{"slide": "a", "lon": 1, "lat": 2, "x": 1}]' })[0]).toMatch(/x is not known/);
         expect(femRunnerProblems({ ...cfd, slide: "map", cfdTerrainSet: "a b" })[0]).toMatch(/terrain is the name/);
         expect(femRunnerProblems({ ...cfd, slide: "map", cfdTerrainSet: "mdt" })).toEqual([]);
+        const les = { ...cfd, slide: "map", cfdMethod: "les" as const };
+        expect(femRunnerProblems({ ...les, cfdInletTurbulence: "0.2, 0.15, 0.12" })).toEqual([]);
+        expect(femRunnerProblems({ ...les, cfdInletTurbulence: "0.2, 0.15" })[0]).toMatch(/three numbers/);
+        expect(femRunnerProblems({ ...les, cfdTerrainSet: "mdt" })[0]).toMatch(/flat ground/);
+        expect(femRunnerProblems({ ...les, cfdLoadBuildings: "Nave" })[0]).toMatch(/no pressures/);
         expect(cfdHeightsOf("1.75, 10")).toEqual([1.75, 10]);
         expect(NODE_HELP.FemRunner.params?.some((p) => p.name === "Wind around buildings")).toBe(true);
         expect(NODE_HELP.FemRunner.params?.some((p) => p.name === "Comfort of the pedestrians")).toBe(true);

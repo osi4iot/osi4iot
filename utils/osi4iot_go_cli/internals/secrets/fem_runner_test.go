@@ -27,6 +27,7 @@ func TestFemRunnerConfig(t *testing.T) {
 		NumStreamReplicas int    `yaml:"numStreamReplicas"`
 		MaxSeconds        int    `yaml:"maxSeconds"`
 		MaxSecondsCfd     int    `yaml:"maxSecondsCfd"`
+		MaxSecondsLes     int    `yaml:"maxSecondsLes"`
 		WorkDir           string `yaml:"workDir"`
 		Femgo             string `yaml:"femgo"`
 		NATS              struct {
@@ -92,13 +93,13 @@ func TestFemCfdMaxSeconds(t *testing.T) {
 	for _, c := range []struct {
 		cfd  int
 		want string
-	}{{0, "maxSeconds: 3600\nmaxSecondsCfd: 14400\n"}, {600, "maxSeconds: 3600\nmaxSecondsCfd: 600\n"}} {
+	}{{0, "maxSeconds: 3600\nmaxSecondsCfd: 14400\nmaxSecondsLes: 86400\n"}, {600, "maxSeconds: 3600\nmaxSecondsCfd: 600\nmaxSecondsLes: 86400\n"}} {
 		pd.PlatformInfo.FemCfdMaxSeconds = c.cfd
 		if text, err := FemRunnerConfig(pd, 1); err != nil || !strings.Contains(text, c.want) {
 			t.Errorf("%v %s", err, text)
 		}
 	}
-	if text, _ := FemPoolConfig(pd, 1, pt.FemPool{Name: "acme", MaxSeconds: 7200}); !strings.Contains(text, "maxSeconds: 7200\nmaxSecondsCfd: 7200\n") {
+	if text, _ := FemPoolConfig(pd, 1, pt.FemPool{Name: "acme", MaxSeconds: 7200}); !strings.Contains(text, "maxSeconds: 7200\nmaxSecondsCfd: 7200\nmaxSecondsLes: 7200\n") {
 		t.Errorf("%s", text)
 	}
 }
