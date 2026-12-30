@@ -284,7 +284,7 @@ func (n *FemRunnerNode) cfdPayload(payload map[string]any) (map[string]any, *hei
 		warnings = append(warnings, fmt.Sprintf("%d of the %d buildings have no height in their data: they are taken as %g m high", heights.Assumed, heights.Total, cfdDefaultHeight))
 	}
 	if c.ModelSlide != "" {
-		if err := n.drawCfdModel(ctx, c.ModelSlide, model, r.from, r.analysed); err != nil {
+		if heights.domain, err = n.drawCfdModel(ctx, c.ModelSlide, model, r); err != nil {
 			if r.draw {
 				return nil, nil, "", nil, err
 			}

@@ -74,6 +74,9 @@ function heightsReport(b) {
     row("🟨 yellow", "a building that only the Catastro has", "added");
     row("🟧 orange", "assumed: " + b.assumedHeight + " m", "assumed");
     if (names.length > 0) lines.splice(1, 0, "", "🟥 In red, what is analysed: " + names.join(", ") + ".");
+    const d = b.domain;
+    if (d) lines.push("", "**The domain**, for the wind from " + fmt(d.direction, 0) + "°: " + fmt(d.length, 0) + " m along the wind, " + fmt(d.width, 0) + " m across it and " +
+        fmt(d.height, 0) + " m high. The wind enters by the blue face and leaves by the orange one.");
     return lines.join("\n");
 }
 

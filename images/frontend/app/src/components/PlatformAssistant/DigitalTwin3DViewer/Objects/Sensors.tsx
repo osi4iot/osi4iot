@@ -14,6 +14,7 @@ import {
 import { changeMaterialPropRecursively } from "../../../../tools/tools";
 import { sensorDisplay } from "../../../../tools/sensorDisplay";
 import { IThreeMesh } from "../Types/threeInterfaces";
+import { useMeshLines } from "./meshLines";
 import { Measurements } from "../../../../tools/measurements";
 import SensorMarker, { SensorMarkerStatus } from "./SensorMarker";
 
@@ -146,6 +147,7 @@ interface SensorProps {
     sensorsStateString: string;
     updateSensorStateString: (state: string) => void;
     visible: boolean;
+    showMesh: boolean;
 }
 
 const sensorOnColor = new THREE.Color(0x00ff00);
@@ -163,7 +165,9 @@ const SensorBase: FC<SensorProps> = ({
     sensorsStateString,
     updateSensorStateString,
     visible,
+    showMesh,
 }) => {
+    const lines = useMeshLines(obj, showMesh);
     const camera = useThree((state) => state.camera);
     const scene = useThree((state) => state.scene);
     const markerGroupRef = useRef<THREE.Group>(null);
@@ -369,12 +373,14 @@ const SensorBase: FC<SensorProps> = ({
             >
                 <primitive object={obj} />
             </mesh>
+            {lines && <primitive object={lines} />}
             {markerElement}
         </group>
     ) : (
         <group>
             {/* Se dibuja el objeto original del glTF (conserva morph targets, esqueleto y nombre) */}
             <primitive ref={meshRef as React.MutableRefObject<IThreeMesh>} object={obj} castShadow receiveShadow />
+            {lines && <primitive object={lines} />}
             {markerElement}
         </group>
     );
@@ -391,6 +397,7 @@ const areEqual = (prevProps: SensorProps, nextProps: SensorProps) => {
         prevProps.opacity === nextProps.opacity &&
         prevProps.marker === nextProps.marker &&
         prevProps.visible === nextProps.visible &&
+        prevProps.showMesh === nextProps.showMesh &&
         prevProps.info === nextProps.info &&
         prevProps.hideOccludedMarker === nextProps.hideOccludedMarker
     );
@@ -406,6 +413,7 @@ interface SensorsProps {
     // false: the markers that other objects hide are not drawn
     showOccludedSensorMarkers?: boolean;
     hideAllSensors: boolean;
+    showAllSensorsMesh?: boolean;
     sensorsState: Record<string, SensorState>;
     sensorsVisibilityState: Record<string, ObjectVisibilityState>;
     updateSensorStateString: (objName: string, state: string) => void;
@@ -419,6 +427,7 @@ const Sensors: FC<SensorsProps> = ({
     showAllSensorsMarker,
     showOccludedSensorMarkers = true,
     hideAllSensors,
+    showAllSensorsMesh = false,
     sensorsState,
     sensorsVisibilityState,
     updateSensorStateString,
@@ -447,6 +456,7 @@ const Sensors: FC<SensorsProps> = ({
                         updateSensorStateString={(state) => updateSensorStateString(obj.node.name, state)}
                         marker={sensorsVisibilityState[obj.collectionName].showSensorMarker || showAllSensorsMarker}
                         visible={!(sensorsVisibilityState[obj.collectionName].hide || hideAllSensors)}
+                        showMesh={showAllSensorsMesh || !!sensorsVisibilityState[obj.collectionName].showMesh}
                     />
                 );
             })}

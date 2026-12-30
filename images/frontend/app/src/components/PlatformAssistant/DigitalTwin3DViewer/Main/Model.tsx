@@ -113,9 +113,11 @@ interface ModelProps {
     showAllSensorsMarker: boolean;
     showOccludedSensorMarkers?: boolean;
     hideAllSensors: boolean;
+    showAllSensorsMesh?: boolean;
     assetsOpacity: number;
     highlightAllAssets: boolean;
     hideAllAssets: boolean;
+    showAllAssetsMesh?: boolean;
     animatedObjectsOpacity: number;
     highlightAllAnimatedObjects: boolean;
     hideAllAnimatedObjects: boolean;
@@ -132,6 +134,7 @@ interface ModelProps {
     genericObjectsShowDeepObjects: boolean;
     highlightAllGenericObjects: boolean;
     hideAllGenericObjects: boolean;
+    showAllGenericObjectsMesh?: boolean;
     canvasRef: React.MutableRefObject<null>;
     selectedObjTypeRef: React.MutableRefObject<null>;
     selectedObjNameRef: React.MutableRefObject<null>;
@@ -190,9 +193,11 @@ const Model: FC<ModelProps> = ({
     showAllSensorsMarker,
     showOccludedSensorMarkers,
     hideAllSensors,
+    showAllSensorsMesh,
     assetsOpacity,
     highlightAllAssets,
     hideAllAssets,
+    showAllAssetsMesh,
     femSimulationObjectsOpacity,
     hideAllFemSimulationObjects,
     showFemLoads,
@@ -206,6 +211,7 @@ const Model: FC<ModelProps> = ({
     genericObjectsShowDeepObjects,
     highlightAllGenericObjects,
     hideAllGenericObjects,
+    showAllGenericObjectsMesh,
     canvasRef,
     selectedObjTypeRef,
     selectedObjNameRef,
@@ -385,6 +391,7 @@ const Model: FC<ModelProps> = ({
                     showAllSensorsMarker={showAllSensorsMarker}
                     showOccludedSensorMarkers={showOccludedSensorMarkers}
                     hideAllSensors={hideAllSensors}
+                    showAllSensorsMesh={showAllSensorsMesh}
                     sensorsState={sensorsState}
                     sensorsVisibilityState={sensorsVisibilityState}
                     updateSensorStateString={updateSensorStateString}
@@ -397,6 +404,7 @@ const Model: FC<ModelProps> = ({
                     assetsOpacity={assetsOpacity}
                     highlightAllAssets={highlightAllAssets}
                     hideAllAssets={hideAllAssets}
+                    showAllAssetsMesh={showAllAssetsMesh}
                     assetsState={assetsState}
                     assetsVisibilityState={assetsVisibilityState}
                 />
@@ -408,6 +416,7 @@ const Model: FC<ModelProps> = ({
                     genericObjectsShowDeepObjects={genericObjectsShowDeepObjects}
                     highlightAllGenericObjects={highlightAllGenericObjects}
                     hideAllGenericObjects={hideAllGenericObjects}
+                    showAllGenericObjectsMesh={showAllGenericObjectsMesh}
                     genericObjectsState={genericObjectsState}
                     genericObjectsVisibilityState={genericObjectsVisibilityState}
                 />

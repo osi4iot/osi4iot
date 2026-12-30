@@ -27,7 +27,7 @@ export interface IBuiltinSkill {
 const VIEWER_UI_OPTIONS_SKILL_MD = `---
 name: viewer-ui-options
 description: "Change the digital twin's 3D viewer from the chat: show, hide or highlight objects, sensor markers, FEM results, deformation, mesh, labels, legend, lights; set or start and stop the simulator; go to a slide or frame; show a panel full page (maximized) or full screen, or restore it; set the time range of the charts; play, pause or stop the FEM animation. Use it whenever the user asks to show, hide, mark, locate or highlight something, or where something is ('where are the sensors?', '¿dónde están los sensores?', 'márcalos'); to go to a slide or frame (next, previous, by title); to put a panel full page (maximize, enlarge) or full screen, or restore it; to change the period or refresh of the charts ('last 6 hours', 'ayer'); to play or pause an animation; or to start or stop the simulator: the viewer does it."
-version: "1.40"
+version: "1.41"
 tags: [viewer, output-format]
 ---
 
@@ -165,11 +165,14 @@ collections and the fields that change).
 
 | kind | all objects | per object: key → { fields } |
 |---|---|---|
-| sensors | sensorsOpacity (0-1), highlightAllSensors, showAllSensorsMarker, hideAllSensors | sensorsVisibilityState → { hide, highlight, opacity, showSensorMarker } |
-| assets | assetsOpacity, highlightAllAssets, hideAllAssets | assetsVisibilityState → { hide, highlight, opacity } |
+| sensors | sensorsOpacity (0-1), highlightAllSensors, showAllSensorsMarker, hideAllSensors, showAllSensorsMesh | sensorsVisibilityState → { hide, highlight, opacity, showSensorMarker, showMesh } |
+| assets | assetsOpacity, highlightAllAssets, hideAllAssets, showAllAssetsMesh | assetsVisibilityState → { hide, highlight, opacity, showMesh } |
 | animated objects | animatedObjectsOpacity, highlightAllAnimatedObjects, hideAllAnimatedObjects | animatedObjectsVisibilityState → { hide, highlight, opacity } |
-| generic objects | genericObjectsOpacity, genericObjectsShowDeepObjects, highlightAllGenericObjects, hideAllGenericObjects | genericObjectsVisibilityState → { hide, highlight, opacity, showDeepObjects } |
+| generic objects | genericObjectsOpacity, genericObjectsShowDeepObjects, highlightAllGenericObjects, hideAllGenericObjects, showAllGenericObjectsMesh | genericObjectsVisibilityState → { hide, highlight, opacity, showDeepObjects, showMesh } |
 | FEM simulation objects | femSimulationObjectsOpacity, highlightAllFemSimulationObjects, hideAllFemSimulationObjects | femSimulationObjectsVisibilityState → { hide, highlight, opacity, showMesh, showDeformation, femSimulationResult, showLocalAxes (shells and frames: their local axes, x red, y green, z blue, in which Shell_Mx'… and the internal forces of the bars are given), showBarSections (bars without a result: the solids of their sections instead of lines), color ("#rrggbb" without results; the tint of its material), material (its texture without results: steel, galvanized, corten, aluminium, copper, concrete, brick, stone, asphalt, timber, glulam, plywood, glass, rubber, plastic, fabric, ground; "" for that of the model), textureScale (that of the material as a POWER OF TEN: 0 for a model in metres, 3 in millimetres) } |
+
+showMesh (and the keys …Mesh of all the objects) draws the edges of the
+triangles of the 3D model over it; for a FEM object, those of its elements.
 
 Opacity goes from 0 (invisible) to 1 (opaque). To see the FEM mesh or
 labels through a solid object, lower that object's opacity (e.g. 0.4).

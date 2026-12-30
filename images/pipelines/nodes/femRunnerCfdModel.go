@@ -19,7 +19,8 @@ import (
 // leaves it as the 3D model of a slide each time it sends a job, or without sending one with payload.cfd.draw. It is
 // cfd.Cases.Shapes of the model sent: the very triangles that OpenFOAM's mesher receives, before it fits its cells to them
 // (cellSize). Each building is an object of its own, coloured and in a collection of the viewer by where
-// its height comes from; those analysed, whose pressures are for the loads, are in red in a collection of their own.
+// its height comes from; those analysed, whose pressures are for the loads, are in red in a collection of their own. Around
+// them is the domain (cfd.Cases.Domain): the box of air of one direction, that of the strongest wind of the message.
 
 // where the height of a building comes from
 const (
@@ -34,6 +35,7 @@ const (
 // heightCounts is how many buildings of the job have their height from each place
 type heightCounts struct {
 	analysed []cfdAnalysed // whose pressures are for the loads; the buildings are in the counts too
+	domain   *cfdDomain    // the one drawn
 
 	Total    int `json:"total"`
 	Height   int `json:"height"`
@@ -67,21 +69,44 @@ func (c heightCounts) payload() map[string]any {
 	for _, a := range c.analysed {
 		analysed = append(analysed, a.payload())
 	}
-	return map[string]any{"total": c.Total, "height": c.Height, "levels": c.Levels, "catastro": c.Catastro, "added": c.Added, "assumed": c.Assumed,
+	out := map[string]any{"total": c.Total, "height": c.Height, "levels": c.Levels, "catastro": c.Catastro, "added": c.Added, "assumed": c.Assumed,
 		"assumedHeight": cfdDefaultHeight, "analysed": analysed}
+	if d := c.domain; d != nil {
+		out["domain"] = map[string]any{"direction": d.Direction, "length": math.Round(d.Length), "width": math.Round(d.Width), "height": math.Round(d.Height)}
+	}
+	return out
 }
 
-// cfdModelGroups is the collections of the model, in the order the viewer lists them, and their colours (sRGB)
-var cfdModelGroups = []struct{ key, name, hex string }{
-	{"analysed", "Analysed", "#e0243a"},
-	{heightTag, "Height given in metres", "#3b82c4"},
-	{heightLevels, "Height from its floors in the map", "#5fa8a0"},
-	{heightCatastro, "Height from the Catastro", "#58a55c"},
-	{heightCatastroBuilding, "Building only in the Catastro", "#b5c334"},
-	{heightAssumed, "Height assumed", "#e07b39"},
-	{"scene", "Objects of the scenes", "#8e6bbf"},
-	{"ground", "Ground", "#8a8f86"},
+// cfdDomain is the box of air of a direction (where the wind comes from): along the wind, across it and up, in metres
+type cfdDomain struct{ Direction, Length, Width, Height float64 }
+
+// cfdModelGroups is the collections of the model, in the order the viewer lists them, and their colours (sRGB); a wall is a
+// face of the domain, translucent and seen only from inside, so that it does not hide what it encloses (the viewer reads
+// its extras.backdrop)
+var cfdModelGroups = []struct {
+	key, name, hex string
+	wall           bool
+}{
+	{"analysed", "Analysed", "#e0243a", false},
+	{heightTag, "Height given in metres", "#3b82c4", false},
+	{heightLevels, "Height from its floors in the map", "#5fa8a0", false},
+	{heightCatastro, "Height from the Catastro", "#58a55c", false},
+	{heightCatastroBuilding, "Building only in the Catastro", "#b5c334", false},
+	{heightAssumed, "Height assumed", "#e07b39", false},
+	{"scene", "Objects of the scenes", "#8e6bbf", false},
+	{"ground", "Ground", "#8a8f86", false},
+	{"inlet", cfdDomainGroup, "#4aa3ff", true},
+	{"outlet", cfdDomainGroup, "#ff9f4a", true},
+	{"slip", cfdDomainGroup, "#c3ccd6", true},
+	{"edges", cfdDomainGroup, "#dfe7ef", false},
+	{"domainGround", cfdDomainGroup, "#6f746c", false},
 }
+
+const (
+	cfdDomainGroup  = "Domain of the calculation"
+	cfdWallOpacity  = 0.25
+	cfdGroundPieces = 5.0 // the size of the pieces of the ground of the grid, m
+)
 
 // cfdAnalysed is a building whose pressures are for the loads, or an object of the scenes: From is as the fields of
 // heightCounts (or scene)
@@ -119,23 +144,24 @@ func (r *cfdRequest) analysedOf(model map[string]any) []cfdAnalysed {
 
 // cfdModelGlb is the model of a job as a binary glTF, in metres from the centre of the area: y up, x the east and -z the
 // north, as the scenes are exported. from is where the height of each building comes from, in their order, and analysed the names of those whose pressures are kept.
-func cfdModelGlb(model map[string]any, from, analysed []string) ([]byte, error) {
+// The domain is that of the direction calculated that is the nearest to direction, where a wind comes from.
+func cfdModelGlb(model map[string]any, from, analysed []string, direction float64) ([]byte, *cfdDomain, error) {
 	data, err := json.Marshal(model["cases"])
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	var cases cfd.Cases
 	if err := json.Unmarshal(data, &cases); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	cases.Defaults()
-	const margin = 50.0
-	buildings, surfaces, ground := cases.Shapes(margin, 5)
+	// over a terrain, the ground of the grid is in small pieces and that around it in larger ones; a flat one is of a piece
+	buildings, surfaces, ground := cases.Shapes(0, cfdGroundPieces)
+	margin := 0.0
 	if ground == nil {
-		hx, hy := float64(cases.Grid.Nx)*cases.Grid.Dx/2+margin, float64(cases.Grid.Ny)*cases.Grid.Dx/2+margin
-		a, b, c, d := [3]float64{-hx, -hy, 0}, [3]float64{hx, -hy, 0}, [3]float64{hx, hy, 0}, [3]float64{-hx, hy, 0}
-		ground = &cfd.Shape{Triangles: [][3][3]float64{{a, b, c}, {a, c, d}}}
+		margin = -1
 	}
+	domain := cases.Domain(direction, margin)
 	w := newGlbWriter()
 	// the viewer takes the dots and the slashes out of the names: 12.1 m would be 121 m
 	readable := strings.NewReplacer("/", " ", ".", ",", ":", " ", "[", "(", "]", ")")
@@ -164,13 +190,84 @@ func cfdModelGlb(model map[string]any, from, analysed []string) ([]byte, error) 
 	for _, s := range surfaces {
 		object(s.Name, "scene", 0, s.Triangles, map[string]any{})
 	}
-	w.add("Ground", "ground", ground.Triangles, map[string]any{})
+	if ground == nil {
+		w.add("Ground", "ground", domain.Ground.Triangles, map[string]any{})
+	} else {
+		w.add("Ground", "ground", ground.Triangles, map[string]any{})
+		w.add("Ground around", "domainGround", domain.Ground.Triangles, map[string]any{})
+	}
+	drawn := w.addDomain(domain)
 	// the viewer lists the collections as it finds them
 	slices.SortStableFunc(w.nodes, func(a, b map[string]any) int { return a["order"].(int) - b["order"].(int) })
 	for _, n := range w.nodes {
 		delete(n, "order")
 	}
-	return w.bytes()
+	glb, err := w.bytes()
+	return glb, drawn, err
+}
+
+// addDomain adds the box of the domain: its faces, named by what the air does there, and its edges
+func (w *glbWriter) addDomain(d cfd.Domain) *cfdDomain {
+	wind := fmt.Sprintf("wind from %g°", math.Round(d.Direction))
+	for _, f := range []struct {
+		shape      cfd.Shape
+		name, kind string
+	}{
+		{d.Inlet, "Inlet, " + wind, "inlet"},
+		{d.Outlet, "Outlet, " + wind, "outlet"},
+		{d.Sides, "Sides, the air slips", "slip"},
+		{d.Top, "Top, the air slips", "slip"},
+	} {
+		w.add(f.name, f.kind, f.shape.Triangles, map[string]any{"backdrop": "true"})
+	}
+	var edges [][3][3]float64
+	thick := math.Max(d.Length, d.Width) / 800
+	for k := range 4 {
+		next := (k + 1) % 4
+		edges = append(edges, bar(d.Corners[k], d.Corners[next], thick)...)
+		edges = append(edges, bar(d.Corners[4+k], d.Corners[4+next], thick)...)
+		edges = append(edges, bar(d.Corners[k], d.Corners[4+k], thick)...)
+	}
+	w.add(fmt.Sprintf("Domain of %.0f x %.0f x %.0f m, %s", d.Length, d.Width, d.Height, wind), "edges", edges, map[string]any{})
+	return &cfdDomain{d.Direction, d.Length, d.Width, d.Height}
+}
+
+// bar is a square bar from a to b, half its side beyond each: lines have the same width at any zoom, and many cards draw
+// them of one pixel
+func bar(a, b [3]float64, half float64) [][3][3]float64 {
+	var u [3]float64
+	l := math.Hypot(math.Hypot(b[0]-a[0], b[1]-a[1]), b[2]-a[2])
+	if l == 0 {
+		return nil
+	}
+	for k := range 3 {
+		u[k] = (b[k] - a[k]) / l
+	}
+	// across it: horizontal, and the third; those of an upright bar are the axes
+	v := [3]float64{-u[1], u[0], 0}
+	if n := math.Hypot(v[0], v[1]); n > 1e-9 {
+		v[0], v[1] = v[0]/n, v[1]/n
+	} else {
+		v = [3]float64{1, 0, 0}
+	}
+	n := [3]float64{u[1]*v[2] - u[2]*v[1], u[2]*v[0] - u[0]*v[2], u[0]*v[1] - u[1]*v[0]}
+	var c [8][3]float64
+	for k := range c {
+		end, along := a, -half
+		if k >= 4 {
+			end, along = b, half
+		}
+		y, z := [4]float64{-half, half, half, -half}[k%4], [4]float64{-half, -half, half, half}[k%4]
+		for i := range 3 {
+			c[k][i] = end[i] + along*u[i] + y*v[i] + z*n[i]
+		}
+	}
+	out := [][3][3]float64{{c[0], c[2], c[1]}, {c[0], c[3], c[2]}, {c[4], c[5], c[6]}, {c[4], c[6], c[7]}}
+	for k := range 4 {
+		m := (k + 1) % 4
+		out = append(out, [3][3]float64{c[k], c[m], c[4+m]}, [3][3]float64{c[k], c[4+m], c[4+k]})
+	}
+	return out
 }
 
 // glbWriter gathers objects of flat triangles in a binary glTF of one buffer
@@ -249,8 +346,13 @@ func (w *glbWriter) bytes() ([]byte, error) {
 		for k, v := range rgb {
 			color[k] = math.Round(math.Pow(float64(v)/255, 2.2)*1e4) / 1e4 // linear, as glTF has them
 		}
-		materials = append(materials, map[string]any{"name": c.name, "doubleSided": true,
-			"pbrMetallicRoughness": map[string]any{"baseColorFactor": color, "metallicFactor": 0, "roughnessFactor": 0.9}})
+		material := map[string]any{"name": c.name + " " + c.key, "doubleSided": !c.wall,
+			"pbrMetallicRoughness": map[string]any{"baseColorFactor": color, "metallicFactor": 0, "roughnessFactor": 0.9}}
+		if c.wall {
+			color[3] = cfdWallOpacity
+			material["alphaMode"] = "BLEND"
+		}
+		materials = append(materials, material)
 	}
 	doc, err := json.Marshal(map[string]any{"asset": map[string]any{"version": "2.0", "generator": "osi4iot pipelines"}, "scene": 0,
 		"scenes": []any{map[string]any{"nodes": roots}}, "nodes": w.nodes, "meshes": w.meshes, "materials": materials,
@@ -271,20 +373,31 @@ func (w *glbWriter) bytes() ([]byte, error) {
 	return out.Bytes(), nil
 }
 
-// drawCfdModel leaves the geometry of a job as the 3D model of the slide of the settings
-func (n *FemRunnerNode) drawCfdModel(ctx context.Context, slide string, model map[string]any, from, analysed []string) error {
-	glb, err := cfdModelGlb(model, from, analysed)
+// drawCfdModel leaves the geometry of a job as the 3D model of the slide of the settings, and gives the domain drawn
+func (n *FemRunnerNode) drawCfdModel(ctx context.Context, slide string, model map[string]any, r *cfdRequest) (*cfdDomain, error) {
+	glb, domain, err := cfdModelGlb(model, r.from, r.analysed, r.strongestFrom())
 	if err != nil {
-		return fmt.Errorf("the model of the calculation was not drawn: %w", err)
+		return nil, fmt.Errorf("the model of the calculation was not drawn: %w", err)
 	}
 	version := glbVersion(glb)
 	if _, err := n.Fm.SaveSlideScene(ctx, n.GetGroupId(), n.GetDigitalTwinId(), slide,
 		map[string]any{"version": version, "glb": base64.StdEncoding.EncodeToString(glb)}); err != nil {
-		return fmt.Errorf("the model of the calculation was not left in the slide %s: %s", slide, strings.TrimSpace(err.Error()))
+		return nil, fmt.Errorf("the model of the calculation was not left in the slide %s: %s", slide, strings.TrimSpace(err.Error()))
 	}
 	// the viewers that are open load it; also if the slide already had it, for one that does not show it yet
 	if err := notifySlideScene(n.Fm, n.GetAssetId(), n.GetDigitalTwinId(), slide, version); err != nil {
-		return fmt.Errorf("the model of the calculation is in the slide %s, but the open viewers were not told (reload the page): %w", slide, err)
+		return nil, fmt.Errorf("the model of the calculation is in the slide %s, but the open viewers were not told (reload the page): %w", slide, err)
 	}
-	return nil
+	return domain, nil
+}
+
+// strongestFrom is where the strongest wind of the message comes from (0, the north, without one)
+func (r *cfdRequest) strongestFrom() float64 {
+	speed, from := 0.0, 0.0
+	for _, t := range r.times {
+		if t.Speed > speed {
+			speed, from = t.Speed, t.Direction
+		}
+	}
+	return from
 }

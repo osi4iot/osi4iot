@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/osi4iot/fem_go_lib/fem"
+	"pipelines/geo"
 )
 
 // a part of the Catastro as it answers it: rings of lat lon
@@ -151,7 +152,8 @@ func TestCfdModelGlb(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r, err := readCfdRequest(c, map[string]any{"lon": -0.39, "lat": 39.47, "cfd": map[string]any{"draw": true}}, time.Now())
+	r, err := readCfdRequest(c, map[string]any{"lon": -0.39, "lat": 39.47, "cfd": map[string]any{"draw": true,
+		"times": []any{map[string]any{"time": "2026-12-30T12:00:00Z", "speed": 9.0, "direction": 262.0}}}}, time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -162,14 +164,14 @@ func TestCfdModelGlb(t *testing.T) {
 	if n := countHeights(r.from); n.Total != 2 || n.Height != 1 || n.Levels != 1 || n.Assumed != 0 {
 		t.Fatalf("%+v", n)
 	}
-	glb, err := cfdModelGlb(model, r.from, r.analysed)
+	glb, domain, err := cfdModelGlb(model, r.from, r.analysed, r.strongestFrom())
 	if err != nil {
 		t.Fatal(err)
 	}
 	// it is left in the slide, and the open viewers are told
 	fm := &sceneManager{}
 	n := &FemRunnerNode{BaseNode: BaseNode{Fm: fm, Pipeline: scenePipeline{}}}
-	if err := n.drawCfdModel(context.Background(), "model", model, r.from, r.analysed); err != nil {
+	if _, err := n.drawCfdModel(context.Background(), "model", model, r); err != nil {
 		t.Fatal(err)
 	}
 	notice := fmt.Sprintf(`"newSlideModel":{"scene":true,"slide":"model","version":"%s"}`, glbVersion(glb))
@@ -177,7 +179,7 @@ func TestCfdModelGlb(t *testing.T) {
 		t.Fatalf("saved %d, published %v", len(fm.saved), fm.published)
 	}
 	meshes, err := fem.ReadSceneMeshes(glb)
-	if err != nil || len(meshes) != 3 {
+	if err != nil || len(meshes) != 8 {
 		t.Fatalf("%v, %d objects", err, len(meshes))
 	}
 	found, collections := false, map[string]int{}
@@ -200,8 +202,26 @@ func TestCfdModelGlb(t *testing.T) {
 		t.Fatal("there is no warehouse")
 	}
 	// the warehouse is at the centre: it is the one analysed
-	if len(collections) != 3 || collections["Analysed"] != 1 || collections["Height from its floors in the map"] != 1 || collections["Ground"] != 1 {
+	if len(collections) != 4 || collections[cfdDomainGroup] != 5 || collections["Analysed"] != 1 || collections["Height from its floors in the map"] != 1 || collections["Ground"] != 1 {
 		t.Fatalf("%v", collections)
+	}
+	// the domain of the direction calculated next to the wind: from the west, the inlet at that side of the others
+	if domain.Direction != 270 || domain.Height < 6*12 || domain.Length < domain.Width {
+		t.Fatalf("%+v", domain)
+	}
+	inlet := math.Inf(-1)
+	for _, m := range meshes {
+		if strings.HasPrefix(m.Name, "Inlet, wind from 270") && m.Extras["backdrop"] == "true" {
+			for _, p := range m.Points {
+				inlet = math.Max(inlet, p[0])
+			}
+		}
+	}
+	if !(inlet < -99) || math.IsInf(inlet, 0) {
+		t.Fatalf("the inlet at %g", inlet)
+	}
+	if got := (heightCounts{domain: domain}).payload()["domain"].(map[string]any); got["direction"] != 270.0 {
+		t.Fatalf("%v", got)
 	}
 	if meshes[0].Name != "ANALYSED Nave (12 m)" {
 		t.Fatalf("%q", meshes[0].Name)
@@ -270,17 +290,31 @@ func TestCatastroLive(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := &cfdRequest{c: c, now: time.Now(), osm: true, buildings: buildings, times: []cfdWindTime{{At: time.Now(), Speed: 1}}}
+	r := &cfdRequest{c: c, now: time.Now(), osm: true, buildings: buildings, terrain: waves(lon, lat), times: []cfdWindTime{{At: time.Now(), Speed: 1, Direction: 270}}}
 	model, _, _, err := r.cfdJob()
 	if err != nil {
 		t.Fatal(err)
 	}
-	glb, err := cfdModelGlb(model, r.from, r.analysed)
+	glb, domain, err := cfdModelGlb(model, r.from, r.analysed, r.strongestFrom())
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(file, glb, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	t.Logf("%d kB, %+v", len(glb)>>10, countHeights(r.from))
+	t.Logf("%d kB, %+v, the domain %+v", len(glb)>>10, countHeights(r.from), *domain)
+}
+
+// waves is a gentle relief of 6 m around a place, 2 km wide
+func waves(lon, lat float64) *floodTerrain {
+	g := geo.Grid{CRS: geo.UTMCRS(lon, lat), Dx: 10, Dy: 10, Nx: 201, Ny: 201}
+	x, y := geo.ToUTM(lon, lat, 30, false)
+	g.Origin = [2]float64{x - 1000, y - 1000}
+	z := make([]float32, g.Cells())
+	for j := range g.Ny {
+		for i := range g.Nx {
+			z[j*g.Nx+i] = float32(20 + 3*math.Sin(float64(i)/12) + 3*math.Cos(float64(j)/15))
+		}
+	}
+	return &floodTerrain{Manifest: &geo.Manifest{Grid: g}, Elevation: z}
 }

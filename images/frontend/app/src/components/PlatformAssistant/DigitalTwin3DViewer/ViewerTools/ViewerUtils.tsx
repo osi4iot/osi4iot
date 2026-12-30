@@ -54,6 +54,8 @@ export interface ObjectVisibilityState {
 	hide: boolean;
 	highlight: boolean;
 	showSensorMarker?: boolean;
+	// the triangles of the model drawn over it
+	showMesh?: boolean;
 	opacity: number;
 	showDeepObjects?: boolean;
 }
@@ -725,6 +727,10 @@ const giveDefaultObjectMaterialColor = (obj: any) => {
 	return materialColor;
 }
 
+// A wall that encloses the model (extras.backdrop of the glTF: the faces of the domain of a wind around buildings). It is
+// seen only from its front, turned inwards: those between the camera and the model do not veil it, nor take its clicks.
+export const isBackdrop = (obj: THREE.Object3D) => String(obj.userData.backdrop) === "true";
+
 const noEmitColor = new THREE.Color(0, 0, 0);
 export const findMaterial = (obj: any, materials: Record<string, THREE.MeshStandardMaterial>) => {
 	let objMaterial = null;
@@ -736,8 +742,8 @@ export const findMaterial = (obj: any, materials: Record<string, THREE.MeshStand
 				objMaterial.opacity = 1;
 				// Both faces, except for the glass and liquids of glTF (KHR_materials_transmission): with
 				// both faces their back walls are refracted too, and they look milky. They keep the
-				// side of the model (doubleSided).
-				if (!((objMaterial as THREE.MeshPhysicalMaterial).transmission > 0)) objMaterial.side = 2;
+				// side of the model (doubleSided). So do the walls around a model.
+				if (!isBackdrop(obj) && !((objMaterial as THREE.MeshPhysicalMaterial).transmission > 0)) objMaterial.side = 2;
 				if (objMaterial.name === "") {
 					objMaterial.name = `${obj.name}_material`;
 				}

@@ -464,20 +464,28 @@ type CollectionKind = "sensors" | "assets" | "objects" | "fem";
 // Claves de ViewerOptions para "todas las colecciones" y para cada colección
 const COLLECTION_KEYS: Record<
     CollectionKind,
-    { opacity: string; highlight: string; hide: string; marker?: string; deep?: string; perCollection: string }
+    { opacity: string; highlight: string; hide: string; mesh: string; marker?: string; deep?: string; perCollection: string }
 > = {
     sensors: {
         opacity: "sensorsOpacity",
         highlight: "highlightAllSensors",
         hide: "hideAllSensors",
+        mesh: "showAllSensorsMesh",
         marker: "showAllSensorsMarker",
         perCollection: "sensorsVisibilityState",
     },
-    assets: { opacity: "assetsOpacity", highlight: "highlightAllAssets", hide: "hideAllAssets", perCollection: "assetsVisibilityState" },
+    assets: {
+        opacity: "assetsOpacity",
+        highlight: "highlightAllAssets",
+        hide: "hideAllAssets",
+        mesh: "showAllAssetsMesh",
+        perCollection: "assetsVisibilityState",
+    },
     objects: {
         opacity: "genericObjectsOpacity",
         highlight: "highlightAllGenericObjects",
         hide: "hideAllGenericObjects",
+        mesh: "showAllGenericObjectsMesh",
         deep: "genericObjectsShowDeepObjects",
         perCollection: "genericObjectsVisibilityState",
     },
@@ -485,6 +493,7 @@ const COLLECTION_KEYS: Record<
         opacity: "femSimulationObjectsOpacity",
         highlight: "highlightAllFemSimulationObjects",
         hide: "hideAllFemSimulationObjects",
+        mesh: "showAllFemSimulationMeshes",
         perCollection: "femSimulationObjectsVisibilityState",
     },
 };
@@ -912,7 +921,7 @@ export const AssistantPanel: FC<AssistantPanelProps> = ({
                     <Cuboid aria-hidden="true" />
                 </IconToggle>
             )}
-            {kind === "fem" && paths.mesh && (
+            {paths.mesh && (
                 <IconToggle
                     type="button"
                     $active={!!state.mesh}
@@ -1093,7 +1102,7 @@ export const AssistantPanel: FC<AssistantPanelProps> = ({
                         highlight: !!o[keys.highlight],
                         hide: !!o[keys.hide],
                         marker: keys.marker ? !!o[keys.marker] : undefined,
-                        mesh: !!opts.showAllFemSimulationMeshes,
+                        mesh: !!o[keys.mesh],
                         axes: single ? !!single.state.showLocalAxes : undefined,
                         sections: !!single && !!lookOf(single.name, single.state).showBarSections,
                     },
@@ -1101,7 +1110,7 @@ export const AssistantPanel: FC<AssistantPanelProps> = ({
                         highlight: [keys.highlight],
                         hide: [keys.hide],
                         marker: keys.marker ? [keys.marker] : undefined,
-                        mesh: ["showAllFemSimulationMeshes"],
+                        mesh: [keys.mesh],
                         axes: single && femAxesCollections.includes(single.name) ? [...single.prefix, "showLocalAxes"] : undefined,
                         sections: single && sectionsPath(single.name, single.state),
                     },

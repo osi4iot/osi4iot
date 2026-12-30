@@ -26,7 +26,7 @@ package nodes
 //
 // With cfdCatastro the buildings of OpenStreetMap without a height take that of the Spanish cadastre,
 // which also adds the buildings that it lacks (femRunnerCfdCatastro.go); with cfdModelSlide the geometry calculated is left as the 3D model of a slide, and
-// payload.cfd.draw = true leaves it without calculating (femRunnerCfdModel.go).
+// payload.cfd.draw = true leaves it without calculating, with the domain of the direction of times (femRunnerCfdModel.go).
 //
 // The method is steady (RANS) or les: transient, some hours for each direction, over a flat ground and without pressures
 // (docs/cfd_viento.md §19).
@@ -458,8 +458,11 @@ func readCfdRequest(c cfdConfig, payload map[string]any, now time.Time) (*cfdReq
 		}
 	}
 	if r.draw {
-		// the geometry does not depend on the winds
+		// the geometry does not depend on the winds, but the domain drawn is that of their direction
 		r.comfort, r.times = false, []cfdWindTime{{At: now, Speed: 1}}
+		if v, ok := req["times"]; ok {
+			r.times, err = readCfdTimes(v)
+		}
 	} else if comfort {
 		if req["times"] != nil {
 			return nil, errors.New("payload.cfd.comfort takes the climate of the site: not with times")

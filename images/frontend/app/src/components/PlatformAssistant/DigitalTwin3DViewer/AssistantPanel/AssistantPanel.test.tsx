@@ -326,6 +326,12 @@ describe("AssistantPanel", () => {
         expect(latest.sensorsVisibilityState.Accelerometers.hide).toBe(false);
         fireEvent.click(screen.getByRole("button", { name: "Sensor marker Accelerometers" }));
         expect(latest.sensorsVisibilityState.Accelerometers.showSensorMarker).toBe(true);
+        // the mesh: of all of them, and of one
+        fireEvent.click(screen.getByRole("button", { name: "Mesh of Strain" }));
+        expect(latest.sensorsVisibilityState.Strain.showMesh).toBe(true);
+        expect(latest.sensorsVisibilityState.Accelerometers.showMesh).toBeFalsy();
+        fireEvent.click(screen.getByRole("button", { name: "Mesh of All collections" }));
+        expect(latest.showAllSensorsMesh).toBe(true);
         // recuento de objetos por colección
         const row = screen.getByRole("button", { name: /^Accelerometers/ });
         expect(within(row).getByText("2")).toBeInTheDocument();
@@ -337,6 +343,8 @@ describe("AssistantPanel", () => {
         expect(screen.queryByText("All collections")).toBeNull();
         fireEvent.click(screen.getByRole("switch", { name: "Show deep objects" }));
         expect(latest.genericObjectsShowDeepObjects).toBe(true);
+        fireEvent.click(screen.getByRole("button", { name: "Mesh of General" }));
+        expect(latest.showAllGenericObjectsMesh).toBe(true);
     });
 });
 

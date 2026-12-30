@@ -660,6 +660,15 @@ En `riverside_estate` ninguno de los 157 edificios de OpenStreetMap a 250 m de l
   colección *Analysed* y con `ANALYSED` en el nombre. Lo da
   `cfd.Cases.Shapes` (fem_go_lib v0.41.0), con el mismo código que escribe `buildings.stl`; un test compara los triángulos.
   `payload.cfd.draw = true` lo deja sin calcular. No es la malla ajustada: lo menor que una celda se pierde después.
+- **El dominio** (`cfd.Cases.Domain`, fem_go_lib v0.42.0): en la colección *Domain of the calculation* va la caja de aire
+  que hace `blockMesh`, con la entrada en azul, la salida en naranja, los lados y el techo (deslizamiento) en gris, sus aristas y el
+  terreno hasta sus bordes. Cada dirección tiene la suya, girada con el viento: se dibuja la más próxima al viento más
+  fuerte del mensaje (con `draw`, la de `payload.cfd.times`; sin ellos, el norte). Un test la compara con la del caso. En Riverside,
+  832 × 608 × 154 m con viento del oeste. Las caras llevan `extras.backdrop`: el visor las pinta solo por dentro, así que
+  las del lado de la cámara no tapan los edificios, y no dan sombra. Sus medidas, en `payload.buildings.domain`.
+- **La malla en el visor**: todas las colecciones (sensores, activos y genéricos, no solo los objetos FEM) tienen el botón de
+  la malla, que dibuja los triángulos del modelo 3D (`Objects/meshLines.ts`). En esta diapositiva son los de la geometría,
+  no las celdas de OpenFOAM.
 - **Edificios que OSM no tiene**: en Riverside faltaba el 22 % de la superficie construida a menos de 240 m, con un edificio
   de 5 plantas y 1 400 m² a 118 m de la nave. Las partes del Catastro con alguna planta que OSM cubre en menos de la mitad se
   añaden como edificios con su huella y su altura (55 en Riverside), sin las de menos de 10 m². Los patios interiores se

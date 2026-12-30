@@ -147,10 +147,13 @@ export interface ViewerOptions {
     // markers of the sensors that other objects hide from the camera: shown (true) or hidden
     showOccludedSensorMarkers?: boolean;
     hideAllSensors: boolean;
+    // the triangles of their models drawn over them (Objects/meshLines.ts)
+    showAllSensorsMesh?: boolean;
     sensorsVisibilityState: Record<string, ObjectVisibilityState>;
     assetsOpacity: number;
     highlightAllAssets: boolean;
     hideAllAssets: boolean;
+    showAllAssetsMesh?: boolean;
     assetsVisibilityState: Record<string, ObjectVisibilityState>;
     animatedObjectsOpacity: number;
     highlightAllAnimatedObjects: boolean;
@@ -160,6 +163,7 @@ export interface ViewerOptions {
     genericObjectsShowDeepObjects: boolean;
     highlightAllGenericObjects: boolean;
     hideAllGenericObjects: boolean;
+    showAllGenericObjectsMesh?: boolean;
     genericObjectsVisibilityState: Record<string, ObjectVisibilityState>;
     femSimulationObjectsOpacity: number;
     highlightAllFemSimulationObjects: boolean;

@@ -2616,7 +2616,7 @@ export const FemRunnerSettingsEditor: FC<{
                     )}
                     <PathField
                         label="Slide of the calculation model"
-                        hint="optional: its 3D model is replaced by the geometry that OpenFOAM receives, the buildings analysed in red and the others in collections by where their height comes from; payload.cfd.draw = true leaves it without calculating. The slide needs a 3D model panel"
+                        hint="optional: its 3D model is replaced by the geometry that OpenFOAM receives, the buildings analysed in red and the others in collections by where their height comes from, inside the domain of the wind; payload.cfd.draw = true leaves it without calculating. The slide needs a 3D model panel"
                         value={settings.cfdModelSlide}
                         placeholder="not drawn"
                         onChange={(v) => onChange("cfdModelSlide", v)}

@@ -470,6 +470,9 @@ nodes:
           row("🟨 yellow", "a building that only the Catastro has", "added");
           row("🟧 orange", "assumed: " + b.assumedHeight + " m", "assumed");
           if (names.length > 0) lines.splice(1, 0, "", "🟥 In red, what is analysed: " + names.join(", ") + ".");
+          const d = b.domain;
+          if (d) lines.push("", "**The domain**, for the wind from " + fmt(d.direction, 0) + "°: " + fmt(d.length, 0) + " m along the wind, " + fmt(d.width, 0) + " m across it and " +
+              fmt(d.height, 0) + " m high. The wind enters by the blue face and leaves by the orange one.");
           return lines.join("\n");
       }
 
@@ -678,7 +681,8 @@ nodes:
       // The first job calculates the directions with OpenFOAM (long); the next ones only mix them. The texts go to dtm2sim
       // (output 1).
       const SLIDE = "buildings";
-      const GEOMETRY = "geometry"; // its button leaves there the geometry of the calculation (payload.cfd.draw)
+      const GEOMETRY = "geometry"; // its button leaves there the geometry of the calculation (payload.cfd.draw),
+      // with the domain of the wind of its slider
       const DOOR = { name: "door", lon: -0.41725, lat: 39.43213 }; // a few metres south of the warehouse
       const FORECAST_KEY = "riverside_cfd_forecast";
       const COMPASS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
@@ -690,7 +694,9 @@ nodes:
               if (p.draw !== 1) return null;
               const drawn = {};
               drawn[GEOMETRY] = { state: "⏳ The buildings and their heights are being read (the first time, up to a minute or two)." };
-              return [{ topic: msg.topic, payload: drawn }, { topic: msg.topic, payload: { cfd: { draw: true } } }];
+              const time = new Date().toISOString().slice(0, 19) + "Z";
+              const from = Number(p.direction === undefined ? 270 : p.direction);
+              return [{ topic: msg.topic, payload: drawn }, { topic: msg.topic, payload: { cfd: { draw: true, times: [{ time: time, speed: 1, direction: from }] } } }];
           }
           if (p.$slide !== SLIDE) return null; // the simulator of another slide
           const speed = Number(p.speed === undefined ? 10 : p.speed);

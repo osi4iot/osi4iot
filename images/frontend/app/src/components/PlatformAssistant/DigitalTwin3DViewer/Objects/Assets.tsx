@@ -6,6 +6,7 @@ import { IAssetObject } from "../Main/Model";
 import { AssetState, defaultOpacity, defaultVisibility, ObjectVisibilityState } from "../ViewerTools/ViewerUtils";
 import { changeMaterialPropRecursively } from "../../../../tools/tools";
 import { IThreeMesh } from "../Types/threeInterfaces";
+import { useMeshLines } from "./meshLines";
 
 
 const assetOkColor = new THREE.Color(0x00ff00);
@@ -18,10 +19,12 @@ interface AssetProps {
     opacity: number;
     assetState: AssetState;
     visible: boolean;
+    showMesh: boolean;
     assetsStateString: string;
 }
 
-const AssetBase: FC<AssetProps> = ({ obj, blinking, opacity = 1, assetState, visible = true, assetsStateString }) => {
+const AssetBase: FC<AssetProps> = ({ obj, blinking, opacity = 1, assetState, visible = true, showMesh, assetsStateString }) => {
+    const lines = useMeshLines(obj, showMesh);
     const camera = useThree((state) => state.camera);
     const meshRef = useRef<
         THREE.Mesh<THREE.BufferGeometry, THREE.Material | THREE.MeshLambertMaterial | THREE.Material[]> | undefined
@@ -134,7 +137,7 @@ const AssetBase: FC<AssetProps> = ({ obj, blinking, opacity = 1, assetState, vis
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [opacity]);
 
-    return obj.type === "Group" ||
+    const model = obj.type === "Group" ||
         obj.animations.length !== 0 ||
         obj.customAnimationObjectNames.length !== 0 ||
         obj.children.length !== 0 ? (
@@ -160,6 +163,13 @@ const AssetBase: FC<AssetProps> = ({ obj, blinking, opacity = 1, assetState, vis
             receiveShadow
         />
     );
+
+    return (
+        <>
+            {model}
+            {lines && <primitive object={lines} />}
+        </>
+    );
 };
 
 const areEqual = (prevProps: AssetProps, nextProps: AssetProps) => {
@@ -170,7 +180,8 @@ const areEqual = (prevProps: AssetProps, nextProps: AssetProps) => {
         prevProps.assetState.clipValue === nextProps.assetState.clipValue &&
         prevProps.blinking === nextProps.blinking &&
         prevProps.opacity === nextProps.opacity &&
-        prevProps.visible === nextProps.visible
+        prevProps.visible === nextProps.visible &&
+        prevProps.showMesh === nextProps.showMesh
     );
 };
 
@@ -181,6 +192,7 @@ interface AssetsProps {
     assetsOpacity: number;
     highlightAllAssets: boolean;
     hideAllAssets: boolean;
+    showAllAssetsMesh?: boolean;
     assetsState: Record<string, AssetState>;
     assetsVisibilityState: Record<string, ObjectVisibilityState>;
 }
@@ -190,6 +202,7 @@ const Assets: FC<AssetsProps> = ({
     assetsOpacity,
     highlightAllAssets,
     hideAllAssets,
+    showAllAssetsMesh = false,
     assetsState,
     assetsVisibilityState,
 }) => {
@@ -214,6 +227,7 @@ const Assets: FC<AssetsProps> = ({
                         }
                         assetState={assetsState[obj.node.name]}
                         visible={!(assetsVisibilityState[obj.collectionName].hide || hideAllAssets)}
+                        showMesh={showAllAssetsMesh || !!assetsVisibilityState[obj.collectionName].showMesh}
                         assetsStateString={assetsStateString}
                     />
                 );

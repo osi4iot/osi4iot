@@ -7,11 +7,13 @@ import {
     defaultOpacity,
     defaultVisibility,
     GenericObjectState,
+    isBackdrop,
     ObjectVisibilityState,
 } from "../ViewerTools/ViewerUtils";
 import { IGenericObject } from "../Main/Model";
 import { changeMaterialPropRecursively } from "../../../../tools/tools";
 import { IThreeMesh } from "../Types/threeInterfaces";
+import { useMeshLines } from "./meshLines";
 
 
 interface GenericObjectProps {
@@ -20,6 +22,7 @@ interface GenericObjectProps {
     opacity: number;
     showDeepObjects: boolean;
     visible: boolean;
+    showMesh: boolean;
     genericObjectState: GenericObjectState;
     genericObjectStateString: string;
 }
@@ -33,9 +36,13 @@ const GenericObjectBase: FC<GenericObjectProps> = ({
     opacity = 1,
     visible = true,
     showDeepObjects = false,
+    showMesh,
     genericObjectState,
     genericObjectStateString,
 }) => {
+    const lines = useMeshLines(obj, showMesh);
+    // a wall around the rest of the model (isBackdrop): it gives no shadow, and stays translucent when it is highlighted
+    const backdrop = isBackdrop(obj);
     const meshRef =
         useRef<THREE.Mesh<THREE.BufferGeometry, THREE.Material | THREE.MeshLambertMaterial | THREE.Material[]>>(null);
 
@@ -130,7 +137,7 @@ const GenericObjectBase: FC<GenericObjectProps> = ({
                     changeMaterialPropRecursively(obj, "opacity", defOpacity * opacity);
                 } else if (deltaInterval > 0.3 && deltaInterval <= 0.6) {
                     changeMaterialPropRecursively(obj, "emissive", highlightColor);
-                    changeMaterialPropRecursively(obj, "opacity", 1.0);
+                    changeMaterialPropRecursively(obj, "opacity", backdrop ? defOpacity * opacity : 1.0);
                 } else if (deltaInterval > 0.6) {
                     lastIntervalTime = clock.elapsedTime;
                 }
@@ -138,7 +145,7 @@ const GenericObjectBase: FC<GenericObjectProps> = ({
                 if (genericObjectState.highlight) {
                     if (meshRef.current) meshRef.current.visible = true;
                     changeMaterialPropRecursively(obj, "emissive", highlightColor);
-                    changeMaterialPropRecursively(obj, "opacity", 1.0);
+                    changeMaterialPropRecursively(obj, "opacity", backdrop ? defOpacity * opacity : 1.0);
                 } else {
                     if (meshRef.current) meshRef.current.visible = defaultVisibility(obj);
                     changeMaterialPropRecursively(obj, "emissive", noEmitColor);
@@ -156,7 +163,7 @@ const GenericObjectBase: FC<GenericObjectProps> = ({
         }
     });
 
-    return obj.type === "Group" ||
+    const model = obj.type === "Group" ||
         obj.animations.length !== 0 ||
         obj.customAnimationObjectNames.length !== 0 ||
         obj.children.length !== 0 ? (
@@ -169,9 +176,16 @@ const GenericObjectBase: FC<GenericObjectProps> = ({
         <primitive
             ref={meshRef as React.MutableRefObject<IThreeMesh>}
             object={obj}
-            castShadow
-            receiveShadow
+            castShadow={!backdrop}
+            receiveShadow={!backdrop}
         />
+    );
+
+    return (
+        <>
+            {model}
+            {lines && <primitive object={lines} />}
+        </>
     );
 };
 
@@ -181,6 +195,7 @@ const areEqual = (prevProps: GenericObjectProps, nextProps: GenericObjectProps) 
         prevProps.opacity === nextProps.opacity &&
         prevProps.showDeepObjects === nextProps.showDeepObjects &&
         prevProps.visible === nextProps.visible &&
+        prevProps.showMesh === nextProps.showMesh &&
         prevProps.genericObjectState.highlight === nextProps.genericObjectState.highlight &&
         prevProps.genericObjectState.clipValue === nextProps.genericObjectState.clipValue &&
         prevProps.genericObjectStateString === nextProps.genericObjectStateString
@@ -195,6 +210,7 @@ interface GenericObjectsProps {
     genericObjectsShowDeepObjects: boolean;
     highlightAllGenericObjects: boolean;
     hideAllGenericObjects: boolean;
+    showAllGenericObjectsMesh?: boolean;
     genericObjectsState: Record<string, GenericObjectState>;
     genericObjectsVisibilityState: Record<string, ObjectVisibilityState>;
 }
@@ -205,6 +221,7 @@ const GenericObjects: FC<GenericObjectsProps> = ({
     genericObjectsShowDeepObjects = false,
     highlightAllGenericObjects,
     hideAllGenericObjects,
+    showAllGenericObjectsMesh = false,
     genericObjectsState,
     genericObjectsVisibilityState,
 }) => {
@@ -230,6 +247,7 @@ const GenericObjects: FC<GenericObjectsProps> = ({
                         }
                         opacity={genericObjectsOpacity * genericObjectsVisibilityState[obj.collectionName].opacity}
                         visible={!(genericObjectsVisibilityState[obj.collectionName].hide || hideAllGenericObjects)}
+                        showMesh={showAllGenericObjectsMesh || !!genericObjectsVisibilityState[obj.collectionName].showMesh}
                         showDeepObjects={showDeepObjects}
                         genericObjectState={genericObjectsState[obj.node.name]}
                         genericObjectStateString={JSON.stringify(genericObjectsState[obj.node.name])}

@@ -532,7 +532,11 @@ def buildings_slide():
     ]}
 
 
-GEOMETRY_SIMULATOR = {"draw": {"type": "button", "label": "Draw the geometry"}}
+GEOMETRY_SIMULATOR = {
+    "direction": {"label": "Domain of the wind from (0 north, 90 east, 270 west)", "units": "°", "minValue": 0,
+                  "maxValue": 330, "defaultValue": 270, "step": 30},
+    "draw": {"type": "button", "label": "Draw the geometry"},
+}
 
 GEOMETRY_ABOUT = """**What is calculated.** The 3D model is the geometry that OpenFOAM receives: the buildings with their
 roofs, the tanks and the canopy of the slide **Yard** and the relief of the IGN, in metres from the warehouse. *Draw the
@@ -546,7 +550,12 @@ warehouse, the tanks and the canopy, whose pressures load the slides **Loads** a
 by where their height comes from, which the settings of the 3D model hide or make transparent (Generic). Choose a building
 to see its name, its height and its collection.
 
-The mesher then fits its cells to this geometry, of 1 m on the buildings: what is smaller is lost.
+The box is the domain, the air that is calculated: the wind enters by the blue face and leaves by the orange one, and
+slips along the sides and the top. Each of the 12 directions has its own, turned with the wind: choose one and draw it
+again. The walls between you and the buildings are not drawn, only their edges.
+
+The grid button of each collection (Generic) shows the triangles of this geometry, which are not the cells of OpenFOAM: its
+mesher then fits them to it, of 1 m on the buildings, and what is smaller is lost.
 
 Heights: Dirección General del Catastro. Buildings: © OpenStreetMap contributors (ODbL)."""
 
@@ -555,11 +564,11 @@ def geometry_slide():
     s = GEOMETRY_SLIDE
     return {"id": s, "title": "The geometry of the calculation", "tag": "Geometry", "panels": [
         {"id": f"{s}-3d", "type": "model", "title": "What OpenFOAM receives", "x": 0, "y": 0, "w": 8, "h": 12},
-        {"id": f"{s}-sim", "type": "simulator", "x": 8, "y": 0, "w": 4, "h": 3, "title": "Geometry",
+        {"id": f"{s}-sim", "type": "simulator", "x": 8, "y": 0, "w": 4, "h": 4, "title": "Geometry",
          "format": GEOMETRY_SIMULATOR},
-        {"id": f"{s}-heights", "type": "markdown", "title": "The heights of the buildings", "x": 8, "y": 3, "w": 4, "h": 4,
+        {"id": f"{s}-heights", "type": "markdown", "title": "The heights of the buildings", "x": 8, "y": 4, "w": 4, "h": 4,
          "text": f"{{{{dtm2sim.{s}.state}}}}"},
-        {"id": f"{s}-about", "type": "markdown", "title": "What it is", "x": 8, "y": 7, "w": 4, "h": 5,
+        {"id": f"{s}-about", "type": "markdown", "title": "What it is", "x": 8, "y": 8, "w": 4, "h": 4,
          "text": prose(GEOMETRY_ABOUT)},
     ]}
 
