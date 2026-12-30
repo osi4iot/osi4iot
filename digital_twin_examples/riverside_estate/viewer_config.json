@@ -574,7 +574,8 @@
             "x": 0,
             "y": 0,
             "w": 8,
-            "h": 12
+            "h": 12,
+            "modelFromPipeline": true
           },
           {
             "id": "yard-sim",

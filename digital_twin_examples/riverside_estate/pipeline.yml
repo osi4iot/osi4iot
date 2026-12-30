@@ -1,6 +1,6 @@
 nodes:
 - name: Terrain (IGN MDT)
-  nodeUid: PtGce2F87H3GIcOsvWeT
+  nodeUid: IzBFlnmGORF31eXpMP74
   type: Raster
   x: 40
   y: 40
@@ -22,7 +22,7 @@ nodes:
     set: terrain
   wires: []
 - name: Forecast (Open-Meteo)
-  nodeUid: iDngspffIr1opJztKmKS
+  nodeUid: BFFmlrq7mSaTCoM5U2we
   type: Weather
   x: 280
   y: 160
@@ -48,9 +48,9 @@ nodes:
     slide: site
     set: forecast
   wires:
-  - - nodeEndUid: axzLJgNtVioSlk9jmvML
+  - - nodeEndUid: Gg3K09ONoFcXTgZPdQUp
 - name: Forecast
-  nodeUid: axzLJgNtVioSlk9jmvML
+  nodeUid: Gg3K09ONoFcXTgZPdQUp
   type: Function
   x: 520
   y: 160
@@ -120,11 +120,11 @@ nodes:
           return [{ topic: msg.topic, payload: out }, toAlarms];
       }
   wires:
-  - - nodeEndUid: QJGQeJUYgghkJPrGbTvc
-  - - nodeEndUid: nKwPAZsVOqgVdb4L9Utf
-    - nodeEndUid: 3HWKh8KMiRCzEYJpyXyz
+  - - nodeEndUid: vm2f2CZKO7L5I6FZaAk3
+  - - nodeEndUid: oQWQFF6ielTwa4i54gPf
+    - nodeEndUid: 9EudoHZG2iHR1RQusKE9
 - name: 'FEM Runner: the local wind'
-  nodeUid: aCHB8F7Jk8eMFQkA5G2i
+  nodeUid: uaw7IJFR4kXtUPKYZroD
   type: FemRunner
   x: 760
   y: 80
@@ -150,11 +150,11 @@ nodes:
     verticalWeight: 1
     windHours: 48
   wires:
-  - - nodeEndUid: jTeScUKjFk4pkGQS3uuz
-  - - nodeEndUid: jTeScUKjFk4pkGQS3uuz
-  - - nodeEndUid: jTeScUKjFk4pkGQS3uuz
+  - - nodeEndUid: bacOiSAbHMtg9in2jR6v
+  - - nodeEndUid: bacOiSAbHMtg9in2jR6v
+  - - nodeEndUid: bacOiSAbHMtg9in2jR6v
 - name: Warehouse under the wind
-  nodeUid: jTeScUKjFk4pkGQS3uuz
+  nodeUid: bacOiSAbHMtg9in2jR6v
   type: Function
   x: 980
   y: 80
@@ -267,10 +267,10 @@ nodes:
           return [{ topic: msg.topic, payload: out }, { topic: msg.topic, payload: { pressure: Math.round(q * 100) / 100, drift: Math.round(drift * 10) / 10 } }];
       }
   wires:
-  - - nodeEndUid: QJGQeJUYgghkJPrGbTvc
-  - - nodeEndUid: ksqNYEPk0BuJaRqB3odC
+  - - nodeEndUid: vm2f2CZKO7L5I6FZaAk3
+  - - nodeEndUid: 9oRiNxvBT19tWkKPoh4p
 - name: Gust in the forecast
-  nodeUid: nKwPAZsVOqgVdb4L9Utf
+  nodeUid: oQWQFF6ielTwa4i54gPf
   type: Alarm
   x: 760
   y: 160
@@ -292,7 +292,7 @@ nodes:
     latched: false
   wires: []
 - name: Rain in the forecast
-  nodeUid: 3HWKh8KMiRCzEYJpyXyz
+  nodeUid: 9EudoHZG2iHR1RQusKE9
   type: Alarm
   x: 760
   y: 240
@@ -314,7 +314,7 @@ nodes:
     latched: false
   wires: []
 - name: Wind on the warehouse
-  nodeUid: ksqNYEPk0BuJaRqB3odC
+  nodeUid: 9oRiNxvBT19tWkKPoh4p
   type: Alarm
   x: 1200
   y: 160
@@ -336,7 +336,7 @@ nodes:
     latched: false
   wires: []
 - name: 'FEM Runner: the wind around the buildings'
-  nodeUid: qbsbQpun1cX4DywcTARP
+  nodeUid: WxDyLNFJl60RfV3k3Hze
   type: FemRunner
   x: 760
   y: 300
@@ -382,11 +382,11 @@ nodes:
     cfdGroundRoughness: 0.05
     cfdScenes: '[{"slide": "yard", "lon": -0.4169016, "lat": 39.43235, "bearing": 0}]'
   wires:
-  - - nodeEndUid: OacXd62C37ueTiT3rWf6
-  - - nodeEndUid: OacXd62C37ueTiT3rWf6
-  - - nodeEndUid: OacXd62C37ueTiT3rWf6
+  - - nodeEndUid: MCrIECNQwZtNPOIrumrX
+  - - nodeEndUid: MCrIECNQwZtNPOIrumrX
+  - - nodeEndUid: MCrIECNQwZtNPOIrumrX
 - name: Wind around the buildings
-  nodeUid: OacXd62C37ueTiT3rWf6
+  nodeUid: MCrIECNQwZtNPOIrumrX
   type: Function
   x: 980
   y: 260
@@ -529,10 +529,10 @@ nodes:
           return [{ topic: msg.topic, payload: out }, alarm];
       }
   wires:
-  - - nodeEndUid: QJGQeJUYgghkJPrGbTvc
-  - - nodeEndUid: HoaJOCVGV7hMROqStlIk
+  - - nodeEndUid: vm2f2CZKO7L5I6FZaAk3
+  - - nodeEndUid: MaDvAtZeP0yOZ4YwaLPo
 - name: Wind at the door
-  nodeUid: HoaJOCVGV7hMROqStlIk
+  nodeUid: MaDvAtZeP0yOZ4YwaLPo
   type: Alarm
   x: 1200
   y: 340
@@ -554,7 +554,7 @@ nodes:
     latched: false
   wires: []
 - name: Listen sim2dtm (simulator)
-  nodeUid: kaoMp4otcmEukwjkytg3
+  nodeUid: vk1Zv1wtUz06UCaGXMqP
   type: Listen
   x: 280
   y: 440
@@ -564,13 +564,13 @@ nodes:
     listenTo: Topic reference
     topic: sim2dtm
   wires:
-  - - nodeEndUid: solBfeqfJR80gR6B4t5H
-    - nodeEndUid: FkkDnJu2o3xCgrpxWNei
-    - nodeEndUid: vSDXyjOlwJkq9TiTgtBA
-    - nodeEndUid: sT1G9aPYZXNZDfSaqEbG
-    - nodeEndUid: 5W9GxQUN6AkVy6tSXiCa
+  - - nodeEndUid: P1NQebHejbObztfqZ200
+    - nodeEndUid: K60bRs4vIzsE94BBCPOV
+    - nodeEndUid: BpzJFi18Am9mLw1GUK4s
+    - nodeEndUid: MfcwOtex4TntLwas3MuI
+    - nodeEndUid: TE7nLPh5245BwvJ4zn9H
 - name: Flood scenario
-  nodeUid: solBfeqfJR80gR6B4t5H
+  nodeUid: P1NQebHejbObztfqZ200
   type: Function
   x: 520
   y: 440
@@ -649,10 +649,10 @@ nodes:
           return [{ topic: msg.topic, payload: out }, { topic: msg.topic, payload: { flood: flood } }];
       }
   wires:
-  - - nodeEndUid: QJGQeJUYgghkJPrGbTvc
-  - - nodeEndUid: NZeMiWqReM7XtVbkha8G
+  - - nodeEndUid: vm2f2CZKO7L5I6FZaAk3
+  - - nodeEndUid: NDRJmnyTb6PE9rnwfX87
 - name: Wind scenario
-  nodeUid: FkkDnJu2o3xCgrpxWNei
+  nodeUid: K60bRs4vIzsE94BBCPOV
   type: Function
   x: 520
   y: 340
@@ -718,10 +718,10 @@ nodes:
           return [{ topic: msg.topic, payload: out }, null];
       }
   wires:
-  - - nodeEndUid: QJGQeJUYgghkJPrGbTvc
-  - - nodeEndUid: qbsbQpun1cX4DywcTARP
+  - - nodeEndUid: vm2f2CZKO7L5I6FZaAk3
+  - - nodeEndUid: WxDyLNFJl60RfV3k3Hze
 - name: 'FEM Runner: the flood'
-  nodeUid: NZeMiWqReM7XtVbkha8G
+  nodeUid: NDRJmnyTb6PE9rnwfX87
   type: FemRunner
   x: 760
   y: 440
@@ -746,11 +746,11 @@ nodes:
     outputMinutes: 15
     edges: free
   wires:
-  - - nodeEndUid: qWcBnCQ0dXmA1ev8qvSh
-  - - nodeEndUid: qWcBnCQ0dXmA1ev8qvSh
-  - - nodeEndUid: qWcBnCQ0dXmA1ev8qvSh
+  - - nodeEndUid: 0f6AxoxdQBo1Ly4hedZq
+  - - nodeEndUid: 0f6AxoxdQBo1Ly4hedZq
+  - - nodeEndUid: 0f6AxoxdQBo1Ly4hedZq
 - name: Flood report
-  nodeUid: qWcBnCQ0dXmA1ev8qvSh
+  nodeUid: 0f6AxoxdQBo1Ly4hedZq
   type: Function
   x: 980
   y: 440
@@ -811,10 +811,10 @@ nodes:
           return [{ topic: msg.topic, payload: out }, { topic: msg.topic, payload: { depth: depth, arrivalHours: arrival < 0 ? -1 : Math.round(arrival / 360) / 10 } }];
       }
   wires:
-  - - nodeEndUid: QJGQeJUYgghkJPrGbTvc
-  - - nodeEndUid: OOhpx5Jnr8tcfSCYbbNv
+  - - nodeEndUid: vm2f2CZKO7L5I6FZaAk3
+  - - nodeEndUid: PQDAXx9iX8U3N9hutFI0
 - name: Water at the warehouse
-  nodeUid: OOhpx5Jnr8tcfSCYbbNv
+  nodeUid: PQDAXx9iX8U3N9hutFI0
   type: Alarm
   x: 1200
   y: 520
@@ -836,7 +836,7 @@ nodes:
     latched: false
   wires: []
 - name: Publish dtm2sim
-  nodeUid: QJGQeJUYgghkJPrGbTvc
+  nodeUid: vm2f2CZKO7L5I6FZaAk3
   type: Publish
   x: 1200
   y: 300
@@ -847,7 +847,7 @@ nodes:
     topic: dtm2sim
   wires: []
 - name: Listen sim2llm (chat)
-  nodeUid: A3pRe3iVzYlseqk6k4aK
+  nodeUid: ZQntPnX5vMxsrPOCCC0o
   type: Listen
   x: 280
   y: 680
@@ -857,9 +857,9 @@ nodes:
     listenTo: Topic reference
     topic: sim2llm
   wires:
-  - - nodeEndUid: VH6aFadYEmBcZoqObCjY
+  - - nodeEndUid: i5wShMaMX3yjbyOv7qeU
 - name: Riverside assistant
-  nodeUid: VH6aFadYEmBcZoqObCjY
+  nodeUid: i5wShMaMX3yjbyOv7qeU
   type: AiAgent
   x: 520
   y: 680
@@ -906,9 +906,9 @@ nodes:
     - platform:answer-format
     imageModel: eu.anthropic.claude-haiku-5-5
   wires:
-  - - nodeEndUid: u56zweqtUduPJBXsSJZd
+  - - nodeEndUid: cLUzJJPYyv4kJjsewX2T
 - name: Publish llm2sim
-  nodeUid: u56zweqtUduPJBXsSJZd
+  nodeUid: cLUzJJPYyv4kJjsewX2T
   type: Publish
   x: 760
   y: 680
@@ -919,7 +919,7 @@ nodes:
     topic: llm2sim
   wires: []
 - name: Warehouse loads scenario
-  nodeUid: sT1G9aPYZXNZDfSaqEbG
+  nodeUid: MfcwOtex4TntLwas3MuI
   type: Function
   x: 520
   y: 560
@@ -999,10 +999,10 @@ nodes:
           return [{ topic: msg.topic, payload: out }, null];
       }
   wires:
-  - - nodeEndUid: QJGQeJUYgghkJPrGbTvc
-  - - nodeEndUid: pYKqHy76XWppuSn2ujp4
+  - - nodeEndUid: vm2f2CZKO7L5I6FZaAk3
+  - - nodeEndUid: ualatYZtW80REXjfelCp
 - name: 'FEM Runner: the warehouse under OpenFOAM'
-  nodeUid: pYKqHy76XWppuSn2ujp4
+  nodeUid: ualatYZtW80REXjfelCp
   type: FemRunner
   x: 760
   y: 560
@@ -1029,11 +1029,11 @@ nodes:
     cfdLoadElements: ''
     cfdLoadKey: ''
   wires:
-  - - nodeEndUid: ITv93ES1eSbGk4esMPMp
-  - - nodeEndUid: ITv93ES1eSbGk4esMPMp
-  - - nodeEndUid: ITv93ES1eSbGk4esMPMp
+  - - nodeEndUid: W1TxMbnFsISniHyPSH6k
+  - - nodeEndUid: W1TxMbnFsISniHyPSH6k
+  - - nodeEndUid: W1TxMbnFsISniHyPSH6k
 - name: Warehouse loads report
-  nodeUid: ITv93ES1eSbGk4esMPMp
+  nodeUid: W1TxMbnFsISniHyPSH6k
   type: Function
   x: 980
   y: 560
@@ -1090,9 +1090,9 @@ nodes:
           return { topic: msg.topic, payload: out };
       }
   wires:
-  - - nodeEndUid: QJGQeJUYgghkJPrGbTvc
+  - - nodeEndUid: vm2f2CZKO7L5I6FZaAk3
 - name: Terrain of the buildings (IGN MDT)
-  nodeUid: UlqRBt9GbgPV3FeODabD
+  nodeUid: M2kTiI54tS70LdNe51tc
   type: Raster
   x: 40
   y: 300
@@ -1114,7 +1114,7 @@ nodes:
     set: terrain
   wires: []
 - name: Yard loads scenario
-  nodeUid: 5W9GxQUN6AkVy6tSXiCa
+  nodeUid: TE7nLPh5245BwvJ4zn9H
   type: Function
   x: 520
   y: 620
@@ -1176,10 +1176,10 @@ nodes:
           return [{ topic: msg.topic, payload: out }, { topic: msg.topic, payload: { model: model, windLoad: { speed: speed, direction: direction, gust: gust } } }];
       }
   wires:
-  - - nodeEndUid: QJGQeJUYgghkJPrGbTvc
-  - - nodeEndUid: zcb3JxMo5H5hS5hmap83
+  - - nodeEndUid: vm2f2CZKO7L5I6FZaAk3
+  - - nodeEndUid: CJMDxbWg4vuLWj8xNiN8
 - name: 'FEM Runner: the yard under OpenFOAM'
-  nodeUid: zcb3JxMo5H5hS5hmap83
+  nodeUid: CJMDxbWg4vuLWj8xNiN8
   type: FemRunner
   x: 760
   y: 620
@@ -1207,11 +1207,11 @@ nodes:
     cfdLoadKey: ''
     cfdLoadScene: yard
   wires:
-  - - nodeEndUid: KLsTjYC0K1Onk5Jjxhvg
-  - - nodeEndUid: KLsTjYC0K1Onk5Jjxhvg
-  - - nodeEndUid: KLsTjYC0K1Onk5Jjxhvg
+  - - nodeEndUid: HmLKCAhFzemghn5NyDdO
+  - - nodeEndUid: HmLKCAhFzemghn5NyDdO
+  - - nodeEndUid: HmLKCAhFzemghn5NyDdO
 - name: Yard loads report
-  nodeUid: KLsTjYC0K1Onk5Jjxhvg
+  nodeUid: HmLKCAhFzemghn5NyDdO
   type: Function
   x: 980
   y: 620
@@ -1268,9 +1268,9 @@ nodes:
           return { topic: msg.topic, payload: out };
       }
   wires:
-  - - nodeEndUid: QJGQeJUYgghkJPrGbTvc
+  - - nodeEndUid: vm2f2CZKO7L5I6FZaAk3
 - name: Local wind scenario
-  nodeUid: vSDXyjOlwJkq9TiTgtBA
+  nodeUid: BpzJFi18Am9mLw1GUK4s
   type: Function
   x: 520
   y: 80
@@ -1307,5 +1307,5 @@ nodes:
           return [{ topic: msg.topic, payload: out }, { topic: msg.topic, payload: job }];
       }
   wires:
-  - - nodeEndUid: QJGQeJUYgghkJPrGbTvc
-  - - nodeEndUid: aCHB8F7Jk8eMFQkA5G2i
+  - - nodeEndUid: vm2f2CZKO7L5I6FZaAk3
+  - - nodeEndUid: uaw7IJFR4kXtUPKYZroD

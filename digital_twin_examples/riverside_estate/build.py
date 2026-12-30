@@ -634,7 +634,7 @@ def yard_slide():
     s = YARD_SLIDE
     return {"id": s, "title": "The tanks and the canopy under the wind of OpenFOAM", "tag": "Yard", "panels": [
         {"id": f"{s}-3d", "type": "model", "title": "The yard: its scene and its structure under the wind", "x": 0,
-         "y": 0, "w": 8, "h": 12},
+         "y": 0, "w": 8, "h": 12, "modelFromPipeline": True},
         {"id": f"{s}-sim", "type": "simulator", "x": 8, "y": 0, "w": 4, "h": 6, "title": "A wind on the yard",
          "format": YARD_SIMULATOR},
         {"id": f"{s}-loads", "type": "markdown", "title": "The loads", "x": 8, "y": 6, "w": 4, "h": 3,
@@ -642,6 +642,21 @@ def yard_slide():
         {"id": f"{s}-about", "type": "markdown", "title": "How it is loaded", "x": 8, "y": 9, "w": 4, "h": 3,
          "text": prose(YARD_ABOUT)},
     ]}
+
+
+def check_models(slides):
+    """The platform refuses the model of a FEM Runner node (viewer) whose slide does not take those of the pipeline."""
+    takes = {s["id"] for s in slides for p in s["panels"] if p["type"] == "model" and p.get("modelFromPipeline")}
+
+    def walk(x):
+        if isinstance(x, dict):
+            if x.get("kind") == "viewer" and x.get("slide") not in takes:
+                raise SystemExit(f"the 3D panel of the slide {x.get('slide')} needs modelFromPipeline")
+            x = x.values()
+        for v in x if not isinstance(x, (str, int, float, type(None))) else ():
+            walk(v)
+
+    walk(pipeline())
 
 
 def main():
@@ -656,6 +671,7 @@ def main():
                    "slides": [site_slide(), warehouse_slide(), geometry_slide(), buildings_slide(), loads_slide(),
                                                                    yard_slide()]},
     }
+    check_models(config["layout"]["slides"])
     pipeline_text = yaml.dump(pipeline(), allow_unicode=True, sort_keys=False, width=120)
     config_text = json.dumps(config, ensure_ascii=False, indent=2)
     yard_name = "yard_" + hashlib.sha256(yard).hexdigest()[:16] + ".glb"
