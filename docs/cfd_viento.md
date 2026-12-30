@@ -7,7 +7,7 @@ Diseño de la entrega M7a, del 2026-12-23. Desarrolla `docs/mapas.md` §9.3.
 | # | Decisión |
 |---|---|
 | 1 | OpenFOAM de OpenCFD (openfoam.com), la versión más reciente con imagen oficial: **v2606**, `opencfd/openfoam-run:2606` (Ubuntu 26.04, amd64 y arm64, 778 MB). Se ejecuta como procesos aparte, sin enlazarlo (GPL). |
-| 2 | Una imagen propia, **`fem_runner_cfd`**: la de OpenFOAM con el `fem_runner` y el `femgo` de siempre. Un servicio aparte que se activa con la CLI y que solo toma los trabajos `cfd_wind`. |
+| 2 | Una imagen propia, **`fem_runner_cfd`**: la de OpenFOAM con el `fem_runner` y el `femgo` de siempre. Un servicio aparte que se activa con la CLI y que solo toma los trabajos `cfd_wind`. **Revisada el 2026-12-30: una sola imagen y un solo servicio, `fem_runner` (§18).** |
 | 3 | Edificios de tres fuentes: **huellas GeoJSON** con altura (escritas en el nodo o llegadas en un mensaje), **OpenStreetMap** (Overpass, alrededor de un punto) y la **escena glb** de la diapositiva (colocada con un origen y un rumbo). |
 | 4 | **Suelo llano** en M7a; el relieve del MDT, en M7b. |
 | 5 | RANS estacionario, `simpleFoam` con **k-ω SST**, perfil de capa límite atmosférica neutra en la entrada (`atmBoundaryLayerInlet*`), ley de pared rugosa en el suelo (`atmNutkWallFunction`). |
@@ -66,7 +66,7 @@ Paquete **`cfd`** de fem_go_lib y `femgo job` de tipo `cfd_wind`.
   `result.json` con los casos (dirección, celdas, iteraciones, residuos, si convergió) y el viento en las sondas.
 - Límites: 36 direcciones, 8 alturas, 500 instantes, 10 M celdas por caso, 2000 edificios, 1 M triángulos.
 
-## 4. fem_runner y su imagen
+## 4. fem_runner y su imagen (sustituido en parte por §18)
 
 - `images/fem_runner_cfd/Dockerfile`: `FROM opencfd/openfoam-run:2606`, con el `fem_runner` y el `femgo` (sin MUMPS:
   `cfd_wind` no los necesita) de las imágenes de siempre.
@@ -75,13 +75,13 @@ Paquete **`cfd`** de fem_go_lib y `femgo job` de tipo `cfd_wind`.
   trabajo; al terminar sube los nuevos. Un trabajo con todos los casos en la caché solo combina.
 - Progreso: un caso terminado es una parte (como los puntos de un estudio).
 
-## 5. admin_api
+## 5. admin_api (sustituido en parte por §18)
 
 - `cfd_wind` es un tipo de trabajo geo (como `flood` y `wind`).
 - El repartidor lo publica en `femjobs.cfd.org_<org>`, con los límites del pool compartido. Sin servicio CFD, el
   trabajo se rechaza al enviarlo: «la plataforma no tiene el servicio fem_runner_cfd».
 
-## 6. CLI
+## 6. CLI (sustituido por §18)
 
 `osi4iot service fem_cfd on|off`: el servicio `fem_runner_cfd` en los workers FEM (8 CPU y 16 GB por defecto, 4 h por
 trabajo), con la imagen `DefaultFemCfdImage`.
@@ -427,7 +427,7 @@ VDI 3783: acierto (|P − O| ≤ 0,25 |O| o ≤ 0,05), FAC2 (entre la mitad y el
   ya calculados valen. Entrada con el perfil de `roughness` y la turbulencia típica de una capa límite neutra; el viento
   que devuelve es la velocidad media, y su k, la de las rachas calculadas. Las direcciones van una a una, con todos los
   procesos en cada una. No admite terreno ni presiones. **No está en la plataforma**: ni el nodo FEM Runner ni el
-  fem_runner la ofrecen, y falta probar mpirun en la imagen `fem_runner_cfd`. Con 12 direcciones y un grupo como el del
+  fem_runner la ofrecen, y mpirun se probó en la imagen `fem_runner_cfd` el 2026-12-30 (§18). Con 12 direcciones y un grupo como el del
   ensayo serían unas 8–10 h de 8 núcleos.
   **Comprobada con el caso 1 D a 0°** (`CFD_AIJ=C CFD_AIJ_C=1D:0 CFD_AIJ_METHOD=les CFD_CPUS=8 CFD_MEMORY=8g`; 0,53 M de
   celdas, 42 min con 8 núcleos): acierto 0,69, FAC2 0,88, r 0,86, media 0,37 (medida 0,44), con el módulo de la
@@ -589,3 +589,26 @@ cada una con su lon, lat y rumbo (una nave proyectada en un sitio y unos depósi
   estructura de `fem.FromScene` con *Scene of the model*. Los pilares quedan fuera del viento (`cfd = ignore`) porque
   sus 0,3 m no caben en celdas de 1 m; la marquesina se dibuja con 1,5 m de canto para que OpenFOAM vea sus dos caras
   (comprobado en docker con celdas de 1 m: 128 puntos en cada cara, ninguno sin valor).
+
+## 18. Una sola imagen y un solo servicio (2026-12-30, sin probar en una plataforma)
+
+`fem_runner_cfd` desaparece: `fem_runner` calcula también los trabajos `cfd_wind`. Dos imágenes y dos servicios eran más
+que mantener y publicar que lo que ahorraban: `fem_runner` tiene sus réplicas dedicadas, y descargar la imagen se hace
+una vez. La librería que usa pipelines no cambia.
+
+- **Imagen**: la de `fem_runner` parte de `opencfd/openfoam-run:2606` en vez de Debian. 845 MB (antes 150 y 830). El
+  `femgo` es el de siempre, con MUMPS y AMGCL dentro; OpenFOAM sigue siendo un proceso aparte (GPL).
+- **Réplicas**: toman cualquier trabajo de su pool, compartido o exclusivo. Ya no hay `FEM_RUNNER_KINDS`, `femjobs.cfd.>`
+  ni pool `cfd`: los `cfd_wind` de una organización con pool exclusivo van a su pool.
+- **Duración**: `maxSecondsCfd` en la configuración, 14 400 s en el pool compartido; en uno exclusivo, la del pool.
+- **Reparto** (`femJobTurns.ts`): los `cfd_wind` se cuentan aparte de los demás en los límites de la organización y del
+  grupo, para que horas de OpenFOAM no retengan la inundación o la viga del mismo grupo; y un pool con dos réplicas o más
+  nunca les da la última. Con una sola réplica, los trabajos cortos esperan a que acabe.
+- **Permiso**: `cfd_enabled` del grupo, apagado al crearlo (*Wind around buildings (OpenFOAM)* al crear o editar el grupo).
+  Sin él, admin_api rechaza el trabajo con un 403 que dice quién lo activa.
+- **CLI**: se quita `osi4iot service fem_cfd`; `osi4iot service fem_runner on --max-seconds-cfd N`. Por defecto la réplica
+  sigue teniendo 4 CPU y 8 GB; para el viento conviene `osi4iot service resources fem_runner=8CPU-16384Mb`.
+- **mpirun en la imagen** (para el método `les`, §14): funciona con 4 y 8 procesos, como el usuario `femrunner` y con los
+  64 MB de `/dev/shm` por defecto, y cancelar no deja procesos. Antes de ofrecerlo hay que cambiar dos cosas en
+  fem_go_lib: `--bind-to none --oversubscribe` (sin ello dos réplicas de una máquina se atan a los mismos núcleos y van a la
+  mitad, y falla con más procesos que núcleos físicos) y que `femgo` no cuente la memoria de un caso entero por proceso.

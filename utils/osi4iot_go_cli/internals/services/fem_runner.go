@@ -66,16 +66,7 @@ func FemPoolConstraints(nodes []pt.NodeData, pool string) []string {
 func FemRunnerService(pd *pt.PlatformData, sd pt.SwarmData, svcResources resources.SvcResources) pt.Service {
 	return femRunnerService(pd, sd, utils.FemRunnerServiceName, secrets.FemRunnerSecretKey,
 		FemPoolConstraints(pd.PlatformInfo.NodesData, FemSharedPool), svcResources,
-		utils.GetServiceImage(pd, utils.FemRunnerServiceName, utils.DefaultFemRunnerImage), nil)
-}
-
-// FemCfdService calculates the jobs cfd_wind (images/fem_runner_cfd, docs/cfd_viento.md): the replica of fem_runner on
-// the image of OpenFOAM, which takes only those jobs, from every organization. It runs on the FEM workers of the pool
-// cfd when there are, else where the shared pool runs.
-func FemCfdService(pd *pt.PlatformData, sd pt.SwarmData, svcResources resources.SvcResources) pt.Service {
-	return femRunnerService(pd, sd, utils.FemCfdServiceName, secrets.FemCfdSecretKey,
-		FemPoolConstraints(pd.PlatformInfo.NodesData, utils.FemCfdPool), svcResources,
-		utils.GetServiceImage(pd, utils.FemCfdServiceName, utils.DefaultFemCfdImage), []string{"FEM_RUNNER_KINDS=cfd_wind"})
+		utils.GetServiceImage(pd, utils.FemRunnerServiceName, utils.DefaultFemRunnerImage))
 }
 
 // FemPoolService is the service of an exclusive pool, fem_runner_<pool>: the same image, its own configuration (the
@@ -89,22 +80,22 @@ func FemPoolService(pd *pt.PlatformData, sd pt.SwarmData, p pt.FemPool) pt.Servi
 	}
 	return femRunnerService(pd, sd, utils.FemPoolServiceName(p.Name), secrets.FemPoolSecretKey(p.Name),
 		FemPoolConstraints(pd.PlatformInfo.NodesData, p.Name), res,
-		utils.GetServiceImage(pd, utils.FemRunnerServiceName, utils.DefaultFemRunnerImage), nil)
+		utils.GetServiceImage(pd, utils.FemRunnerServiceName, utils.DefaultFemRunnerImage))
 }
 
 // FemRunnerUpdateOrder is "stop-first": a replica reserves all the CPUs and memory a job may use, so the new task of
 // an update rarely fits beside the old one, and with start-first it stayed pending while the old image went on (a
-// fem_runner_cfd of 8 CPUs and 16 GB on a node that has room for one). What the old task was calculating goes back to
+// replica of 8 CPUs and 16 GB on a node that has room for one). What the old task was calculating goes back to
 // the queue, and the directions of OpenFOAM already done stay in the twin's cache.
 const FemRunnerUpdateOrder = "stop-first"
 
-// IsFemRunnerService tells the services of fem_runner: fem_runner, fem_runner_cfd and those of the exclusive pools
+// IsFemRunnerService tells the services of fem_runner: fem_runner and those of the exclusive pools
 func IsFemRunnerService(name string) bool {
 	return name == utils.FemRunnerServiceName || strings.HasPrefix(name, utils.FemRunnerServiceName+"_")
 }
 
 func femRunnerService(pd *pt.PlatformData, sd pt.SwarmData, name, secretKey string, constraints []string,
-	svcResources resources.SvcResources, image string, env []string) pt.Service {
+	svcResources resources.SvcResources, image string) pt.Service {
 	secretRefs := []*swarm.SecretReference{{
 		File: &swarm.SecretReferenceFileTarget{
 			Name: secrets.FemRunnerConfigFile,
@@ -117,7 +108,7 @@ func femRunnerService(pd *pt.PlatformData, sd pt.SwarmData, name, secretKey stri
 	}}
 	return NewService(name, pd, sd).
 		WithImage(image).
-		WithEnv(append([]string{"FEM_RUNNER_CONFIG=" + secrets.FemRunnerConfigFile}, env...)).
+		WithEnv([]string{"FEM_RUNNER_CONFIG=" + secrets.FemRunnerConfigFile}).
 		WithSecrets(secretRefs).
 		WithResources(svcResources.NanoCPUs, svcResources.MemoryBytes).
 		WithPlacement(constraints).

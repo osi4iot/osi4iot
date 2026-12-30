@@ -150,6 +150,8 @@ const EditGroup: FC<EditGroupProps> = ({
             ...(ragEnabledInOrg ? { ragEnabled: values.ragEnabled === true } : {}),
             // images attached to the chat: they go to the LLM, so only with it (off by default)
             ...(llmEnabledInOrg ? { chatAttachmentsEnabled: (values.chatAttachmentsEnabled === true || values.chatAttachmentsEnabled === "true") } : {}),
+            // the jobs cfd_wind of the FEM Runner nodes: hours of OpenFOAM (off by default)
+            cfdEnabled: values.cfdEnabled === true,
             timezone: values.timezone ?? "",
         };
         setIsSubmitting(true);
@@ -261,6 +263,13 @@ const EditGroup: FC<EditGroupProps> = ({
                                         type="text"
                                     />
                                 )}{" "}
+                                <FormikControl
+                                    control="select"
+                                    label="Wind around buildings (OpenFOAM)"
+                                    name="cfdEnabled"
+                                    options={enableDisableOptions}
+                                    type="text"
+                                />
                                 <FormikControl
                                     control="select"
                                     label="Time zone"

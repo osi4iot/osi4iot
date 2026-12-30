@@ -280,7 +280,7 @@ Se eligen dos: masa consistente (§9.2) y CFD RANS con OpenFOAM (§9.3).
 ### 9.3 CFD con OpenFOAM: edificios y cargas de viento
 
 - **Solver**: OpenFOAM (`simpleFoam`, RANS k-ω SST o k-ε realizable) ejecutado como proceso aparte (GPL: sin
-  enlazarlo) en una imagen propia de `fem_runner`, `fem_runner_cfd`, de alrededor de 1 GB; un tipo de trabajo `cfd_wind`.
+  enlazarlo) en la imagen de `fem_runner` (al principio en una propia, `fem_runner_cfd`; `docs/cfd_viento.md` §18); un tipo de trabajo `cfd_wind`.
   Un solver RANS propio sería mucho trabajo para lo que añade.
 - **Geometría**:
   - la del emplazamiento, de tres fuentes: el glb de la escena del gemelo (el mismo que idealiza `fem.FromScene`), las
@@ -335,7 +335,7 @@ Se eligen dos: masa consistente (§9.2) y CFD RANS con OpenFOAM (§9.3).
 
 ### 10.4 fem_go_lib y fem_runner
 - Los paquetes `hydro` y `wind`, sus ejemplos y su documentación.
-- Los tipos de trabajo `flood`, `wind` y `cfd_wind`; la imagen `fem_runner_cfd` con OpenFOAM.
+- Los tipos de trabajo `flood`, `wind` y `cfd_wind`; OpenFOAM en la imagen de `fem_runner`.
 
 ### 10.5 CLI
 - Nada para el mapa base: lo pide el administrador de cada cuenta en la plataforma (§4).
@@ -367,7 +367,7 @@ Y una skill de uso.
 | **M5. Inundaciones simuladas** | `hydro` en fem_go_lib con los ensayos de la Environment Agency; el trabajo `flood` de `fem_runner`; la capa `flood` con calado máximo y llegada |
 | **M5b. Viento sobre el relieve** | `wind` en fem_go_lib (masa consistente) con Askervein y Bolund; el trabajo `wind`; los niveles en los conjuntos geo; el viento local tras cada previsión y sus alarmas |
 | **M6. Agentes y acoplamientos** | El MCP `geo_data` y su skill; las cargas de viento y agua en modelos FEM; un gemelo de ejemplo (un emplazamiento con previsión, sensores, zonas inundables y una simulación) |
-| **M7. CFD de viento con edificios** | La imagen `fem_runner_cfd` con OpenFOAM; la geometría desde la escena, GeoJSON u OSM; casos por dirección con los ensayos del AIJ; confort de peatones; Cp en fachadas y cubiertas como cargas de modelos FEM |
+| **M7. CFD de viento con edificios** | OpenFOAM en la imagen de `fem_runner`; la geometría desde la escena, GeoJSON u OSM; casos por dirección con los ensayos del AIJ; confort de peatones; Cp en fachadas y cubiertas como cargas de modelos FEM |
 | **M8. Flotas: subassets en vivo** | Con la etapa G1 de `docs/grafo_assets.md`: la capa `assets` con el alcance `subassets` (el asset raíz en su posición fija, sus subassets en vivo desde `assetState.geolocation` y NATS, la leyenda en árbol con una casilla y un color por carpeta, agrupación de marcadores, atenuados los que llevan un rato sin posición) y la estela del recorrido (`asset_state_history`, causa `geolocation`); el alcance `group`, solo los assets raíz. Escrita el 2026-12-24 sin la agrupación de marcadores (`docs/grafo_assets.md` §17). Desde el 2026-12-25 cada subasset lleva su icono, del color de su carpeta, sobre un círculo blanco (`fleetIcons.ts`) |
 
 ## 13. Más adelante
@@ -777,7 +777,7 @@ El diseño y lo hecho están en `docs/cfd_viento.md` (§11). En resumen:
   su hash; cada instante de la previsión mezcla las dos direcciones vecinas) y `femgo job` de tipo `cfd_wind`;
   `fem.ReadSceneMeshes`.
 - **Imagen `fem_runner_cfd`** sobre `opencfd/openfoam-run:2606` y el servicio de la CLI `osi4iot service fem_cfd on`;
-  admin_api lo reparte por el pool `cfd`.
+  admin_api lo reparte por el pool `cfd` (desde el 2026-12-30, dentro de `fem_runner`: `docs/cfd_viento.md` §18).
 - **Nodo FEM Runner de tipo `cfd_wind`**: edificios de OpenStreetMap, de un GeoJSON o de la escena glb de una
   diapositiva; el conjunto `cfd_wind` con `wind_1_75m` y `wind_10m`, que muestran las capas Field y Vectors.
 - **riverside_estate**: la diapositiva *buildings*, con el viento alrededor de la nave y una alarma en su puerta.

@@ -205,6 +205,7 @@ export interface IGroupManaged {
     llmEnabled: boolean;
     gpuUsageEnabled: boolean;
     ragEnabled?: boolean;
+    cfdEnabled?: boolean;
     // the user's role in the group (README, "Permissions"); the administrators of the org and platform: Admin
     roleInGroup?: "Admin" | "Editor" | "Viewer";
 }

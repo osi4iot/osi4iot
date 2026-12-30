@@ -457,6 +457,15 @@ const main = async (): Promise<void> => {
 	await must("and out", call(a.token, "DELETE", `/account/${a.accountId}/user/${b.userId}`));
 	check("it is still in B", (await one("SELECT count(*)::int AS n FROM platform.account_member WHERE user_id = $1 AND account_id = $2", [b.userId, b.accountId])).n === 1);
 
+	// the wind around buildings: only a group that has it enabled may send it (there is no fem_runner here: 503)
+	const wind = () => call(a.token, "POST", `/fem_job/${a.group.id}`, { kind: "cfd_wind", cfd: { cases: {} }, geo: { name: "wind" } });
+	const off = await wind();
+	check("a group without the wind around buildings does not send it", off.status === 403 && off.text.includes("not enabled in this group"), off);
+	await must("A enables it in its group", call(a.token, "PATCH", `/group/${a.org.id}/id/${a.group.id}`, { cfdEnabled: true }));
+	const on = await wind();
+	check("and then it does", on.status === 503 && on.text.includes("FEM runner is not deployed"), on);
+	await refused("B enables it in the group of A", call(b.token, "PATCH", `/group/${a.org.id}/id/${a.group.id}`, { cfdEnabled: false }));
+
 	// the maps (nobody makes them here: they are only asked for)
 	const map = { name: "site", bounds: [2.1, 41.37, 2.13, 41.4], maxZoom: 15 };
 	await must("A asks for a map", call(a.token, "POST", `/account/${a.accountId}/base_maps`, map));

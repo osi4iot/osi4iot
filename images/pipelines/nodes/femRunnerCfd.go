@@ -1,7 +1,7 @@
 package nodes
 
 // The type cfd_wind of the FEM Runner node (docs/cfd_viento.md): the wind around the buildings of the site with
-// OpenFOAM (package cfd of fem_go_lib, the replicas of fem_runner_cfd), at some heights over a square area, for each
+// OpenFOAM (package cfd of fem_go_lib, in fem_runner), at some heights over a square area, for each
 // time of a forecast. The node gathers the buildings, puts them and the area in metres of the UTM zone of its centre
 // and sends the job; fem_runner leaves the geo set <set> in the slide, a vector wind_<h>m for each height, that the
 // field and vectors layers of the Map panel show; the end message carries the cases and the wind at the probes.

@@ -75,6 +75,7 @@ export const initialCreateGroupInputData = {
     gpuUsageEnabled: false,
     ragEnabled: false,
     chatAttachmentsEnabled: false,
+    cfdEnabled: false,
     timezone: browserTimeZone(),
     groupAdminDataArray: [
         {
@@ -161,6 +162,8 @@ const CreateGroup: FC<CreateGroupProps> = ({
             ragEnabled: ragEnabledInOrg ? values.ragEnabled === true : false,
             // images attached to the chat (they go to the LLM): off by default
             chatAttachmentsEnabled: llmEnabledInOrg ? (values.chatAttachmentsEnabled === true || values.chatAttachmentsEnabled === "true") : false,
+            // the jobs cfd_wind of the FEM Runner nodes: hours of OpenFOAM (off by default)
+            cfdEnabled: values.cfdEnabled === true,
             timezone: values.timezone ?? "",
         };
         setIsSubmitting(true);
@@ -333,6 +336,13 @@ const CreateGroup: FC<CreateGroupProps> = ({
                                                 type="text"
                                             />
                                         )}
+                                        <FormikControl
+                                            control="select"
+                                            label="Wind around buildings (OpenFOAM)"
+                                            name="cfdEnabled"
+                                            options={enableDisableOptions}
+                                            type="text"
+                                        />
                                         <FormikControl
                                             control="select"
                                             label="Time zone"

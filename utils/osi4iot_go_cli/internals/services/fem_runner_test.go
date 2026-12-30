@@ -16,8 +16,6 @@ func TestFemPoolConstraints(t *testing.T) {
 	onPlatform := []string{"node.role==worker", "node.labels.platform_worker==true"}
 	onShared := []string{"node.role==worker", "node.labels.fem_pool==shared"}
 	onAcme := []string{"node.role==worker", "node.labels.fem_pool==acme"}
-	cfd := pt.NodeData{NodeRole: FemWorkerRole, NodeFemPool: "cfd"}
-	onCfd := []string{"node.role==worker", "node.labels.fem_pool==cfd"}
 	cases := []struct {
 		name  string
 		nodes []pt.NodeData
@@ -31,8 +29,6 @@ func TestFemPoolConstraints(t *testing.T) {
 		{"exclusive pool with its nodes", []pt.NodeData{manager, platform, shared, acme}, "acme", onAcme},
 		{"exclusive pool without nodes: where the shared one goes", []pt.NodeData{manager, platform, shared}, "acme", onShared},
 		{"exclusive pool without nodes, no FEM workers", []pt.NodeData{manager, platform}, "acme", onPlatform},
-		{"the replicas of CFD on their FEM workers", []pt.NodeData{manager, platform, shared, cfd}, "cfd", onCfd},
-		{"the replicas of CFD without FEM workers of their own: where the shared pool goes", []pt.NodeData{manager, platform, shared}, "cfd", onShared},
 	}
 	for _, c := range cases {
 		if got := FemPoolConstraints(c.nodes, c.pool); !reflect.DeepEqual(got, c.want) {
@@ -61,7 +57,7 @@ func TestFemPoolConstraints(t *testing.T) {
 
 // The services of fem_runner are updated stop-first: a new task beside the old one stayed pending for lack of resources
 func TestFemRunnerUpdateOrder(t *testing.T) {
-	for name, want := range map[string]bool{"fem_runner": true, "fem_runner_cfd": true, "fem_runner_acme": true,
+	for name, want := range map[string]bool{"fem_runner": true, "fem_runner_acme": true,
 		"fem_runnerx": false, "pipelines": false, "frontend": false} {
 		if IsFemRunnerService(name) != want {
 			t.Errorf("%s: %v", name, !want)

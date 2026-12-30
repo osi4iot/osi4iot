@@ -258,7 +258,7 @@ def pipeline():
         "terrainVariable": "elevation", "windSet": "local_wind", "roughness": 0.3, "windHeights": "10, 30",
         "layers": 15, "verticalWeight": 1, "windHours": 48},
         wires=[[warehouse["nodeUid"]]] * 3, outputs=3)
-    # the wind around the warehouse and the buildings of OpenStreetMap (OpenFOAM, in fem_runner_cfd). The jobs wait for
+    # the wind around the warehouse and the buildings of OpenStreetMap (OpenFOAM, in fem_runner). The jobs wait for
     # their turn (queue): one cancelled loses the directions it had not ended, and the first one takes a while. Cases of
     # 600 000 cells and 500 iterations: some 20 min a direction, as many at once as the CPUs and the memory allow
     door_alarm = alarm("Wind at the door", 1200, 340, "payload.door", 8, 12, "m/s",
@@ -412,7 +412,7 @@ WIND_SIMULATOR = {
 BUILDINGS_ABOUT = """**The wind around the buildings.** The FEM Runner node of type `cfd_wind` takes the buildings of
 OpenStreetMap within 250 m of the warehouse (the warehouse itself with its gabled roof), the tanks and the canopy of
 the scene of the slide **Yard**, and the relief of the IGN (5 m) under them, and sends the wind asked for to
-`fem_runner_cfd`, which calculates the wind with OpenFOAM (steady RANS, k-ω SST, an atmospheric boundary layer with
+`fem_runner`, which calculates the wind with OpenFOAM (steady RANS, k-ω SST, an atmospheric boundary layer with
 z₀ = 0.3 m coming in, a paved ground of z₀ = 0.05 m among the buildings) for 12 directions, once: the first job
 takes some 20 minutes a direction (600 000 cells, 500 iterations), as many at once as the CPUs and the memory of the
 service allow, some 45 minutes in all with 8 CPUs; the next jobs only mix the two directions next to each hour's own,
@@ -429,7 +429,8 @@ strolling, orange for walking, red uncomfortable.
 
 Lawson's criteria: above 5 m/s it is unpleasant to stand, above 10 m/s to walk. The *Wind at the door* alarm watches
 the mean wind at 1.75 m a few metres south of the warehouse. The heights of OpenStreetMap are often missing (9 m then):
-a sketch of the flow, not a study for a permit. It needs the service fem_runner_cfd (`osi4iot service fem_cfd on`)."""
+a sketch of the flow, not a study for a permit. The group needs *Wind around buildings (OpenFOAM)* enabled, which an
+administrator of its organization does in the settings of the group."""
 
 
 LOADS_SIMULATOR = {

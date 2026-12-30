@@ -26,6 +26,7 @@ func TestFemRunnerConfig(t *testing.T) {
 		DomainName        string `yaml:"domainName"`
 		NumStreamReplicas int    `yaml:"numStreamReplicas"`
 		MaxSeconds        int    `yaml:"maxSeconds"`
+		MaxSecondsCfd     int    `yaml:"maxSecondsCfd"`
 		WorkDir           string `yaml:"workDir"`
 		Femgo             string `yaml:"femgo"`
 		NATS              struct {
@@ -84,27 +85,20 @@ func TestFemPoolConfig(t *testing.T) {
 	}
 }
 
-// fem_runner_cfd: the shared configuration with its own longest job, and only while fem_runner is on
-func TestFemCfdConfig(t *testing.T) {
+// The longest wind around buildings: its own in the shared pool, that of the pool in an exclusive one
+func TestFemCfdMaxSeconds(t *testing.T) {
 	pd := &pt.PlatformData{}
 	pd.PlatformInfo.S3BucketName = "bucket"
-	text, err := FemCfdConfig(pd, 1)
-	if err != nil || !strings.Contains(text, "maxSeconds: 14400") || strings.Contains(text, "pool:") {
-		t.Fatalf("%v %s", err, text)
+	for _, c := range []struct {
+		cfd  int
+		want string
+	}{{0, "maxSeconds: 3600\nmaxSecondsCfd: 14400\n"}, {600, "maxSeconds: 3600\nmaxSecondsCfd: 600\n"}} {
+		pd.PlatformInfo.FemCfdMaxSeconds = c.cfd
+		if text, err := FemRunnerConfig(pd, 1); err != nil || !strings.Contains(text, c.want) {
+			t.Errorf("%v %s", err, text)
+		}
 	}
-	pd.PlatformInfo.FemCfdMaxSeconds = 600
-	if text, _ := FemCfdConfig(pd, 1); !strings.Contains(text, "maxSeconds: 600") {
+	if text, _ := FemPoolConfig(pd, 1, pt.FemPool{Name: "acme", MaxSeconds: 7200}); !strings.Contains(text, "maxSeconds: 7200\nmaxSecondsCfd: 7200\n") {
 		t.Errorf("%s", text)
-	}
-	pd.PlatformInfo.FemCfdEnabled = true
-	if utils.FemCfdOn(pd.PlatformInfo) {
-		t.Error("fem_runner_cfd on without fem_runner")
-	}
-	pd.PlatformInfo.FemRunnerEnabled = true
-	if !utils.FemCfdOn(pd.PlatformInfo) || !strings.HasPrefix(CreateFemCfdConfigSecret(pd, 1).Name, FemCfdSecretKey+"_") {
-		t.Error("fem_runner_cfd")
-	}
-	if utils.ValidateFemPool(pt.FemPool{Name: "cfd", Replicas: 1, CPUs: 1, MemoryMB: 2048, MaxSeconds: 60}) == nil {
-		t.Error("an exclusive pool called cfd")
 	}
 }

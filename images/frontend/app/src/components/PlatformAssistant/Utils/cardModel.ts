@@ -16,6 +16,7 @@ export const serviceTags = (o: {
     llmEnabled?: boolean;
     gpuUsageEnabled?: boolean;
     ragEnabled?: boolean;
+    cfdEnabled?: boolean;
     telegramEnabled?: boolean;
     natsAccessControl?: string | null;
 }): CardTag[] => {
@@ -23,6 +24,7 @@ export const serviceTags = (o: {
     if (o.llmEnabled) tags.push({ label: "LLM", color: CARD_COLORS.violet, title: "Language models enabled" });
     if (o.gpuUsageEnabled) tags.push({ label: "GPU", color: CARD_COLORS.green, title: "GPU usage enabled" });
     if (o.ragEnabled) tags.push({ label: "RAG", color: CARD_COLORS.amber, title: "Knowledge base enabled" });
+    if (o.cfdEnabled) tags.push({ label: "CFD", color: CARD_COLORS.teal, title: "Wind around buildings (OpenFOAM) enabled" });
     if (o.telegramEnabled) tags.push({ label: "Telegram", color: CARD_COLORS.blue, title: "Telegram bot enabled" });
     const nats = { None: "No NATS access", Sub: "NATS: subscribe only", Pub: "NATS: publish only" }[o.natsAccessControl ?? ""];
     if (nats) tags.push({ label: nats, color: CARD_COLORS.red, title: "NATS access control" });

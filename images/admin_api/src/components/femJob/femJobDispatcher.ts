@@ -9,14 +9,15 @@
 // - exclusive pool: half of the most replicas of the pool for each organization (all of them when the pool has only
 //   one organization) and a quarter for each group, at least 1. The most replicas of a pool are those of its definition
 //   in the KV FEM_POOLS (the platform's, future autoscaling) or else those that announce themselves in FEM_RUNNERS.
-// fem_max_running_org and fem_max_running_group of the organization (not 0) replace them.
+// fem_max_running_org and fem_max_running_group of the organization (not 0) replace them. The jobs cfd_wind (hours of
+// OpenFOAM) are counted apart from the others, and a pool never gives them its last replica when it has two or more.
 import { PoolClient } from "pg";
 import pool from "../../config/dbconfig";
 import natsClient from "../../config/natsConfig";
 import { logger } from "../../config/winston";
 import { endFemJob, claimFemJobDispatch, getFemJobById, setFemJobSeq } from "./femJobDAL";
 import { FEM_JOBS_STREAM, femJobFolder, femJobMessage } from "./femJobService";
-import { FEM_CFD_POOL, IPoolSize, IWaitingJob, pickFemJobs, runningKey } from "./femJobTurns";
+import { IPoolSize, IWaitingJob, pickFemJobs, runningKey } from "./femJobTurns";
 
 // the KV stores of the pools: their definitions (the platform's, none yet) and the replicas that announce themselves
 // (images/fem_runner/announce.go)
@@ -39,33 +40,13 @@ export const LOST_ERROR =
 	"Lost: no replica of fem_runner has it and its end was not heard (admin_api was down or could not apply its events)";
 
 export const NOT_DEPLOYED = "The FEM runner is not deployed in this platform: long calculations cannot be queued";
-export const NO_CFD =
-	"The platform has no fem_runner_cfd service (OpenFOAM): the wind around buildings cannot be calculated. The platform administrator turns it on with osi4iot service fem_cfd on";
-
-// Whether a replica of CFD announces itself (keys cfd.<replica> in FEM_RUNNERS), looked at most once a minute
-let cfdSeenAt = 0;
-export const femCfdDeployed = async (): Promise<boolean> => {
-	if (Date.now() - cfdSeenAt < 60_000) return true;
-	try {
-		const kv = await natsClient.getJetStream().views.kv(FEM_RUNNERS_KV, { bindOnly: true });
-		for await (const key of await kv.keys()) {
-			if (key.startsWith(`${FEM_CFD_POOL}.`)) {
-				cfdSeenAt = Date.now();
-				return true;
-			}
-		}
-	} catch {
-		// none announced
-	}
-	return false;
-};
-
-// The most replicas of each exclusive pool and how many organizations use it
+// The most replicas of each pool (the shared one and the exclusive ones in use) and how many organizations use it
 const poolSizes = async (): Promise<Map<string, IPoolSize>> => {
 	const sizes = new Map<string, IPoolSize>();
 	const orgs = await pool.query(
 		`SELECT fem_pool AS pool, COUNT(*) AS orgs FROM platform.org WHERE fem_pool <> '' GROUP BY fem_pool`
 	);
+	sizes.set("shared", { maxReplicas: 0, orgs: 0 });
 	orgs.rows.forEach((r) => sizes.set(r.pool, { maxReplicas: 0, orgs: Number(r.orgs) }));
 	const js = natsClient.getJetStream();
 	// the definitions of the pools (written by the platform; none until there is autoscaling)
@@ -155,6 +136,7 @@ const toWaiting = (r: Record<string, unknown>): IWaitingJob => ({
 	orgId: String(r.orgId),
 	groupId: String(r.groupId),
 	pool: String(r.pool),
+	cfd: r.kind === "cfd_wind",
 	maxRunningOrg: Number(r.maxRunningOrg) || 0,
 	maxRunningGroup: Number(r.maxRunningGroup) || 0,
 });
@@ -168,8 +150,6 @@ const sendFemJob = async (jobId: string): Promise<void> => {
 	const subject =
 		job.pool === "shared"
 			? `femjobs.shared.org_${job.orgId}`
-			: job.pool === FEM_CFD_POOL
-			? `femjobs.cfd.org_${job.orgId}`
 			: `femjobs.pool.${job.pool}.org_${job.orgId}`;
 	const message = femJobMessage(job, groupUid, femJobFolder(job.orgId, job.groupId, job.id));
 	try {
@@ -237,31 +217,34 @@ const pass = async (): Promise<void> => {
 	for (const r of lost.rows) await sendFemJob(String(r.id));
 
 	const waiting = await pool.query(
-		`SELECT j.id, j.org_id AS "orgId", j.group_id AS "groupId", j.pool, o.fem_max_running_org AS "maxRunningOrg",
+		`SELECT j.id, j.org_id AS "orgId", j.group_id AS "groupId", j.pool, j.kind, o.fem_max_running_org AS "maxRunningOrg",
 		o.fem_max_running_group AS "maxRunningGroup" FROM platform.fem_job j JOIN platform.org o ON o.id = j.org_id
 		WHERE j.state = 'queued' AND j.dispatch = 'waiting' AND NOT j.cancel_requested ORDER BY j.created_at, j.id LIMIT $1`,
 		[MAX_LOOKED]
 	);
 	if (waiting.rows.length === 0) return;
 	const running = await pool.query(
-		`SELECT org_id AS "orgId", group_id AS "groupId", pool, COUNT(*) AS n FROM platform.fem_job
-		WHERE dispatch = 'sent' AND state IN ('queued', 'running') GROUP BY org_id, group_id, pool`
+		`SELECT org_id AS "orgId", group_id AS "groupId", pool, kind = 'cfd_wind' AS cfd, COUNT(*) AS n
+		FROM platform.fem_job WHERE dispatch = 'sent' AND state IN ('queued', 'running')
+		GROUP BY org_id, group_id, pool, kind = 'cfd_wind'`
 	);
 	// by pool: each one has its own replicas (runningKey)
 	const runningOrg = new Map<string, number>();
 	const runningGroup = new Map<string, number>();
+	const runningCfd = new Map<string, number>();
 	running.rows.forEach((r) => {
 		const n = Number(r.n);
-		const orgKey = runningKey(String(r.pool), r.orgId);
-		const groupKey = runningKey(String(r.pool), r.groupId);
+		const orgKey = runningKey(String(r.pool), r.cfd === true, r.orgId);
+		const groupKey = runningKey(String(r.pool), r.cfd === true, r.groupId);
 		runningOrg.set(orgKey, (runningOrg.get(orgKey) ?? 0) + n);
 		runningGroup.set(groupKey, (runningGroup.get(groupKey) ?? 0) + n);
+		if (r.cfd === true) runningCfd.set(String(r.pool), (runningCfd.get(String(r.pool)) ?? 0) + n);
 	});
 	const jobs = waiting.rows.map(toWaiting);
-	const sizes = jobs.some((job) => job.pool !== "shared" && job.pool !== FEM_CFD_POOL)
+	const sizes = jobs.some((job) => job.pool !== "shared" || job.cfd)
 		? await poolSizes()
 		: new Map<string, IPoolSize>();
-	for (const job of pickFemJobs(jobs, runningOrg, runningGroup, sizes)) {
+	for (const job of pickFemJobs(jobs, runningOrg, runningGroup, runningCfd, sizes)) {
 		if (await claimFemJobDispatch(job.id)) await sendFemJob(job.id);
 	}
 };

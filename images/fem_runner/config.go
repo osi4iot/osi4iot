@@ -20,13 +20,13 @@ type Config struct {
 	NATS              NATSConfig   `yaml:"nats"`
 	NumStreamReplicas int          `yaml:"numStreamReplicas"`
 	AwsS3             AwsS3Config  `yaml:"awsS3"`
-	Pool              string       `yaml:"pool"`        // "": the shared pool; otherwise an exclusive one
-	CFD               bool         `yaml:"-"`           // FEM_RUNNER_KINDS=cfd_wind (the image fem_runner_cfd): only the jobs cfd_wind
-	MaxSeconds        int          `yaml:"maxSeconds"`  // the longest a job may take: 3600 shared, 86400 exclusive, 14400 CFD by default
-	MaxMemoryMB       int          `yaml:"maxMemoryMB"` // what the matrices of a job may take; 0: 80 % of the container's memory
-	WorkDir           string       `yaml:"workDir"`     // where the jobs are calculated: temporary, the results go to S3
-	Femgo             string       `yaml:"femgo"`       // the femgo built with MUMPS
-	MemoryMB          int          `yaml:"-"`           // what the replica has; 0: not known
+	Pool              string       `yaml:"pool"`          // "": the shared pool; otherwise an exclusive one
+	MaxSeconds        int          `yaml:"maxSeconds"`    // the longest a job may take: 3600 shared, 86400 exclusive by default
+	MaxSecondsCFD     int          `yaml:"maxSecondsCfd"` // the longest a job cfd_wind may take: 14400 shared, maxSeconds in an exclusive pool by default
+	MaxMemoryMB       int          `yaml:"maxMemoryMB"`   // what the matrices of a job may take; 0: 80 % of the container's memory
+	WorkDir           string       `yaml:"workDir"`       // where the jobs are calculated: temporary, the results go to S3
+	Femgo             string       `yaml:"femgo"`         // the femgo built with MUMPS
+	MemoryMB          int          `yaml:"-"`             // what the replica has; 0: not known
 	Replica           string       `yaml:"-"`
 	Timing            timingConfig `yaml:"-"`
 }
@@ -72,9 +72,8 @@ const (
 	defaultSharedMaxSeconds    = 3600
 	defaultExclusiveMaxSeconds = 86400
 	defaultCFDMaxSeconds       = 14400
-	// the kind of job of the replicas of CFD (OpenFOAM, the image fem_runner_cfd), in femjobs.cfd.org_<id>
-	cfdKind    = "cfd_wind"
-	cfdSubject = "femjobs.cfd.>"
+	// the wind around buildings, with OpenFOAM (cfd.go)
+	cfdKind = "cfd_wind"
 )
 
 func loadConfig(path string) (*Config, error) {
@@ -87,13 +86,6 @@ func loadConfig(path string) (*Config, error) {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
 	c.Replica, _ = os.Hostname()
-	switch kinds := os.Getenv("FEM_RUNNER_KINDS"); kinds {
-	case "":
-	case cfdKind:
-		c.CFD = true
-	default:
-		return nil, fmt.Errorf("FEM_RUNNER_KINDS %q: empty (the FEM jobs) or %s", kinds, cfdKind)
-	}
 	return &c, c.complete()
 }
 
@@ -111,19 +103,19 @@ func (c *Config) complete() error {
 	if c.AwsS3.Bucket == "" {
 		return errors.New("awsS3.bucket is needed")
 	}
-	if c.Pool != "" && (!poolName.MatchString(c.Pool) || c.Pool == "shared" || c.Pool == "cfd") {
-		return fmt.Errorf("pool %q: lowercase letters, digits, _ and -, at most 40, not shared nor cfd", c.Pool)
-	}
-	if c.CFD && c.Pool != "" {
-		return errors.New("the replicas of CFD take the jobs cfd_wind of every organization: they have no pool")
+	if c.Pool != "" && (!poolName.MatchString(c.Pool) || c.Pool == "shared") {
+		return fmt.Errorf("pool %q: lowercase letters, digits, _ and -, at most 40, not shared", c.Pool)
 	}
 	if c.MaxSeconds <= 0 {
 		c.MaxSeconds = defaultSharedMaxSeconds
 		if c.Pool != "" {
 			c.MaxSeconds = defaultExclusiveMaxSeconds
 		}
-		if c.CFD {
-			c.MaxSeconds = defaultCFDMaxSeconds
+	}
+	if c.MaxSecondsCFD <= 0 {
+		c.MaxSecondsCFD = defaultCFDMaxSeconds
+		if c.Pool != "" {
+			c.MaxSecondsCFD = c.MaxSeconds
 		}
 	}
 	c.MemoryMB = replicaMemoryMB()
@@ -203,11 +195,16 @@ const (
 	consumerMaxRetry = maxStudyAttempts + 1
 )
 
-// subjects of the pool: what its consumer takes (the replicas of CFD, femjobs.cfd.>).
-func (c *Config) poolSubject() string {
-	if c.CFD {
-		return cfdSubject
+// maxSecondsOf is the longest a job of a kind may take.
+func (c *Config) maxSecondsOf(kind string) int {
+	if kind == cfdKind {
+		return c.MaxSecondsCFD
 	}
+	return c.MaxSeconds
+}
+
+// subjects of the pool: what its consumer takes.
+func (c *Config) poolSubject() string {
 	if c.Pool == "" {
 		return sharedSubject
 	}
@@ -215,9 +212,6 @@ func (c *Config) poolSubject() string {
 }
 
 func (c *Config) consumerName() string {
-	if c.CFD {
-		return "fem_runner_cfd"
-	}
 	if c.Pool == "" {
 		return "fem_runner_shared"
 	}
@@ -226,9 +220,6 @@ func (c *Config) consumerName() string {
 
 // poolLabel is what the events and the usage call the pool.
 func (c *Config) poolLabel() string {
-	if c.CFD {
-		return "cfd"
-	}
 	if c.Pool == "" {
 		return "shared"
 	}

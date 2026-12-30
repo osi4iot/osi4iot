@@ -34,6 +34,11 @@ class UpdateGroupDto {
 	@IsBoolean()
 	public ragEnabled?: boolean;
 
+	// Calculations of the wind around buildings (jobs cfd_wind: hours of OpenFOAM in fem_runner): off unless enabled.
+	@IsOptional()
+	@IsBoolean()
+	public cfdEnabled?: boolean;
+
 	// Files attached to the chat (photos of the phone, Telegram...) may be sent to the organization's LLM
 	// provider: off unless enabled (photos of people or internal documents may have to stay in the platform).
 	@IsOptional()

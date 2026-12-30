@@ -4,15 +4,15 @@ import (
 	"testing"
 )
 
-// A job cfd_wind: the replica of CFD brings the cases of the bucket, uploads each new one as it is told, and an attempt
+// A job cfd_wind: the replica brings the cases of the bucket, uploads each new one as it is told, and an attempt
 // that starts again calculates only those left
 func TestJobCfdCases(t *testing.T) {
 	b := newTestBed(t)
-	b.runnerOf("", true)
+	b.runner("")
 	cache := "org_data/org_1/group_2/digitalTwin_7/cfd_cache/"
 	cases := cache + "0123456789abcdef/"
 	b.store.objects[cases+"case_090.0.bin"] = []byte("case 090.0")
-	id := b.submit("femjobs.cfd.org_1", `{"fake": "cfd", "crashAfter": 2}`, func(j *JobMessage) { j.Kind, j.Cache = cfdKind, cache })
+	id := b.submit("femjobs.shared.org_1", `{"fake": "cfd", "crashAfter": 2}`, func(j *JobMessage) { j.Kind, j.Cache = cfdKind, cache })
 	e := b.ends(id, stateDone)
 	if got := b.states(id); len(got) != 4 || got[1] != stateRetrying {
 		t.Errorf("states %v", got)
@@ -22,36 +22,38 @@ func TestJobCfdCases(t *testing.T) {
 			t.Errorf("the case %s is not in the bucket", d)
 		}
 	}
-	if e.Pool != "cfd" || e.Done != 4 || e.Total != 4 || e.Log != "1 cases calculated" || e.Attempt != 2 {
+	if e.Pool != "shared" || e.Done != 4 || e.Total != 4 || e.Log != "1 cases calculated" || e.Attempt != 2 {
 		t.Errorf("the event %+v", e)
 	}
 }
 
-// The replicas of CFD take only cfd_wind, and the others never take it; the cache is that of the organization
-func TestJobCfdRefused(t *testing.T) {
+// The cache of a job cfd_wind is that of its organization, and its longest time is its own
+func TestJobCfdLimits(t *testing.T) {
 	b := newTestBed(t)
-	b.runnerOf("", true)
-	solve := b.submit("femjobs.cfd.org_1", `{"fake": "done"}`, nil)
-	if e := b.ends(solve, stateFailed); e.Error == "" {
-		t.Errorf("a solve in the replicas of CFD: %+v", e)
-	}
-	other := b.submit("femjobs.cfd.org_1", `{"fake": "cfd"}`, func(j *JobMessage) {
+	b.runner("")
+	other := b.submit("femjobs.shared.org_1", `{"fake": "cfd"}`, func(j *JobMessage) {
 		j.Kind, j.Cache = cfdKind, "org_data/org_9/group_2/digitalTwin_7/cfd_cache/"
 	})
 	if e := b.ends(other, stateFailed); e.Error == "" {
 		t.Errorf("the cache of another organization: %+v", e)
 	}
-	b.runner("")
-	shared := b.submit("femjobs.shared.org_1", `{"fake": "cfd"}`, func(j *JobMessage) { j.Kind = cfdKind })
-	if e := b.ends(shared, stateFailed); e.Error == "" {
-		t.Errorf("a cfd_wind in the shared pool: %+v", e)
-	}
-	cfg := &Config{NATS: NATSConfig{ServersUrl: []string{"nats://x"}}, AwsS3: AwsS3Config{Bucket: "b"}, CFD: true, Pool: "p"}
-	if cfg.complete() == nil {
-		t.Error("a replica of CFD with a pool")
-	}
-	cfg.Pool = ""
-	if cfg.complete() != nil || cfg.MaxSeconds != defaultCFDMaxSeconds {
-		t.Errorf("max seconds %d", cfg.MaxSeconds)
+	for _, c := range []struct {
+		pool           string
+		max, maxCFD    int
+		wantFEM, wantW int
+	}{
+		{"", 0, 0, defaultSharedMaxSeconds, defaultCFDMaxSeconds},
+		{"", 7200, 28800, 7200, 28800},
+		{"acme", 0, 0, defaultExclusiveMaxSeconds, defaultExclusiveMaxSeconds},
+		{"acme", 600, 0, 600, 600},
+	} {
+		cfg := &Config{NATS: NATSConfig{ServersUrl: []string{"nats://x"}}, AwsS3: AwsS3Config{Bucket: "b"}, Pool: c.pool,
+			MaxSeconds: c.max, MaxSecondsCFD: c.maxCFD}
+		if err := cfg.complete(); err != nil {
+			t.Fatal(err)
+		}
+		if fem, wind := cfg.maxSecondsOf("solve"), cfg.maxSecondsOf(cfdKind); fem != c.wantFEM || wind != c.wantW {
+			t.Errorf("%+v: %d and %d s", c, fem, wind)
+		}
 	}
 }

@@ -3,9 +3,6 @@ import type { Id } from "../../types/id";
 // without the database or NATS.
 
 export const SHARED_MAX_RUNNING_ORG = 2;
-// the pool of the replicas of CFD (fem_runner_cfd), which calculate the jobs cfd_wind of every organization with the
-// limits of the shared pool: not the name of an exclusive pool
-export const FEM_CFD_POOL = "cfd";
 export const SHARED_MAX_RUNNING_GROUP = 1;
 
 export interface IWaitingJob {
@@ -13,6 +10,7 @@ export interface IWaitingJob {
 	orgId: Id;
 	groupId: Id;
 	pool: string;
+	cfd: boolean; // a job cfd_wind: hours of OpenFOAM
 	maxRunningOrg: number; // 0: that of the pool
 	maxRunningGroup: number;
 }
@@ -24,8 +22,7 @@ export interface IPoolSize {
 
 // The limits of an organization and of each of its groups in a pool
 export const runningLimits = (job: IWaitingJob, size: IPoolSize | undefined): { org: number; group: number } => {
-	// the replicas of CFD (cfd_wind), with the limits of the shared pool
-	if (job.pool === "shared" || job.pool === FEM_CFD_POOL) {
+	if (job.pool === "shared") {
 		return {
 			org: job.maxRunningOrg || SHARED_MAX_RUNNING_ORG,
 			group: job.maxRunningGroup || SHARED_MAX_RUNNING_GROUP,
@@ -39,20 +36,28 @@ export const runningLimits = (job: IWaitingJob, size: IPoolSize | undefined): { 
 	};
 };
 
+// The most jobs cfd_wind that a pool calculates at once: all its replicas but one, which is left for the short jobs, or
+// the only one there is
+export const maxRunningCfd = (size: IPoolSize | undefined): number => Math.max(1, (size?.maxReplicas ?? 1) - 1);
+
 // The key of the jobs running of an organization or a group in a pool: each pool has its own replicas, so its limits
-// count only its own jobs (an hour of OpenFOAM in the pool cfd does not hold back the flood of the same group)
-export const runningKey = (pool: string, id: Id): string => `${pool}/${id}`;
+// count only its own jobs; and those cfd_wind are counted apart from the others (an hour of OpenFOAM does not hold back
+// the flood of the same group)
+export const runningKey = (pool: string, cfd: boolean, id: Id): string => `${pool}${cfd ? ":cfd" : ""}/${id}`;
 
 // Which waiting jobs (in order of arrival) to send now, in the order to send them, given those running of each
-// organization and group in each pool (runningKey). Pure: the whole decision of the dispatcher.
+// organization and group in each pool (runningKey), and those cfd_wind of each pool. Pure: the whole decision of the
+// dispatcher.
 export const pickFemJobs = (
 	waiting: IWaitingJob[],
 	runningOrg: Map<string, number>,
 	runningGroup: Map<string, number>,
+	runningCfd: Map<string, number>,
 	sizes: Map<string, IPoolSize>
 ): IWaitingJob[] => {
 	const org = new Map(runningOrg);
 	const group = new Map(runningGroup);
+	const cfd = new Map(runningCfd);
 	const byOrg = new Map<Id, IWaitingJob[]>();
 	waiting.forEach((job) => {
 		const list = byOrg.get(job.orgId) ?? [];
@@ -75,10 +80,12 @@ export const pickFemJobs = (
 			const running = total(orgId);
 			// the first job of the organization whose pool and group fit (one full group or pool does not stop the others)
 			const index = list.findIndex((candidate) => {
-				const limits = runningLimits(candidate, sizes.get(candidate.pool));
+				const size = sizes.get(candidate.pool);
+				const limits = runningLimits(candidate, size);
 				return (
-					(org.get(runningKey(candidate.pool, orgId)) ?? 0) < limits.org &&
-					(group.get(runningKey(candidate.pool, candidate.groupId)) ?? 0) < limits.group
+					(org.get(runningKey(candidate.pool, candidate.cfd, orgId)) ?? 0) < limits.org &&
+					(group.get(runningKey(candidate.pool, candidate.cfd, candidate.groupId)) ?? 0) < limits.group &&
+					(!candidate.cfd || (cfd.get(candidate.pool) ?? 0) < maxRunningCfd(size))
 				);
 			});
 			if (index < 0) continue;
@@ -94,9 +101,10 @@ export const pickFemJobs = (
 		if (!best) return picked;
 		picked.push(best.job);
 		byOrg.get(best.job.orgId)?.splice(best.index, 1);
-		const orgKey = runningKey(best.job.pool, best.job.orgId);
-		const groupKey = runningKey(best.job.pool, best.job.groupId);
+		const orgKey = runningKey(best.job.pool, best.job.cfd, best.job.orgId);
+		const groupKey = runningKey(best.job.pool, best.job.cfd, best.job.groupId);
 		org.set(orgKey, (org.get(orgKey) ?? 0) + 1);
 		group.set(groupKey, (group.get(groupKey) ?? 0) + 1);
+		if (best.job.cfd) cfd.set(best.job.pool, (cfd.get(best.job.pool) ?? 0) + 1);
 	}
 };

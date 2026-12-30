@@ -298,17 +298,10 @@ func newTestBedWith(t *testing.T, runner *server.Permissions) *testBed {
 // runner starts a replica of the pool ("" shared); stop stops it and waits for it.
 func (b *testBed) runner(pool string) (stop func()) {
 	b.t.Helper()
-	return b.runnerOf(pool, false)
-}
-
-// runnerOf starts a replica of the pool, or one of CFD
-func (b *testBed) runnerOf(pool string, cfd bool) (stop func()) {
-	b.t.Helper()
 	cfg := &Config{
 		NATS:    NATSConfig{ServersUrl: []string{b.nc.ConnectedUrl()}},
 		AwsS3:   AwsS3Config{Bucket: "test"},
 		Pool:    pool,
-		CFD:     cfd,
 		WorkDir: b.t.TempDir(),
 		Femgo:   os.Args[0],
 		Replica: "replica-" + pool,

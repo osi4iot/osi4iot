@@ -2815,11 +2815,11 @@ export const FemRunnerSettingsEditor: FC<{
                     </CheckLabel>
                     <Note>
                         Connect a Weather node with the variable wind_10m, or send payload.cfd = {"{"}times: [{"{"}time, speed, direction{"}"}]{"}"}. The
-                        node gathers the buildings, puts them in metres around the centre and sends the job to fem_runner_cfd, which calculates a steady
+                        node gathers the buildings, puts them in metres around the centre and sends the job to fem_runner, which calculates a steady
                         case of OpenFOAM for each direction (the wakes, the corners, the channels between buildings) and keeps it: a new forecast over the
                         same buildings only mixes them, in seconds. With payload.cfd.probes = [{"{"}name, lon, lat{"}"}] the end message carries the wind
-                        at those points (payload.result.probes). The Map panel shows the set with a Field or Vectors layer. The platform needs the
-                        service fem_runner_cfd (osi4iot service fem_cfd on).
+                        at those points (payload.result.probes). The Map panel shows the set with a Field or Vectors layer. The group
+                        needs Wind around buildings (OpenFOAM) enabled, which an administrator of its organization does in the settings of the group.
                     </Note>
                 </>
             )}

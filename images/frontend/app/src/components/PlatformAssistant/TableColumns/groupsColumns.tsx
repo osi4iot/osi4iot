@@ -38,6 +38,7 @@ export interface IGroup {
     llmEnabled: boolean;
     gpuUsageEnabled: boolean;
     ragEnabled?: boolean;
+    cfdEnabled?: boolean;
     chatAttachmentsEnabled?: boolean;
     timezone?: string;
 }
@@ -144,6 +145,7 @@ export const groupInputDataOf = (group: IGroup): IGroupInputData => ({
     llmEnabled: group.llmEnabled,
     gpuUsageEnabled: group.gpuUsageEnabled,
     ragEnabled: group.ragEnabled === true,
+    cfdEnabled: group.cfdEnabled === true,
     chatAttachmentsEnabled: group.chatAttachmentsEnabled === true,
     timezone: group.timezone || "",
 });

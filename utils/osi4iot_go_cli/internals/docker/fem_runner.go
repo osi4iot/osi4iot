@@ -15,16 +15,19 @@ import (
 )
 
 // SetFemRunnerService turns fem_runner on or off ('osi4iot service fem_runner on|off'), and sets the longest a job may
-// take (maxSeconds > 0). With the platform running (dc and the auth_callout service) it is done at once: on, auth_callout
+// take (maxSeconds > 0) and one cfd_wind (maxSecondsCfd > 0). With the platform running (dc and the auth_callout service) it is done at once: on, auth_callout
 // learns the NKey of fem_runner and the service is created, or its configuration replaced when it already runs; off, the
 // service is removed (the jobs still queued wait for it in FEM_JOBS, admin_api refuses no job meanwhile, and they expire
 // after 7 days). With the platform stopped only the state is changed, and the next 'osi4iot run' deploys it so.
 // applied: it was done on the swarm.
-func SetFemRunnerService(pd *pt.PlatformData, dc *pt.DockerClient, on bool, maxSeconds int) (applied bool, err error) {
-	previous, previousMax := pd.PlatformInfo.FemRunnerEnabled, pd.PlatformInfo.FemRunnerMaxSeconds
+func SetFemRunnerService(pd *pt.PlatformData, dc *pt.DockerClient, on bool, maxSeconds, maxSecondsCfd int) (applied bool, err error) {
+	previous, previousMax, previousCfd := pd.PlatformInfo.FemRunnerEnabled, pd.PlatformInfo.FemRunnerMaxSeconds, pd.PlatformInfo.FemCfdMaxSeconds
 	pd.PlatformInfo.FemRunnerEnabled = on
 	if maxSeconds > 0 {
 		pd.PlatformInfo.FemRunnerMaxSeconds = maxSeconds
+	}
+	if maxSecondsCfd > 0 {
+		pd.PlatformInfo.FemCfdMaxSeconds = maxSecondsCfd
 	}
 	if on {
 		// the NKey is written down before any secret is built from it
@@ -49,6 +52,7 @@ func SetFemRunnerService(pd *pt.PlatformData, dc *pt.DockerClient, on bool, maxS
 		}
 		if err != nil {
 			pd.PlatformInfo.FemRunnerEnabled, pd.PlatformInfo.FemRunnerMaxSeconds = previous, previousMax
+			pd.PlatformInfo.FemCfdMaxSeconds = previousCfd
 			return false, err
 		}
 		applied = true
@@ -109,66 +113,7 @@ func femRunnerOn(pd *pt.PlatformData, dc *pt.DockerClient, authCallout *swarm.Se
 			return err
 		}
 	}
-	if utils.FemCfdOn(pd.PlatformInfo) {
-		return ensureFemCfdService(pd, dc)
-	}
 	return nil
-}
-
-// ensureFemCfdService creates fem_runner_cfd, or brings the one there is up to its configuration, CPUs, memory and
-// replicas.
-func ensureFemCfdService(pd *pt.PlatformData, dc *pt.DockerClient) error {
-	res := resources.NewSvcResourcesMap(pd)[utils.FemCfdServiceName]
-	replicas := uint64(1)
-	if res.ReplicasPtr != nil {
-		replicas = *res.ReplicasPtr
-	}
-	update := &ServiceUpdateOptions{
-		Replicas: &replicas,
-		Resources: &ResourcesUpdateConfig{CPULimit: res.NanoCPUs, CPUReservation: res.NanoCPUs, MemoryLimit: res.MemoryBytes,
-			MemoryReservation: res.MemoryBytes},
-	}
-	return ensureFemRunnerService(pd, dc, utils.FemCfdServiceName, secrets.FemCfdSecretKey,
-		secrets.CreateFemCfdConfigSecret(pd, utils.GetServiceReplicas(pd, "nats")), utils.FemCfdPool, update,
-		func(sd pt.SwarmData) pt.Service { return services.FemCfdService(pd, sd, res) })
-}
-
-// SetFemCfdService turns fem_runner_cfd on or off ('osi4iot service fem_cfd on|off'), and sets the longest a job may
-// take (maxSeconds > 0). It needs fem_runner on. With the platform running it is done at once; otherwise only the state
-// changes, and the next 'osi4iot run' deploys it. applied: it was done on the swarm.
-func SetFemCfdService(pd *pt.PlatformData, dc *pt.DockerClient, on bool, maxSeconds int) (applied bool, err error) {
-	pi := &pd.PlatformInfo
-	if on && !pi.FemRunnerEnabled {
-		return false, fmt.Errorf("fem_runner is off: turn it on first ('osi4iot service fem_runner on')")
-	}
-	previous, previousMax := pi.FemCfdEnabled, pi.FemCfdMaxSeconds
-	pi.FemCfdEnabled = on
-	if maxSeconds > 0 {
-		pi.FemCfdMaxSeconds = maxSeconds
-	}
-	if on {
-		utils.EnsureFemCfd(pd)
-	}
-	var authCallout *swarm.Service
-	if dc != nil {
-		authCallout, _ = utils.GetSwarmServiceByName(dc, "auth_callout")
-	}
-	if authCallout != nil {
-		if on {
-			err = ensureFemCfdService(pd, dc)
-		} else {
-			err = removeFemRunnerService(dc, utils.FemCfdServiceName)
-		}
-		if err != nil {
-			pi.FemCfdEnabled, pi.FemCfdMaxSeconds = previous, previousMax
-			return false, err
-		}
-		applied = true
-	}
-	if err := utils.WritePlatformDataToFile(pd); err != nil {
-		return applied, fmt.Errorf("error writing platform data to file: %v", err)
-	}
-	return applied, nil
 }
 
 // ensureFemPoolService creates the service of an exclusive pool, or brings the one there is up to its definition.
@@ -254,9 +199,9 @@ func femRunnerSizeDiffers(service *swarm.Service, update *ServiceUpdateOptions) 
 		res.Reservations.MemoryBytes != update.Resources.MemoryReservation
 }
 
-// femRunnerOff removes the services of fem_runner: the shared pool's, the exclusive ones' and fem_runner_cfd.
+// femRunnerOff removes the services of fem_runner: the shared pool's and the exclusive ones'.
 func femRunnerOff(pd *pt.PlatformData, dc *pt.DockerClient) error {
-	names := []string{utils.FemRunnerServiceName, utils.FemCfdServiceName}
+	names := []string{utils.FemRunnerServiceName}
 	for _, p := range pd.PlatformInfo.FemPools {
 		names = append(names, utils.FemPoolServiceName(p.Name))
 	}
@@ -283,7 +228,7 @@ func removeFemRunnerService(dc *pt.DockerClient, name string) error {
 // its FEM workers while it has one, else where the shared pool goes. Best effort: a running job of a replica that
 // moves goes back to the queue.
 func refreshFemRunnerPlacement(pd *pt.PlatformData, dc *pt.DockerClient, logger *log.Logger) {
-	pools := map[string]string{utils.FemRunnerServiceName: services.FemSharedPool, utils.FemCfdServiceName: utils.FemCfdPool}
+	pools := map[string]string{utils.FemRunnerServiceName: services.FemSharedPool}
 	for _, p := range pd.PlatformInfo.FemPools {
 		pools[utils.FemPoolServiceName(p.Name)] = p.Name
 	}

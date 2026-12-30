@@ -91,7 +91,7 @@ const (
 var (
 	jobIdPattern    = regexp.MustCompile(`^fj_[A-Za-z0-9]{8,60}$`)
 	groupUidPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
-	jobKinds        = map[string]bool{"viewer": true, "solve": true, "parametric": true, "reduced": true, "flood": true, "wind": true}
+	jobKinds        = map[string]bool{"viewer": true, "solve": true, "parametric": true, "reduced": true, "flood": true, "wind": true, cfdKind: true}
 	studyKinds      = map[string]bool{"parametric": true, "reduced": true}
 	inputNames      = map[string]bool{"input.json": true, "input.json.zst": true}
 )
@@ -116,7 +116,7 @@ func (j *JobMessage) check() error {
 	if !groupUidPattern.MatchString(j.GroupUid) {
 		return fmt.Errorf("groupUid %q is not valid", j.GroupUid)
 	}
-	if !jobKinds[j.Kind] && j.Kind != cfdKind {
+	if !jobKinds[j.Kind] {
 		return fmt.Errorf("the kind %q is not calculated by fem_runner", j.Kind)
 	}
 	// the files of a job are in its own folder, femJobs/<jobId>/, of an organization: nothing else is read or written
@@ -139,14 +139,6 @@ func (j *JobMessage) check() error {
 		}
 	}
 	return nil
-}
-
-// takes says whether this replica calculates a kind of job: those of CFD only the replicas of CFD
-func (c *Config) takes(kind string) bool {
-	if c.CFD {
-		return kind == cfdKind
-	}
-	return jobKinds[kind]
 }
 
 // storage is the bucket.
@@ -243,7 +235,7 @@ func (r *Runner) Run(ctx context.Context) error {
 	}()
 	defer func() { <-announced }()
 	r.log.Info("Waiting for FEM jobs", "pool", r.cfg.poolLabel(), "subject", r.cfg.poolSubject(),
-		"maxSeconds", r.cfg.MaxSeconds, "maxMemoryMB", r.cfg.MaxMemoryMB)
+		"maxSeconds", r.cfg.MaxSeconds, "maxSecondsCfd", r.cfg.MaxSecondsCFD, "maxMemoryMB", r.cfg.MaxMemoryMB)
 	for ctx.Err() == nil {
 		batch, err := cons.Fetch(1, jetstream.FetchMaxWait(r.cfg.Timing.Fetch))
 		if err != nil {
@@ -284,9 +276,6 @@ func (r *Runner) handle(ctx context.Context, msg jetstream.Msg) {
 	var job JobMessage
 	if err := json.Unmarshal(msg.Data(), &job); err == nil {
 		err = job.check()
-		if err == nil && !r.cfg.takes(job.Kind) {
-			err = fmt.Errorf("the kind %q is not calculated by the replicas of the pool %s", job.Kind, r.cfg.poolLabel())
-		}
 		if err != nil {
 			r.log.Error("A job that is not valid is taken out of the queue", "error", err, "subject", msg.Subject())
 			if jobIdPattern.MatchString(job.JobId) && groupUidPattern.MatchString(job.GroupUid) {
@@ -315,7 +304,7 @@ func (r *Runner) handle(ctx context.Context, msg jetstream.Msg) {
 
 	jobCtx, cancel := context.WithCancelCause(context.Background())
 	defer cancel(nil)
-	maxSeconds := r.cfg.MaxSeconds
+	maxSeconds := r.cfg.maxSecondsOf(job.Kind)
 	if s := job.Limits.MaxSeconds; s > 0 && s < maxSeconds {
 		maxSeconds = s
 	}
@@ -375,7 +364,7 @@ func (r *Runner) handle(ctx context.Context, msg jetstream.Msg) {
 		_ = msg.Term()
 		log.Info("The job was cancelled")
 	case errors.Is(cause, errTimeout):
-		ev.State, ev.Error = stateTimeout, fmt.Sprintf("the job took longer than %s, the limit of the pool %s", time.Duration(maxSeconds)*time.Second, r.cfg.poolLabel())
+		ev.State, ev.Error = stateTimeout, fmt.Sprintf("the job took longer than %s, the limit of the jobs %s in the pool %s", time.Duration(maxSeconds)*time.Second, job.Kind, r.cfg.poolLabel())
 		r.publish(job, ev)
 		_ = msg.Term()
 		log.Info("The job took too long")

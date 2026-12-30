@@ -261,6 +261,7 @@ CREATE TABLE platform."group" (
 	gpu_usage_enabled                boolean      NOT NULL DEFAULT false,
 	rag_enabled                      boolean      NOT NULL DEFAULT false,
 	chat_attachments_enabled         boolean      NOT NULL DEFAULT false,
+	cfd_enabled                      boolean      NOT NULL DEFAULT false,
 	created                          timestamptz  NOT NULL DEFAULT now(),
 	updated                          timestamptz  NOT NULL DEFAULT now(),
 	UNIQUE (account_id, name),

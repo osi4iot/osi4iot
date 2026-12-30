@@ -99,6 +99,7 @@ export const createGroup = async (
 	const llmEnabled = groupInput.llmEnabled;
 	const gpuUsageEnabled = groupInput.gpuUsageEnabled;
 	const ragEnabled = groupInput.ragEnabled === true;
+	const cfdEnabled = groupInput.cfdEnabled === true;
 	const chatAttachmentsEnabled = groupInput.chatAttachmentsEnabled === true;
 	const timezone = canonicalTimeZone(groupInput.timezone ?? "") ?? "";
 	const isAdminGroup = isMainOrgDefaultGroup;
@@ -123,6 +124,7 @@ export const createGroup = async (
 		llmEnabled,
 		gpuUsageEnabled,
 		ragEnabled,
+		cfdEnabled,
 		chatAttachmentsEnabled,
 		timezone,
 	};
@@ -202,6 +204,7 @@ const GROUP_COLUMNS = `platform.group.id, platform.group.org_id AS "orgId", plat
 	llm_enabled AS "llmEnabled",
 	gpu_usage_enabled AS "gpuUsageEnabled",
 	rag_enabled AS "ragEnabled",
+	cfd_enabled AS "cfdEnabled",
 	chat_attachments_enabled AS "chatAttachmentsEnabled",
 	timezone,
 	platform.group.created, platform.group.updated`;
@@ -315,9 +318,9 @@ export const insertGroup = async (group: IGroup): Promise<IGroup> => {
 					telegram_notification_channel_id, is_org_default_group, is_admin_group,
 					floor_number, feature_index, outer_bounds,  nats_access_control,
 					mqtt_password, mqtt_salt, llm_enabled, gpu_usage_enabled, rag_enabled,
-					timezone, chat_attachments_enabled, created, updated)
+					timezone, chat_attachments_enabled, cfd_enabled, created, updated)
 					VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13,
-						    $14, $15, $16, $17, $18, $19, $20, $21, NOW(), NOW())
+						    $14, $15, $16, $17, $18, $19, $20, $21, $22, NOW(), NOW())
 					RETURNING *`,
 		[
 			group.orgId,
@@ -341,6 +344,7 @@ export const insertGroup = async (group: IGroup): Promise<IGroup> => {
 			group.ragEnabled === true,
 			canonicalTimeZone(group.timezone ?? "") ?? "",
 			group.chatAttachmentsEnabled === true,
+			group.cfdEnabled === true,
 		]
 	);
 	return response.rows[0] as IGroup;
@@ -359,8 +363,9 @@ export const updateGroupById = async (group: IGroup): Promise<void> => {
 				rag_enabled = $11,
 				timezone = $12,
 				chat_attachments_enabled = $13,
+				cfd_enabled = $14,
 				updated = NOW()
-				WHERE platform.group.id = $14;`;
+				WHERE platform.group.id = $15;`;
 	await pool.query(query, [
 		group.name,
 		group.acronym,
@@ -375,6 +380,7 @@ export const updateGroupById = async (group: IGroup): Promise<void> => {
 		group.ragEnabled === true,
 		canonicalTimeZone(group.timezone ?? "") ?? "",
 		group.chatAttachmentsEnabled === true,
+		group.cfdEnabled === true,
 		group.id,
 	]);
 };

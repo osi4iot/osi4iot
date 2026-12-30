@@ -26,7 +26,8 @@ OpenStreetMap, in place of those under it, and keeps the pressures on its walls 
 scene of the yard is written by `build.py` (`scenes/yard.glb`, `YARD`, `TANKS`, `CANOPY`): its canopy is drawn 1.5 m
 deep so that the cells of 1 m of OpenFOAM see its two sides.
 
-The wind around the buildings needs the service `fem_runner_cfd` (`osi4iot service fem_cfd on`): its first job
+The wind around the buildings needs `fem_runner` (`osi4iot service fem_runner on`) and **Wind around buildings
+(OpenFOAM)** enabled in the settings of the group (an administrator of its organization does it): its first job
 calculates the 12 directions with OpenFOAM (some minutes each, one CPU each), the next ones only mix them.
 
 The chat (an AI Agent node with the MCP servers `geo_data`, `asset_state`, `sensor_history` and the skill `geo-data`)

@@ -21,6 +21,7 @@ export default interface IGroup {
 	llmEnabled: boolean;
 	gpuUsageEnabled: boolean;
 	ragEnabled?: boolean;
+	cfdEnabled?: boolean; // the wind around buildings (jobs cfd_wind), off by default
 	chatAttachmentsEnabled?: boolean; // chat attachments may go to the LLM provider (off by default)
 	timezone?: string; // IANA name; "" not set (UTC)
 	// the role of the user who asks in the group (lists of the groups it administers or edits)

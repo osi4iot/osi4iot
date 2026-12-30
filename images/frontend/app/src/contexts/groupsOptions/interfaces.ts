@@ -23,6 +23,8 @@ export interface IGroupInputData {
 	llmEnabled: boolean;
 	gpuUsageEnabled: boolean;
 	ragEnabled?: boolean;
+	// the wind around buildings (jobs cfd_wind of the FEM Runner nodes)
+	cfdEnabled?: boolean;
 	// images attached to the chat of the digital twins (needs the LLM)
 	chatAttachmentsEnabled?: boolean;
 	// IANA time zone of the group ("": not set, UTC)

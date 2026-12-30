@@ -1,8 +1,9 @@
 ########################################
 # fem_runner (docs/fem_runner.md): the replica, in Go without CGO, and femgo of fem_go_lib built with MUMPS
-# and AMGCL (the iterative solver), which
-# calculates each job in a process of its own.
+# and AMGCL (the iterative solver), which calculates each job in a process of its own.
 #
+#  - It runs on the image of OpenFOAM of OpenCFD, for the jobs cfd_wind, the wind around buildings (docs/cfd_viento.md):
+#    OpenFOAM is GPL and runs as processes of its own, femgo does not link it.
 #  - Everything is compiled on the machine's own architecture for the target one: the replica with CGO_ENABLED=0, and
 #    femgo, with OpenBLAS, MUMPS and the libraries of the compilers inside, by a cross compiler.
 #  - femgo is compiled in the module fem_go_lib (go mod download, checked by sum.golang.org), with its go.mod: in the
@@ -69,9 +70,8 @@ RUN --mount=type=cache,target=/root/go/pkg/mod --mount=type=cache,target=/root/.
     cp -r /static/licenses /out/; cp fem/amg/include/amgcl/LICENSE.md /out/licenses/AMGCL.txt; \
     mkdir /check; cp gid/solvers/check_*.json /check/; $t-objdump -p /out/femgo | grep NEEDED
 
-FROM debian:bookworm-slim AS runtime
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates \
-    && rm -rf /var/lib/apt/lists/* \
+FROM opencfd/openfoam-run:2606 AS runtime
+RUN test -s /etc/ssl/certs/ca-certificates.crt \
     && useradd --system --uid 10001 --home-dir /nonexistent --shell /usr/sbin/nologin femrunner
 COPY --from=femgo-builder /out/femgo /usr/local/bin/femgo
 COPY --from=femgo-builder /out/licenses /usr/share/doc/femgo
@@ -79,7 +79,8 @@ COPY --from=runner-builder /out/fem_runner /usr/local/bin/fem_runner
 # it solves with both solvers (the first line of each tells the kernel of OpenBLAS), MUMPS with OpenMP
 RUN --mount=type=bind,from=femgo-builder,source=/check,target=/check --mount=type=tmpfs,target=/tmp set -e; femgo version; \
     for s in mumps iterative; do OPENBLAS_VERBOSE=2 femgo run -force -o /tmp/$s /check/check_$s.json >/tmp/log 2>&1 || { cat /tmp/log; exit 1; }; \
-        cat /tmp/log; [ $s = iterative ] || { grep -q 'with the matrices; .*threads' /tmp/log && ! grep -q 'only in the BLAS' /tmp/log; }; done
+        cat /tmp/log; [ $s = iterative ] || { grep -q 'with the matrices; .*threads' /tmp/log && ! grep -q 'only in the BLAS' /tmp/log; }; done; \
+    openfoam simpleFoam -help >/dev/null; echo "OpenFOAM ready"
 USER femrunner
 ENV FEM_RUNNER_CONFIG=/run/secrets/fem_runner_config.yml
 # the threads of OpenMP (MUMPS and the iterative solver) sleep as soon as a loop ends: they spin some 3 ms first, and on a

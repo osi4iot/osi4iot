@@ -16,9 +16,6 @@ const (
 	FemRunnerConfigFile = "/run/secrets/fem_runner_config.yml"
 )
 
-// FemCfdSecretKey is the configuration of fem_runner_cfd, in its containers at FemRunnerConfigFile too.
-const FemCfdSecretKey = "fem_cfd_config"
-
 // FemPoolSecretKey is the configuration of an exclusive pool, in its containers at FemRunnerConfigFile too.
 func FemPoolSecretKey(pool string) string { return "fem_pool_config_" + pool }
 
@@ -26,6 +23,7 @@ var femRunnerConfigTmpl = `mode: "prod"
 domainName: "{{ .DomainName }}"
 numStreamReplicas: {{ .NumStreamReplicas }}
 maxSeconds: {{ .MaxSeconds }}
+maxSecondsCfd: {{ .MaxSecondsCfd }}
 {{- if .Pool }}
 pool: "{{ .Pool }}"
 {{- end }}
@@ -51,25 +49,13 @@ awsS3:
 // FemRunnerConfig is the configuration of the shared pool. It reaches the bucket with the key of pipelines: both
 // read and write the results of the same folders.
 func FemRunnerConfig(pd *pt.PlatformData, numNatsReplicas int) (string, error) {
-	return femRunnerConfig(pd, numNatsReplicas, "", utils.FemRunnerMaxSeconds(pd.PlatformInfo))
+	return femRunnerConfig(pd, numNatsReplicas, "", utils.FemRunnerMaxSeconds(pd.PlatformInfo), utils.FemCfdMaxSeconds(pd.PlatformInfo))
 }
 
 // FemPoolConfig is the configuration of an exclusive pool: the same as the shared one's, with its name and its
-// longest job.
+// longest job, of any kind.
 func FemPoolConfig(pd *pt.PlatformData, numNatsReplicas int, p pt.FemPool) (string, error) {
-	return femRunnerConfig(pd, numNatsReplicas, p.Name, p.MaxSeconds)
-}
-
-// FemCfdConfig is the configuration of fem_runner_cfd: the shared one's with its longest job (the image says that it
-// takes the jobs cfd_wind: FEM_RUNNER_KINDS).
-func FemCfdConfig(pd *pt.PlatformData, numNatsReplicas int) (string, error) {
-	return femRunnerConfig(pd, numNatsReplicas, "", utils.FemCfdMaxSeconds(pd.PlatformInfo))
-}
-
-// CreateFemCfdConfigSecret is the secret of fem_runner_cfd.
-func CreateFemCfdConfigSecret(pd *pt.PlatformData, numNatsReplicas int) pt.Secret {
-	cfg, _ := FemCfdConfig(pd, numNatsReplicas)
-	return pt.Secret{Name: fmt.Sprintf("%s_%s", FemCfdSecretKey, utils.GetMD5Hash(cfg)), Data: cfg}
+	return femRunnerConfig(pd, numNatsReplicas, p.Name, p.MaxSeconds, p.MaxSeconds)
 }
 
 // CreateFemPoolConfigSecret is the secret of an exclusive pool.
@@ -78,13 +64,14 @@ func CreateFemPoolConfigSecret(pd *pt.PlatformData, numNatsReplicas int, p pt.Fe
 	return pt.Secret{Name: fmt.Sprintf("%s_%s", FemPoolSecretKey(p.Name), utils.GetMD5Hash(cfg)), Data: cfg}
 }
 
-func femRunnerConfig(pd *pt.PlatformData, numNatsReplicas int, pool string, maxSeconds int) (string, error) {
+func femRunnerConfig(pd *pt.PlatformData, numNatsReplicas int, pool string, maxSeconds, maxSecondsCfd int) (string, error) {
 	pi := pd.PlatformInfo
 	s3Key := utils.S3CredentialsFor(pi, utils.S3ConsumerPipelines)
 	params := struct {
 		DomainName        string
 		NumStreamReplicas int
 		MaxSeconds        int
+		MaxSecondsCfd     int
 		Pool              string
 		ServersURL        []string
 		NKeySeed          string
@@ -93,6 +80,7 @@ func femRunnerConfig(pd *pt.PlatformData, numNatsReplicas int, pool string, maxS
 		DomainName:        pi.DomainName,
 		NumStreamReplicas: utils.NatsStreamReplicas(numNatsReplicas),
 		MaxSeconds:        maxSeconds,
+		MaxSecondsCfd:     maxSecondsCfd,
 		Pool:              pool,
 		ServersURL:        NatsSeedServers(pd, numNatsReplicas, ""),
 		NKeySeed:          pd.Certs.NatsCerts.FemRunnerNKeySeed,

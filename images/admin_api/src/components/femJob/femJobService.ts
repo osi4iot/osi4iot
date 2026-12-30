@@ -26,7 +26,7 @@ import {
 	requestFemJobCancel,
 	setFemJobWaiting,
 } from "./femJobDAL";
-import { femCfdDeployed, femJobLost, kickFemDispatcher, NO_CFD, NOT_DEPLOYED } from "./femJobDispatcher";
+import { femJobLost, kickFemDispatcher, NOT_DEPLOYED } from "./femJobDispatcher";
 
 // the names of fem_runner (images/fem_runner/config.go)
 export const FEM_JOBS_STREAM = "FEM_JOBS";
@@ -242,7 +242,7 @@ export class FemJobRefused extends Error {
 	}
 }
 
-// The folder of the cases of CFD of a digital twin (or of a group, for a job without one), which the replicas of CFD
+// The folder of the cases of CFD of a digital twin (or of a group, for a job without one), which the replicas
 // keep by the key of their buildings and grid: removed with the digital twin
 export const cfdCacheFolder = (orgId: Id, groupId: Id, digitalTwinId: Id | null): string =>
 	digitalTwinId === null
@@ -276,11 +276,15 @@ const femRunnerDeployed = async (): Promise<boolean> => {
 	}
 };
 
+export const NO_CFD =
+	"The calculation of the wind around buildings (OpenFOAM) is not enabled in this group: an administrator of its organization enables it in the settings of the group (Wind around buildings)";
+
 export interface IFemJobTarget {
 	orgId: Id;
 	groupId: Id;
 	groupUid: string;
 	assetId: Id | null;
+	cfdEnabled: boolean; // its group may send jobs cfd_wind
 }
 
 // Submits a job: its id, or FemJobRefused.
@@ -324,8 +328,8 @@ export const submitFemJob = async (request: IFemJobRequest, target: IFemJobTarge
 		byEditor: request.byEditor,
 		maxSeconds: request.maxSeconds,
 	};
+	if (request.kind === "cfd_wind" && !target.cfdEnabled) throw new FemJobRefused(NO_CFD, 403);
 	if (!(await femRunnerDeployed())) throw new FemJobRefused(NOT_DEPLOYED, 503);
-	if (request.kind === "cfd_wind" && !(await femCfdDeployed())) throw new FemJobRefused(NO_CFD, 503);
 	const admission = await admitFemJob(job);
 	if ("refused" in admission) throw new FemJobRefused(admission.refused, 429);
 	const folder = femJobFolder(job.orgId, job.groupId, job.id);

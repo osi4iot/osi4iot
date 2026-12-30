@@ -55,5 +55,6 @@ it("goes page by page and back to the first when searching", () => {
 
 it("tells the services that are on, and the NATS access only when limited", () => {
     expect(serviceTags({ llmEnabled: true, ragEnabled: false, natsAccessControl: "Pub & Sub" }).map((t) => t.label)).toEqual(["LLM"]);
+    expect(serviceTags({ cfdEnabled: true }).map((t) => t.label)).toEqual(["CFD"]);
     expect(serviceTags({ natsAccessControl: "None" }).map((t) => t.label)).toEqual(["No NATS access"]);
 });

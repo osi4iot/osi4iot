@@ -5,9 +5,9 @@
 //       group; the pipelines' service account adds source, nodeUid, userName and byEditor). A flood is { kind: "flood",
 //       flood, geo, digitalTwinId, slide, maxSeconds }: its results are two geo sets of the slide (geo.name and its _max);
 //       a wind is { kind: "wind", wind, geo, … }: its result is the geo set geo.name of the slide; a wind around buildings
-//       is { kind: "cfd_wind", cfd, geo, … } (docs/cfd_viento.md), calculated by the replicas of CFD (fem_runner_cfd).
+//       is { kind: "cfd_wind", cfd, geo, … } (docs/cfd_viento.md), calculated with OpenFOAM.
 //       Answers 201 with the job, which waits for its turn (docs/fem_runner.md, 6.3), or 429 (the quota of the month,
-//       too many waiting), 403 (the slide does not take the models) or 503 (no fem_runner, or no fem_runner_cfd).
+//       too many waiting), 403 (the slide does not take the models, or a cfd_wind in a group without cfdEnabled) or 503 (no fem_runner).
 //   GET /fem_jobs/:groupId?digitalTwinId=&limit=
 //       The latest jobs of the group, or of one of its digital twins (a Viewer).
 //   GET /fem_job/:groupId/:jobId
@@ -114,6 +114,7 @@ class FemJobController implements IController {
 					groupId: req.group.id,
 					groupUid: req.group.groupUid,
 					assetId,
+					cfdEnabled: req.group.cfdEnabled === true,
 				});
 				res.status(201).json(job);
 			} catch (error) {
