@@ -135,14 +135,19 @@ muestran `wind_1_75m` y `wind_10m`.
   - `femgo job -key <dir>` dice la clave de la caché (el hash de `cases`) sin calcular; cada caso nuevo se anuncia
     con el evento `{"event": "case", "file": "cache/case_…bin", "done", "total"}`.
   - `result.json`: `hash`, `start`, `times` (segundos desde `start`), `heights`, `cases` (dirección, celdas,
-    iteraciones, si convergió, residuo, `cpChange` y `cpOver`, segundos, si venía de la caché, puntos que faltan), `probes`
+    iteraciones, si convergió, residuo, `averaged`, `cpChange` y `cpSwing`, segundos, si venía de la caché, puntos que faltan), `probes`
     (`speed[instante][altura]`, `direction`), `maxSpeed` por altura, `warnings` y `sets`.
-  - **Si bastaron las iteraciones** (2026-12-31): el residuo suele quedarse por encima del umbral aunque las presiones
-    ya no cambien, así que un caso estacionario con presiones las muestrea 20 veces (`facetHistory`) y guarda cuánto
-    cambia todavía el Cp: el percentil 95 de la variación de cada punto en el último quinto de las iteraciones
-    (`cpChange`, en las últimas `cpOver`). Hasta 0,05 se dan por estables. Los avisos juntan las direcciones que no
-    convergieron en tres grupos (aún cambian, estables, no se sabe) y salen también cuando vienen de la caché; los
-    casos guardados antes no tienen `cpChange`.
+  - **La media de las iteraciones** (2026-12-31): entre edificios el residuo no baja del umbral, porque las estelas no se
+    quedan quietas y la solución da vueltas alrededor de su media (§14, paso 1). Un caso estacionario que no converge da
+    la **media de la segunda mitad** de sus iteraciones (`fieldAverage` de U, k y p; `averaged` dice cuántas), no la
+    última; uno que converge da la última. No son instantes de tiempo: la oscilación es numérica. Con presiones,
+    `cpChange` es cuánto se mueve todavía la media del Cp (la diferencia entre las dos mitades del promedio) y `cpSwing`
+    cuánto oscila una iteración suelta, los dos en el percentil 95 de los puntos; hasta 0,05 la media se da por estable.
+    Los avisos juntan las direcciones que no convergieron por grupos (la media aún se mueve, es estable, sin presiones, o
+    calculadas antes de este cambio) y salen también cuando vienen de la caché. La clave de la caché no cambia: un caso
+    guardado antes sigue dando su última iteración hasta que cambie algo de `cases` (por ejemplo, las iteraciones).
+  - **El avance**: `{"event": "progress", "percent"}` cada 1 % de las direcciones por calcular (la malla cuenta un 10 % de
+    cada una y el resto va por iteraciones), y en el log cada 10 % de una dirección con el tiempo que le queda.
 - **Validación** (`TestOpenFOAM`, con `CFD_DOCKER=1`, en la imagen `opencfd/openfoam-run:2606`): un cubo de 20 m,
   4 direcciones de unas 103 000 celdas, convergen en 127–179 iteraciones, 97 s en total. Aguas arriba, 9,98 m/s a 10 m
   con 10 m/s; a 1,75 m, entre 3,5 y 6; en la esquina, más de 1,5 veces el de aguas arriba; en la estela, flujo de

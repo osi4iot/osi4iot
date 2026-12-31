@@ -1,7 +1,7 @@
 // ===== Riverside estate: the wind around the buildings =====
 // The three outputs of the FEM Runner node of type cfd_wind come here: accepted, progress and the end. fem_runner
 // calculates with OpenFOAM a case for each direction around the warehouse and the buildings of OpenStreetMap, the first
-// time (minutes to an hour); then each wind asked for only mixes them. At the end the wind at 1.75 m and 10 m is in the geo
+// time (hours); then each wind asked for only mixes them. At the end the wind at 1.75 m and 10 m is in the geo
 // set cfd_wind of the slide "buildings", and payload.result.probes has it at the door of the warehouse. This node writes
 // it for the slide (output 1, dtm2sim) and sends the strongest wind at the door to the Alarm node (output 2).
 // A job of comfort (the button Calculate the comfort) mixes the same cases with the wind climate of ERA5:
@@ -138,7 +138,7 @@ function process(msg) {
         if ("jobId" in p) {
             const cases = p.total ? ", directions " + p.done + " of " + p.total : "";
             panel.cfd = "⏳ OpenFOAM is calculating" + (p.state === "running" ? " (started)" : "") + cases + ": " + fmt((p.wallSeconds || 0) / 60, 0) +
-                " min, CPU " + fmt((p.cpuSeconds || 0) / 60, 0) + " min" + warningsOf(p);
+                " min, CPU " + fmt((p.cpuSeconds || 0) / 60, 0) + " min" + warningsOf(p, null);
         }
         return [{ topic: msg.topic, payload: out }, null];
     }
@@ -158,7 +158,7 @@ function process(msg) {
     const cases = r.cases || [];
     const cached = cases.filter((c) => c.cached).length;
     const converged = cases.filter((c) => c.converged).length;
-    // how much the pressures of the walls still changed in the last iterations (not kept by the calculations of before)
+    // those that do not converge give the mean of their last iterations: how much that of the pressures still moves
     const changes = cases.filter((c) => typeof c.cpChange === "number");
     const door = (r.probes || [])[0];
     let worst = null;
@@ -168,9 +168,10 @@ function process(msg) {
             if (s !== null && !isNaN(s) && (!worst || s > worst.speed)) worst = { t: t, speed: s, from: door.direction[t][PEDESTRIAN] };
         }
     }
+    const averaged = cases.filter((c) => c.averaged > 0).length;
     const lines = [
         "**The wind around the buildings** (OpenFOAM, " + cases.length + " directions: " + cached + " already calculated, " +
-            converged + " converged; CPU " + fmt((p.cpuSeconds || 0) / 60, 0) + " min)",
+            converged + " converged" + (averaged > 0 ? ", " + averaged + " with the mean of their iterations" : "") + "; CPU " + fmt((p.cpuSeconds || 0) / 60, 0) + " min)",
         "",
         "| | |",
         "|---|---|",
@@ -179,8 +180,8 @@ function process(msg) {
     ];
     if (changes.length > 0) {
         const most = changes.reduce((a, c) => (c.cpChange > a.cpChange ? c : a));
-        lines.push("| The pressures still changed at the end | up to " + fmt(most.cpChange, 3) + " of Cp (" + fmt(most.direction, 0) + "°, last " +
-            most.cpOver + " iterations) |");
+        lines.push("| The mean pressures still move | up to " + fmt(most.cpChange, 3) + " of Cp (" + fmt(most.direction, 0) + "°, mean of " +
+            most.averaged + " iterations): " + (most.cpChange <= 0.05 ? "steady" : "not steady yet") + " |");
     }
     if (worst) {
         lines.push("| At the door of the warehouse | " + fmt(worst.speed, 1) + " m/s from the " + compass(worst.from) + " (" +

@@ -189,6 +189,9 @@ func (n *FemRunnerNode) submit(from common.Message, topic string, state map[stri
 		mesh = m
 	}
 	body, err := n.cfg.femJobBody(payload, n.GetDigitalTwinId(), n.NodeUid)
+	if err == nil && n.Name != "" {
+		body["nodeName"] = n.Name // the name of the calculation in the page Tasks
+	}
 	if err != nil {
 		return false, n.refuse(from, topic, state, err, log)
 	}

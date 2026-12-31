@@ -26,14 +26,18 @@ func TestJobCfdCases(t *testing.T) {
 	if e.Pool != "shared" || e.Done != 4 || e.Total != 4 || e.Log != "1 cases calculated" || e.Attempt != 2 {
 		t.Errorf("the event %+v", e)
 	}
-	warned := false
+	warned, advanced := false, false
 	b.mu.Lock()
 	for _, e := range b.events {
 		warned = warned || e.JobId == id && e.State == stateProgress && len(e.Warnings) == 1
+		advanced = advanced || e.JobId == id && e.Percent != nil && *e.Percent == 37 && e.MemoryMB > 0 && e.PeakMemoryMB >= e.MemoryMB
 	}
 	b.mu.Unlock()
 	if !warned {
 		t.Error("the warning is not told while it calculates")
+	}
+	if !advanced {
+		t.Error("the share done and the memory are not told while it calculates")
 	}
 }
 

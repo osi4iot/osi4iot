@@ -2,14 +2,15 @@
 //
 //   POST /fem_job/:groupId
 //       { kind: "viewer" | "solve", model, viewer, digitalTwinId, slide, fem, maxSeconds } submits a job (an Editor of the
-//       group; the pipelines' service account adds source, nodeUid, userName and byEditor). A flood is { kind: "flood",
+//       group; the pipelines' service account adds source, nodeUid, nodeName, userName and byEditor). A flood is { kind: "flood",
 //       flood, geo, digitalTwinId, slide, maxSeconds }: its results are two geo sets of the slide (geo.name and its _max);
 //       a wind is { kind: "wind", wind, geo, … }: its result is the geo set geo.name of the slide; a wind around buildings
 //       is { kind: "cfd_wind", cfd, geo, … } (docs/cfd_viento.md), calculated with OpenFOAM.
 //       Answers 201 with the job, which waits for its turn (docs/fem_runner.md, 6.3), or 429 (the quota of the month,
 //       too many waiting), 403 (the slide does not take the models, or a cfd_wind in a group without cfdEnabled) or 503 (no fem_runner).
 //   GET /fem_jobs/:groupId?digitalTwinId=&limit=
-//       The latest jobs of the group, or of one of its digital twins (a Viewer).
+//       The latest jobs of the group, or of one of its digital twins, with the names of their asset and digital twin (a
+//       Viewer): those queued or running are always among them.
 //   GET /fem_job/:groupId/:jobId
 //       One job: its state, progress, CPU and, when it ended, its files under femJobs/<jobId>/out/ (a Viewer).
 //   GET /fem_job_log/:groupId/:jobId?after=

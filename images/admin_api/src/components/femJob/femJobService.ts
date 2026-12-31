@@ -83,6 +83,7 @@ export interface IFemJobRequest {
 	maxSeconds: number; // 0: that of the pool
 	source: FemJobSource;
 	nodeUid: string;
+	nodeName: string;
 	userName: string;
 	byEditor: boolean;
 }
@@ -112,6 +113,7 @@ export const readFemJobRequest = (body: unknown, trusted: boolean, userName: str
 		"maxSeconds",
 		"source",
 		"nodeUid",
+		"nodeName",
 		"userName",
 		"byEditor",
 	];
@@ -200,6 +202,7 @@ export const readFemJobRequest = (body: unknown, trusted: boolean, userName: str
 	}
 	let source: FemJobSource = "frontend";
 	let nodeUid = "";
+	let nodeName = "";
 	let byEditor = true;
 	// the pipelines always say the source: a platform administrator in the frontend, who is also trusted, does not, and
 	// sends as an Editor
@@ -209,14 +212,16 @@ export const readFemJobRequest = (body: unknown, trusted: boolean, userName: str
 		if (body.nodeUid !== undefined && (typeof body.nodeUid !== "string" || body.nodeUid.length > 40))
 			return "nodeUid";
 		nodeUid = (body.nodeUid as string) ?? "";
+		// only shown (the page Tasks): a long name is cut, not refused
+		nodeName = typeof body.nodeName === "string" ? body.nodeName.slice(0, 190) : "";
 		if (body.userName !== undefined && (typeof body.userName !== "string" || body.userName.length > 190))
 			return "userName";
 		userName = (body.userName as string) ?? "";
 		// an AI agent saves for an Editor who asked in the chat (pipelines checks it); a Function node only where the
 		// panel takes the models of the pipeline
 		byEditor = body.byEditor === true || source === "agent";
-	} else if (["source", "nodeUid", "userName", "byEditor"].some((k) => body[k] !== undefined)) {
-		return "source, nodeUid, userName and byEditor are given by the pipelines";
+	} else if (["source", "nodeUid", "nodeName", "userName", "byEditor"].some((k) => body[k] !== undefined)) {
+		return "source, nodeUid, nodeName, userName and byEditor are given by the pipelines";
 	}
 	return {
 		kind,
@@ -235,6 +240,7 @@ export const readFemJobRequest = (body: unknown, trusted: boolean, userName: str
 		maxSeconds,
 		source,
 		nodeUid,
+		nodeName,
 		userName,
 		byEditor,
 	};
@@ -327,6 +333,7 @@ export const submitFemJob = async (request: IFemJobRequest, target: IFemJobTarge
 		kind: request.kind,
 		source: request.source,
 		nodeUid: request.nodeUid,
+		nodeName: request.nodeName,
 		userName: request.userName,
 		slide: request.slide,
 		fem: request.fem,

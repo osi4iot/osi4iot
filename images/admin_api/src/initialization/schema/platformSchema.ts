@@ -10,7 +10,14 @@ const LOCK_KEY = 4_736_133; // pg_advisory_xact_lock of the schema
 
 // The changes of the schema after the first one, in order and never edited once published. Each is also in the tables of a
 // new platform, which starts at the last version
-export const SCHEMA_CHANGES: { version: number; name: string; sql: string }[] = [];
+export const SCHEMA_CHANGES: { version: number; name: string; sql: string }[] = [
+	{
+		version: 2,
+		name: "the tasks: name, percent and memory of a FEM job",
+		sql: `ALTER TABLE platform.fem_job ADD COLUMN IF NOT EXISTS node_name varchar(190) NOT NULL DEFAULT '',
+			ADD COLUMN IF NOT EXISTS memory_mb integer NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS percent integer`,
+	},
+];
 
 export const FIRST_VERSION = 1;
 export const SCHEMA_VERSION = SCHEMA_CHANGES.reduce((last, change) => Math.max(last, change.version), FIRST_VERSION);

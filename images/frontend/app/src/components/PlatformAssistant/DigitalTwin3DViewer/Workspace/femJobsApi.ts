@@ -24,6 +24,12 @@ export interface FemJob {
     cpuSeconds: number;
     wallSeconds: number;
     peakMemoryMb?: number;
+    // the memory it has now, and the share done, when it is known
+    memoryMb?: number;
+    percent?: number | null;
+    // the name of the FEM Runner node that sent it
+    nodeName?: string;
+    warnings?: string[];
     // the last line of its log
     log?: string;
     error: string;
@@ -102,7 +108,8 @@ export const duration = (seconds: number): string => {
 export const femJobStateText = (state: string): string => STATE_TEXT[state] ?? state;
 
 // what it calculates and where its results go
-const KIND_TEXT: Record<string, string> = { viewer: "model", solve: "solve", parametric: "parametric study", reduced: "reduced model" };
+const KIND_TEXT: Record<string, string> = { viewer: "model", solve: "solve", parametric: "parametric study", reduced: "reduced model", flood: "flood", wind: "wind over the terrain", cfd_wind: "wind around buildings" };
+export const femJobKindText = (kind: string): string => KIND_TEXT[kind] ?? kind;
 export const femJobTitle = (job: FemJob): string =>
     `${KIND_TEXT[job.kind] ?? job.kind}${job.slide ? ` → ${job.slide}${job.fem ? ` / ${job.fem}` : ""}` : ""}`;
 
@@ -150,6 +157,19 @@ export const listFemJobs = async (ref: TwinRef, auth: ApiAuth, limit = 20): Prom
         axiosAuth(auth.accessToken) as any,
     );
     return response.data as FemJob[];
+};
+
+// a job of a group, with the names of its asset and its digital twin
+export interface FemTask extends FemJob {
+    groupId: Id;
+    assetName: string;
+    digitalTwinName: string;
+}
+
+// the last jobs of a group, of all its digital twins; those that wait or calculate are always among them
+export const listFemTasks = async (groupId: Id, auth: ApiAuth, limit = 100): Promise<FemTask[]> => {
+    const response = await axiosOf(auth).get(`${base}/fem_jobs/${groupId}?limit=${limit}`, axiosAuth(auth.accessToken) as any);
+    return response.data as FemTask[];
 };
 
 export const cancelFemJob = async (groupId: Id, jobId: string, auth: ApiAuth): Promise<FemJob> => {

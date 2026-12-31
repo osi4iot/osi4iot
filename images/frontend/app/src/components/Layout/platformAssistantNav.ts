@@ -18,6 +18,7 @@ import {
     IdCard,
     KeyRound,
     Landmark,
+    ListChecks,
     LucideIcon,
     Map as MapIcon,
     MapPin,
@@ -113,6 +114,8 @@ export const NAV_LAYERS: NavLayer[] = [
             { option: GROUP_ADMIN_OPTIONS.KNOWLEDGE, label: "Knowledge", icon: BookOpenText , adminOnly: true },
             { option: GROUP_ADMIN_OPTIONS.SKILLS, label: "Skills", icon: Sparkles },
             { option: GROUP_ADMIN_OPTIONS.ML_MODELS, label: "ML models", icon: BrainCircuit , adminOnly: true },
+            // the calculations of the groups on the server, whatever panels their digital twins have
+            { option: GROUP_ADMIN_OPTIONS.TASKS, label: "Tasks", icon: ListChecks },
             { option: GROUP_ADMIN_OPTIONS.ALARM_HISTORY, label: "Alarm history", icon: BellRing },
             { option: GROUP_ADMIN_OPTIONS.APPROVAL_HISTORY, label: "Approval history", icon: ClipboardCheck },
             { option: GROUP_ADMIN_OPTIONS.AI_USAGE, label: "AI usage", icon: Gauge, adminOnly: true },

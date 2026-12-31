@@ -375,6 +375,22 @@ La lista de trabajos de la pestaña Files crecía sin límite y solo se guardaba
   hay trabajos y cada 10 s si no.
 - Los trabajos anteriores a este cambio solo tienen su última línea.
 
+### 9.6 Página Tasks de Group admin (2026-12-31)
+
+El panel solo existe si alguien lo añade a una diapositiva, así que un cálculo podía estar en marcha sin que se viera.
+**Group admin → Tasks** (`GroupAdminOptions/TasksContainer.tsx`) lista los trabajos de los grupos que el usuario administra
+o edita, los 100 últimos de cada uno y siempre los que esperan o se calculan:
+
+- Activo, nombre del cálculo (el del nodo FEM Runner, `node_name`; sin él, el tipo), estado, porcentaje y tiempo
+  restante, CPU (y núcleos de media), memoria actual y máxima, inicio, fin y tiempo total. Al abrir uno: tipo,
+  diapositiva, cuándo se envió, cuánto esperó, quién lo envió, avisos y su log. *Cancel* pide confirmación.
+- **Porcentaje** (`percent`): femgo lo dice con el evento `progress` (hoy, `cfd_wind`); en un estudio sale de sus puntos;
+  en los demás no se sabe y se ve «—».
+- **Memoria** (`memory_mb`, `peak_memory_mb`): la suma de los procesos del trabajo, medida cada vez que se cuenta el
+  avance. Antes el máximo era el del mayor proceso, y un `cfd_wind` con tres direcciones a la vez decía un tercio.
+- Las columnas `node_name`, `memory_mb` y `percent` llegan a las plataformas que ya existen con el cambio 2 del esquema.
+- `GET /fem_jobs/:groupId` da además `assetName` y `digitalTwinName`.
+
 ## 10. fem_go_lib
 
 - `femgo job <dir>`: lee `input.json(.zst)`, calcula y deja las partes en `<dir>/out/` a medida que se cierran. Escribe

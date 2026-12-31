@@ -98,7 +98,7 @@ const Body = styled.div`
     ${scrollbarStyle}
 `;
 
-const Action = styled.button`
+export const Action = styled.button`
     display: inline-flex;
     align-items: center;
     gap: 5px;
@@ -181,7 +181,7 @@ const Log = styled.div<{ $fill: boolean }>`
     }
 `;
 
-const Table = styled.table`
+export const Table = styled.table`
     width: 100%;
     border-collapse: collapse;
     font-variant-numeric: tabular-nums;
@@ -228,7 +228,7 @@ const Table = styled.table`
 const stateTone = (state: string) =>
     TONE_COLORS[state === "done" ? "ok" : state === "failed" || state === "timeout" ? "danger" : state === "running" ? "info" : "muted"];
 
-const State: FC<{ state: string }> = ({ state }) => <b style={{ color: stateTone(state).fg }}>{femJobStateText(state)}</b>;
+export const State: FC<{ state: string }> = ({ state }) => <b style={{ color: stateTone(state).fg }}>{femJobStateText(state)}</b>;
 
 interface Twin {
     groupId: Id;

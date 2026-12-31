@@ -100,6 +100,7 @@ export const GROUP_ADMIN_OPTIONS = {
     ALARM_HISTORY: "Alarm history",
     APPROVAL_HISTORY: "Approval history",
     AI_USAGE: "AI usage",
+    TASKS: "Tasks",
     ASSET_GRAPH: "Assets management",
 }
 

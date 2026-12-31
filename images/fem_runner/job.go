@@ -66,6 +66,10 @@ type Event struct {
 	// a study: its models done (solved, or restored from the checkpoints of an earlier attempt) and how many there are
 	Done  int `json:"done,omitempty"`
 	Total int `json:"total,omitempty"`
+	// progress: the share done of the calculation, in %, when it is known (a wind around buildings), and the memory that
+	// its processes have now
+	Percent  *int `json:"percent,omitempty"`
+	MemoryMB int  `json:"memoryMB,omitempty"`
 	// a parametric model: the points done so far, as a set of results under the job's folder (progress)
 	Partial *Partial `json:"partial,omitempty"`
 }
@@ -341,7 +345,7 @@ func (r *Runner) handle(ctx context.Context, msg jetstream.Msg) {
 	dir := filepath.Join(r.cfg.WorkDir, job.JobId)
 	defer os.RemoveAll(dir)
 	res := r.attempt(jobCtx, dir, job, attempt)
-	ev := Event{Attempt: attempt, CpuSeconds: res.cpuSeconds, WallSeconds: res.wallSeconds, PeakMemoryMB: res.peakMemoryMB, Log: res.lastLog,
+	ev := Event{Attempt: attempt, CpuSeconds: res.cpuSeconds, WallSeconds: res.wallSeconds, PeakMemoryMB: max(res.peakMemoryMB, res.treeMemoryMB), Log: res.lastLog,
 		Done: res.points.done, Total: res.points.total}
 	// the end of the log: what does not fit in the event that tells the end goes before it
 	for {
@@ -415,6 +419,8 @@ type attemptResult struct {
 	cpuSeconds   float64
 	wallSeconds  float64
 	peakMemoryMB int
+	treeMemoryMB int // the most that its processes had together, by the samples of the progress
+	percent      *int
 	resultBytes  int64
 	warnings     []string // told while it calculated
 }
@@ -464,7 +470,8 @@ func (r *Runner) attempt(ctx context.Context, dir string, job JobMessage, attemp
 	}
 	res := r.calculate(ctx, dir, maxMemoryMB, up, func(p progress) bool {
 		return r.publish(job, Event{State: stateProgress, Attempt: attempt, CpuSeconds: p.cpuSeconds, WallSeconds: p.wallSeconds, Log: p.lastLog,
-			LinesFrom: p.linesFrom, Lines: p.lines, Done: p.points.done, Total: p.points.total, Warnings: p.warnings})
+			LinesFrom: p.linesFrom, Lines: p.lines, Done: p.points.done, Total: p.points.total, Warnings: p.warnings,
+			Percent: p.percent, MemoryMB: p.memoryMB, PeakMemoryMB: p.peakMemoryMB})
 	})
 	if up != nil {
 		up.close() // the checkpoints and the partial sets, uploaded before the end is told

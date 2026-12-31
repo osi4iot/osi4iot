@@ -91,6 +91,7 @@ export interface IFemJobRow {
 	attempt: number;
 	source: FemJobSource;
 	nodeUid: string;
+	nodeName: string; // of the FEM Runner node that sent it ("": another source, or a job of before)
 	userName: string;
 	pool: string;
 	slide: string;
@@ -101,7 +102,9 @@ export interface IFemJobRow {
 	method: string; // of a cfd_wind: "" steady, "les" transient (hours a direction)
 	cpuSeconds: number;
 	wallSeconds: number;
+	memoryMb: number; // now, while it calculates
 	peakMemoryMb: number;
+	percent: number | null; // the share done, when it is known
 	replica: string;
 	log: string;
 	error: string;
@@ -123,9 +126,9 @@ export interface IFemJobRow {
 }
 
 const JOB_COLUMNS = `id, org_id AS "orgId", group_id AS "groupId", digital_twin_id AS "digitalTwinId", asset_id AS "assetId",
-	kind, state, attempt, source, node_uid AS "nodeUid", user_name AS "userName", pool, slide, fem, by_editor AS "byEditor",
+	kind, state, attempt, source, node_uid AS "nodeUid", node_name AS "nodeName", user_name AS "userName", pool, slide, fem, by_editor AS "byEditor",
 	stream_seq AS "streamSeq", method, max_seconds AS "maxSeconds", cpu_seconds AS "cpuSeconds", wall_seconds AS "wallSeconds",
-	peak_memory_mb AS "peakMemoryMb", replica, log, error, warnings, files, set_name AS "setName",
+	memory_mb AS "memoryMb", peak_memory_mb AS "peakMemoryMb", percent, replica, log, error, warnings, files, set_name AS "setName",
 	result_bytes AS "resultBytes", saved_to_slide AS "savedToSlide", save_error AS "saveError",
 	cancel_requested AS "cancelRequested", dispatch, points_done AS "pointsDone", points_total AS "pointsTotal",
 	partial_done AS "partialDone", created_at AS "createdAt", started_at AS "startedAt", finished_at AS "finishedAt", updated_at AS "updatedAt"`;
@@ -155,17 +158,27 @@ export const getFemJobById = async (jobId: string): Promise<IFemJobRow | null> =
 	return result.rows[0] ? toJob(result.rows[0]) : null;
 };
 
+// a job of a list, with the names of its asset and its digital twin ("": deleted, or it had none)
+export interface IFemJobListed extends IFemJobRow {
+	assetName: string;
+	digitalTwinName: string;
+}
+
 export const listFemJobs = async (
 	groupId: Id,
 	digitalTwinId: Id | null,
 	limit: number
-): Promise<IFemJobRow[]> => {
+): Promise<IFemJobListed[]> => {
+	// those that wait or calculate first: a long one is not lost behind many short ones sent after it
 	const result = await pool.query(
-		`SELECT ${JOB_COLUMNS} FROM platform.fem_job WHERE group_id = $1 AND ($2::uuid IS NULL OR digital_twin_id = $2)
-		ORDER BY created_at DESC LIMIT $3`,
+		`SELECT j.*, COALESCE(a.description, '') AS "assetName", COALESCE(d.description, '') AS "digitalTwinName" FROM (
+			SELECT ${JOB_COLUMNS} FROM platform.fem_job WHERE group_id = $1 AND ($2::uuid IS NULL OR digital_twin_id = $2)
+			ORDER BY (state IN ('queued', 'running')) DESC, created_at DESC LIMIT $3
+		) j LEFT JOIN platform.asset a ON a.id = j."assetId" LEFT JOIN platform.digital_twin d ON d.id = j."digitalTwinId"
+		ORDER BY j."createdAt" DESC`,
 		[groupId, digitalTwinId, limit]
 	);
-	return result.rows.map(toJob);
+	return result.rows.map((row) => toJob(row) as IFemJobListed);
 };
 
 export interface INewFemJob {
@@ -177,6 +190,7 @@ export interface INewFemJob {
 	kind: FemJobKind;
 	source: FemJobSource;
 	nodeUid: string;
+	nodeName: string;
 	userName: string;
 	slide: string;
 	fem: string;
@@ -231,7 +245,7 @@ export const admitFemJob = async (job: INewFemJob): Promise<FemJobAdmission> => 
 		const jobPool = typeof s.fem_pool === "string" && s.fem_pool !== "" ? s.fem_pool : "shared";
 		await client.query(
 			`INSERT INTO platform.fem_job (id, org_id, group_id, digital_twin_id, asset_id, kind, source, node_uid, user_name,
-			pool, slide, fem, by_editor, max_seconds, method, dispatch) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, 'input')`,
+			pool, slide, fem, by_editor, max_seconds, method, node_name, dispatch) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, 'input')`,
 			[
 				job.id,
 				job.orgId,
@@ -248,6 +262,7 @@ export const admitFemJob = async (job: INewFemJob): Promise<FemJobAdmission> => 
 				job.byEditor,
 				job.maxSeconds,
 				job.method,
+				job.nodeName,
 			]
 		);
 		await client.query("COMMIT");
@@ -333,6 +348,8 @@ export interface IFemJobEvent {
 	cpuSeconds: number;
 	wallSeconds: number;
 	peakMemoryMB?: number;
+	memoryMB?: number; // now, of all its processes
+	percent?: number; // the share done, when it is known
 	log?: string;
 	// the new lines of the log of the attempt, and the number of the first one
 	linesFrom?: number;
@@ -367,6 +384,8 @@ export const femJobEventProblem = (e: Partial<IFemJobEvent>): string | null => {
 	if (typeof e.wallSeconds !== "number" || !(e.wallSeconds >= 0)) return "wallSeconds";
 	if (typeof e.time !== "string" || Number.isNaN(Date.parse(e.time))) return "time";
 	if (!count(e.done) || !count(e.total)) return "done";
+	if (!count(e.memoryMB)) return "memoryMB";
+	if (!count(e.percent) || e.percent > 100) return "percent";
 	if (!count(e.linesFrom)) return "linesFrom";
 	if (e.lines !== undefined && !(Array.isArray(e.lines) && e.lines.every((l) => typeof l === "string")))
 		return "lines";
@@ -417,6 +436,11 @@ export const applyFemJobEvent = async (e: IFemJobEvent): Promise<IFemJobRow | nu
 			result_bytes = CASE WHEN $5 = 'done' AND state <> 'done' THEN $16 ELSE result_bytes END,
 			points_done = GREATEST(points_done, $17),
 			points_total = CASE WHEN $18 > 0 THEN $18 ELSE points_total END,
+			memory_mb = CASE WHEN state IN ('done', 'failed', 'cancelled', 'timeout') OR $2 < attempt THEN memory_mb
+				WHEN $4 = 2 THEN COALESCE($19, memory_mb) ELSE 0 END,
+			percent = CASE WHEN state IN ('done', 'failed', 'cancelled', 'timeout') OR $2 < attempt THEN percent
+				WHEN $5 = 'done' THEN 100
+				WHEN $2 > attempt THEN $20 ELSE GREATEST(percent, $20) END,
 			updated_at = NOW()
 		WHERE id = $1 RETURNING id`,
 		[
@@ -438,6 +462,8 @@ export const applyFemJobEvent = async (e: IFemJobEvent): Promise<IFemJobRow | nu
 			Math.round(e.resultBytes ?? 0),
 			e.done ?? 0,
 			e.total ?? 0,
+			e.memoryMB ?? null,
+			e.percent ?? null,
 		]
 	);
 	if ((result.rowCount ?? 0) === 0) return null;

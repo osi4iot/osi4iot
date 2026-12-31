@@ -35,6 +35,8 @@ type progress struct {
 	linesFrom               int // the new lines of the log
 	lines                   []string
 	warnings                []string
+	percent                 *int // the share done, when femgo tells it
+	memoryMB, peakMemoryMB  int
 }
 
 // the most of the standard error kept, for the message of a process that broke
@@ -82,6 +84,8 @@ func (r *Runner) calculate(ctx context.Context, dir string, maxMemoryMB int, up 
 				Folder string `json:"folder"` // partial
 				Done   int    `json:"done"`
 				Total  int    `json:"total"`
+				// progress: the share done, in %
+				Percent *float64 `json:"percent"`
 				doneEvent
 			}
 			if json.Unmarshal(lines.Bytes(), &e) != nil {
@@ -95,6 +99,11 @@ func (r *Runner) calculate(ctx context.Context, dir string, maxMemoryMB int, up 
 			case "warning": // of a calculation that goes on for hours: told before its end
 				if len(res.warnings) < maxWarnings {
 					res.warnings = append(res.warnings, e.Text)
+				}
+			case "progress":
+				if e.Percent != nil && *e.Percent >= 0 && *e.Percent <= 100 {
+					n := int(*e.Percent)
+					res.percent = &n
 				}
 			case "restored", "point", "case":
 				res.points = pointCount{e.Done, e.Total}
@@ -131,14 +140,18 @@ func (r *Runner) calculate(ctx context.Context, dir string, maxMemoryMB int, up 
 		defer close(sampled)
 		tick := time.NewTicker(r.cfg.Timing.Progress)
 		defer tick.Stop()
-		last := ""
+		last, peak := "", 0
 		for {
 			select {
 			case <-stop:
 				return
 			case <-tick.C:
+				cpu, memory := processUse(cmd.Process.Pid)
+				peak = max(peak, memory)
 				mu.Lock()
-				p := progress{cpuSeconds: processCPU(cmd.Process.Pid), wallSeconds: time.Since(begin).Seconds(), lastLog: res.lastLog, points: res.points, warnings: slices.Clone(res.warnings)}
+				res.treeMemoryMB = peak
+				p := progress{cpuSeconds: cpu, wallSeconds: time.Since(begin).Seconds(), lastLog: res.lastLog, points: res.points, warnings: slices.Clone(res.warnings),
+					percent: res.percent, memoryMB: memory, peakMemoryMB: peak}
 				p.linesFrom, p.lines = res.log.next()
 				mu.Unlock()
 				if key := fmt.Sprintf("%.0f %s %d %d", p.cpuSeconds, p.lastLog, p.points.done, len(p.warnings)); key != last || len(p.lines) > 0 {
@@ -245,9 +258,16 @@ func processMemoryMB(pid int) int {
 // 0 if it is not known. femgo may calculate in processes of its own (OpenFOAM in a job cfd_wind): each process counts
 // its time, that of its children that ended (cutime, cstime) and those still running.
 func processCPU(pid int) float64 {
+	cpu, _ := processUse(pid)
+	return cpu
+}
+
+// processUse is the CPU of a process and its descendants (processCPU), and the memory that all of them have now, in MB:
+// a wind around buildings calculates several directions at a time, each in a process of its own.
+func processUse(pid int) (cpuSeconds float64, memoryMB int) {
 	stats := procStats()
 	if _, ok := stats[pid]; !ok {
-		return 0
+		return 0, 0
 	}
 	children := map[int][]int{}
 	for p, st := range stats {
@@ -262,12 +282,13 @@ func processCPU(pid int) float64 {
 		}
 		seen[p] = true
 		total += stats[p].ticks
+		memoryMB += processMemoryMB(p)
 		for _, c := range children[p] {
 			walk(c)
 		}
 	}
 	walk(pid)
-	return total / clockTicks
+	return total / clockTicks, memoryMB
 }
 
 type procStat struct {
