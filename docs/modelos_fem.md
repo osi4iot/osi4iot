@@ -1,0 +1,490 @@
+# Modelos FEM: preproceso, cálculo y resultados (pestaña FEM Models)
+
+**Aprobado el 2026-12-31.** Entrega 1 programada (§12.1), sin probar todavía en una plataforma real; el resto, no. Se apoya en [`fem_runner.md`](fem_runner.md) (la cola
+de cálculos), [`formato_resultados_fem.md`](formato_resultados_fem.md) (los resultados) y el formato del modelo de
+[fem_go_lib](https://github.com/osi4iot/fem_go_lib/blob/main/fem/FORMAT.md).
+
+## 1. El problema
+
+Hoy la plataforma guarda trabajos y resultados, pero no modelos:
+
+- El modelo nace dentro de un nodo Function o del FEM JSON de un FEM Runner y viaja en un mensaje. No se ve antes de calcularlo.
+- La entrada de un trabajo se borra del bucket cuando termina (`femJobEvents.ts`, `finishFemJob`). Después no se sabe con qué
+  modelo se obtuvo un resultado, ni se puede repetir.
+- Un resultado nuevo sustituye al anterior en su diapositiva: no se pueden comparar.
+- El preproceso, el cálculo y el postproceso se reparten entre Function, FEM Runner y el panel 3D Model sin una frontera clara.
+
+## 2. Decisiones
+
+Acordadas con el usuario el 2026-12-31:
+
+| # | Decisión |
+|---|---|
+| 1 | La **geometría y los datos asignados sobre ella** se hacen en un programa especializado: GiD, Salome, Blender. La plataforma no es un preprocesador. |
+| 2 | En la plataforma se editan los **datos sencillos** (§5.3). |
+| 3 | La malla se puede **generar en la plataforma** a partir de una geometría sin mallar (§7). |
+| 4 | **Todos los datos del modelo se ven** en la plataforma, también los que no se pueden editar. Es lo más importante. |
+| 5 | No es un panel: es una **pestaña** del gemelo, junto a Viewer y Pipeline, con formularios para crear, elegir, editar y borrar los modelos de ese gemelo. |
+
+Propuestas en este documento:
+
+| # | Decisión |
+|---|---|
+| 6 | Los datos que se asignan en la plataforma van a **grupos con nombre**, no a números de nodo o de elemento (§4.2). |
+| 7 | Cada modelo tiene **versiones** que no cambian; una ejecución siempre es de una versión (§3). |
+| 8 | Los resultados se siguen viendo en el **Viewer**. La pestaña enseña el modelo y sus ejecuciones, no los campos. |
+| 9 | Los cálculos pequeños en vivo (`fem.Solve` en un Function) y los gemelos actuales **siguen funcionando** igual. |
+| 10 | El pipeline puede **lanzar un modelo ya definido**, también de forma periódica con datos actualizados (§8.1). Pedido por el usuario. |
+
+## 3. Conceptos
+
+```
+ MODELO «nave»                    EJECUCIÓN                        VISTA
+ ├─ versión 1                     ├─ versión del modelo            ├─ diapositiva
+ ├─ versión 2                     ├─ valores de los parámetros     ├─ ejecución que muestra
+ └─ versión 3 (actual)   ──────►  ├─ trabajo de fem_runner  ─────► └─ campos, casos, escala
+     ├─ origen (archivo)          ├─ log, CPU, avisos
+     ├─ malla + grupos            └─ resultados
+     └─ datos
+     Preproceso                   Proceso                          Postproceso
+     pestaña FEM Models           fem_runner                       pestaña Viewer
+```
+
+- **Modelo**: un nombre dentro del gemelo (`warehouse`) y sus versiones.
+- **Versión**: el origen, la malla con sus grupos y los datos. No se modifica: guardar un cambio crea otra. Si solo cambian los
+  datos, la versión nueva usa la misma malla, que no se copia.
+- **Borrador**: los cambios que un Editor aún no ha guardado como versión. Uno por modelo.
+- **Parámetro**: un valor con nombre que se da al calcular (velocidad del viento, nivel del agua) sin crear una versión.
+- **Ejecución**: un trabajo de `fem_runner` con la versión y los parámetros que usó.
+- **Vista**: lo que una diapositiva muestra de una ejecución.
+
+**Nombres.** Hoy «FEM model» también es el nombre de los resultados sobre una escena (`femModels/<name>`, *FEM model* en el panel
+3D Model). En la interfaz esos pasarían a llamarse **FEM results**. Las carpetas, `fem.SaveToSlide` y el campo `fem` no cambian.
+
+### Estados
+
+| Estado del modelo | Cuándo |
+|---|---|
+| *Importing*, *Meshing* | se está leyendo el archivo o mallando |
+| *No mesh* | hay geometría, pero no malla |
+| *Incomplete* | faltan datos o la comprobación da errores |
+| *Ready* | la versión actual es válida |
+| *Calculating* | una ejecución suya espera o se calcula |
+
+Y aparte, en la lista y en las diapositivas: **Results from version 3; the model is at version 4**, cuando lo que se ve no es de la
+versión actual.
+
+## 4. El modelo
+
+### 4.1 Malla y datos, por separado
+
+El JSON de `go.fem` se guarda en dos archivos, que juntos son un modelo válido:
+
+| Archivo | Contiene | Tamaño |
+|---|---|---|
+| `mesh.json.zst` | `nodes`, `elements`, `elemType`, `sets`, `elementSets` | hasta cientos de MB |
+| `data.json` | `problem`, `materials`, `sections`, `properties`, `supports`, `springs`, contactos, `loads`, `loadCases`, `combinations`, `analysis`…, y los parámetros | unos kB |
+
+El navegador solo descarga `data.json`, el resumen de la malla y su dibujo; nunca la malla entera. Editar un espesor en un modelo
+de un millón de elementos mueve unos kB.
+
+`data.json` usa las claves de `go.fem`, no un formato nuevo: lo que admita la librería lo admite la plataforma. Solo añade
+`parameters` (§4.3), que `go.fem` no conoce y rechazaría. Por eso, al calcular o descargar, se quita y se sustituyen sus valores; una
+versión descargada lleva los de por defecto y se calcula tal cual con `femgo run`. Un modelo cuya malla la hace un generador (la clave
+`mesh`: `beam`, `box`…) se guarda con ella ya generada.
+
+### 4.2 Grupos
+
+Un grupo es un conjunto con nombre: `sets` (nodos) o `elementSets` (elementos), que `go.fem` ya tiene. Vienen de:
+
+| Origen | Grupos |
+|---|---|
+| GiD | los grupos del proyecto |
+| Blender (`.glb`) | los objetos de la escena y sus partes |
+| Salome, CAD | los grupos de la geometría o de la malla (§7.3) |
+| JSON | `sets` y `elementSets` |
+
+Un JSON puede asignar datos sin grupos, por coordenadas (`{"x": 0}`) o por números (`[0, 4, 7]`). Se admite y se ve, como *nodes with x = 0* o
+*3 nodes*, y se resalta igual. Al mallar de nuevo, los de coordenadas siguen valiendo; los de números no, y se avisa como de un grupo
+que falta.
+
+Al asignar los datos por nombre, se puede remallar o traer una geometría corregida sin perderlos. **Al importar de nuevo** se
+comparan los grupos y se enseña antes de guardar:
+
+- los que siguen: conservan sus datos;
+- los que faltan: se listan con los datos que se quedarían sin sitio. Se puede reasignar cada uno a otro grupo; si no, la versión
+  no es válida;
+- los nuevos: sin datos, con un aviso.
+
+Si el archivo trae también datos (GiD), se pregunta si valen **los del archivo** o **los de la plataforma**.
+
+**Falta en `fem_go_lib`: grupos de caras.** Hoy una carga en las caras de un sólido usa `{"boundary": <nodos>}`: las caras libres con
+todos sus nodos en el conjunto. En una esquina puede tomar una cara de más, la que solo tiene nodos del borde del grupo. Se añade
+`faceSets` (elemento y número de cara), que es además como los dan GiD y Salome.
+
+### 4.3 Parámetros
+
+```json
+"parameters": {
+  "wind_speed": { "label": "Wind speed", "unit": "m/s", "default": 25, "min": 0, "max": 60 },
+  "water_level": { "label": "Water level", "unit": "m", "default": 1.5, "min": 0, "max": 8 }
+}
+```
+
+En `data.json` se usan con los marcadores que FEM Runner ya tiene (`nodes/femjson`): `"level": "{{param.water_level}}"`. Sin
+expresiones: lo que haya que calcular lo hace antes un Function.
+
+Los parámetros no cambian la malla en esta propuesta: un tamaño de malla o una dimensión de la geometría crea una versión.
+
+### 4.4 Los que genera el pipeline
+
+Un modelo que construye un Function (`payload.model`) también se puede ver en la pestaña. Se activa en FEM Runner con **Keep as FEM
+model** y un nombre. Queda marcado *Made by the pipeline* y es de **solo lectura**: se cambia en su Function. *Duplicate* hace una copia
+editable.
+
+Para que un simulador no cree miles de versiones, solo se guarda una nueva si cambia el modelo (por su hash), y se conservan las
+10 últimas más las que use alguna ejecución guardada.
+
+## 5. La pestaña FEM Models
+
+```
+┌ Viewer │ Pipeline │ FEM Models ────────────────────────────────────────────────────┐
+│ MODELS          [+ New] │                               │ warehouse · v4 ▾  [Check] │
+│ ▣ warehouse       Ready │                               │ ▸ Origin                  │
+│   v4 · 1792 shells      │                               │ ▸ Groups            5     │
+│ ▣ tank         ● 63 %   │        vista 3D               │ ▾ Materials         2     │
+│   v2 · 214 000 tetra    │   (malla, grupos, apoyos,     │     steel   E 210 GPa  ✎  │
+│ ▣ frame    Incomplete   │    cargas)                    │     concrete E 30 GPa  ✎  │
+│                         │                               │ ▸ Supports          1     │
+│                         │  Color by: material ▾         │ ▸ Loads             3 casos│
+│                         │                               │ ▸ Analysis      static    │
+│                         │                               │ ▸ Runs              6     │
+└─────────────────────────┴───────────────────────────────┴───────────────────────────┘
+```
+
+### 5.1 Lista
+
+- Tarjetas (como las demás listas de la plataforma) con nombre, estado, versión, tamaño y última ejecución.
+- **New**: nombre y origen (§7). **Duplicate**, **Rename**, **Download** (la versión como JSON de `go.fem`), **Delete**.
+- **Delete** dice antes qué se perdería: cuántas versiones y ejecuciones, qué diapositivas muestran sus resultados y qué nodos lo usan.
+  Un modelo con un trabajo en marcha pide cancelarlo primero. Los resultados ya puestos en una diapositiva se quedan en ella.
+
+### 5.2 Vista 3D
+
+- La superficie de la malla (en un sólido, solo su piel), con las aristas, los símbolos de apoyos y cargas y los ejes locales: los mismos
+  dibujos que hoy tienen los resultados.
+- **Color by**: grupo, material, sección, espesor o calidad de los elementos.
+- Elegir algo en el árbol lo resalta y atenúa lo demás. Pulsar un elemento dice a qué grupos pertenece y qué datos tiene.
+- Selector de caso de carga: solo se dibujan sus cargas.
+
+### 5.3 Datos: todos se ven, los sencillos se editan
+
+| Sección | Se ve | Se edita |
+|---|---|---|
+| **Origin** | archivo, programa, fecha, quién lo subió, unidades | *Import again* |
+| **Groups** | nombre, tipo, número de nodos, elementos o caras, medida (m, m², m³) | – |
+| **Mesh** | tipos de elemento, nodos, tamaños, calidad y los peores elementos | tamaños, si la malla se hace aquí |
+| **Materials** | todas las propiedades, curvas incluidas, y en qué grupos | valores; crear y borrar; curvas como tabla |
+| **Sections** | espesores, perfiles con su dibujo, excentricidades, capas | espesor, perfil del catálogo; asignar a otro grupo |
+| **Supports, springs** | grupo, direcciones, valores | direcciones y valores; añadir uno sobre un grupo |
+| **Contacts, hinges** | superficies, rozamiento, liberaciones | valores numéricos |
+| **Loads** | por caso: grupo, tipo, valor | valores; añadir una carga sencilla (presión, fuerza, peso propio) sobre un grupo |
+| **Combinations** | tabla de casos y factores | sí |
+| **Analysis** | tipo y todas sus opciones, solver | tipo y opciones habituales |
+| **Output** | qué se guarda | sí |
+| **Parameters** | nombre, unidad, límites, dónde se usa | sí |
+| **Runs** | historial (§6.3) | – |
+
+**Nada queda oculto.** Lo que la interfaz no conozca, por ser nuevo en la librería o poco usual, sale en **Other data** con su JSON. Una
+prueba automática lo asegura: recorre los ejemplos de `fem_go_lib` y falla si alguna clave no aparece en ninguna sección.
+
+Los valores se escriben con su unidad y se guardan en SI, que es el convenio de `go.fem`. Un **JSON avanzado** permite editar
+`data.json` entero a quien lo prefiera, con la misma comprobación al guardar.
+
+### 5.4 Guardar
+
+Los formularios cambian el borrador. *Save version* lo comprueba y crea la versión, con una nota opcional; *Discard* vuelve a la
+actual. Con un error se puede guardar, pero la versión no se puede calcular.
+
+Si dos Editores trabajan a la vez, el segundo que guarda recibe un aviso (*The model changed: version 5 by …*) y no pisa al otro.
+
+*Compare versions* lista las diferencias de los datos (`steel.fy: 235 → 355 MPa`) y, de la malla, si cambió y su tamaño.
+
+## 6. El cálculo
+
+### 6.1 Comprobación
+
+*Check*, y siempre antes de guardar una versión:
+
+- lo que ya valida `go.fem` (`fem.Validate`), con cada error en el campo al que se refiere;
+- la estimación (`fem.EstimateModel`): ecuaciones y memoria, comparada con la de una réplica de `fem_runner`. El análisis de membranas no
+  la tiene;
+- avisos: grupos sin material, elementos de mala calidad, unidades sospechosas (un `E` de 210 en lugar de 210·10⁹), cargas nulas,
+  parámetros sin usar.
+
+La duración no se promete: no se puede estimar bien. Se enseña la de la última ejecución con la misma malla, si la hay.
+
+### 6.2 Lanzar
+
+- **Calculate** en la pestaña: valores de los parámetros, dónde mostrar los resultados (una diapositiva o ninguna) y tiempo máximo.
+- **FEM Runner** (§8), desde un sensor, un simulador o una previsión.
+- El asistente del chat, con las mismas reglas.
+
+Con varios valores de un parámetro (`10, 20, 30`) se lanza un estudio (`parametric`), como los de hoy. Todos pasan por
+`submitFemJob`: mismas cuotas y mismos turnos.
+
+El trabajo recibe la **referencia a la versión**, no el modelo: `fem_runner` junta la malla, los datos y los parámetros. Una malla
+grande no pasa por NATS ni por la memoria de pipelines o de admin_api, y no se sube otra vez en cada ejecución. El límite de 256 MB
+de la entrada (`FEM_JOB_MAX_INPUT_BYTES`) deja de afectarle.
+
+### 6.3 Historial
+
+Cada ejecución: versión, parámetros, quién o qué nodo la lanzó, estado, duración, CPU, memoria, avisos, log y tamaño. Acciones:
+
+- **Show in slide**: pone sus resultados en una diapositiva, sin recalcular;
+- **Repeat**: la misma versión con los mismos parámetros;
+- **Compare**: tabla de máximos, reacciones y diferencias entre dos ejecuciones; con la misma malla, también el campo diferencia;
+- **Pin**: no se borra sola; **Delete**.
+
+**Conservación.** Se guardan las 10 últimas ejecuciones de cada modelo, las fijadas y las que muestre alguna diapositiva. De las
+demás se borran los resultados, pero queda su fila. La pestaña dice cuánto ocupa cada modelo.
+
+## 7. De dónde viene el modelo
+
+### 7.1 Entradas
+
+| Entrada | Qué trae | Hoy | Entrega |
+|---|---|---|---|
+| JSON de `go.fem` | todo | se lee | 1 |
+| GiD (`<project>.dat` + `<project>-tree.xml`, sueltos o en `.zip`) | malla, grupos y datos | lo lee `gidmodel`, en `femgo` | 1 |
+| Escena `.glb` (Blender o una diapositiva) | geometría y nombres | `fem.FromScene` la malla | 4 |
+| CAD `.step`, `.brep` | geometría | no | 4 |
+| Salome `.med` | malla y grupos | no | 5 |
+
+El archivo original se guarda con la versión: se puede descargar y volver a mallar con otros tamaños.
+
+### 7.2 Mallar una escena
+
+`fem.FromScene` ya hace láminas, barras y bloques rígidos, con tamaños por objeto (`meshSizes`) y zonas refinadas (`refine`). La pestaña pone
+formularios a esas opciones: qué es cada objeto (lámina, barra, sólido, nada), su espesor y su tamaño. En los sólidos usa cubos; para
+una malla que siga la superficie hace falta Gmsh.
+
+### 7.3 Mallar un CAD
+
+**Gmsh 5**, como programa aparte: triángulos en superficies y tetraedros en sólidos (`TETRA4`, `TETRA10`), con un tamaño general, por grupo y
+refinamiento cerca de uno. Se instala en la imagen de `fem_runner`. Su licencia es GPL: se ejecuta como proceso, sin enlazarlo, igual que
+Blender y OpenFOAM, y se cita con ellos.
+
+Por comprobar **antes** de programar esta entrega, con archivos reales de GiD, Salome y Blender:
+
+- **Los nombres en STEP.** Los de los sólidos suelen llegar; los de las caras (donde van apoyos y cargas) dependen de cada programa. Si no
+  llegan, las alternativas son el `.xao` de Salome, que lleva la geometría con sus grupos, o **poner nombre a las caras en la vista 3D**: solo
+  eso, no asignar datos sobre la geometría.
+- **`.med`**: si el Gmsh que se instale lo lee, la entrega 5 sale casi sola; si no, hace falta otra biblioteca.
+
+### 7.4 Quién hace el trabajo
+
+admin_api es TypeScript y no sabe de FEM. El código va en `fem_go_lib` y se ejecuta en dos sitios:
+
+| Tarea | Dónde | Por qué |
+|---|---|---|
+| Leer JSON y GiD, comprobar, estimar, dibujar | **pipelines** | siempre está desplegado y responde en segundos. Ya convierte los resultados FEM |
+| Lo mismo con modelos grandes, y mallar | **fem_runner**, tipo nuevo `prepare` | tarda y usa mucha memoria |
+
+El umbral entre ambos se decide midiendo; de partida, 200 000 elementos. En pipelines se hace de uno en uno por réplica, con la
+memoria limitada, para no quitársela a los flujos.
+
+**Problema de turnos.** En el pool compartido un grupo solo tiene **un** trabajo en curso (`fem_runner.md` §6.3): mallar esperaría a que
+acabase un cálculo de horas. Los `prepare` se cuentan aparte, como ya se hace con `cfd_wind`, y duran 15 min como mucho. Con una sola
+réplica ocupada tendrán que esperar igualmente; la pestaña dice detrás de qué trabajo están.
+
+Sin `fem_runner` desplegado, la pestaña funciona para ver y editar modelos que no sean grandes, y *Calculate* explica qué falta.
+
+## 8. El pipeline
+
+**FEM Runner** gana una opción en *Model*, junto a las dos de hoy (del mensaje, o FEM JSON en el nodo): **FEM model of the twin**.
+
+- Ajustes: el modelo, *Latest valid version* o una versión fija, y de dónde sale cada parámetro.
+- Entrada: `{ "payload": { "parameters": { "wind_speed": 25 } } }`, o marcadores a topics (`{{dev2pdb_1.speed|0}}`), como los del FEM JSON.
+- Un parámetro desconocido o fuera de límites rechaza el trabajo (salida 0) y dice cuál.
+- La salida de fin añade `payload.run`: modelo, versión, parámetros y ejecución.
+
+### 8.1 Cálculos periódicos con datos actualizados
+
+El caso de referencia es la fatiga de una torre eólica flotante con el viento y las corrientes del momento. El modelo está en la pestaña y no
+cambia; el flujo solo le da valores:
+
+```
+Inject (cada 6 h) ─► Weather / Function (viento, oleaje, corriente) ─► FEM Runner (modelo del gemelo) ─► FEM Results ─► Rainflow ─► Alarm
+```
+
+- Un parámetro puede ser un número o una **tabla** (una función del tiempo: fuerza del viento, del oleaje), porque la fatiga necesita historias.
+- **Si el cálculo anterior no ha terminado**: se salta el nuevo (por defecto) o espera su turno. Nunca se acumulan.
+- Cada ejecución guarda sus valores de entrada con su fecha: se sabe con qué viento se obtuvo cada daño.
+- El daño acumulado sale de sumar ejecuciones: va a la base de datos con el nodo de fatiga, y no depende de las 10 que se conservan (§13).
+- Muchos estados de mar al año no se calculan uno a uno: un estudio paramétrico o un modelo reducido, calculado una vez, da la respuesta
+  de cada estado, y el flujo periódico solo la evalúa. El cálculo completo queda para comprobarlo de vez en cuando.
+
+**FEM Results** (nodo nuevo): da los resultados de una ejecución sin tocar el modelo. Entrada: el fin de un FEM Runner, o cualquier mensaje para
+la última ejecución buena de un modelo. Salida: máximos, reacciones y valores en grupos o puntos, con comprobaciones sencillas
+(`max(Von_Mises) < 235e6`) para un nodo Alarm. Sustituye a los Function de informe que repiten casi todos los ejemplos.
+
+**No se añade un nodo «FEM Model»**, que sí estaba en la primera idea: con la pestaña, el modelo ya no forma parte del flujo.
+
+**Viento y CFD.** `cfd_wind`, `flood` y `wind` siguen como están. Un modelo del gemelo puede llevar una carga *Wind of OpenFOAM* sobre un grupo,
+que usa las presiones guardadas por un nodo `cfd_wind` (lo que hoy se ajusta en FEM Runner). Llevar el CFD entero a la pestaña, con su
+geometría, su malla y sus direcciones, sería un diseño posterior.
+
+## 9. Dónde se guarda
+
+### 9.1 Bucket
+
+```
+org_data/org_<org>/group_<group>/digitalTwin_<dt>/fem/<modelId>/
+    source/<hash>/<archivo>          el archivo original
+    mesh/<hash>/mesh.json.zst        la malla y sus grupos
+    mesh/<hash>/summary.json         tipos, tamaños, calidad, grupos
+    mesh/<hash>/preview.glb          el dibujo de la malla
+    versions/<n>/data.json           los datos
+    versions/<n>/symbols.glb         el dibujo de apoyos y cargas
+    runs/<jobId>/                    los resultados (formato 3) y result.json
+```
+
+Está dentro de la carpeta del gemelo, que ya se borra con él. Las mallas y los archivos van por su hash: varias versiones comparten la
+misma, y se borran cuando ninguna la usa.
+
+### 9.2 Base de datos (`platform`)
+
+```sql
+CREATE TABLE platform.fem_model (
+	id              uuid PRIMARY KEY DEFAULT uuidv7(),
+	digital_twin_id uuid         NOT NULL REFERENCES platform.digital_twin(id) ON DELETE CASCADE,
+	account_id      uuid         NOT NULL REFERENCES platform.account(id),
+	name            varchar(40)  NOT NULL,            -- [A-Za-z0-9_-], el que usan los nodos
+	title           varchar(190) NOT NULL DEFAULT '',
+	origin          varchar(20)  NOT NULL,            -- json, gid, scene, cad, med, pipeline
+	draft           jsonb,                            -- los datos sin guardar
+	draft_base      integer,                          -- la versión de la que parte
+	draft_by        varchar(190) NOT NULL DEFAULT '',
+	current_version integer      NOT NULL DEFAULT 0,
+	created         timestamptz  NOT NULL DEFAULT now(),
+	updated         timestamptz  NOT NULL DEFAULT now(),
+	UNIQUE (digital_twin_id, name)
+);
+
+CREATE TABLE platform.fem_model_version (
+	fem_model_id uuid         NOT NULL REFERENCES platform.fem_model(id) ON DELETE CASCADE,
+	version      integer      NOT NULL,
+	account_id   uuid         NOT NULL REFERENCES platform.account(id),
+	state        varchar(20)  NOT NULL,               -- preparing, valid, invalid, failed
+	source_hash  varchar(64)  NOT NULL DEFAULT '',
+	mesh_hash    varchar(64)  NOT NULL DEFAULT '',
+	data_hash    varchar(64)  NOT NULL DEFAULT '',
+	summary      jsonb        NOT NULL DEFAULT '{}'::jsonb,  -- nodos, elementos, estimación
+	problems     jsonb        NOT NULL DEFAULT '[]'::jsonb,  -- [{path, message, level}]
+	note         varchar(500) NOT NULL DEFAULT '',
+	created_by   varchar(190) NOT NULL DEFAULT '',
+	created      timestamptz  NOT NULL DEFAULT now(),
+	PRIMARY KEY (fem_model_id, version)
+);
+
+ALTER TABLE platform.fem_job
+	ADD COLUMN fem_model_id      uuid REFERENCES platform.fem_model(id) ON DELETE SET NULL,
+	ADD COLUMN fem_model_version integer,
+	ADD COLUMN parameters        jsonb   NOT NULL DEFAULT '{}'::jsonb,
+	ADD COLUMN pinned            boolean NOT NULL DEFAULT false;
+```
+
+Las ejecuciones son las filas de `fem_job`, sin otra tabla. Las dos nuevas van en `ACCOUNT_PARENTS`, y el cambio, en una entrada de
+`SCHEMA_CHANGES`.
+
+Qué ejecución muestra cada diapositiva se guarda junto a sus resultados (`run.json`, con modelo, versión, parámetros y trabajo). Es lo que
+permite el aviso de resultados anteriores, también en un gemelo descargado y cargado en otro sitio.
+
+### 9.3 Trabajos sin modelo
+
+Los que llegan con el modelo en el mensaje siguen borrando su entrada al terminar, salvo con *Keep as FEM model* (§4.4). Así no crece el bucket
+de los gemelos actuales.
+
+## 10. API (admin_api, componente `femModel`)
+
+| Ruta | Qué hace | Rol mínimo |
+|---|---|---|
+| `GET /fem_models/:groupId/:digitalTwinId` | la lista | Viewer |
+| `GET /fem_model/:groupId/:femModelId` | un modelo, sus versiones y su borrador | Viewer |
+| `GET /fem_model_data/:groupId/:femModelId/:version` | los datos y URL firmadas de los dibujos y el resumen | Viewer |
+| `GET /fem_model_download/:groupId/:femModelId/:version` | URL firmada de la versión completa | Editor |
+| `POST /fem_model/:groupId/:digitalTwinId` | crea: nombre y origen; devuelve dónde subir el archivo | Editor |
+| `PATCH /fem_model/:groupId/:femModelId` | nombre, título y borrador | Editor |
+| `POST /fem_model_version/:groupId/:femModelId` | guarda el borrador como versión (`base`: 409 si ya no es la actual) | Editor |
+| `POST /fem_model_import/:groupId/:femModelId` | otro archivo u otros tamaños de malla | Editor |
+| `POST /fem_model_run/:groupId/:femModelId` | calcula: versión, parámetros, diapositiva | Editor |
+| `PATCH`, `DELETE /fem_model_run/:groupId/:jobId` | fija o borra una ejecución | Editor |
+| `DELETE /fem_model/:groupId/:femModelId` | borra; con ejecuciones fijadas, `?confirmDataLoss=true` | Editor |
+
+- Cada ruta comprueba que el modelo es de un gemelo del grupo (`middleware/groupOwnership.ts`).
+- Un **Viewer** ve la pestaña sin botones de edición. La del pipeline no la ve, pero aquí conviene: es quien revisa los datos. Si el modelo es
+  confidencial, §13.
+- Los avisos de que una preparación ha terminado van por un subject nuevo, `femmodel.Group_<uid>`, que se añade a `auth_callout`.
+
+## 11. Qué cambia en cada parte
+
+| Parte | Cambio |
+|---|---|
+| **fem_go_lib** | separar y juntar malla y datos; `faceSets`; resumen y calidad de la malla; el dibujo de un modelo **sin resolverlo**; `gidmodel` desde archivos en memoria; tipo `prepare` en `femgo job`; Gmsh |
+| **admin_api** | componente `femModel`, tablas, trabajos por referencia, conservación, turnos de `prepare` |
+| **pipelines** | preparar modelos que no sean grandes; FEM Runner con modelo del gemelo; nodo FEM Results; el asistente lee y propone cambios |
+| **fem_runner** | leer una versión del bucket, aplicar los parámetros; imagen con Gmsh |
+| **frontend** | pestaña (`activeViewer: "fem"`), árbol, formularios, vista 3D; ajustes de los nodos; *FEM results* en el panel 3D Model |
+| **auth_callout** | el subject `femmodel` |
+| **Archivos** | *Viewer data* (versión 4) y el archivo del asset llevan la versión actual de cada modelo con su origen, sin ejecuciones |
+
+`DigitalTwin3DViewer.tsx` ya pasa de 4000 líneas: la pestaña va en su propia carpeta (`FemModels/`), cargada solo al abrirla, con su propia escena 3D.
+
+## 12. Entregas
+
+Cada una se puede publicar y usar por sí sola.
+
+| # | Contenido | Comprobaciones |
+|---|---|---|
+| **1. Ver** (programada) | Tablas, bucket, importación de JSON y GiD, pestaña con lista, vista 3D y **todos los datos en solo lectura**; duplicar, descargar, borrar | Los ejemplos de `fem_go_lib`, importados y descargados, dan los mismos resultados. Ninguna clave se queda sin mostrar. `utils/test_platform/run.sh`: una cuenta no ve los modelos de otra |
+| **2. Editar y calcular** | Borrador, formularios, versiones, *Check*, *Calculate*, historial, *Show in slide*, aviso de resultados anteriores | Un modelo calculado desde la pestaña da lo mismo que enviado por mensaje. Dos Editores a la vez no se pisan |
+| **3. Pipeline** | Parámetros (también tablas), FEM Runner con el modelo del gemelo, cálculos periódicos (§8.1), FEM Results, *Keep as FEM model* | La nave de `riverside_estate` pasa a este esquema y da las mismas cargas y tensiones |
+| **4. Mallar** | Escena `.glb`; CAD con Gmsh; importar de nuevo conservando los datos | Un depósito y una pieza maciza, mallados con dos tamaños, conservan sus datos y convergen al mismo valor |
+| **5. Más** | Salome `.med`, comparar ejecuciones, herramientas del asistente | Un caso de Salome con grupos, comparado con su solución |
+
+El orden de los programas es GiD, después Blender (escena `.glb`) y por último Salome.
+
+### 12.1 Entrega 1: cómo ha quedado
+
+- `fem_go_lib`: `fem.ViewModel` (dibujo, selecciones, calidad y símbolos de un modelo sin resolver) y el paquete `femmodel` (leer JSON o el
+  `.zip` de GiD, separar malla y datos, preparar).
+- `admin_api`: componente `femModel`, tablas `fem_model` y `fem_model_version`. Los archivos son `versions/<n>/source/<archivo>`,
+  `versions/<n>/{data,view}.json.gz` y `mesh/<hash>/mesh.json.gz`: gzip y no zstd, que el navegador no abre, y un dibujo propio en lugar de
+  `.glb`, porque lleva el elemento de cada triángulo. El borrador y las columnas de `fem_job` llegan con las entregas 2 y 3.
+- `pipelines` prepara (`flows_manager/fem_model.go`), uno a la vez en cada réplica: la réplica lo pide a admin_api, que se lo da a una sola.
+  Si se pierde, se repite hasta 3 veces.
+- La pestaña pregunta cada 3 s mientras un modelo se prepara: no hace falta todavía el subject `femmodel`.
+- Límites: 256 MB de archivo, y los elementos que quepan en la mitad de la memoria de pipelines (6 kB por elemento). Medido: 215 000 TETRA10,
+  5 s y 1,1 GB; 750 000, 17 s y 3,9 GB. Lo mayor irá a `fem_runner` (`prepare`).
+- Por encima de 100 000 elementos no se estima la memoria del cálculo: numerar las ecuaciones cuesta varios GB.
+- **Falta**: el archivo del asset y *Viewer data* no llevan todavía los modelos; los símbolos de los problemas térmicos y eléctricos no se dibujan
+  (sus datos sí se ven).
+
+La 1 resuelve lo principal, ver qué se calcula, y no toca nada de lo que ya funciona. La prueba de los nombres en STEP (§7.3) conviene
+hacerla durante la 1 o la 2: si sale mal, cambia la entrega 4.
+
+## 13. Decidido el 2026-12-31
+
+| # | Pregunta | Respuesta |
+|---|---|---|
+| 1 | ¿Ve un Viewer los datos del modelo? | Sí, sin poder descargarlo |
+| 2 | ¿Cuántas ejecuciones se guardan? | 10 por modelo, más las fijadas y las que se muestran |
+| 3 | ¿Límite de espacio por organización? | Al principio solo enseñar cuánto ocupa |
+| 4 | ¿Poner nombre a caras en la vista 3D, si el CAD no los trae? | Decidirlo con la prueba de §7.3 |
+| 5 | ¿Programa principal para la entrega 4? | GiD, después Blender y por último Salome |
+
+## 14. Fuera de esta propuesta
+
+Dibujar o modificar geometría; asignar datos seleccionando nodos sueltos; optimización; el preproceso del CFD en la pestaña (§8); parámetros que
+cambian la geometría.

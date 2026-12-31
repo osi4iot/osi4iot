@@ -308,6 +308,15 @@ func (fm *FlowsManager) Listen(ctx context.Context) {
 				fm.log.Errorf("Unknown action: %s for component: %s", adminMsg.Action, adminMsg.Component)
 				return
 			}
+		case "femModel":
+			// A FEM model of a digital twin (its tab FEM Models): adminMsg.Id is the model.
+			groupId, _ := adminMsg.Context["groupId"].(string)
+			version, _ := adminMsg.Context["version"].(float64)
+			if adminMsg.Action != "create" || groupId == "" || version < 1 {
+				fm.log.Errorf("Unknown action: %s for component: %s", adminMsg.Action, adminMsg.Component)
+				return
+			}
+			fm.PrepareFemModel(ctx, adminMsg.Id, groupId, int(version))
 		case "knowledgeFile":
 			// A document uploaded to, or deleted from, a group's
 			// knowledge base; adminMsg.Id is the group.

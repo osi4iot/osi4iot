@@ -17,6 +17,46 @@ export const SCHEMA_CHANGES: { version: number; name: string; sql: string }[] = 
 		sql: `ALTER TABLE platform.fem_job ADD COLUMN IF NOT EXISTS node_name varchar(190) NOT NULL DEFAULT '',
 			ADD COLUMN IF NOT EXISTS memory_mb integer NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS percent integer`,
 	},
+	{
+		version: 3,
+		name: "the FEM models of the digital twins",
+		sql: `CREATE TABLE platform.fem_model (
+				id              uuid         PRIMARY KEY DEFAULT uuidv7(),
+				digital_twin_id uuid         NOT NULL REFERENCES platform.digital_twin(id) ON DELETE CASCADE,
+				account_id      uuid         NOT NULL REFERENCES platform.account(id),
+				name            varchar(40)  NOT NULL,
+				title           varchar(190) NOT NULL DEFAULT '',
+				created_by      varchar(190) NOT NULL DEFAULT '',
+				created         timestamptz  NOT NULL DEFAULT now(),
+				updated         timestamptz  NOT NULL DEFAULT now(),
+				UNIQUE (digital_twin_id, name)
+			);
+
+			CREATE TABLE platform.fem_model_version (
+				fem_model_id uuid         NOT NULL REFERENCES platform.fem_model(id) ON DELETE CASCADE,
+				version      integer      NOT NULL,
+				account_id   uuid         NOT NULL REFERENCES platform.account(id),
+				state        varchar(20)  NOT NULL DEFAULT 'uploading',
+				origin       varchar(20)  NOT NULL DEFAULT '',
+				source_name  varchar(200) NOT NULL DEFAULT '',
+				source_bytes bigint       NOT NULL DEFAULT 0,
+				mesh_hash    varchar(64)  NOT NULL DEFAULT '',
+				summary      jsonb        NOT NULL DEFAULT '{}'::jsonb,
+				problems     jsonb        NOT NULL DEFAULT '[]'::jsonb,
+				error        text         NOT NULL DEFAULT '',
+				attempts     integer      NOT NULL DEFAULT 0,
+				attempted    timestamptz,
+				created_by   varchar(190) NOT NULL DEFAULT '',
+				created      timestamptz  NOT NULL DEFAULT now(),
+				updated      timestamptz  NOT NULL DEFAULT now(),
+				PRIMARY KEY (fem_model_id, version)
+			);
+
+			CREATE TRIGGER trg_a_account BEFORE INSERT OR UPDATE OF account_id, digital_twin_id ON platform."fem_model"
+				FOR EACH ROW EXECUTE FUNCTION platform.set_account_id('digital_twin', 'digital_twin_id');
+			CREATE TRIGGER trg_a_account BEFORE INSERT OR UPDATE OF account_id, fem_model_id ON platform."fem_model_version"
+				FOR EACH ROW EXECUTE FUNCTION platform.set_account_id('fem_model', 'fem_model_id');`,
+	},
 ];
 
 export const FIRST_VERSION = 1;

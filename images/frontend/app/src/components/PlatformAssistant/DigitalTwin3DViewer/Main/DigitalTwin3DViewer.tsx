@@ -1,5 +1,5 @@
 // DigitalTwin3DViewer.tsx
-import { Dispatch, FC, ReactNode, SetStateAction, useEffect, useLayoutEffect, useState, useRef, useCallback, useMemo, useSyncExternalStore } from "react";
+import { Dispatch, FC, lazy, ReactNode, SetStateAction, Suspense, useEffect, useLayoutEffect, useState, useRef, useCallback, useMemo, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { useTable } from "../../../../state";
 import { toMeasurements } from "../../../../tools/measurements";
@@ -385,6 +385,9 @@ const PageClock: FC<{ clock: RefreshClock; time: PageTime; children: (range: Tim
     );
     return <>{children(range, tick)}</>;
 };
+
+// (with the 3D view of the models: only for who opens the tab)
+const FemModelsView = lazy(() => import("../FemModels/FemModelsView"));
 
 // below this height (CSS pixels) the Viewer page scrolls: a phone held sideways
 const VIEWER_LOW_SCREEN_BELOW = 520;
@@ -1279,7 +1282,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                         opts.digitalTwinSimulatorState !== programmaticSimulatorValues.current &&
                         current !== simulatorValuesKey(state.initialDigitalTwinSimulatorState) &&
                         current !== simulatorValuesKey(lastNatsMessageSent) &&
-                        !(chatVisible || state.activeViewer === "pipeline")
+                        !(chatVisible || state.activeViewer !== "3D")
                     ) {
                         toast.warning(
                             "To send these values to the digital twin, start the simulation in the Simulator panel.",
@@ -1396,7 +1399,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
     const openChatTabRef = useRef<() => void>(() => {});
     openChatTabRef.current = () => {
         if (!chatEnabled) return;
-        if (state.activeViewer === "pipeline" && !showOnlyPipelineViewer) return;
+        if (state.activeViewer !== "3D" && !showOnlyPipelineViewer) return;
         // in the pipeline view the assistant panel takes the place of the logs (both dock on the right)
         const inPipeline = state.activeViewer === "pipeline";
         setState((prev) =>
@@ -3942,6 +3945,19 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                     </PipelineErrorBoundary>
                 )}
 
+
+                {state.activeViewer === "fem" && digitalTwinSelected && (
+                    <Suspense fallback={null}>
+                        <FemModelsView
+                            key={digitalTwinSelected.id}
+                            groupId={digitalTwinSelected.groupId}
+                            digitalTwinId={digitalTwinSelected.id}
+                            canEdit={canSaveLayout}
+                            auth={layoutAuth}
+                            top={panelsTop}
+                        />
+                    </Suspense>
+                )}
 
                 {/* the subjects of the twin the NATS server refuses to the user */}
                 <NatsPermissionNotice top={panelsTop} />

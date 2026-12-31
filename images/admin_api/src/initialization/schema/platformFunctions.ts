@@ -38,6 +38,8 @@ export const ACCOUNT_PARENTS: Record<string, Reference[]> = {
 	digital_twin_topic: [["digital_twin", "digital_twin_id"], ["topic", "topic_id"]],
 	digital_twin_sensor: [["digital_twin", "digital_twin_id"], ["sensor", "sensor_id"]],
 	digital_twin_slide_model: [["digital_twin", "digital_twin_id"]],
+	fem_model: [["digital_twin", "digital_twin_id"]],
+	fem_model_version: [["fem_model", "fem_model_id"]],
 	viewer_layout: [["digital_twin", "digital_twin_id"], ["group", "group_id"]],
 	knowledge_document: [["group", "group_id"]],
 	digital_twin_knowledge_document: [["digital_twin", "digital_twin_id"], ["group", "group_id"]],

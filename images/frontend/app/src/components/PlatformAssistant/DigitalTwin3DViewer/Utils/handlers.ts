@@ -4,7 +4,7 @@ import { AxiosError, AxiosResponse } from "axios";
 // import YAML from "yaml";
 
 import { OPACITY_SERIE, BUTTON_LABELS, PROTOCOL, DOMAIN_NAME } from "./constants";
-import { ViewerOptions } from "../Types/types";
+import { ActiveViewer, ViewerOptions } from "../Types/types";
 import {
     generateInitialSensorsState,
     generateInitialAssetsState,
@@ -19,7 +19,7 @@ import axiosErrorHandler from "../../../../tools/axiosErrorHandler";
 interface HandlersParams {
     digitalTwinSelected: IDigitalTwin | null;
     digitalTwinGltfData: IDigitalTwinGltfData;
-    activeViewer: "3D" | "pipeline";
+    activeViewer: ActiveViewer;
     assetWithCameraSelected: boolean;
     // the Viewer page has the 3D model (without it the assistant panel only has the chat)
     viewerHasModel?: boolean;
@@ -47,7 +47,7 @@ interface HandlersParams {
 export const createHandlers = (
     params: HandlersParams,
     setters: {
-        setActiveViewer: (viewer: "3D" | "pipeline") => void;
+        setActiveViewer: (viewer: ActiveViewer) => void;
         setGetLastMeasurementsButtomLabel: (label: string) => void;
         setInitialDigitalTwinSimulatorState: (state: Record<string, number | string>) => void;
         setLockReadingButtomLabel: (label: string) => void;
@@ -215,16 +215,16 @@ export const createHandlers = (
         }));
     };
 
-    // Al pasar al pipeline el panel del asistente se cierra (recordando su pestaña, la del chat incluida); al volver
+    // Al pasar al pipeline (o a los modelos FEM) el panel del asistente se cierra (recordando su pestaña, la del chat incluida); al volver
     // al visor se vuelve a abrir si estaba abierto
-    const handleSetActiveViewer = (newViewer: "3D" | "pipeline") => {
+    const handleSetActiveViewer = (newViewer: ActiveViewer) => {
         const { activeViewer, isAssistantPanelOpen, reopenAssistantPanelRef } = params;
         setters.setActiveViewer(newViewer);
-        if (newViewer === "pipeline") {
+        if (newViewer !== "3D") {
             if (activeViewer === "3D" && reopenAssistantPanelRef) reopenAssistantPanelRef.current = isAssistantPanelOpen;
             setters.setIsAssistantPanelOpen(false);
             setters.setShowDtSimulatorModal(false);
-        } else if (activeViewer === "pipeline" && reopenAssistantPanelRef?.current) {
+        } else if (activeViewer !== "3D" && reopenAssistantPanelRef?.current) {
             reopenAssistantPanelRef.current = false;
             setters.setIsAssistantPanelOpen(true);
         }

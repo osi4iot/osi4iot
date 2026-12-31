@@ -3,6 +3,7 @@
 // de pipelines, el desplazamiento del lienzo y el nodo abierto. Si el visor se desmonta (cambio de capa,
 // recarga de datos) y se vuelve a montar, recupera todo esto. Se borra al cerrar el visor.
 import { create } from "zustand";
+import type { ActiveViewer } from "../components/PlatformAssistant/DigitalTwin3DViewer/Types/types";
 
 // Cámara del visor 3D: posición, punto al que mira (el de los controles de órbita) y zoom (ortográfica)
 export interface CameraView {
@@ -24,7 +25,7 @@ export interface OpenNodePanel {
 }
 
 export interface ViewerMemory {
-    activeViewer?: "3D" | "pipeline";
+    activeViewer?: ActiveViewer;
     // the Viewer page: the user's own changes to the layout (not saved), and the panel shown full page
     workspaceLayout?: unknown;
     workspaceMaximized?: string | null;

@@ -588,6 +588,41 @@ CREATE TABLE platform.digital_twin_knowledge_document (
 );
 CREATE INDEX idx_digital_twin_knowledge_document_file ON platform.digital_twin_knowledge_document (group_id, file_name);
 
+-- the FEM models of a digital twin (components/femModel, docs/modelos_fem.md) and their versions, which do not change. Their
+-- files are in the bucket (femModelStore.ts). state: uploading, preparing (pipelines reads its file), ready, invalid (it is
+-- seen, but cannot be calculated) or failed (its file has no model)
+CREATE TABLE platform.fem_model (
+	id              uuid         PRIMARY KEY DEFAULT uuidv7(),
+	digital_twin_id uuid         NOT NULL REFERENCES platform.digital_twin(id) ON DELETE CASCADE,
+	account_id      uuid         NOT NULL REFERENCES platform.account(id),
+	name            varchar(40)  NOT NULL,
+	title           varchar(190) NOT NULL DEFAULT '',
+	created_by      varchar(190) NOT NULL DEFAULT '',
+	created         timestamptz  NOT NULL DEFAULT now(),
+	updated         timestamptz  NOT NULL DEFAULT now(),
+	UNIQUE (digital_twin_id, name)
+);
+
+CREATE TABLE platform.fem_model_version (
+	fem_model_id uuid         NOT NULL REFERENCES platform.fem_model(id) ON DELETE CASCADE,
+	version      integer      NOT NULL,
+	account_id   uuid         NOT NULL REFERENCES platform.account(id),
+	state        varchar(20)  NOT NULL DEFAULT 'uploading',
+	origin       varchar(20)  NOT NULL DEFAULT '',
+	source_name  varchar(200) NOT NULL DEFAULT '',
+	source_bytes bigint       NOT NULL DEFAULT 0,
+	mesh_hash    varchar(64)  NOT NULL DEFAULT '',
+	summary      jsonb        NOT NULL DEFAULT '{}'::jsonb,
+	problems     jsonb        NOT NULL DEFAULT '[]'::jsonb,
+	error        text         NOT NULL DEFAULT '',
+	attempts     integer      NOT NULL DEFAULT 0,
+	attempted    timestamptz,
+	created_by   varchar(190) NOT NULL DEFAULT '',
+	created      timestamptz  NOT NULL DEFAULT now(),
+	updated      timestamptz  NOT NULL DEFAULT now(),
+	PRIMARY KEY (fem_model_id, version)
+);
+
 -- the jobs of fem_runner (components/femJob/femJobDAL.ts, docs/fem_runner.md). dispatch: where a queued job is, its input
 -- being saved ('input'), waiting for the dispatcher ('waiting') or in FEM_JOBS ('sent'). points_*: the models of a study
 CREATE TABLE platform.fem_job (

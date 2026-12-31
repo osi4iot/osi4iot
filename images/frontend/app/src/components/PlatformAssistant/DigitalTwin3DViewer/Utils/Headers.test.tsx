@@ -64,9 +64,9 @@ describe("Header: the chat button (the side panel is the chat)", () => {
 });
 
 describe("Header: the Viewer page", () => {
-    it("has two views, Viewer and Pipeline", () => {
+    it("has its views: Viewer, Pipeline and FEM Models", () => {
         render(<Header {...(props() as any)} />);
-        expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Viewer", "Pipeline"]);
+        expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Viewer", "Pipeline", "FEM Models"]);
         expect(screen.getByRole("tab", { name: "Viewer" })).toHaveAttribute("aria-selected", "true");
     });
 

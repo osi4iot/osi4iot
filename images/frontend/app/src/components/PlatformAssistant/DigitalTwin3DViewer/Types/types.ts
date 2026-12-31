@@ -16,6 +16,9 @@ import { IOrgOfGroupsManaged } from "../../TableColumns/orgsOfGroupsManagedColum
 import { IGroupManaged } from "../../TableColumns/groupsManagedColumns";
 import IAssetS3Folder from "../../TableColumns/assetS3FolderColumns";
 
+// The tabs of a digital twin. "3D": the Viewer page; "fem": its FEM models (FemModels/)
+export type ActiveViewer = "3D" | "pipeline" | "fem";
+
 export interface SelectedObjectInfo {
     type: string;
     name: string;
@@ -46,7 +49,7 @@ export interface ViewerState {
     isChatAssistantOpen: boolean;
     isPipelineLogsOpen: boolean;
     showDtSimulatorModal: boolean;
-    activeViewer: "3D" | "pipeline"; // "3D": the Viewer page (3D model and/or Image)
+    activeViewer: ActiveViewer;
 
     // Digital Twin state
     digitalTwinState: string;

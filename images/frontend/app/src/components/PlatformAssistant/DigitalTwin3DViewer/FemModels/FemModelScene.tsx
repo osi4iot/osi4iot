@@ -1,0 +1,208 @@
+// The 3D view of a FEM model that has not been calculated: its mesh, coloured by what is asked, the symbols of its loads and
+// supports, and what is chosen in its data.
+import { FC, useEffect, useMemo, useRef, useState } from "react";
+import * as THREE from "three";
+import { Canvas, ThreeEvent, useThree } from "@react-three/fiber";
+import { GizmoHelper, GizmoViewport, OrbitControls } from "@react-three/drei";
+import styled from "styled-components";
+import { panelColors as c } from "../AssistantPanel/controls";
+import type { Coloured, Drawing, Highlight } from "./modelView";
+
+const HIGHLIGHT = "#ffd54a";
+const SYMBOL_COLOURS = { loads: "#ff6b57", suctions: "#4da3ff", supports: "#58d68d" };
+
+// (a geometry is freed when it is not used any more)
+const useGeometry = (make: () => THREE.BufferGeometry, deps: unknown[]): THREE.BufferGeometry => {
+    const geometry = useMemo(make, deps); // eslint-disable-line react-hooks/exhaustive-deps
+    useEffect(() => () => geometry.dispose(), [geometry]);
+    return geometry;
+};
+
+// the points of some indices one by one, so that each triangle has its own colour
+const spread = (points: Float32Array, indices: Uint32Array): Float32Array => {
+    const out = new Float32Array(3 * indices.length);
+    indices.forEach((p, i) => {
+        out[3 * i] = points[3 * p];
+        out[3 * i + 1] = points[3 * p + 1];
+        out[3 * i + 2] = points[3 * p + 2];
+    });
+    return out;
+};
+const geometryOf = (positions: Float32Array): THREE.BufferGeometry => new THREE.BufferGeometry().setAttribute("position", new THREE.BufferAttribute(positions, 3));
+
+// looks at the whole model when it changes or it is asked
+const Fit: FC<{ box: THREE.Box3; dim: number; request: number }> = ({ box, dim, request }) => {
+    const { camera, controls, invalidate } = useThree();
+    useEffect(() => {
+        const [centre, size] = [box.getCenter(new THREE.Vector3()), box.getSize(new THREE.Vector3()).length() || 1];
+        const from = dim === 3 ? new THREE.Vector3(1, -1.4, 0.9).normalize() : new THREE.Vector3(0, 0, 1);
+        const perspective = camera as THREE.PerspectiveCamera;
+        const angle = (Math.min(perspective.fov, perspective.fov * perspective.aspect) * Math.PI) / 360;
+        camera.position.copy(centre).addScaledVector(from, (0.55 * size) / Math.sin(angle));
+        camera.near = size / 1000;
+        camera.far = size * 100;
+        camera.updateProjectionMatrix();
+        const orbit = controls as unknown as { target: THREE.Vector3; update: () => void } | null;
+        if (orbit) {
+            orbit.target.copy(centre);
+            orbit.update();
+        } else camera.lookAt(centre);
+        invalidate();
+    }, [box, dim, request, camera, controls, invalidate]);
+    return null;
+};
+
+export interface SceneOptions {
+    edges: boolean;
+    symbols: boolean;
+    // the load case whose loads are drawn; null: all
+    loadCase: string | null;
+    solid: boolean;
+}
+
+interface SceneProps {
+    drawing: Drawing;
+    coloured: Coloured;
+    highlight: Highlight | null;
+    options: SceneOptions;
+    fitRequest: number;
+    onPick: (element: number | null) => void;
+}
+
+const Hint = styled.div`
+    position: absolute;
+    left: 50%;
+    bottom: 12px;
+    transform: translateX(-50%);
+    max-width: 80%;
+    padding: 6px 12px;
+    border-radius: 8px;
+    border: 1px solid ${c.border};
+    background: ${c.surface};
+    color: ${c.text};
+    font-size: 12px;
+    pointer-events: none;
+`;
+
+const Symbols: FC<{ symbol: Drawing["symbols"][number]; onLabel: (label: string | null) => void }> = ({ symbol, onLabel }) => {
+    const geometry = useGeometry(() => {
+        const g = geometryOf(symbol.points);
+        g.setIndex(new THREE.BufferAttribute(symbol.triangles, 1));
+        return g;
+    }, [symbol]);
+    const move = (e: ThreeEvent<PointerEvent>) => {
+        e.stopPropagation();
+        const label = e.face ? symbol.labelOf[e.face.a] : 0;
+        onLabel(label > 0 ? (symbol.labels[label - 1] ?? null) : null);
+    };
+    return (
+        <mesh geometry={geometry} onPointerMove={move} onPointerOut={() => onLabel(null)}>
+            <meshBasicMaterial color={SYMBOL_COLOURS[symbol.kind]} side={THREE.DoubleSide} />
+        </mesh>
+    );
+};
+
+const Mesh: FC<Omit<SceneProps, "fitRequest">> = ({ drawing: d, coloured, highlight, options, onPick }) => {
+    const faces = useGeometry(() => {
+        const g = geometryOf(spread(d.points, d.triangles));
+        g.computeVertexNormals();
+        return g;
+    }, [d]);
+    const bars = useGeometry(() => geometryOf(spread(d.points, d.lines)), [d]);
+    // (in the same effect that asks for another frame: the colours of a geometry do not change its identity)
+    const invalidate = useThree((s) => s.invalidate);
+    useEffect(() => {
+        faces.setAttribute("color", new THREE.BufferAttribute(coloured.triangles, 3));
+        bars.setAttribute("color", new THREE.BufferAttribute(coloured.lines, 3));
+        invalidate();
+    }, [faces, bars, coloured, invalidate]);
+    const edges = useGeometry(() => geometryOf(spread(d.points, d.edges)), [d]);
+    const marks = useGeometry(() => geometryOf(highlight ? spread(d.points, highlight.triangles) : new Float32Array()), [d, highlight]);
+    const markLines = useGeometry(() => geometryOf(highlight ? spread(d.points, highlight.lines) : new Float32Array()), [d, highlight]);
+    const markPoints = useGeometry(() => geometryOf(highlight?.points ?? new Float32Array()), [highlight]);
+    const faded = highlight !== null || !options.solid;
+    return (
+        <group>
+            {d.triangles.length > 0 && (
+                <mesh geometry={faces} onClick={(e) => e.delta < 4 && onPick(d.triangleElements[e.faceIndex ?? 0])}>
+                    <meshStandardMaterial
+                        key={String(faded)}
+                        vertexColors
+                        side={THREE.DoubleSide}
+                        roughness={0.85}
+                        transparent={faded}
+                        opacity={faded ? 0.35 : 1}
+                        depthWrite={!faded}
+                        polygonOffset
+                        polygonOffsetFactor={1}
+                        polygonOffsetUnits={1}
+                    />
+                </mesh>
+            )}
+            {d.lines.length > 0 && (
+                <lineSegments geometry={bars} onClick={(e) => e.delta < 4 && onPick(d.lineElements[Math.floor((e.index ?? 0) / 2)])}>
+                    <lineBasicMaterial vertexColors />
+                </lineSegments>
+            )}
+            {options.edges && d.edges.length > 0 && (
+                <lineSegments geometry={edges} raycast={() => null}>
+                    <lineBasicMaterial color="#10141a" transparent opacity={faded ? 0.25 : 0.55} />
+                </lineSegments>
+            )}
+            {highlight && (
+                <>
+                    <mesh geometry={marks} raycast={() => null}>
+                        <meshBasicMaterial color={HIGHLIGHT} side={THREE.DoubleSide} />
+                    </mesh>
+                    <lineSegments geometry={markLines} raycast={() => null}>
+                        <lineBasicMaterial color={HIGHLIGHT} />
+                    </lineSegments>
+                    <points geometry={markPoints} raycast={() => null} renderOrder={2}>
+                        <pointsMaterial color={HIGHLIGHT} size={7} sizeAttenuation={false} depthTest={false} />
+                    </points>
+                </>
+            )}
+        </group>
+    );
+};
+
+const FemModelScene: FC<SceneProps> = (props) => {
+    const { drawing: d, options, fitRequest, onPick } = props;
+    const [label, setLabel] = useState<string | null>(null);
+    const shown = useRef(label);
+    const box = useMemo(() => new THREE.Box3().setFromBufferAttribute(new THREE.BufferAttribute(d.points, 3)), [d]);
+    const symbols = options.symbols ? d.symbols.filter((s) => s.kind === "supports" || options.loadCase === null || s.case === options.loadCase) : [];
+    const say = (next: string | null) => {
+        if (shown.current === next) return;
+        shown.current = next;
+        setLabel(next);
+    };
+    return (
+        <>
+            <Canvas
+                // (the vertical is z in 3D and y in 2D, and the controls take it once)
+                key={d.dim}
+                frameloop="demand"
+                camera={{ up: d.dim === 3 ? [0, 0, 1] : [0, 1, 0], fov: 35 }}
+                raycaster={{ params: { Line: { threshold: box.getSize(new THREE.Vector3()).length() / 200 } } as THREE.RaycasterParameters }}
+                onPointerMissed={() => onPick(null)}
+            >
+                <ambientLight intensity={1.6} />
+                <directionalLight position={[1, -2, 3]} intensity={1.6} />
+                <directionalLight position={[-2, 1, 1]} intensity={0.7} />
+                <Mesh {...props} />
+                {symbols.map((s) => (
+                    <Symbols key={`${s.kind} ${s.case}`} symbol={s} onLabel={say} />
+                ))}
+                <OrbitControls makeDefault enableDamping={false} enableRotate={d.dim === 3} />
+                <Fit box={box} dim={d.dim} request={fitRequest} />
+                <GizmoHelper alignment="bottom-right" margin={[60, 60]}>
+                    <GizmoViewport axisColors={["#e5484d", "#46a758", "#3e7bfa"]} labelColor="#ffffff" />
+                </GizmoHelper>
+            </Canvas>
+            {label && <Hint role="status">{label}</Hint>}
+        </>
+    );
+};
+
+export default FemModelScene;

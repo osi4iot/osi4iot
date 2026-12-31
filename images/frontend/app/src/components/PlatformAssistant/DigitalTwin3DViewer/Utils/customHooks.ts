@@ -1,3 +1,4 @@
+import type { ActiveViewer } from "../Types/types";
 import { FEM_SET_FORMAT, openFemSet, SetAccess } from "../Objects/femSetReader";
 import type { FemResultsAccess } from "../Workspace/viewerDataApi";
 import {
@@ -58,7 +59,7 @@ import { ChatChart, sanitizeCharts } from "../ChatAssitant/chatCharts";
 import { isCollectionMapKey, resolveCollectionKeys, resolveSimulatorValues } from "./viewerContents";
 
 export const useViewerState = (
-    initialActiveViewer?: "3D" | "pipeline",
+    initialActiveViewer?: ActiveViewer,
     initialPipelineUiChanged = false,
     // paneles que el usuario tenía abiertos (memoria del visor)
     initialPanels?: { assistantPanel: boolean; chatAssistant: boolean; pipelineLogs: boolean },

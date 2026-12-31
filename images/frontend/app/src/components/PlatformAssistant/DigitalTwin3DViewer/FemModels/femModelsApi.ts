@@ -1,0 +1,198 @@
+// The FEM models of a digital twin in admin_api (components/femModel, docs/modelos_fem.md).
+import { gunzip, zip, strToU8 } from "fflate";
+import { axiosAuth } from "../../../../tools/tools";
+import { getAxiosInstance } from "../../../../tools/axiosIntance";
+import { DOMAIN_NAME, PROTOCOL } from "../Utils/constants";
+import type { ApiAuth } from "../Workspace/viewerLayoutApi";
+import type { ModelView } from "./modelView";
+
+export type FemModelState = "uploading" | "preparing" | "ready" | "invalid" | "failed";
+
+export interface FemModelProblem {
+    level: "error" | "warning";
+    path?: string;
+    message: string;
+}
+
+export interface Measure {
+    elements: number;
+    length?: number;
+    area?: number;
+    volume?: number;
+}
+
+// fem.ModelSummary of fem_go_lib, with where the model comes from
+export interface FemModelSummary {
+    problem?: string;
+    analysis?: string;
+    dim?: number;
+    nodes?: number;
+    elements?: number;
+    types?: Record<string, number>;
+    box?: [number[], number[]];
+    measure?: Measure;
+    sets?: Record<string, number>;
+    groups?: Record<string, Measure>;
+    quality?: { min: number; mean: number; poor: number; worst: number[] };
+    cases?: string[];
+    equations?: number;
+    estimate?: { equations: number; solver: string; memoryMB: number; limitMB?: number };
+    noEstimate?: string;
+}
+
+export interface FemModelVersion {
+    version: number;
+    state: FemModelState;
+    origin: string;
+    sourceName: string;
+    sourceBytes: number;
+    summary: FemModelSummary;
+    problems: FemModelProblem[];
+    error: string;
+    createdBy: string;
+    created: string;
+}
+
+export interface FemModel {
+    id: string;
+    name: string;
+    title: string;
+    createdBy: string;
+    created: string;
+    updated: string;
+    version: FemModelVersion;
+}
+
+export interface FemModelContent {
+    data: Record<string, unknown>;
+    view: ModelView;
+}
+
+export const isPending = (model: FemModel): boolean => model.version.state === "uploading" || model.version.state === "preparing";
+export const canBeSeen = (model: FemModel): boolean => model.version.state === "ready" || model.version.state === "invalid";
+
+const base = `${PROTOCOL}://${DOMAIN_NAME}/admin_api`;
+const request = async <T>(auth: ApiAuth, method: "get" | "post" | "patch" | "delete", path: string, body?: unknown, config: object = {}): Promise<T> => {
+    const options = { ...(axiosAuth(auth.accessToken) as any), ...config };
+    const axios = getAxiosInstance(auth.refreshToken, auth.authDispatch);
+    const response =
+        method === "get" || method === "delete" ? await axios[method](`${base}/${path}`, options) : await axios[method](`${base}/${path}`, body, options);
+    return response.data as T;
+};
+
+export const listFemModels = async (groupId: Id, digitalTwinId: Id, auth: ApiAuth): Promise<FemModel[]> => {
+    const list = await request<unknown>(auth, "get", `fem_models/${groupId}/${digitalTwinId}`);
+    // (an admin_api without FEM models answers with the page of the platform)
+    if (!Array.isArray(list)) throw new Error("The platform did not answer with its FEM models");
+    return list as FemModel[];
+};
+export const renameFemModel = (groupId: Id, id: string, names: { name: string; title: string }, auth: ApiAuth) =>
+    request<FemModel>(auth, "patch", `fem_model/${groupId}/${id}`, names);
+export const copyFemModel = (groupId: Id, id: string, names: { name: string; title: string }, auth: ApiAuth) =>
+    request<FemModel>(auth, "post", `fem_model_copy/${groupId}/${id}`, names);
+export const deleteFemModel = (groupId: Id, id: string, auth: ApiAuth) => request<unknown>(auth, "delete", `fem_model/${groupId}/${id}`);
+
+// Makes a model with its file. Without the file there is no model: it is deleted if the upload fails
+export const createFemModel = async (
+    groupId: Id,
+    digitalTwinId: Id,
+    names: { name: string; title: string },
+    file: File,
+    auth: ApiAuth,
+    onProgress?: (share: number) => void,
+): Promise<FemModel> => {
+    const sourceName = fileNameOf(file.name);
+    const model = await request<FemModel>(auth, "post", `fem_model/${groupId}/${digitalTwinId}`, { ...names, sourceName });
+    try {
+        const form = new FormData();
+        form.append("file", file, sourceName);
+        return await request<FemModel>(auth, "post", `fem_model_source/${groupId}/${model.id}`, form, {
+            headers: { Authorization: `Bearer ${auth.accessToken}`, "Content-Type": "multipart/form-data" },
+            timeout: 0,
+            onUploadProgress: (e: { loaded: number; total?: number }) => onProgress?.(e.total ? e.loaded / e.total : 0),
+        });
+    } catch (error) {
+        await deleteFemModel(groupId, model.id, auth).catch(() => undefined);
+        throw error;
+    }
+};
+
+// ------------------------------------------------------------------ files
+
+const plain = (text: string) =>
+    text
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/[^A-Za-z0-9_.-]+/g, "_");
+
+// the name of the file as the bucket keeps it
+export const fileNameOf = (name: string): string => {
+    const dot = name.lastIndexOf(".");
+    const stem = plain(name.slice(0, dot)).replace(/^[.-]+/, "") || "model";
+    return `${stem.slice(0, 140)}${name.slice(dot).toLowerCase()}`;
+};
+
+// the name of a model made from a file, not one of those taken
+export const modelNameOf = (fileName: string, taken: string[]): string => {
+    const stem = plain(fileName.replace(/\.[^.]*$/, "")).replace(/\./g, "_").replace(/^[_-]+/, "").slice(0, 36) || "model";
+    let name = stem;
+    for (let i = 2; taken.includes(name); i++) name = `${stem}_${i}`;
+    return name;
+};
+
+export const MODEL_NAME = /^[A-Za-z0-9_-]{1,40}$/;
+export const MAX_SOURCE_BYTES = 256 * 1024 * 1024;
+
+const TREE = "-tree.xml";
+
+// The file to upload of those chosen: a .json, a .zip, or the two that the problemtype of GiD writes (<project>.dat and
+// <project>-tree.xml), which go in a .zip. The text is what is wrong.
+export const sourceOf = async (files: File[]): Promise<File | string> => {
+    const tooLarge = "The file is too large: at most 256 MB";
+    if (files.length === 1 && /\.(json|zip)$/i.test(files[0].name)) return files[0].size > MAX_SOURCE_BYTES ? tooLarge : files[0];
+    const tree = files.find((f) => f.name.endsWith(TREE));
+    const project = tree?.name.slice(0, -TREE.length);
+    const mesh = files.find((f) => f.name === `${project}.dat`);
+    if (!tree || !mesh) {
+        return files.some((f) => f.name.endsWith(".dat") || f.name.endsWith(TREE))
+            ? "Choose the two files of the GiD project together: <project>.dat and <project>-tree.xml"
+            : "Choose a .json with a FEM model, or the files <project>.dat and <project>-tree.xml of a GiD project";
+    }
+    const [a, b] = await Promise.all([mesh, tree].map(async (f) => new Uint8Array(await f.arrayBuffer())));
+    const packed = await new Promise<Uint8Array>((resolve, reject) =>
+        zip({ [mesh.name]: a, [tree.name]: b }, { level: 6 }, (error, data) => (error ? reject(error) : resolve(data))),
+    );
+    return packed.length > MAX_SOURCE_BYTES ? tooLarge : new File([packed as BlobPart], `${project}.zip`);
+};
+
+const readGzip = async (url: string): Promise<Uint8Array> => {
+    const response = await fetch(url);
+    if (!response.ok) throw new Error(`The files of the model could not be read (${response.status})`);
+    const packed = new Uint8Array(await response.arrayBuffer());
+    // (a proxy may have unpacked it)
+    if (packed[0] !== 0x1f || packed[1] !== 0x8b) return packed;
+    return new Promise((resolve, reject) => gunzip(packed, (error, data) => (error ? reject(error) : resolve(data))));
+};
+
+export const readFemModel = async (groupId: Id, id: string, version: number, auth: ApiAuth): Promise<FemModelContent> => {
+    const { urls } = await request<{ urls: { data: string; view: string } }>(auth, "get", `fem_model_data/${groupId}/${id}/${version}`);
+    const [data, view] = await Promise.all([urls.data, urls.view].map(async (url) => JSON.parse(new TextDecoder().decode(await readGzip(url)))));
+    return { data, view };
+};
+
+// The text of a model from that of its mesh and that of its data: two JSON objects with different keys, which are not
+// parsed (a mesh may have a hundred MB)
+export const joinModel = (mesh: Uint8Array, data: Uint8Array): Uint8Array[] => {
+    const bare = (part: Uint8Array): Uint8Array => {
+        const [first, last] = [part.indexOf(0x7b), part.lastIndexOf(0x7d)];
+        return part.subarray(first + 1, last);
+    };
+    const parts = [bare(mesh), bare(data)].filter((part) => part.some((byte) => byte > 0x20));
+    return [strToU8("{"), ...parts.flatMap((part, i) => (i > 0 ? [strToU8(","), part] : [part])), strToU8("}\n")];
+};
+
+export const downloadFemModel = async (groupId: Id, id: string, version: number, auth: ApiAuth): Promise<Blob> => {
+    const { urls } = await request<{ urls: { mesh: string; data: string } }>(auth, "get", `fem_model_download/${groupId}/${id}/${version}`);
+    const [mesh, data] = await Promise.all([readGzip(urls.mesh), readGzip(urls.data)]);
+    return new Blob(joinModel(mesh, data) as BlobPart[], { type: "application/json" });
+};

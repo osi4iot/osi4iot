@@ -35,6 +35,7 @@ import ViewerLayoutController from "./components/viewerLayout/viewerLayout.contr
 import TimeSeriesController from "./components/timeSeries/timeSeries.controller";
 import ChatAttachmentController from "./components/chatAttachment/chatAttachment.controller";
 import FemJobController from "./components/femJob/femJob.controller";
+import FemModelController from "./components/femModel/femModel.controller";
 import ProviderController from "./components/provider/provider.controller";
 import { startFemJobEvents } from "./components/femJob/femJobEvents";
 import {
@@ -89,6 +90,7 @@ const main = async (): Promise<void> => {
 			new ViewerLayoutController(),
 			new ChatAttachmentController(),
 			new FemJobController(),
+			new FemModelController(),
 			new AssetGraphController(),
 			new ProviderController(),
 			new TimeSeriesController(),

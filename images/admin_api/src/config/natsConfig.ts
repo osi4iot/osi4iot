@@ -28,6 +28,8 @@ export interface AdminMsgContext {
 	slideId?: string;
 	// and its FEM model whose results they are (femResults; "": those of the FEM objects of the scene)
 	femModel?: string;
+	// the version of a FEM model of the digital twin to prepare (femModel)
+	version?: number;
 }
 
 export interface Nats {

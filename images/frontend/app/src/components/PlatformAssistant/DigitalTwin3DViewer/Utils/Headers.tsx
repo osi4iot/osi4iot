@@ -3,6 +3,7 @@
 import { FC, ReactNode, useEffect, useRef } from "react";
 import styled, { css, keyframes } from "styled-components";
 import {
+    Box,
     ChevronDown,
     Columns2,
     CircleStop,
@@ -18,6 +19,7 @@ import {
 } from "lucide-react";
 import { VIEWER_GAP } from "../AssistantPanel/AssistantPanel";
 import { useUiStore } from "../../../../state/uiStore";
+import type { ActiveViewer } from "../Types/types";
 import { PALETTE_WIDTH, PALETTE_WIDTH_KEY } from "../Pipeline/usePipelineLayout";
 import { focusRing, panelColors as c } from "../AssistantPanel/controls";
 
@@ -360,11 +362,11 @@ interface HeaderProps {
     isAssistantPanelOpen: boolean;
     isNatsConnected: boolean;
     digitalTwinState: string;
-    activeViewer: "3D" | "pipeline";
+    activeViewer: ActiveViewer;
     showOnlyPipelineViewer: boolean;
     handleAssistantPanelOpenAndClose: () => void;
     handleToggleActiveViewer: () => void;
-    handleSetActiveViewer: (viewer: "3D" | "pipeline") => void;
+    handleSetActiveViewer: (viewer: ActiveViewer) => void;
     handlePipelineLogsOpen: () => void;
     handleDigitalTwinStateShield: () => void;
     handleDeployPipeline: () => void;
@@ -417,9 +419,10 @@ interface HeaderProps {
 }
 
 // "3D" is the Viewer page: the 3D model, images… as panels on a grid (Workspace/)
-const VIEWER_OPTIONS: { value: "3D" | "pipeline"; label: string; icon: ReactNode }[] = [
+const VIEWER_OPTIONS: { value: ActiveViewer; label: string; icon: ReactNode }[] = [
     { value: "3D", label: "Viewer", icon: <Columns2 aria-hidden="true" /> },
     { value: "pipeline", label: "Pipeline", icon: <Workflow aria-hidden="true" /> },
+    { value: "fem", label: "FEM Models", icon: <Box aria-hidden="true" /> },
 ];
 
 const PipelineStatusChip: FC<{ status: string; leader: number }> = ({ status, leader }) => {

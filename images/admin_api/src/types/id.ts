@@ -19,6 +19,7 @@ const ID_PARAMS = [
 	"assetId",
 	"buildingId",
 	"digitalTwinId",
+	"femModelId",
 	"floorId",
 	"groupId",
 	"mlModelId",

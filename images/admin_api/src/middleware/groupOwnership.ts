@@ -1,6 +1,6 @@
 // What a route of a group names must be of that group. groupExists (which every route with :groupId goes through)
-// calls groupOwnershipProblem after it finds the group: the ids of the path (:assetId, :digitalTwinId, :mlModelId,
-// :topicId), the item of a route by property (/asset/:groupId/:propName/:propValue and the same for
+// calls groupOwnershipProblem after it finds the group: the ids of the path (:assetId, :digitalTwinId, :femModelId,
+// :mlModelId, :topicId), the item of a route by property (/asset/:groupId/:propName/:propValue and the same for
 // digital twins, sensors, topics, ML models and S3 folders) and the topicId of a body (sensors) must belong to the
 // group of the route. Otherwise the item is "not found", as if it did not exist: the roles of a group (Viewer,
 // Editor, Admin) give nothing over the items of another group.
@@ -10,11 +10,12 @@
 import { type Id, isId } from "../types/id";
 import pool from "../config/dbconfig";
 
-type ItemKind = "asset" | "digitalTwin" | "mlModel" | "topic" | "sensor" | "s3Folder";
+type ItemKind = "asset" | "digitalTwin" | "femModel" | "mlModel" | "topic" | "sensor" | "s3Folder";
 
 const KIND_TEXT: Record<ItemKind, string> = {
 	asset: "asset",
 	digitalTwin: "digital twin",
+	femModel: "FEM model",
 	mlModel: "ML model",
 	topic: "topic",
 	sensor: "sensor",
@@ -25,6 +26,7 @@ const KIND_TEXT: Record<ItemKind, string> = {
 const ID_PARAMS: Record<string, ItemKind> = {
 	assetId: "asset",
 	digitalTwinId: "digitalTwin",
+	femModelId: "femModel",
 	mlModelId: "mlModel",
 	topicId: "topic",
 };
@@ -43,6 +45,7 @@ const PROP_ROUTES: Record<string, ItemKind> = {
 const PROP_COLUMNS: Record<ItemKind, Record<string, string>> = {
 	asset: { id: "id", assetUid: "asset_uid", asset_uid: "asset_uid" },
 	digitalTwin: { id: "id", digitalTwinUid: "digital_twin_uid", digital_twin_uid: "digital_twin_uid" },
+	femModel: { id: "id" },
 	sensor: { id: "id", sensorUid: "sensor_uid", sensor_uid: "sensor_uid" },
 	topic: { id: "id", topicUid: "topic_uid", topic_uid: "topic_uid" },
 	mlModel: { id: "id", mlModelUid: "ml_model_uid", ml_model_uid: "ml_model_uid" },
@@ -62,6 +65,10 @@ const groupsOfItem = async (kind: ItemKind, column: string, value: string): Prom
 			break;
 		case "digitalTwin":
 			sql = `SELECT group_id AS "groupId" FROM platform.digital_twin WHERE ${column} = $1`;
+			break;
+		case "femModel":
+			sql = `SELECT dt.group_id AS "groupId" FROM platform.fem_model m JOIN platform.digital_twin dt ON dt.id = m.digital_twin_id
+				WHERE m.${column} = $1`;
 			break;
 		case "mlModel":
 			sql = `SELECT group_id AS "groupId" FROM platform.ml_model WHERE ${column} = $1`;

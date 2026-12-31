@@ -106,7 +106,7 @@ const makeAccount = async (root: string, mark: string) => {
 		logins: { admin: admin.login, org: orgAdmin.login, editor: editor.login, viewer: viewer.login },
 		building: await first("building"), floor: await first("floor"), space: await first("space"), topic: await first("topic"),
 		sensor: await first("sensor"), node: await first("asset_graph_node"),
-		twin: await first("digital_twin"), channel: await first("notification_channel"), folder: await first("s3_folder"), model: await first("ml_model"),
+		twin: await first("digital_twin"), channel: await first("notification_channel"), folder: await first("s3_folder"), model: await first("ml_model"), femModel: null,
 		userId: (await one(`SELECT id FROM platform."user" WHERE login = $1`, [viewer.login])).id,
 		site, organization,
 	};
@@ -239,6 +239,53 @@ const assetFiles = async (a: Account, b: Account): Promise<void> => {
 	await must("the asset of the file is deleted", call(a.token, "DELETE", `/asset/${a.group.id}/id/${assetId}`, { confirm: true }));
 };
 
+// A FEM model of the digital twin of each account, from its file to its deletion: pipelines, which is not here, is `root`
+const femModels = async (root: string, a: Account, b: Account): Promise<void> => {
+	const bytes = '{"nodes":[],"elements":[]}';
+	const send = async (one: Account, id: string, token = one.token) => {
+		const form = new FormData();
+		form.append("file", new Blob([bytes]), "x.json");
+		return (await fetch(`${api}/fem_model_source/${one.group.id}/${id}`, { method: "POST", headers: { Authorization: `Bearer ${token}` }, body: form })).status;
+	};
+	const hash = "0123456789abcdef0123456789abcdef";
+	const done = { state: "invalid", origin: "json", meshHash: hash, summary: { nodes: 8 }, problems: [{ level: "error", path: "materials", message: "missing" }] };
+	for (const one of [a, b]) {
+		const create = (name: string, sourceName = "beam.json") => call(one.token, "POST", `/fem_model/${one.group.id}/${one.twin.id}`, { name, sourceName });
+		const model = JSON.parse((await must(`${one.mark}: a FEM model`, create("beam"))).text);
+		one.femModel = model;
+		check("it waits for its file", model.version?.state === "uploading" && model.version.version === 1, model);
+		await refused("another with its name", create("beam"));
+		await refused("a name with a path", create("../beam"));
+		await refused("a file with a path", create("other", "../beam.json"));
+		await refused("a claim without its file", call(root, "POST", `/fem_model_claim/${one.group.id}/${model.id}/1`));
+		check("its file is uploaded", (await send(one, model.id)) === 200);
+		check("only once", (await send(one, model.id)) === 409);
+		const claim = (token: string) => call(token, "POST", `/fem_model_claim/${one.group.id}/${model.id}/1`);
+		await refused("an administrator prepares it", claim(one.token));
+		const claims = await Promise.all([claim(root), claim(root), claim(root)]);
+		check("one replica takes it", claims.map((c) => c.status).sort().join() === "200,409,409", claims);
+		await refused("it is not copied yet", call(one.token, "POST", `/fem_model_copy/${one.group.id}/${model.id}`, { name: "copy" }));
+		const prepared = (token: string) => call(token, "POST", `/fem_model_prepared/${one.group.id}/${model.id}/1`, done);
+		await refused("an administrator says what came of it", prepared(one.token));
+		await must("it is prepared", prepared(root));
+		await refused("only once", prepared(root));
+		await must("a copy", call(one.token, "POST", `/fem_model_copy/${one.group.id}/${model.id}`, { name: "copy", title: "A copy" }));
+		const list = await json(one.token, `/fem_models/${one.group.id}/${one.twin.id}`);
+		check("the list has both, with what was found", list.length === 2 && list.every((m: any) => m.version.state === "invalid" && m.version.summary.nodes === 8 && m.version.problems[0].path === "materials"), list);
+		await refused("the copy takes the name of the other", call(one.token, "PATCH", `/fem_model/${one.group.id}/${list[1].id}`, { name: "beam" }));
+		await must("the copy is deleted", call(one.token, "DELETE", `/fem_model/${one.group.id}/${list[1].id}`));
+		const viewer = await login(one.logins.viewer);
+		const [seen, download] = [await call(viewer, "GET", `/fem_model_data/${one.group.id}/${model.id}/1`), await call(viewer, "GET", `/fem_model_download/${one.group.id}/${model.id}/1`)];
+		// (503: a store that browsers do not reach)
+		check("a Viewer sees its data and does not download it", [200, 503].includes(seen.status) && download.status === 403, [seen.status, download.status]);
+		await refused("nor deletes it", call(viewer, "DELETE", `/fem_model/${one.group.id}/${model.id}`));
+	}
+	await refused("the FEM model of B in the group of A", call(a.token, "GET", `/fem_model/${a.group.id}/${b.femModel.id}`));
+	await refused("a FEM model in the twin of B", call(a.token, "POST", `/fem_model/${a.group.id}/${b.twin.id}`, { name: "x", sourceName: "x.json" }));
+	const sent = await send(a, b.femModel.id);
+	check("nor its file", sent === 404, sent);
+};
+
 // The path of a route with what is of `other`; `own`: with the organization and the group of the caller, and the rest of
 // `other`; written: how the ids of `other` are written
 // an id as it is, with something behind, or in capitals, which the database takes as the same
@@ -259,12 +306,12 @@ const fill = (route: string, other: Account, own?: Account, written: Written = "
 	const values: Record<string, unknown> = {
 		orgId: (own ?? other).org.id, groupId: (own ?? other).group.id, accountId: (own ?? other).accountId, userId: other.userId, propName: "id",
 		propValue: itemOf()?.id, assetId: other.asset.id, digitalTwinId: other.twin?.id, nodeUid: other.node?.node_uid, floorId: other.floor.id,
-		buildingId: other.building.id, spaceId: other.space?.id, topicId: other.topic.id, mlModelId: other.model?.id, id: other.channel?.id,
+		buildingId: other.building.id, spaceId: other.space?.id, topicId: other.topic.id, mlModelId: other.model?.id, femModelId: other.femModel?.id, version: 1, id: other.channel?.id,
 		login: other.logins.viewer, whoToRemove: "allNotOrgAdminUsers", provider: "aemet", providerId: other.providerId, folderName: other.folder?.foldername, fileName: "a.txt",
 		folder: "3dModel", date: "2026-01-01", initDate: "2026-01-01", finalDate: "2026-12-31", skillName: "test", refreshTokenId: randomUUID(), telegramUserId: 1, eventId: 1, jobId: 1, token: "x",
 	};
 	return route.replace(/:(\w+)/g, (_, name: string) =>
-		encodeURIComponent(writeId(String(values[name] ?? 1), /^(assetId|digitalTwinId|topicId|mlModelId|propValue|floorId|buildingId|spaceId|userId|id)$/.test(name) ? written : ""))
+		encodeURIComponent(writeId(String(values[name] ?? 1), /^(assetId|digitalTwinId|topicId|mlModelId|femModelId|propValue|floorId|buildingId|spaceId|userId|id)$/.test(name) ? written : ""))
 	);
 };
 
@@ -449,6 +496,7 @@ const main = async (): Promise<void> => {
 	await refused("A makes an organization with a name it has", call(a.token, "POST", "/organization", a.organization));
 	await providers(root, a, b);
 	await assetFiles(a, b);
+	await femModels(root, a, b);
 	await must("A changes its organization", call(a.token, "PATCH", `/organization/id/${a.org.id}`, { name: "Production 2", femPool: "taken", gpuUsageEnabled: true }));
 	await refused("nor makes it the main one", call(a.token, "PATCH", `/organization/id/${a.org.id}`, { role: "Main" }));
 	const changed = await one("SELECT name, fem_pool, gpu_usage_enabled FROM platform.org WHERE id = $1", [a.org.id]);
