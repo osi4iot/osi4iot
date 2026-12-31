@@ -2726,6 +2726,13 @@ export const FemRunnerSettingsEditor: FC<{
                         fallback={12}
                         onChange={(v) => onChange("cfdDirections", Math.round(v))}
                     />
+                    <PathField
+                        label="Only these directions"
+                        hint="some of them, in degrees (payload.cfd.only); empty: all. The winds must blow from them, or between two that are next to each other; the others may be calculated later"
+                        value={settings.cfdOnly}
+                        placeholder="270, 300"
+                        onChange={(v) => onChange("cfdOnly", v)}
+                    />
                     <NumberField
                         label="Roughness length z0 (m)"
                         hint="of the ground around, in the profile that comes: 0.03 open land, 0.3 suburbs, 1 a city"
@@ -2771,8 +2778,9 @@ export const FemRunnerSettingsEditor: FC<{
                         <>
                             <Note>
                                 About an hour or more of 8 CPUs for each direction, one after another: 12 directions are 8 to 12 hours. If it is
-                                interrupted, the directions already calculated are kept. Over a flat ground and without the pressures on the
-                                buildings. The gusts near the ground are not validated, nor the comfort that takes them.
+                                interrupted, the directions already calculated are kept: choose the one or two that matter, with the steady
+                                method for all. The pressures on the buildings have their mean, how much they swing and
+                                their peaks. Neither the peaks nor the gusts near the ground are validated, nor the comfort that takes them.
                             </Note>
                             <PathField
                                 label="Turbulence of the wind that arrives"

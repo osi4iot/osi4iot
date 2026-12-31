@@ -20,6 +20,14 @@ function loadsTable(w) {
         "| Horizontal force | " + fmt(Math.hypot(f[0], f[1]) / 1000, 0) + " kN |",
         "| Vertical force | " + fmt(f[2] / 1000, 0) + " kN" + (f[2] > 0 ? " (uplift)" : "") + " |",
     ];
+    if (w.evolution) {
+        const e = w.evolution;
+        lines[0] = "**The wind of OpenFOAM on the warehouse along the time** (" + fmt(w.speed, 0) + " m/s from " + fmt(w.direction, 0) + "°; cases `" + w.key + "`)";
+        lines.push("| Instants | " + e.frames + ", " + fmt(e.seconds, 1) + " s of the " + fmt(e.of, 0) + " s calculated |",
+            "| Greatest force | " + fmt(e.greatestForce / 1000, 0) + " kN, at t = " + fmt(e.greatestForceAt, 2) + " s |",
+            "| Least force | " + fmt(e.leastForce / 1000, 0) + " kN |",
+            "", "The forces above are those of the instant with the greatest one. Choose the result **Load_Pressure** and press play.");
+    }
     for (const warning of w.warnings || []) lines.push("", "⚠️ " + warning);
     return lines.join("\n");
 }
@@ -33,7 +41,9 @@ function process(msg) {
         if (!p.accepted) {
             panel.state = "❌ The warehouse was not loaded: " + p.error +
                 (String(p.error).includes("no cases of OpenFOAM")
-                    ? "\n\nPress **Calculate this wind** in the slide **Buildings** first, and wait until it ends." : "");
+                    ? "\n\nPress **Calculate this wind** in the slide **Buildings** first, and wait until it ends."
+                    : String(p.error).includes("evolution of the pressures")
+                        ? "\n\nPress **Transient (LES), this wind** in the slide **Buildings** first, and wait until it ends." : "");
             return { topic: msg.topic, payload: out }; // one output: the message, not a list
         }
         panel.state = "⏳ The warehouse is being solved (job `" + p.jobId + "`).";

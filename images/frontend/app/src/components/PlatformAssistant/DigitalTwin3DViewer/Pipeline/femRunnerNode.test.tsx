@@ -190,8 +190,11 @@ describe("FEM Runner node", () => {
         const les = { ...cfd, slide: "map", cfdMethod: "les" as const };
         expect(femRunnerProblems({ ...les, cfdInletTurbulence: "0.2, 0.15, 0.12" })).toEqual([]);
         expect(femRunnerProblems({ ...les, cfdInletTurbulence: "0.2, 0.15" })[0]).toMatch(/three numbers/);
-        expect(femRunnerProblems({ ...les, cfdTerrainSet: "mdt" })[0]).toMatch(/flat ground/);
-        expect(femRunnerProblems({ ...les, cfdLoadBuildings: "Nave" })[0]).toMatch(/no pressures/);
+        expect(femRunnerProblems({ ...les, cfdTerrainSet: "mdt" })).toEqual([]);
+        expect(femRunnerProblems({ ...les, cfdLoadBuildings: "Nave", cfdOnly: "270, 300" })).toEqual([]);
+        expect(femRunnerProblems({ ...les, cfdOnly: "45" })[0]).toMatch(/every 30°/);
+        expect(femRunnerProblems({ ...les, cfdOnly: "270, 270" })[0]).toMatch(/each once/);
+        expect(femRunnerProblems({ ...les, cfdOnly: "north" })[0]).toMatch(/each once/);
         expect(femRunnerProblems({ ...cfd, slide: "map", cfdModelSlide: "geometry", cfdScenes: scenes })).toEqual([]);
         expect(femRunnerProblems({ ...cfd, slide: "map", cfdModelSlide: "tanks", cfdScenes: scenes })[0]).toMatch(/take another slide/);
         expect(femRunnerProblems({ ...cfd, slide: "map", cfdModelSlide: "map", cfdSource: "scene", cfdSceneLon: 1, cfdSceneLat: 2 })[0]).toMatch(/take another slide/);

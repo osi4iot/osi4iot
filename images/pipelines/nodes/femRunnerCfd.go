@@ -22,7 +22,7 @@ package nodes
 // direction}] (m/s at 10 m, the direction it comes from in degrees).
 //
 // payload.cfd, all optional: {times, probes: [{name, lon, lat}], buildings, hours, directions, heights, roughness,
-// groundRoughness, cellSize, set, comfort, method, inletTurbulence, draw, mesh}
+// groundRoughness, cellSize, set, comfort, method, inletTurbulence, only, draw, mesh}
 //
 // With cfdCatastro the buildings of OpenStreetMap without a height take that of the Spanish cadastre,
 // which also adds the buildings that it lacks (femRunnerCfdCatastro.go); with cfdModelSlide the geometry calculated is left as the 3D model of a slide, and
@@ -30,8 +30,9 @@ package nodes
 // payload.cfd.mesh = true sends a job that only makes the mesh of that direction with OpenFOAM, which takes the place of the
 // geometry in the slide when it ends (femRunnerCfdMesh.go).
 //
-// The method is steady (RANS) or les: transient, some hours for each direction, over a flat ground and without pressures
-// (docs/cfd_viento.md §19).
+// The method is steady (RANS) or les: transient, some hours for each direction, whose pressures also have
+// their rms and peaks (docs/cfd_viento.md §19). Only some directions may be calculated (cfdOnly, payload.cfd.only): the
+// others keep their place, and may be calculated later.
 //
 // payload.cfd.comfort (true, or {criteria, years, roughness, set}) asks for the comfort of the pedestrians instead of
 // the winds of a forecast (femRunnerCfdComfort.go): the same cases with the wind climate of the centre (ERA5 through
@@ -49,6 +50,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/osi4iot/fem_go_lib/cfd"
 
 	"pipelines/geo"
 )
@@ -105,8 +108,10 @@ type cfdConfig struct {
 	// transient: the measured turbulence of the wind that arrives, its rms along, across and vertical by the mean speed at
 	// 10 m (none: that of a neutral boundary layer over the roughness)
 	InletTurbulence []float64
-	Set             string
-	Hours           float64 // of a forecast, those from the hour before now
+	// only these of the directions, in degrees (none: all of them)
+	Only  []float64
+	Set   string
+	Hours float64 // of a forecast, those from the hour before now
 	// the comfort of the pedestrians: the criteria (lawson, nen8100), the years of ERA5, the roughness length of the
 	// ground of its winds (m) and the geo set
 	ComfortCriteria  string
@@ -175,6 +180,9 @@ func parseCfdConfig(settings map[string]any) (cfdConfig, error) {
 			c.InletTurbulence = append(c.InletTurbulence, x)
 		}
 	}
+	if c.Only, err = parseCfdOnly(settingString(settings, "cfdOnly", "")); err != nil {
+		return c, err
+	}
 	if c.Scenes, err = parseCfdScenes(settings["cfdScenes"]); err != nil {
 		return c, err
 	}
@@ -186,6 +194,24 @@ func parseCfdConfig(settings map[string]any) (cfdConfig, error) {
 
 var errCfdTurbulence = errors.New("the turbulence of the wind that arrives is three numbers over 0 and up to 1: its rms along the wind, across it and vertical, by the mean speed at 10 m (0.2, 0.15, 0.12)")
 
+var errCfdOnly = errors.New("the directions to calculate are degrees from the north separated by commas (270, 300), some of those of the node")
+
+// parseCfdOnly reads "270, 300"
+func parseCfdOnly(text string) ([]float64, error) {
+	var out []float64
+	for _, part := range strings.Split(text, ",") {
+		if part = strings.TrimSpace(part); part == "" {
+			continue
+		}
+		x, err := strconv.ParseFloat(part, 64)
+		if err != nil || !finite(x) {
+			return nil, errCfdOnly
+		}
+		out = append(out, x)
+	}
+	return out, nil
+}
+
 func (c cfdConfig) check() error {
 	switch {
 	case c.Method != cfdMethodSteady && c.Method != cfdMethodLES:
@@ -194,10 +220,6 @@ func (c cfdConfig) check() error {
 		return errors.New("the turbulence of the wind that arrives (inletTurbulence) is of the method les")
 	case len(c.InletTurbulence) != 0 && (len(c.InletTurbulence) != 3 || slices.ContainsFunc(c.InletTurbulence, func(x float64) bool { return !(x > 0 && x <= 1) })):
 		return errCfdTurbulence
-	case c.Method == cfdMethodLES && c.TerrainSet != "":
-		return errors.New("the method les is over a flat ground: leave the terrain empty, or take the steady one")
-	case c.Method == cfdMethodLES && len(c.LoadBuildings) > 0:
-		return errors.New("the method les keeps no pressures on the buildings: leave them empty, or take the steady one")
 	case c.Source != cfdSourceGeojson && c.Source != cfdSourceOsm && c.Source != cfdSourceScene:
 		return fmt.Errorf("the buildings come from %q, %q or %q", cfdSourceGeojson, cfdSourceOsm, cfdSourceScene)
 	case !(c.OsmRadius >= 20 && c.OsmRadius <= 2000):
@@ -246,6 +268,9 @@ func (c cfdConfig) check() error {
 		return errors.New("the geo set of the comfort has a name of letters, digits, _ and -, at most 36")
 	case len(c.Heights) == 0 || len(c.Heights) > cfdMaxHeights:
 		return fmt.Errorf("from 1 to %d heights of the wind", cfdMaxHeights)
+	}
+	if err := cfd.CheckOnly(c.Directions, c.Only, nil); err != nil {
+		return err
 	}
 	for k, s := range c.Scenes {
 		if err := s.check(k); err != nil {
@@ -332,7 +357,7 @@ func readCfdRequest(c cfdConfig, payload map[string]any, now time.Time) (*cfdReq
 		req = m
 	}
 	known := []string{"times", "probes", "buildings", "hours", "directions", "heights", "roughness", "groundRoughness", "cellSize",
-		"set", "comfort", "method", "inletTurbulence", "draw", "mesh"}
+		"set", "comfort", "method", "inletTurbulence", "only", "draw", "mesh"}
 	for k := range req {
 		if !slices.Contains(known, k) {
 			return nil, fmt.Errorf("payload.cfd.%s is not known: %s", k, strings.Join(known, ", "))
@@ -383,6 +408,20 @@ func readCfdRequest(c cfdConfig, payload map[string]any, now time.Time) (*cfdReq
 				return nil, fmt.Errorf("payload.cfd.inletTurbulence: %w", errCfdTurbulence)
 			}
 			c.InletTurbulence = append(c.InletTurbulence, n)
+		}
+	}
+	if v, ok := req["only"]; ok {
+		list, ok := v.([]any)
+		if !ok {
+			return nil, errors.New("payload.cfd.only is a list of directions in degrees, some of those of the node")
+		}
+		c.Only = nil // []: all of them
+		for _, x := range list {
+			n, ok := number(x)
+			if !ok {
+				return nil, errors.New("payload.cfd.only is a list of directions in degrees, some of those of the node")
+			}
+			c.Only = append(c.Only, n)
 		}
 	}
 	comfort := false
@@ -933,8 +972,13 @@ func (r *cfdRequest) cfdJob() (model, geoSet map[string]any, warnings []string, 
 		if len(c.InletTurbulence) > 0 {
 			cases["inletTurbulence"] = c.InletTurbulence
 		}
-		warnings = append(warnings, fmt.Sprintf("the transient method takes about an hour or more of 8 CPUs for each of the %d directions, the first time", c.Directions))
-	} else if len(pressures) > 0 {
+		n := len(c.Only)
+		if n == 0 {
+			n = c.Directions
+		}
+		warnings = append(warnings, fmt.Sprintf("the transient method takes about an hour or more of 8 CPUs for each direction, the first time (%d of %d are asked for)", n, c.Directions))
+	}
+	if len(pressures) > 0 {
 		cases["pressures"] = map[string]any{"buildings": pressures, "crs": crs}
 	}
 	var start time.Time
@@ -949,6 +993,19 @@ func (r *cfdRequest) cfdJob() (model, geoSet map[string]any, warnings []string, 
 		}
 	}
 	model = map[string]any{"cases": cases, "times": times}
+	if len(c.Only) > 0 {
+		if r.comfort {
+			return nil, nil, nil, errors.New("the comfort needs all the directions of the wind, not only some of them")
+		}
+		winds := make([]float64, len(r.times))
+		for k, t := range r.times {
+			winds[k] = t.Direction
+		}
+		if err := cfd.CheckOnly(c.Directions, c.Only, winds); err != nil && !r.draw && !r.mesh {
+			return nil, nil, nil, err
+		}
+		model["only"] = c.Only
+	}
 	if r.comfort {
 		model["comfort"] = map[string]any{"criteria": c.ComfortCriteria, "roughness": c.ComfortRoughness, "bin": r.climate.Bin,
 			"hours": r.climate.Hours, "source": r.climate.Source}

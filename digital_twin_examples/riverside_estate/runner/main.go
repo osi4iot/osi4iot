@@ -252,6 +252,13 @@ func main() {
 	fmt.Println("wind scenario: " + text(out, "buildings", "cfd"))
 	chosen, _ = payloadOf(out, 1)["cfd"].(map[string]any)
 	check(len(chosen["times"].([]any)) == 25, "the forecast sent: %v", chosen)
+	// the transient calculation: only the directions of the 12 that the wind chosen needs
+	for direction, want := range map[float64]string{270: "[270]", 280: "[270 300]", 345: "[330 0]"} {
+		out = r.call("wind scenario", scenarioWind, map[string]any{"$slide": "buildings", "speed": 25, "direction": direction, "transient": 1})
+		chosen, _ = payloadOf(out, 1)["cfd"].(map[string]any)
+		check(chosen["method"] == "les" && fmt.Sprint(chosen["only"]) == want, "the transient calculation from %g°: %v", direction, chosen)
+	}
+	fmt.Println("wind scenario: " + text(out, "buildings", "cfd"))
 	out = r.call("wind scenario", scenarioWind, map[string]any{"$slide": "buildings", "comfort": 1})
 	fmt.Println("wind scenario: " + text(out, "buildings", "cfd"))
 	chosen, _ = payloadOf(out, 1)["cfd"].(map[string]any)
@@ -368,7 +375,20 @@ func main() {
 	}
 	check(ridge > 9.5 && ridge < 10, "the ridge of the warehouse at 10 m: %.2f", ridge)
 	solved(sent["model"], "the warehouse")
+	// the pressures along the time: without the gust factor of the slider
+	out = r.call("load scenario", loadScenario, map[string]any{"$slide": "loads", "speed": 30, "direction": 240, "gust": 1.4, "play": 1})
+	fmt.Println("load scenario: " + text(out, "loads", "state"))
+	wl, _ = payloadOf(out, 1)["windLoad"].(map[string]any)
+	check(wl["speed"] == 30.0 && wl["gust"] == nil && wl["evolution"] != nil && payloadOf(out, 1)["model"] != nil, "the evolution asked: %v", wl)
 	loads := r.load(filepath.Join(dir, "loads_report.js"))
+	check(strings.Contains(text(r.callOne("loads", loads, map[string]any{"accepted": false, "error": "only the transient cases (les) have the evolution of the pressures: these are steady"}),
+		"loads", "state"), "Transient (LES)"), "what to do without the transient cases")
+	out = r.callOne("loads", loads, map[string]any{"accepted": true, "jobId": "j6", "windLoad": map[string]any{
+		"speed": 30.0, "direction": 240.0, "key": "0123456789abcdef", "faces": 1800.0, "loaded": 1800.0, "q": 562.5,
+		"minPressure": -1650.0, "maxPressure": 640.0, "force": []any{120000.0, 60000.0, 540000.0}, "warnings": []any{},
+		"evolution": map[string]any{"frames": 60.0, "seconds": 10.0, "from": 42.0, "of": 80.0, "greatestForceAt": 5.0, "leastForce": 210000.0, "greatestForce": 556000.0}}})
+	fmt.Println(text(out, "loads", "loads"))
+	check(strings.Contains(text(out, "loads", "loads"), "| Greatest force | 556 kN, at t = 5.00 s |"), "the greatest force of the evolution")
 	fmt.Println(text(r.callOne("loads", loads, map[string]any{"accepted": false, "error": "the cases have no pressures"}), "loads", "state"))
 	check(strings.Contains(text(r.callOne("loads", loads, map[string]any{"accepted": false, "error": "the digital twin has no cases of OpenFOAM"}),
 		"loads", "state"), "Calculate this wind"), "what to do without the cases of OpenFOAM")

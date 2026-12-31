@@ -706,6 +706,8 @@ export interface FemRunnerSettings {
     // rms along, across and vertical by the mean speed at 10 m ("0.2, 0.15, 0.12"; empty: that of the roughness)
     cfdMethod?: "steady" | "les";
     cfdInletTurbulence?: string;
+    // only these of the directions ("270, 300"; empty: all of them)
+    cfdOnly?: string;
     cfdSet?: string;
     cfdHours?: number;
     // the comfort of the pedestrians (payload.cfd.comfort; femRunnerCfdComfort.go): the criteria, the years of ERA5,
@@ -918,6 +920,10 @@ const cfdWindProblems = (s: FemRunnerSettings, fem: string): string[] => {
     else if (Math.ceil((2 * radius) / cell) ** 2 > 1_000_000) problems.push("The area has more than a million cells: larger cells or a smaller area.");
     const directions = s.cfdDirections ?? 12;
     if (!(Number.isInteger(directions) && directions >= 1 && directions <= 36)) problems.push("From 1 to 36 directions of the wind.");
+    const only = (s.cfdOnly ?? "").split(",").filter((x) => x.trim() !== "").map(Number);
+    const ofTheCases = (x: number) => Math.abs((x * directions) / 360 - Math.round((x * directions) / 360)) < 1e-6 && x >= 0 && x < 360;
+    if (!only.every(ofTheCases) || new Set(only).size !== only.length)
+        problems.push(`Only these directions: some of those of the node, each once (every ${Math.round(3600 / directions) / 10}° from the north).`);
     if (cfdHeightsOf(s.cfdHeights ?? "1.75, 10") === null) problems.push("The heights of the wind are from 0 to 500 m above the ground, growing, 8 at most (\"1.75, 10\").");
     const z0 = s.cfdRoughness ?? 0.3;
     if (!(z0 > 0 && z0 <= 5)) problems.push("The roughness length z0 of the ground around is from 0 to 5 m (0.03 open land, 0.3 suburbs, 1 a city).");
@@ -930,8 +936,6 @@ const cfdWindProblems = (s: FemRunnerSettings, fem: string): string[] => {
     const method = s.cfdMethod ?? "steady";
     if (!["steady", "les"].includes(method)) problems.push("The method is steady or les.");
     if (method === "les") {
-        if (terrainSet !== "") problems.push("The transient method is over a flat ground: leave the terrain empty, or take the steady one.");
-        if (loadBuildings.length > 0) problems.push("The transient method keeps no pressures: leave their buildings empty, or take the steady one.");
         const turbulence = (s.cfdInletTurbulence ?? "").trim();
         const rms = turbulence.split(",").map((x) => (x.trim() === "" ? NaN : Number(x)));
         if (turbulence !== "" && !(rms.length === 3 && rms.every((x) => x > 0 && x <= 1)))
@@ -1667,6 +1671,7 @@ export const SIGNAL_DEFAULT_SETTINGS: Record<SignalNodeType, Record<string, unkn
         cfdIterations: 1500,
         cfdMethod: "steady",
         cfdInletTurbulence: "",
+        cfdOnly: "",
         cfdSet: "cfd_wind",
         cfdHours: 48,
         cfdComfortCriteria: "lawson",

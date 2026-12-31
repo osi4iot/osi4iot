@@ -632,8 +632,7 @@ El nodo FEM Runner de tipo `cfd_wind` tiene **Method**: *Steady (RANS)*, el de s
 - **Turbulencia del viento que llega** (`cfdInletTurbulence`, `payload.cfd.inletTurbulence`): tres números, las rms a lo
   largo del viento, de lado y en vertical, entre la velocidad media a 10 m. Vacía, la de la rugosidad del terreno. Solo
   con `les`.
-- **Lo que no hace**: ni relieve ni presiones en las fachadas. Si el nodo pide un terreno o nombra edificios para las
-  presiones, da un error que lo dice; el edificio del centro, que el método estacionario muestrea sin pedirlo, no se pide.
+- **El relieve y las presiones**, desde el 2026-12-31 (abajo).
 - **Duración**: 40–60 min por dirección con 8 CPU en los grupos pequeños del AIJ (0,7–0,8 M de celdas) y más de 3 h en
   el caso H (0,95 M). Las direcciones van de una en una, cada una con todas las CPU de la réplica. El registro del trabajo
   dice cada décima parte de los pasos y los minutos que quedan. Las direcciones acabadas se guardan: si se interrumpe,
@@ -645,6 +644,50 @@ El nodo FEM Runner de tipo `cfd_wind` tiene **Method**: *Steady (RANS)*, el de s
 - **Confort**: se puede pedir, con un aviso en el resultado: toma las rachas, que no están validadas cerca del suelo.
 - **Comprobado en la imagen** con un cubo de 26 000–36 000 celdas: dos trabajos a la vez con 6 CPU cada uno, 70 y 92 s. Sin
   probar: mallas grandes en la imagen, arm64 y el recorrido entero en una plataforma.
+
+### 19.1 Presiones, paso de tiempo y direcciones elegidas (2026-12-31, sin probar en una plataforma)
+
+- **Paso de tiempo**: fijo en todo el caso, para un número de Courant máximo de alrededor de 1. El primero es 0,4 celdas entre la
+  velocidad a la altura de los edificios; 60 pasos de ensayo dicen su Courant y el paso se corrige (entre 0,4 y 1,25 veces), con los
+  mismos tiempos de cálculo. En ocho casos del AIJ, el Courant máximo de los pasos 20 a 60 predice el medio de todo el cálculo
+  con un 25 % de error. El resultado de cada dirección lleva `step`, `courant`, `courantPeak` y `averageTime`. No se usa
+  `adjustTimeStep`: unas pocas celdas pequeñas frenarían todo el caso.
+- **Presiones** (`cfd/lespressure.go`): las de cada punto cada 5 pasos del promedio (o más, para no pasar de 2000 muestras). Quedan
+  su media, su rms y su mayor y menor valor; en el archivo del caso van detrás de los puntos (`pressure.peaks`).
+- **Entrada de turbulencia nueva**. La de antes, `turbulentDigitalFilterInlet`, hace oscilar el caudal en cada paso, y como el aire es
+  incompresible empuja todo el dominio a la vez: rms de 8 en Cp sobre un cubo, cuando debería rondar 0,1 a 0,5. Es lo que
+  describen Kim, Castro y Xie (2013). En las velocidades apenas se notaba, por eso no se vio en los ensayos del §14, que solo miraban
+  el viento. Ahora es `turbulentDFSEMInlet` (remolinos sin divergencia, caudal constante), con remolinos de 2,5 veces la altura de los
+  edificios: los de 0,75 se disipaban antes de llegar. Su escala no es un número sin dimensiones: con `scale` fijo, la varianza salía
+  proporcional al tamaño del remolino (de 2,9 a 14 veces la pedida con 6 a 30 m); con 0,72/√L queda un 10–20 % por debajo de la
+  pedida con remolinos de 24 a 80 m.
+- **Comprobada con el AIJ C, 1 D a 0°** (2026-12-31, `~/aij_convergencia/dfsem_1D0`; la misma malla de 0,53 M de celdas, 46 min con 8
+  núcleos compartidos con otras pruebas): acierto 0,73, FAC2 0,88, r 0,83, media 0,38 (medida 0,44). Con la entrada de antes, 0,69 / 0,88 / 0,86 / 0,37:
+  equivalentes. El caso H y los vientos oblicuos del §14 son con la de antes y no se han repetido.
+- **Evolución de las presiones** (`cfd/evolution.go`): el caso guarda también el Cp de cada punto en cada muestra, detrás de los picos
+  (`pressure.frames`, `frameTime`), con 4 M de valores como mucho (16 MB; si hay más, una muestra de cada varias). `windLoad.evolution` =
+  `true` o `{seconds: 10, frames: 60, from}` carga el modelo con las presiones de esos instantes; por defecto, alrededor del que da la mayor
+  fuerza sobre el modelo, que siempre es uno de ellos. El tiempo es el del caso dividido por la velocidad del viento. No lleva factor de
+  ráfaga. Entre dos direcciones calculadas, la media es la mezcla de ambas y las oscilaciones, las de la más próxima: mezclar dos
+  cálculos que no ocurren a la vez las reduciría. El nodo convierte el trabajo `viewer` en `parametric`, con el tiempo `t` como variable, y
+  el visor lo reproduce; `Load_Pressure` es la de cada instante. Cada instante es un equilibrio estático, sin la inercia de la estructura.
+  Los casos calculados antes no la tienen: hay que repetirlos.
+- **Comparada con el estacionario en una colina** (2026-12-31; cubo de 15 m sobre una colina de 25 m, celdas de 2,5 m, 85 559, 6 min): viento
+  a 10 m antes de la colina 0,93 (0,87 el estacionario) y a 30 m sobre la cima 1,38 (1,33); 100 m detrás, 0,18 (−0,42: su estela es más
+  larga). Cp de la fachada expuesta 0,68 (0,66), cubierta −1,10 (−0,68), sotavento −0,86 (−0,53). Las medias del LES se movían aún 0,31
+  entre sus dos mitades: es una comprobación de que funciona, no una validación.
+- **Referencia de la presión**: la media de 24 puntos en un plano a medio camino entre la entrada y los edificios. Con uno solo junto a
+  la entrada, las medias de todas las caras se movían juntas hasta 0,3 de un cálculo a otro. La rms de la referencia va al registro.
+- **Los picos** son los del tiempo del promedio: 120 veces la altura del edificio más alto entre la velocidad. Con 20 m y 25 m/s,
+  96 s, no los 10 minutos de las normas. **No están validados**: falta un ensayo de túnel con presiones de una nave baja.
+- **Cargas**: `windLoad.peak` (y `geo.CfdPressureLoads`) = `pressure` o `suction` toma el mayor de cada cara, sin factor de ráfaga. No
+  ocurren a la vez en todas las caras: valen para el cerramiento y sus fijaciones, no para la estructura entera.
+- **Solo algunas direcciones** (`cfdOnly`, `payload.cfd.only`), con los dos métodos: no forman parte de la clave de los casos, así que
+  las demás se calculan después sin repetir estas. Los vientos del trabajo y los de las cargas tienen que venir de una de ellas o de
+  entre dos contiguas. Sin `key`, las cargas toman los casos más nuevos que tengan ese viento.
+- **Relieve**: el del §15, con la misma malla. La altura de los edificios (el tamaño de los remolinos, el tiempo del promedio, la capa de
+  celdas finas, que sigue al suelo) es la que tienen sobre su base, no su cota, y la referencia de la presión va sobre el suelo.
+- **Lo que queda**: la evolución de las presiones en el visor (los casos de ahora no guardan la serie) y la validación.
 
 ## 20. Las alturas del Catastro y ver la geometría que se calcula (2026-12-30, sin probar en una plataforma)
 

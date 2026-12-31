@@ -722,7 +722,8 @@ nodes:
     onMessageScript: |
       // ===== Riverside estate: a wind around the buildings, on demand =====
       // The simulator of the slide "buildings" sends here its values (sim2dtm): a wind at 10 m (speed and where it comes
-      // from) and two buttons. "Calculate this wind" sends that wind to the FEM Runner node of type cfd_wind (output 2);
+      // from) and some buttons. "Calculate this wind" sends that wind to the FEM Runner node of type cfd_wind (output 2);
+      // "Transient (LES), this wind" too, but calculated in time and only from its direction (payload.cfd.method and only);
       // "Calculate the forecast" sends the winds of the last forecast, which the node Forecast keeps in the twin's store;
       // "Calculate the comfort" asks for the comfort of the pedestrians with the wind climate of ERA5 (payload.cfd.comfort).
       // The first job calculates the directions with OpenFOAM (long); the next ones only mix them. The texts go to dtm2sim
@@ -761,6 +762,18 @@ nodes:
               const times = [{ time: now.toISOString().replace(".000Z", "Z"), speed: speed, direction: direction }];
               panel.cfd = "🚀 **Sent:** " + speed + " m/s at 10 m from the " + compass(direction) + " (" + direction + "°).";
               return [{ topic: msg.topic, payload: out }, { topic: msg.topic, payload: { cfd: { times: times, probes: [DOOR] } } }];
+          }
+          if (p.transient === 1) {
+              // only the direction of this wind, or the two around it, of the 12: each one takes hours
+              const now = new Date();
+              now.setMilliseconds(0);
+              const times = [{ time: now.toISOString().replace(".000Z", "Z"), speed: speed, direction: direction }];
+              const only = [Math.floor(direction / 30) * 30 % 360, Math.ceil(direction / 30) * 30 % 360];
+              if (only[0] === only[1]) only.pop();
+              panel.cfd = "🚀 **Sent:** the transient calculation (LES) of " + speed + " m/s at 10 m from the " + compass(direction) + " (" +
+                  only.join("° and ") + "°). It takes some hours; the pressures along the time are then in the slide **Loads**.";
+              return [{ topic: msg.topic, payload: out },
+                  { topic: msg.topic, payload: { cfd: { times: times, method: "les", only: only, probes: [DOOR] } } }];
           }
           if (p.comfort === 1) {
               panel.cfd = "🚀 **Sent:** the comfort of the pedestrians with the winds of ERA5 of the last 10 years.";
@@ -995,7 +1008,8 @@ nodes:
     onMessageScript: |
       // ===== Riverside estate: the warehouse under the wind of OpenFOAM =====
       // The simulator of the slide "loads" sends here its values (sim2dtm): a wind at 10 m (speed, where it comes from and a
-      // gust factor) and the button "Load the warehouse". This node sends to the FEM Runner node "the warehouse under
+      // gust factor) and two buttons. "Load the warehouse" takes the mean pressures; "Play the pressures" those along the time, around
+      // the strongest instant, which only the transient calculation has (payload.windLoad.evolution). This node sends to the FEM Runner node "the warehouse under
       // OpenFOAM" (output 2) a model of the warehouse, a skin of shells of 20 × 42 m, 8 m to the eaves and 10 m to the ridge
       // (x to the east, y to the north, its corner at the south-west; open to the ground) and the wind in payload.windLoad:
       // the node places the skin among the
@@ -1061,7 +1075,13 @@ nodes:
               panel.state = "🚀 **Sent:** " + wind + ".";
               return [{ topic: msg.topic, payload: out }, { topic: msg.topic, payload: { model: skin(), windLoad: { speed: speed, direction: direction, gust: gust } } }];
           }
-          panel.state = "💨 **Scenario:** " + wind + ". Press **Load the warehouse**.";
+          if (p.play === 1) {
+              // the speed is the mean one: the pressures have the gusts
+              panel.state = "🚀 **Sent:** 10 s of the pressures with " + speed + " m/s at 10 m from the " + compass(direction) + " (" + direction + "°).";
+              return [{ topic: msg.topic, payload: out }, { topic: msg.topic, payload: { model: skin(),
+                  windLoad: { speed: speed, direction: direction, evolution: { seconds: 10, frames: 60 } } } }];
+          }
+          panel.state = "💨 **Scenario:** " + wind + ". Press **Load the warehouse**, or **Play the pressures** after a transient calculation.";
           return [{ topic: msg.topic, payload: out }, null];
       }
   wires:
@@ -1129,6 +1149,14 @@ nodes:
               "| Horizontal force | " + fmt(Math.hypot(f[0], f[1]) / 1000, 0) + " kN |",
               "| Vertical force | " + fmt(f[2] / 1000, 0) + " kN" + (f[2] > 0 ? " (uplift)" : "") + " |",
           ];
+          if (w.evolution) {
+              const e = w.evolution;
+              lines[0] = "**The wind of OpenFOAM on the warehouse along the time** (" + fmt(w.speed, 0) + " m/s from " + fmt(w.direction, 0) + "°; cases `" + w.key + "`)";
+              lines.push("| Instants | " + e.frames + ", " + fmt(e.seconds, 1) + " s of the " + fmt(e.of, 0) + " s calculated |",
+                  "| Greatest force | " + fmt(e.greatestForce / 1000, 0) + " kN, at t = " + fmt(e.greatestForceAt, 2) + " s |",
+                  "| Least force | " + fmt(e.leastForce / 1000, 0) + " kN |",
+                  "", "The forces above are those of the instant with the greatest one. Choose the result **Load_Pressure** and press play.");
+          }
           for (const warning of w.warnings || []) lines.push("", "⚠️ " + warning);
           return lines.join("\n");
       }
@@ -1142,7 +1170,9 @@ nodes:
               if (!p.accepted) {
                   panel.state = "❌ The warehouse was not loaded: " + p.error +
                       (String(p.error).includes("no cases of OpenFOAM")
-                          ? "\n\nPress **Calculate this wind** in the slide **Buildings** first, and wait until it ends." : "");
+                          ? "\n\nPress **Calculate this wind** in the slide **Buildings** first, and wait until it ends."
+                          : String(p.error).includes("evolution of the pressures")
+                              ? "\n\nPress **Transient (LES), this wind** in the slide **Buildings** first, and wait until it ends." : "");
                   return { topic: msg.topic, payload: out }; // one output: the message, not a list
               }
               panel.state = "⏳ The warehouse is being solved (job `" + p.jobId + "`).";

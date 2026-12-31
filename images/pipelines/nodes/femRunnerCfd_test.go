@@ -11,8 +11,10 @@ import (
 	"time"
 
 	"github.com/osi4iot/fem_go_lib/cfd"
+	"github.com/osi4iot/fem_go_lib/fem"
 	"github.com/osi4iot/fem_go_lib/geoset"
 
+	fl "pipelines/function_library"
 	"pipelines/geo"
 )
 
@@ -401,7 +403,7 @@ func TestCfdLoadConfig(t *testing.T) {
 	}
 }
 
-// The transient method: the library takes the job, without pressures, and what it does not do is said
+// The transient method: the library takes the job, with its pressures, and what it does not do is said
 func TestCfdJobLES(t *testing.T) {
 	base := func(more map[string]any) map[string]any {
 		s := map[string]any{"cfdSource": "geojson", "cfdGeojson": cfdTestGeojson, "cfdHours": 4.0, "cfdRadius": 100.0, "cfdDirections": 4.0,
@@ -412,7 +414,7 @@ func TestCfdJobLES(t *testing.T) {
 		return s
 	}
 	model, _, warnings, err := cfdJobFor(t, base(nil), weatherMessage(12))
-	if err != nil || len(warnings) != 1 || !strings.Contains(warnings[0], "4 directions") {
+	if err != nil || len(warnings) != 1 || !strings.Contains(warnings[0], "4 of 4") {
 		t.Fatal(err, warnings)
 	}
 	data, _ := json.Marshal(model)
@@ -425,7 +427,7 @@ func TestCfdJobLES(t *testing.T) {
 		t.Fatal(err)
 	}
 	cases := model["cases"].(map[string]any)
-	if cases["method"] != "les" || cases["inletTurbulence"].([]float64)[1] != 0.15 || cases["pressures"] != nil {
+	if cases["method"] != "les" || cases["inletTurbulence"].([]float64)[1] != 0.15 || cases["pressures"] == nil {
 		t.Fatalf("%v", cases)
 	}
 	// a message may ask for the other method, without the turbulence of the settings
@@ -439,8 +441,9 @@ func TestCfdJobLES(t *testing.T) {
 		t.Fatalf("%v", cases)
 	}
 	for name, c := range map[string]struct{ settings, payload map[string]any }{
-		"terrain":           {map[string]any{"cfdTerrainSet": "dem"}, nil},
-		"pressures":         {map[string]any{"cfdLoadBuildings": "Nave"}, nil},
+		"only another":      {map[string]any{"cfdOnly": "45"}, nil},
+		"only a text":       {map[string]any{"cfdOnly": "north"}, nil},
+		"only a number":     {nil, map[string]any{"only": 90.0}},
 		"two numbers":       {map[string]any{"cfdInletTurbulence": "0.2, 0.1"}, nil},
 		"too much":          {map[string]any{"cfdInletTurbulence": "20, 15, 12"}, nil},
 		"unknown method":    {map[string]any{"cfdMethod": "des"}, nil},
@@ -454,5 +457,126 @@ func TestCfdJobLES(t *testing.T) {
 		if _, _, _, err := cfdJobFor(t, base(c.settings), payload); err == nil {
 			t.Errorf("%s: taken", name)
 		}
+	}
+}
+
+// Only some directions: the winds must blow from them, or between two of them
+func TestCfdOnly(t *testing.T) {
+	settings := map[string]any{"cfdSource": "geojson", "cfdGeojson": cfdTestGeojson, "cfdRadius": 100.0, "cfdDirections": 12.0, "cfdMethod": "les", "cfdOnly": "270, 300"}
+	job := func(direction float64, more map[string]any) (map[string]any, error) {
+		payload := weatherMessage(12)
+		c := map[string]any{"times": []any{map[string]any{"time": "2026-12-31T12:00:00Z", "speed": 25.0, "direction": direction}}}
+		for k, v := range more {
+			c[k] = v
+		}
+		payload["cfd"] = c
+		model, _, _, err := cfdJobFor(t, settings, payload)
+		return model, err
+	}
+	model, err := job(285, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, _ := json.Marshal(model)
+	var m cfd.Model
+	if err := json.Unmarshal(data, &m); err != nil {
+		t.Fatal(err)
+	}
+	m.Cases.Defaults()
+	if err := m.Check(); err != nil || len(m.Only) != 2 {
+		t.Fatal(err, m.Only)
+	}
+	if _, err := job(200, nil); err == nil || !strings.Contains(err.Error(), "needs the cases of 180°, 210°") {
+		t.Fatal(err)
+	}
+	if model, err = job(200, map[string]any{"only": []any{}}); err != nil || model["only"] != nil {
+		t.Fatal(err, model["only"])
+	}
+	if model, err = job(90, map[string]any{"only": []any{90.0}}); err != nil || model["only"].([]float64)[0] != 90 {
+		t.Fatal(err)
+	}
+}
+
+func TestCfdLoadPeak(t *testing.T) {
+	c, err := parseCfdLoadConfig(map[string]any{"cfdLoads": true, "cfdLoadLon": -0.4, "cfdLoadLat": 39.4, "cfdLoadGust": 1.5})
+	if err != nil {
+		t.Fatal(err)
+	}
+	o, err := c.options(map[string]any{"windLoad": map[string]any{"speed": 20.0, "direction": 270.0, "peak": "suction"}})
+	if err != nil || o.Wind.Peak != "suction" || o.Wind.Gust != 1 {
+		t.Fatalf("%v %+v", err, o)
+	}
+	if _, err := c.options(map[string]any{"windLoad": map[string]any{"speed": 20.0, "direction": 270.0, "peak": "max"}}); err == nil {
+		t.Fatal("max")
+	}
+}
+
+// The evolution of the pressures: what the message asks, and the parametric job of its instants
+func TestCfdEvolution(t *testing.T) {
+	c, err := parseCfdLoadConfig(map[string]any{"cfdLoads": true, "cfdLoadLon": -0.4, "cfdLoadLat": 39.4, "cfdLoadGust": 1.5})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ask := func(v any) map[string]any {
+		return map[string]any{"windLoad": map[string]any{"speed": 20.0, "direction": 270.0, "evolution": v}}
+	}
+	if o, err := c.options(ask(true)); err != nil || o.Wind.Gust != 1 {
+		t.Fatal(o, err)
+	}
+	if o, err := c.options(ask(false)); err != nil || o.Wind.Gust != 1.5 {
+		t.Fatal(o, err)
+	}
+	e, err := cfdEvolution(ask(map[string]any{"seconds": 5.0, "frames": 20.0, "from": 0.0}))
+	if err != nil || e.Seconds != 5 || e.Frames != 20 || e.From == nil || *e.From != 0 {
+		t.Fatal(e, err)
+	}
+	if e, err := cfdEvolution(ask(false)); e != nil || err != nil {
+		t.Fatal(e, err)
+	}
+	for _, v := range []any{"yes", map[string]any{"frames": 2.5}, map[string]any{"frames": 1000.0}, map[string]any{"seconds": -1.0}, map[string]any{"to": 1.0}} {
+		if _, err := cfdEvolution(ask(v)); err == nil {
+			t.Errorf("%v", v)
+		}
+	}
+
+	bare := map[string]any{"problem": "structural", "elemType": "SHELL3D", "nodes": []any{[]any{0, 0, 3}, []any{4, 0, 3}, []any{4, 4, 3}, []any{0, 4, 3}},
+		"elements": []any{[]any{0, 1, 2}, []any{0, 2, 3}}, "materials": map[string]any{"m": map[string]any{"E": 3e10, "nu": 0.2, "rho": 2500}},
+		"sections": map[string]any{"s": map[string]any{"t": 0.2}}, "properties": []any{map[string]any{"elements": "all", "material": "m", "section": "s"}},
+		"supports": []any{map[string]any{"nodes": map[string]any{"x": 0}, "fix": "fixed"}}, "loads": []any{map[string]any{"nodes": 1, "fz": -100}}}
+	r := &cfd.EvolutionResult{From: 3, Of: 90}
+	for k := range 3 {
+		p := float64(-100 * (k + 1))
+		r.Instants = append(r.Instants, cfd.Instant{Time: float64(k) / 2, LoadResult: &cfd.LoadResult{Faces: 2, Loaded: 2, MinPressure: p, MaxPressure: p + 50,
+			Force: [3]float64{0, 0, -16 * p}, Loads: []map[string]any{{"elements": []int{0}, "p": p}, {"elements": []int{1}, "p": p}}}})
+	}
+	out, err := evolutionPayload(map[string]any{"model": bare, "windLoad": 1, "kind": "viewer", "viewer": map[string]any{"scale": 1.0}}, bare, r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// as it goes to admin_api, and as fem_runner reads it
+	plain, err := jsonPayload(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := femRunnerConfig{Kind: "viewer", Slide: "loads"}
+	body, err := cfg.femJobBody(plain, "1", "n")
+	if err != nil || body["kind"] != "parametric" || body["slide"] != "loads" || body["model"] != nil || body["viewer"] == nil {
+		t.Fatal(body, err)
+	}
+	x, err := fem.ExportParametric(context.Background(), body["study"], body["points"], fem.Options{}, map[string]any{})
+	if err != nil || len(x.Points) != 3 || x.Points[2].Step == nil || x.Results.Metadata.Sequences[0].Play != "t" {
+		t.Fatal(x, err)
+	}
+	found := false
+	for _, m := range x.Results.MeshResults {
+		_, ok := m.ResultFields["Load_Pressure"]
+		found = found || ok
+	}
+	if !found || len(bare["loads"].([]any)) != 1 {
+		t.Fatal("no Load_Pressure, or the model of the message changed")
+	}
+	s := evolutionSummary(fl.CfdLoadOptions{Wind: cfd.Wind{Speed: 20}}, &fl.CfdEvolutionResult{EvolutionResult: r})
+	if s["minPressure"] != -300.0 || s["maxPressure"] != -50.0 || s["evolution"].(map[string]any)["greatestForceAt"] != 1.0 {
+		t.Fatal(s)
 	}
 }

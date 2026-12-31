@@ -2787,19 +2787,26 @@ interface GeoCfdLoadOptions {
     internal?: number;
     /** density of the air, kg/m³ (1.25 by default) */
     rho?: number;
+    /** with the transient method (les): the largest pressure towards the inside, or suction, of each face instead of the mean,
+     * without gust; not at once in all the faces: for the skin and its fixings */
+    peak?: "pressure" | "suction";
     /** where the (0, 0, 0) of the model is (metres, z up), and where its y axis looks (degrees from the north); scene: the
      * slide whose 3D scene the model is in (as fem.FromScene gives it), placed where that scene is in the wind, so that its
      * objects keep their heights */
     origin: { lon: number; lat: number; bearing?: number; z?: number; scene?: string };
     /** the elements loaded: a set, a selector or a list (all by default) */
     elements?: unknown;
-    /** the cases (16 hexadecimal characters of cfd_cache/); the newest with pressures by default */
+    /** the cases (16 hexadecimal characters of cfd_cache/); the newest with the pressures of this wind by default */
     key?: string;
 }
 
 interface GeoCfdLoadResult {
     key: string;
     buildings: string[];
+    /** of the cases: steady, or les (transient) */
+    method: "steady" | "les";
+    /** s, of the transient cases: how long their average, and so their peaks, is with this wind */
+    averageTime?: number;
     /** FEM loads: {elements: [k], p} on shells and membranes, {boundary: nodes, p} on faces of solids */
     loads: object[];
     faces: number;

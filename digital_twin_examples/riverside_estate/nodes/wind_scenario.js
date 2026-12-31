@@ -1,6 +1,7 @@
 // ===== Riverside estate: a wind around the buildings, on demand =====
 // The simulator of the slide "buildings" sends here its values (sim2dtm): a wind at 10 m (speed and where it comes
-// from) and two buttons. "Calculate this wind" sends that wind to the FEM Runner node of type cfd_wind (output 2);
+// from) and some buttons. "Calculate this wind" sends that wind to the FEM Runner node of type cfd_wind (output 2);
+// "Transient (LES), this wind" too, but calculated in time and only from its direction (payload.cfd.method and only);
 // "Calculate the forecast" sends the winds of the last forecast, which the node Forecast keeps in the twin's store;
 // "Calculate the comfort" asks for the comfort of the pedestrians with the wind climate of ERA5 (payload.cfd.comfort).
 // The first job calculates the directions with OpenFOAM (long); the next ones only mix them. The texts go to dtm2sim
@@ -39,6 +40,18 @@ function process(msg) {
         const times = [{ time: now.toISOString().replace(".000Z", "Z"), speed: speed, direction: direction }];
         panel.cfd = "🚀 **Sent:** " + speed + " m/s at 10 m from the " + compass(direction) + " (" + direction + "°).";
         return [{ topic: msg.topic, payload: out }, { topic: msg.topic, payload: { cfd: { times: times, probes: [DOOR] } } }];
+    }
+    if (p.transient === 1) {
+        // only the direction of this wind, or the two around it, of the 12: each one takes hours
+        const now = new Date();
+        now.setMilliseconds(0);
+        const times = [{ time: now.toISOString().replace(".000Z", "Z"), speed: speed, direction: direction }];
+        const only = [Math.floor(direction / 30) * 30 % 360, Math.ceil(direction / 30) * 30 % 360];
+        if (only[0] === only[1]) only.pop();
+        panel.cfd = "🚀 **Sent:** the transient calculation (LES) of " + speed + " m/s at 10 m from the " + compass(direction) + " (" +
+            only.join("° and ") + "°). It takes some hours; the pressures along the time are then in the slide **Loads**.";
+        return [{ topic: msg.topic, payload: out },
+            { topic: msg.topic, payload: { cfd: { times: times, method: "les", only: only, probes: [DOOR] } } }];
     }
     if (p.comfort === 1) {
         panel.cfd = "🚀 **Sent:** the comfort of the pedestrians with the winds of ERA5 of the last 10 years.";

@@ -1,6 +1,7 @@
 // ===== Riverside estate: the warehouse under the wind of OpenFOAM =====
 // The simulator of the slide "loads" sends here its values (sim2dtm): a wind at 10 m (speed, where it comes from and a
-// gust factor) and the button "Load the warehouse". This node sends to the FEM Runner node "the warehouse under
+// gust factor) and two buttons. "Load the warehouse" takes the mean pressures; "Play the pressures" those along the time, around
+// the strongest instant, which only the transient calculation has (payload.windLoad.evolution). This node sends to the FEM Runner node "the warehouse under
 // OpenFOAM" (output 2) a model of the warehouse, a skin of shells of 20 × 42 m, 8 m to the eaves and 10 m to the ridge
 // (x to the east, y to the north, its corner at the south-west; open to the ground) and the wind in payload.windLoad:
 // the node places the skin among the
@@ -66,6 +67,12 @@ function process(msg) {
         panel.state = "🚀 **Sent:** " + wind + ".";
         return [{ topic: msg.topic, payload: out }, { topic: msg.topic, payload: { model: skin(), windLoad: { speed: speed, direction: direction, gust: gust } } }];
     }
-    panel.state = "💨 **Scenario:** " + wind + ". Press **Load the warehouse**.";
+    if (p.play === 1) {
+        // the speed is the mean one: the pressures have the gusts
+        panel.state = "🚀 **Sent:** 10 s of the pressures with " + speed + " m/s at 10 m from the " + compass(direction) + " (" + direction + "°).";
+        return [{ topic: msg.topic, payload: out }, { topic: msg.topic, payload: { model: skin(),
+            windLoad: { speed: speed, direction: direction, evolution: { seconds: 10, frames: 60 } } } }];
+    }
+    panel.state = "💨 **Scenario:** " + wind + ". Press **Load the warehouse**, or **Play the pressures** after a transient calculation.";
     return [{ topic: msg.topic, payload: out }, null];
 }

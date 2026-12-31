@@ -409,6 +409,7 @@ WIND_SIMULATOR = {
     "direction": {"label": "From (0 north, 90 east, 270 west)", "units": "°", "minValue": 0, "maxValue": 350,
                   "defaultValue": 270, "step": 10},
     "calculate": {"type": "button", "label": "Calculate this wind"},
+    "transient": {"type": "button", "label": "Transient (LES), this wind"},
     "forecast": {"type": "button", "label": "Calculate the forecast"},
     "comfort": {"type": "button", "label": "Calculate the comfort"},
 }
@@ -427,6 +428,9 @@ OpenFOAM's log, the jobs waiting and, for the Editors, Cancel. The map shows the
 10 m in a square of 300 m around the warehouse, at the time of the bar: the wake behind each
 building, the speed-up at the corners and in the passages.
 
+*Transient (LES), this wind* calculates only the direction of the wind chosen, in time and with its eddies (some hours):
+its mean wind replaces that of the map, and the slide **Loads** plays its pressures.
+
 *Calculate the comfort* takes the hourly wind of ERA5 at the warehouse over the last 10 years (Open-Meteo) and mixes
 the same directions with it: how often the wind at each cell passes each speed, with the gusts from the turbulence of
 OpenFOAM. The layer *Comfort at 1.75 m* shows the classes of Lawson: blue for sitting, green for standing, yellow for
@@ -444,6 +448,7 @@ LOADS_SIMULATOR = {
                   "defaultValue": 270, "step": 30},
     "gust": {"label": "Gust factor", "units": "", "minValue": 1, "maxValue": 2, "defaultValue": 1.5, "step": 0.1},
     "load": {"type": "button", "label": "Load the warehouse"},
+    "play": {"type": "button", "label": "Play the pressures"},
 }
 
 LOADS_ABOUT = """**The warehouse under the wind of OpenFOAM.** The FEM Runner node of type `cfd_wind` of the slide
@@ -457,7 +462,13 @@ each element with q · (Cp − 0.2), q = ½ ρ (gust · speed)², the inside of 
 pushed (red arrows), the others and the roof are pulled (blue), most at the windward edge of the roof; the result
 *Load_Pressure* shows the same as colours, and the table gives q, the range of the pressures and the force of the wind. A Function node does the same with `geo.CfdPressureLoads`.
 
-It needs the cases with pressures: press *Calculate this wind* in **Buildings** once (some hours the first time).
+*Play the pressures* loads the skin with the pressures along the time, 10 s around the instant with the greatest force,
+and draws each instant: choose *Load_Pressure* and press play in the bar. The speed is the mean one, without a gust
+factor: the gusts are in the pressures. Each instant is an equilibrium of its own, without the inertia of the walls, and
+the pressures along the time are not validated with a test.
+
+It needs the cases with pressures: press *Calculate this wind* in **Buildings** once (some hours the first time); to
+play them, *Transient (LES), this wind*, which calculates only its direction (some hours).
 A sketch to see the order and the pattern of the loads, not a design."""
 
 

@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"path"
 	"regexp"
 	"strconv"
@@ -48,6 +49,10 @@ type CfdLoadResult struct {
 	*cfd.LoadResult
 	Key       string   `json:"key"`
 	Buildings []string `json:"buildings"`
+	// steady, or les (transient)
+	Method string `json:"method"`
+	// of the transient cases, how long their average is with this wind, s: the peaks are those of that time
+	AverageTime float64 `json:"averageTime,omitempty"`
 }
 
 func (g *Geo) cfdCacheBase() string {
@@ -68,8 +73,9 @@ func (g *Geo) newestInBucket(ctx context.Context, prefix string) (string, error)
 	return utils.NewestS3Object(ctx, g.fm.GetS3Client(), g.fm.GetS3BucketName(), prefix)
 }
 
-// CfdPressures (not a method: the scripts do not see it) reads the pressures of the cases of a key of the digital twin ("": those of the newest case that has them)
-func CfdPressures(ctx context.Context, g *Geo, key string) (*cfd.PressureSet, string, error) {
+// CfdPressures (not a method: the scripts do not see it) reads the pressures of the cases of a key of the digital twin ("": those of the newest case that has them,
+// with those of a wind from a direction)
+func CfdPressures(ctx context.Context, g *Geo, key string, direction float64) (*cfd.PressureSet, string, error) {
 	if g.node == nil {
 		return nil, "", errors.New("the pressures of OpenFOAM are only for the nodes of a digital twin")
 	}
@@ -89,11 +95,19 @@ func CfdPressures(ctx context.Context, g *Geo, key string) (*cfd.PressureSet, st
 		return nil, "", errors.New("the digital twin has no cases of OpenFOAM: a FEM Runner node of type cfd_wind calculates them")
 	}
 	key = path.Base(path.Dir(newest))
-	s, first := g.cfdPressuresOf(ctx, base, key)
+	of := func(key string) (*cfd.PressureSet, error) {
+		s, err := g.cfdPressuresOf(ctx, base, key)
+		if err == nil {
+			err = s.Has(direction)
+		}
+		return s, err
+	}
+	s, first := of(key)
 	if first == nil {
 		return s, key, nil
 	}
-	// the newest cases have no pressures (another node, or calculated before the buildings were named): the others
+	// the newest cases have no pressures (another node, or calculated before the buildings were named), or not those of
+	// this wind (only some directions): the others
 	all, err := g.list(ctx, base)
 	if err != nil {
 		return nil, "", err
@@ -105,7 +119,7 @@ func CfdPressures(ctx context.Context, g *Geo, key string) (*cfd.PressureSet, st
 			continue
 		}
 		seen[other] = true
-		if s, err := g.cfdPressuresOf(ctx, base, other); err == nil {
+		if s, err := of(other); err == nil {
 			return s, other, nil
 		}
 	}
@@ -140,33 +154,72 @@ func (g *Geo) cfdPressuresOf(ctx context.Context, base, key string) (*cfd.Pressu
 	return s, nil
 }
 
-// CfdLoads gives the loads of a wind on a FEM model from the pressures of OpenFOAM
-func CfdLoads(ctx context.Context, g *Geo, model any, o CfdLoadOptions) (*CfdLoadResult, error) {
-	s, key, err := CfdPressures(ctx, g, o.Key)
+// CfdEvolutionResult is the loads of a wind at some instants, one after another (cfd.PressureEvolution)
+type CfdEvolutionResult struct {
+	*cfd.EvolutionResult
+	Key       string
+	Buildings []string
+	Method    string
+}
+
+// CfdEvolution (not a method: the scripts do not see it) gives the loads of a wind on a FEM model at the instants of an evolution of the pressures of OpenFOAM,
+// which only the transient cases have
+func CfdEvolution(ctx context.Context, g *Geo, model any, o CfdLoadOptions, e cfd.Evolution) (*CfdEvolutionResult, error) {
+	s, key, place, err := cfdPlaced(ctx, g, o)
 	if err != nil {
 		return nil, err
 	}
+	r, err := cfd.PressureEvolution(model, s, o.Wind, place, o.Elements, e)
+	if err != nil {
+		return nil, fmt.Errorf("the cases %s: %w", key, err)
+	}
+	return &CfdEvolutionResult{EvolutionResult: r, Key: key, Buildings: s.Buildings, Method: s.Method}, nil
+}
+
+// CfdLoads gives the loads of a wind on a FEM model from the pressures of OpenFOAM
+func CfdLoads(ctx context.Context, g *Geo, model any, o CfdLoadOptions) (*CfdLoadResult, error) {
+	s, key, place, err := cfdPlaced(ctx, g, o)
+	if err != nil {
+		return nil, err
+	}
+	r, err := cfd.PressureLoads(model, s, o.Wind, place, o.Elements)
+	if err != nil {
+		return nil, err
+	}
+	out := &CfdLoadResult{LoadResult: r, Key: key, Buildings: s.Buildings, Method: s.Method}
+	if out.Method == "" {
+		out.Method = "steady"
+	}
+	if s.AverageTime > 0 && o.Wind.Speed > 0 {
+		out.AverageTime = math.Round(s.AverageTime / o.Wind.Speed)
+	}
+	return out, nil
+}
+
+// cfdPlaced reads the pressures of a wind and where the model is among them
+func cfdPlaced(ctx context.Context, g *Geo, o CfdLoadOptions) (*cfd.PressureSet, string, cfd.Placement, error) {
+	var none cfd.Placement
+	s, key, err := CfdPressures(ctx, g, o.Key, o.Wind.Direction)
+	if err != nil {
+		return nil, "", none, err
+	}
 	m := utmCRS.FindStringSubmatch(s.CRS)
 	if m == nil {
-		return nil, fmt.Errorf("the cases %s are not in metres of a UTM zone (%q)", key, s.CRS)
+		return nil, "", none, fmt.Errorf("the cases %s are not in metres of a UTM zone (%q)", key, s.CRS)
 	}
 	zone, _ := strconv.Atoi(m[2])
 	if !(o.Lon >= -180 && o.Lon <= 180 && o.Lat >= -85 && o.Lat <= 85) || (o.Lon == 0 && o.Lat == 0) {
-		return nil, errors.New("the origin of the model is a longitude and a latitude")
+		return nil, "", none, errors.New("the origin of the model is a longitude and a latitude")
 	}
 	toGrid := func(lon, lat float64) (float64, float64) { return geo.ToUTM(lon, lat, zone, m[1] == "327") }
 	x, y := toGrid(o.Lon, o.Lat)
 	bearing := geo.GridBearing(o.Lon, o.Lat, o.Bearing, toGrid)
 	if o.Scene != "" {
 		if s, err = g.inScene(ctx, s, o.Scene); err != nil {
-			return nil, err
+			return nil, "", none, err
 		}
 	}
-	r, err := cfd.PressureLoads(model, s, o.Wind, cfd.Placement{X: x, Y: y, Z: o.Z, Bearing: bearing}, o.Elements)
-	if err != nil {
-		return nil, err
-	}
-	return &CfdLoadResult{LoadResult: r, Key: key, Buildings: s.Buildings}, nil
+	return s, key, cfd.Placement{X: x, Y: y, Z: o.Z, Bearing: bearing}, nil
 }
 
 // inScene gives the pressures with the points of the objects of the scene of a slide in its z: each object's points are
@@ -214,11 +267,11 @@ func (g *Geo) inScene(ctx context.Context, s *cfd.PressureSet, slide string) (*c
 	return &out, nil
 }
 
-// ReadCfdLoadOptions reads the options of the loads of a wind: {speed, direction, gust?, internal?, rho?, origin: {lon,
-// lat, bearing?, z?}, elements?, key?}
+// ReadCfdLoadOptions reads the options of the loads of a wind: {speed, direction, gust?, internal?, rho?, peak?, origin:
+// {lon, lat, bearing?, z?}, elements?, key?}
 func ReadCfdLoadOptions(v any, what string) (CfdLoadOptions, error) {
 	var o CfdLoadOptions
-	m, err := options(v, what, "speed", "direction", "gust", "internal", "rho", "origin", "elements", "key")
+	m, err := options(v, what, "speed", "direction", "gust", "internal", "rho", "peak", "origin", "elements", "key")
 	if err != nil {
 		return o, err
 	}
@@ -236,6 +289,13 @@ func ReadCfdLoadOptions(v any, what string) (CfdLoadOptions, error) {
 			}
 			*dst = x
 		}
+	}
+	if m["peak"] != nil {
+		peak, ok := m["peak"].(string)
+		if !ok || (peak != "" && peak != cfd.PeakPressure && peak != cfd.PeakSuction) {
+			return o, fmt.Errorf("%s: peak is %q or %q (none: the mean pressures)", what, cfd.PeakPressure, cfd.PeakSuction)
+		}
+		o.Wind.Peak = peak
 	}
 	origin, err := options(m["origin"], what+": origin", "lon", "lat", "bearing", "z", "scene")
 	if err != nil {
@@ -275,11 +335,12 @@ func ReadCfdLoadOptions(v any, what string) (CfdLoadOptions, error) {
 }
 
 // CfdPressureLoads gives the loads on a FEM model of a wind around the buildings calculated by OpenFOAM:
-// geo.CfdPressureLoads(model, {speed, direction, gust?, internal?, rho?, origin: {lon, lat, bearing?, z?}, elements?,
-// key?}) gives {key, buildings, loads, faces, loaded, q, maxPressure, minPressure, force, warnings}; add loads to those of
+// geo.CfdPressureLoads(model, {speed, direction, gust?, internal?, rho?, peak?, origin: {lon, lat, bearing?, z?}, elements?,
+// key?}) gives {key, buildings, method, averageTime, loads, faces, loaded, q, maxPressure, minPressure, force, warnings}; add loads to those of
 // the model. The model is in metres with z up, its (0, 0, 0) at origin and its y axis towards bearing (degrees from the
 // north); its shells, membranes and free faces of the 3D continuum near the walls and roofs of the buildings take
-// q · (Cp − internal), q = ½ ρ (gust · speed)². origin.scene: the slide whose 3D scene the model is in (as
+// q · (Cp − internal), q = ½ ρ (gust · speed)². With the transient method, peak: "pressure" or "suction" gives the largest
+// of each face, not at once in all of them (the skin and its fixings), without gust. origin.scene: the slide whose 3D scene the model is in (as
 // fem.FromScene gives it), with origin where that scene was placed: the objects of the scene keep their heights.
 func (g *Geo) CfdPressureLoads(call goja.FunctionCall, vm *goja.Runtime) goja.Value {
 	model := geoArgument(call, vm, 0)
