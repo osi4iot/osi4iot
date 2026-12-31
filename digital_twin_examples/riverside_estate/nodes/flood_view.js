@@ -5,7 +5,7 @@ const SLIDE = "site";
 
 function process(msg) {
     const p = msg.payload || {};
-    if (p.$slide !== SLIDE || p.simulate === 1 || p.wind === 1) return null; // another slide, or a button
+    if (p.$slide !== SLIDE) return null; // another slide
     const value = (name, usual) => Number(p[name] === undefined ? usual : p[name]);
     const out = { $slide: SLIDE };
     out[SLIDE] = { flood: "🌊 **Scenario:** a peak of " + value("peak", 400) + " m³/s in the ravine, " + value("duration", 6) + " h of flood and " +

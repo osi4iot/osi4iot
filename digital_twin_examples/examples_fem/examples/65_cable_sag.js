@@ -3,6 +3,7 @@ title: A hanging cable (elastic catenary)
 category: Membranes and cables
 shows: "the membrane analysis with CABLE3D: tension only, large displacements, own weight, a point load"
 benchmark: "Irvine's elastic catenary (solved exactly by bisection): sag and horizontal tension"
+live: {P: all}
 simulator:
   span: {label: Span, units: m, min: 20, max: 200, default: 100, step: 5}
   sag0: {label: Sag of the cut shape, units: "% of span", min: 2, max: 20, default: 8, step: 1}

@@ -27,6 +27,7 @@ import GroupKnowledgeController from "./components/group/groupKnowledge.controll
 import BaseMapController from "./components/baseMap/baseMap.controller";
 import AlarmHistoryController from "./components/alarmHistory/alarmHistory.controller";
 import ApprovalHistoryController from "./components/approvalHistory/approvalHistory.controller";
+import PipelineActionController from "./components/pipelineAction/pipelineAction.controller";
 import { ensureHistoryRetention } from "./utils/eventHistory/eventHistory";
 import LlmUsageController from "./components/llmUsage/llmUsage.controller";
 import SkillController from "./components/skill/skill.controller";
@@ -88,6 +89,7 @@ const main = async (): Promise<void> => {
 			new LlmUsageController(),
 			new AlarmHistoryController(),
 			new ApprovalHistoryController(),
+			new PipelineActionController(),
 			new ViewerLayoutController(),
 			new ChatAttachmentController(),
 			new FemJobController(),

@@ -44,14 +44,14 @@ export const listRuns = async (femModelId: Id): Promise<IFemModelRun[]> =>
 				save_error AS "saveError", percent, cpu_seconds AS "cpuSeconds", wall_seconds AS "wallSeconds",
 				peak_memory_mb AS "peakMemoryMb", result_bytes::float8 AS "resultBytes", warnings, error, pinned, results,
 				created_at AS "createdAt", started_at AS "startedAt", finished_at AS "finishedAt"
-			FROM platform.fem_job WHERE fem_model_id = $1 AND results <> 'hidden' ORDER BY created_at DESC LIMIT $2`,
+			FROM platform.fem_job WHERE fem_model_id = $1 AND kind <> 'prepare' AND results <> 'hidden' ORDER BY created_at DESC LIMIT $2`,
 			[femModelId, MAX_LISTED]
 		)
 	).rows;
 
 export const activeRunsOfModel = async (femModelId: Id): Promise<number> =>
 	Number(
-		(await pool.query<{ n: string }>("SELECT count(*) AS n FROM platform.fem_job WHERE fem_model_id = $1 AND state IN ('queued', 'running')", [femModelId]))
+		(await pool.query<{ n: string }>("SELECT count(*) AS n FROM platform.fem_job WHERE fem_model_id = $1 AND kind <> 'prepare' AND state IN ('queued', 'running')", [femModelId]))
 			.rows[0].n
 	);
 
@@ -68,7 +68,7 @@ export const removeResults = async (job: Pick<IFemJobRow, "id" | "orgId" | "grou
 // those with results: done and not removed, the last first
 const runsWithResults = async (femModelId: Id): Promise<IFemJobRow[]> => {
 	const ids = await pool.query<{ id: string }>(
-		"SELECT id FROM platform.fem_job WHERE fem_model_id = $1 AND state = 'done' AND results = 'kept' ORDER BY created_at DESC",
+		"SELECT id FROM platform.fem_job WHERE fem_model_id = $1 AND kind <> 'prepare' AND state = 'done' AND results = 'kept' ORDER BY created_at DESC",
 		[femModelId]
 	);
 	return (await Promise.all(ids.rows.map(({ id }) => getFemJobById(id)))).filter((job) => job !== null);

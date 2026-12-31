@@ -2377,16 +2377,57 @@ tabs:
   class: Operate
   enabled: true
   nodes:
-  - name: Listen sim2dtm (simulators)
+  - name: Calculate the structure at its worst moment
     nodeUid: Tkoz9c1J4pZQzIJwYJ4w
-    type: Listen
+    type: Action
     x: 40
     y: 60
     numOutputs: 1
     debug: 'off'
     settings:
-      listenTo: Topic reference
-      topic: sim2dtm
+      actionName: calculate_structure
+      description: 'Calculate the structure at its worst moment. The worst moment of the tower in half an hour of the wind
+        and the waves given, in a finite element model of the tower and the platform: forces, stresses and frequency; its
+        results are saved in the slide.'
+      parameters:
+      - name: windSpeed
+        description: Wind at the hub
+        required: false
+        type: number
+        unit: m/s
+        min: 0
+        max: 35
+        default: 11.4
+      - name: waveHeight
+        description: Significant wave height
+        required: false
+        type: number
+        unit: m
+        min: 0
+        max: 12
+        default: 3
+      - name: wavePeriod
+        description: Peak period of the waves
+        required: false
+        type: number
+        unit: s
+        min: 4
+        max: 20
+        default: 10
+      - name: direction
+        description: Wind and waves from
+        required: false
+        type: number
+        unit: °
+        min: 0
+        max: 350
+        default: 0
+      effects:
+      - changes
+      estimatedTime: some seconds
+      minRole: Editor
+      confirm: agent
+      ifRunning: skip
     wires:
     - - nodeEndUid: 3AicZme83BMXIyrHtSbo
   - name: Structure
@@ -2817,7 +2858,7 @@ tabs:
 
         function process(msg) {
             const p = msg.payload || {};
-            if (p.$slide !== "structure" || p.calculate !== 1) return null;
+            // (launched by the Action of the button Calculate)
             const { fem } = Go().All();
             const c = { wind: p.windSpeed, windDir: p.direction, hs: Math.max(p.waveHeight, 0.05), tp: p.wavePeriod, waveDir: p.direction };
             const r = pack(respond(c));

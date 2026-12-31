@@ -51,10 +51,12 @@
       "CfdPressureLoads", "WindPressure"
     ],
     "fem": [
-      "Points", "ReducedCoefficients", "ViewerCoordinates", "SdofDuhamel", "SdofNewmark", "Amplification", "Validate", "Estimate"
+      "Points", "ReducedCoefficients", "ViewerCoordinates", "SdofDuhamel", "SdofNewmark", "Amplification", "Validate", "Estimate",
+      "Beam", "Frame", "Truss", "Rect", "Brick", "Box"
     ]
   },
   "cases": [
+    { "type": "Action", "settings": { "actionName": "calculate" }, "view": false },
     { "type": "Listen", "settings": { "listenTo": "Topic reference", "topic": "sim2dtm" }, "view": true },
     { "type": "Function", "settings": {}, "view": true },
     { "type": "Publish", "settings": { "publishTo": "Topic reference", "topic": "dtm2sim" }, "view": true },

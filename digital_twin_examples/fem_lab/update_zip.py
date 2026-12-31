@@ -39,12 +39,12 @@ CHECKED = {"Earthquake and 1 DOF": "earthquake.js"}
 
 
 def defaults(panel, slide):
-    """The message of a simulator with its default values (buttons not pressed)."""
+    """The values that a button of a simulator sends, the default ones."""
     values = {"$slide": slide}
     for key, f in panel["format"].items():
         if f.get("type") == "button":
-            values[key] = 0
-        elif f.get("type") == "list":
+            continue
+        if f.get("type") == "list":
             values[key] = f.get("defaultValue", f["options"][0])
         else:
             values[key] = f["defaultValue"]
@@ -74,7 +74,7 @@ def main():
         pipeline = fh.read()
 
     # the nodes of the pipeline are those of nodes/
-    scripts = {n["name"]: n["settings"]["onMessageScript"] for n in yaml.safe_load(pipeline)["nodes"]
+    scripts = {n["name"]: n["settings"]["onMessageScript"] for t in yaml.safe_load(pipeline)["tabs"] for n in t["nodes"]
                if n["type"] == "Function"}
     for name, file in [*NODES.values(), *CHECKED.items()]:
         with open(os.path.join(HERE, "nodes", file), encoding="utf-8") as fh:

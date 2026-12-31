@@ -46,9 +46,10 @@ const UNITS: Record<string, Record<string, string>> = {
     sections: { A: "m²", Iy: "m⁴", Iz: "m⁴", J: "m⁴", t: "m", hy: "m", hz: "m", P: "m", Avy: "m²", Avz: "m²", Zy: "m³", Zz: "m³" },
     loads: { fx: "N", fy: "N", fz: "N", mx: "N·m", my: "N·m", mz: "N·m", qx: "N/m", qy: "N/m", qz: "N/m", p: "Pa", gamma: "N/m³", level: "m", dT: "K", h: "W/(m²·K)", qv: "W/m³" },
     supports: { ux: "m", uy: "m", uz: "m", rx: "rad", ry: "rad", rz: "rad" },
-    springs: { ux: "N/m", uy: "N/m", uz: "N/m" },
+    springs: { ux: "N/m", uy: "N/m", uz: "N/m", rx: "N·m/rad", ry: "N·m/rad", rz: "N·m/rad", length: "m", area: "m²", gap: "m" },
     chambers: { p: "Pa", V: "m³" },
-    masses: { m: "kg", J: "kg·m²" },
+    masses: { m: "kg", J: "kg·m²", mPerLength: "kg/m", mPerArea: "kg/m²" },
+    properties: { thickness: "m", prestress: "N" },
     analysis: { dt: "s" },
 };
 

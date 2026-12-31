@@ -3,6 +3,7 @@ title: Simply supported beam
 category: Beams and frames
 shows: "a material by its name (S275), point loads inside a bar (atDistance), trapezoidal loads on a part of the span (span), elements.extremes"
 benchmark: midspan deflection by the influence line, reactions by statics
+live: {q: load, P: load, w: load}
 simulator:
   L: {label: Span L, units: m, min: 2, max: 12, default: 6, step: 0.5}
   q: {label: Uniform load q, units: kN/m, min: 0, max: 30, default: 10, step: 1}

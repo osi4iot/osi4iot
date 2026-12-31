@@ -10,9 +10,13 @@ its slide shows the target value, the difference and the reference.
 
 ## Each slide
 
-- **Simulator** (left): press *Start simulation* and move the sliders: the Function node of the slide builds the
-  model with the values, solves it and answers within milliseconds.
-- **3D model**: the mesh and the results, updated in real time (`fem.ViewerUpdate`).
+- **Simulator** (left). Its title says which sliders are live:
+  - **Live sliders** (loads, temperatures, pressures, instants): press *Start simulation* and move them. Nothing is solved: the model
+    saved in the slide already has the results of each load, or of a grid of values, and the sliders only combine them.
+  - **Calculate**: the other sliders and the lists (geometry, mesh, supports, type of analysis) need a new analysis. Choose the values
+    and press the button.
+  - Every role may do both, Viewers too, and each person sees its own results.
+- **3D model**: the mesh and the results.
 - **Results (live)** and, where the example has curves, a chart.
 - **About this example**: what it shows, the benchmark with its reference, and the results at the default values.
 - **Model JSON (default values)**: the model given to `fem.Solve`, to copy into a Function node or into the chat.
@@ -30,12 +34,21 @@ The first slide has the index of the examples; the last, **Workshop**, an empty 
 4. If the node **FEM and Blender assistant** does not start, open it and choose a language model (the pipeline leaves
    `eu.anthropic.claude-haiku-5-5`). The Blender service (`osi4iot service blender on`) is needed only for geometry from the chat.
 5. Saving models from the chat needs the panel's permission, which an Editor gives; viewing does not. Slide 87, whose node saves
-   its model (`modelFromPipeline: true` in its header), has it already.
+   its model (`modelFromPipeline: true` in its header), has it already; its button *Save in the slide* is for Editors, and so is
+   the study of slide 91.
 
 ## The pipeline
 
-`Listen sim2dtm` → one Function node per example, grouped by category → `Publish dtm2sim`. Each node answers only the
-messages of its slide (`$slide`). The chat: `Listen sim2llm` → **AI Agent** (MCP servers `fem_solver`, `fem_results`,
+It has tabs (docs/pestanas_pipeline.md), written by `build.py`:
+
+| Tab | Class | What it has |
+|---|---|---|
+| One per category with live sliders, with its name | View | `Listen sim2dtm` → one Function per example → `Publish dtm2sim`. It solves nothing |
+| *Calculate: …*, one per category | Operate | One **Action** per button (`calculate_<slide>`) → the Function of the example, which builds the model, solves it and answers who pressed it → `Publish dtm2sim` |
+| *Server* | Operate | Slide 91: its FEM Runner node and what it says |
+| *Assistant* | Operate | The chat |
+
+Each node answers only the messages of its slide (`$slide`). The chat: `Listen sim2llm` → **AI Agent** (MCP servers `fem_solver`, `fem_results`,
 `blender`, `calculate_expression1`; skills `fem-modelling`, `materials`, `blender-scenes`…) → `Publish llm2sim`.
 
 ## The examples
@@ -138,21 +151,35 @@ messages of its slide (`$slide`). The chat: `Listen sim2llm` → **AI Agent** (M
 
 `python3 build.py` runs every example with the platform's own code (`runner/`, Go with goja, the `fem` package of
 `images/pipelines`), checks each benchmark against its tolerance, each slider at its ends and every list option,
-the time (under 3.5 s) and the size of each live update (under 700 kB), and writes `viewer_config.json`,
+the time (under 3.5 s) and the size of each update (under 700 kB), and writes `viewer_config.json`,
 `pipeline.yml` and `viewer_data.zip` (the old one goes to `backups/`). `python3 build.py <ids…>` tries some examples
 without writing anything; `--check` adds the variants.
 
 An example too long to solve live has `precomputed: true` in its header (`46_self_contact`, the crushed tube by
-explicit dynamics, about 2 minutes): the runner solves it once with a long time limit, saves its animation in the
-slide, and the node is given its results (`PRECOMPUTED`, prelude.js), which *Start simulation* shows.
-If it declares `precomputedAt(PRECOMPUTED, p)`, its sliders choose an instant of that run: the results there, and the
+explicit dynamics, about a minute): the runner solves it once with a long time limit, saves its animation in the
+slide, and the node is given its results (`PRECOMPUTED`, prelude_precomputed.js), without a button *Calculate*.
+Its function `precomputedAt(PRECOMPUTED, p)` says what its sliders choose, such as an instant of that run: the results there, and the
 animation of the 3D model stopped at it. In `86_reduced_model` they change the coefficients of a reduced model, which the
 function returns in `message`; the files saved in the slide are then those of `export` in what `example` returns.
 
 Each example is `examples/NN_<slide>.js`: a YAML header (title, category, benchmark, simulator, about, charts) and a
 function `example(p, fem)` that returns the model, the options of the viewer and a report (rows with their targets).
-`prelude.js` is the part every node shares. An example whose saved model already has the states it needs
-(`superposition`) returns `states()`: the factors by name, which the node sends instead of a live model.
+`prelude.js` is the part that the nodes that calculate share, `table.js` the table of results, `prelude_view.js` that of the
+nodes of the View tabs.
+
+**Live sliders.** The header `live: {P: load, q: load}` names the sliders that the View tab answers, each with its kind:
+
+| Kind | What the build does | Exact |
+|---|---|---|
+| `load` | One analysis with that load alone, a state of the saved model; the slider is its factor | Yes, in a linear model |
+| `speed` | The same, with the square of the slider (centrifugal loads) | Yes |
+| `ends` | A parametric model with the slider at its two ends | Only if the results are linear in it |
+| `all` | A parametric model with every value of the slider (nonlinear analyses) | At those values |
+
+`build_live.js` makes those analyses, `live.js` combines them, and `build.py` compares the live answer with `fem.Solve` at values
+that are not among them: the report within the tolerance of the example, and each field of the 3D model. With another slider away from
+its default value, the View node asks to press *Calculate*. `liveFirst` keeps only the first item of a long list of the report, and
+`liveTolerance` sets another tolerance. A View script may not exceed 400 kB nor take more than 300 ms.
 
 It needs Go; the platform's go.fem is read from `../../images/pipelines` in this repository. build.py sets `GOFLAGS` and
 `CGO_LDFLAGS` itself.

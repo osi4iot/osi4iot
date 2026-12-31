@@ -10,14 +10,14 @@
 //   one organization) and a quarter for each group, at least 1. The most replicas of a pool are those of its definition
 //   in the KV FEM_POOLS (the platform's, future autoscaling) or else those that announce themselves in FEM_RUNNERS.
 // fem_max_running_org and fem_max_running_group of the organization (not 0) replace them. The jobs cfd_wind (hours of
-// OpenFOAM) are counted apart from the others, and a pool never gives them its last replica when it has two or more.
+// OpenFOAM) are counted apart from the others, as those that prepare a FEM model (minutes), and a pool never gives them its last replica when it has two or more.
 import { PoolClient } from "pg";
 import pool from "../../config/dbconfig";
 import natsClient from "../../config/natsConfig";
 import { logger } from "../../config/winston";
 import { endFemJob, claimFemJobDispatch, getFemJobById, setFemJobSeq } from "./femJobDAL";
 import { FEM_JOBS_STREAM, femJobFolder, femJobMessage } from "./femJobService";
-import { IPoolSize, IWaitingJob, pickFemJobs, runningKey } from "./femJobTurns";
+import { IPoolSize, IWaitingJob, lineOf, pickFemJobs, runningKey } from "./femJobTurns";
 
 // the KV stores of the pools: their definitions (the platform's, none yet) and the replicas that announce themselves
 // (images/fem_runner/announce.go)
@@ -136,7 +136,7 @@ const toWaiting = (r: Record<string, unknown>): IWaitingJob => ({
 	orgId: String(r.orgId),
 	groupId: String(r.groupId),
 	pool: String(r.pool),
-	cfd: r.kind === "cfd_wind",
+	line: lineOf(r.kind),
 	maxRunningOrg: Number(r.maxRunningOrg) || 0,
 	maxRunningGroup: Number(r.maxRunningGroup) || 0,
 });
@@ -224,9 +224,9 @@ const pass = async (): Promise<void> => {
 	);
 	if (waiting.rows.length === 0) return;
 	const running = await pool.query(
-		`SELECT org_id AS "orgId", group_id AS "groupId", pool, kind = 'cfd_wind' AS cfd, COUNT(*) AS n
+		`SELECT org_id AS "orgId", group_id AS "groupId", pool, kind, COUNT(*) AS n
 		FROM platform.fem_job WHERE dispatch = 'sent' AND state IN ('queued', 'running')
-		GROUP BY org_id, group_id, pool, kind = 'cfd_wind'`
+		GROUP BY org_id, group_id, pool, kind`
 	);
 	// by pool: each one has its own replicas (runningKey)
 	const runningOrg = new Map<string, number>();
@@ -234,14 +234,14 @@ const pass = async (): Promise<void> => {
 	const runningCfd = new Map<string, number>();
 	running.rows.forEach((r) => {
 		const n = Number(r.n);
-		const orgKey = runningKey(String(r.pool), r.cfd === true, r.orgId);
-		const groupKey = runningKey(String(r.pool), r.cfd === true, r.groupId);
+		const orgKey = runningKey(String(r.pool), lineOf(r.kind), r.orgId);
+		const groupKey = runningKey(String(r.pool), lineOf(r.kind), r.groupId);
 		runningOrg.set(orgKey, (runningOrg.get(orgKey) ?? 0) + n);
 		runningGroup.set(groupKey, (runningGroup.get(groupKey) ?? 0) + n);
-		if (r.cfd === true) runningCfd.set(String(r.pool), (runningCfd.get(String(r.pool)) ?? 0) + n);
+		if (lineOf(r.kind) === "cfd") runningCfd.set(String(r.pool), (runningCfd.get(String(r.pool)) ?? 0) + n);
 	});
 	const jobs = waiting.rows.map(toWaiting);
-	const sizes = jobs.some((job) => job.pool !== "shared" || job.cfd)
+	const sizes = jobs.some((job) => job.pool !== "shared" || job.line === "cfd")
 		? await poolSizes()
 		: new Map<string, IPoolSize>();
 	for (const job of pickFemJobs(jobs, runningOrg, runningGroup, runningCfd, sizes)) {

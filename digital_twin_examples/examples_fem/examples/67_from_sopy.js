@@ -3,6 +3,7 @@ title: A model of sopy_fem
 category: Tools
 shows: "fem.FromSopy: the models of sopy_fem (the Python teaching code) read as they are"
 benchmark: "the results of sopy_fem itself (testdata/sopy/structural_TRUSS02): N = F·√2, ux = 0.19142·F/10"
+live: {F: load}
 simulator:
   F: {label: Horizontal load F, units: N, min: 1, max: 50, default: 10, step: 1}
 about: |
@@ -14,7 +15,8 @@ about: |
   on its examples. This one, its truss of two bars: the diagonal carries F·√2, the vertical −F, and the loaded node
   moves 0.19142 m for F = 10 (E = 20000, A = 0.01).
 ---*/
-function example(p, fem) {
+// tools is go.fem; in the View tab, without the functions that make or check a model (prelude_view.js)
+function example(p, tools) {
     const sopy = {
         ProblemType: "Structural_Mechanics", AnalysisType: "StaticAnalysis",
         Mesh: {
@@ -26,7 +28,7 @@ function example(p, fem) {
         Constraints: [{ Node: 1, Activation: [1, 1], Values: [0, 0] }, { Node: 3, Activation: [1, 1], Values: [0, 0] }],
         Loads: { Point_Loads: [{ Node: 2, Values: [p.F, 0] }] },
     };
-    const model = fem.FromSopy(sopy);
+    const model = tools.FromSopy(sopy);
     return {
         model: model,
         view: {},

@@ -111,7 +111,7 @@ export const duration = (seconds: number): string => {
 export const femJobStateText = (state: string): string => STATE_TEXT[state] ?? state;
 
 // what it calculates and where its results go
-const KIND_TEXT: Record<string, string> = { viewer: "model", solve: "solve", parametric: "parametric study", reduced: "reduced model", flood: "flood", wind: "wind over the terrain", cfd_wind: "wind around buildings" };
+const KIND_TEXT: Record<string, string> = { viewer: "model", solve: "solve", parametric: "parametric study", reduced: "reduced model", flood: "flood", wind: "wind over the terrain", cfd_wind: "wind around buildings", prepare: "preparation of a FEM model" };
 export const femJobKindText = (kind: string): string => KIND_TEXT[kind] ?? kind;
 export const femJobTitle = (job: FemJob): string =>
     `${KIND_TEXT[job.kind] ?? job.kind}${job.femModelName ? ` ${job.femModelName} (version ${job.femModelVersion})` : ""}${job.slide ? ` → ${job.slide}${job.fem ? ` / ${job.fem}` : ""}` : ""}`;

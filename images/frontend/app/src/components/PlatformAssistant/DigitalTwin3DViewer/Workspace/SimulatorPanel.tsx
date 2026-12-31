@@ -8,6 +8,7 @@ import { FC, ReactNode, useEffect, useRef, useState } from "react";
 import styled, { keyframes } from "styled-components";
 import { Check, MousePointerClick, Play, RefreshCw, RotateCcw, Square, User, Users } from "lucide-react";
 import { scrollbarStyle } from "../../../Tools/FormTools";
+import ActionButton from "./ActionButton";
 import { SelectField, SliderField, focusRing, panelColors as c } from "../AssistantPanel/controls";
 
 // A parameter of the simulator: a number (a slider), a list of texts (a drop-down) whose value is one of them, or a
@@ -21,6 +22,8 @@ export interface SimulationParameter {
     options?: string[];
     label?: string;
     units?: string;
+    // a button: the action of the pipeline that it launches, instead of sending the message
+    action?: string;
 }
 export type SimulatorValue = number | string;
 
@@ -277,6 +280,8 @@ const SimulatorPanel: FC<SimulatorPanelProps> = ({
 }) => {
     const names = Object.keys(format ?? {});
     const current = (name: string) => parameterValue(format[name], values?.[name]);
+    // what a button that launches an action sends: the values of the others
+    const sliders = () => Object.fromEntries(names.filter((name) => !isButtonParameter(format[name])).map((name) => [name, current(name)]));
     const all = () => Object.fromEntries(names.map((name) => [name, current(name)]));
 
     return (
@@ -298,6 +303,13 @@ const SimulatorPanel: FC<SimulatorPanelProps> = ({
                 {names.map((name) => {
                     const p = format[name];
                     const id = `simulator-panel-${name.replace(/[^A-Za-z0-9_-]/g, "_")}`;
+                    if (isButtonParameter(p) && p.action) {
+                        return (
+                            <ButtonRow key={name}>
+                                <ActionButton id={id} action={p.action} label={p.label ?? name} values={sliders()} />
+                            </ButtonRow>
+                        );
+                    }
                     if (isButtonParameter(p)) {
                         return (
                             <ButtonRow key={name}>

@@ -66,6 +66,35 @@ function SETS(o) {
 }
 function Go() { return { All: () => ({ fem: FEM, geo: GEO }), KvStore: () => STORE }; }`
 
+// the action that each button launches (build.py): "slide/button"
+var actions = map[string]string{
+	"site/simulate":       "simulate_flood",
+	"site/wind":           "local_wind",
+	"buildings/calculate": "wind_around_buildings",
+	"buildings/transient": "transient_wind_les",
+	"buildings/forecast":  "forecast_around_buildings",
+	"buildings/comfort":   "pedestrian_comfort",
+	"loads/load":          "load_warehouse",
+	"loads/play":          "play_pressures",
+	"geometry/draw":       "draw_cfd_geometry",
+	"geometry/mesh":       "draw_cfd_mesh",
+	"yard/load":           "load_yard",
+}
+
+// asAction gives the message of the Action node of the button that is 1 in a payload; without one, that of the sliders
+func asAction(payload map[string]any) map[string]any {
+	p := map[string]any{}
+	for k, v := range payload {
+		name := actions[fmt.Sprint(payload["$slide"])+"/"+k]
+		if name == "" {
+			p[k] = v
+		} else if v == 1 {
+			p["action"] = map[string]any{"name": name}
+		}
+	}
+	return p
+}
+
 type runtime struct{ vm *goja.Runtime }
 
 func (r runtime) load(path string) goja.Callable {
@@ -87,7 +116,7 @@ func (r runtime) load(path string) goja.Callable {
 // call gives the messages of the outputs of a node (one per output, nil where it sends none), through JSON as the
 // pipeline passes them on
 func (r runtime) call(name string, f goja.Callable, payload map[string]any) []map[string]any {
-	v, err := f(goja.Undefined(), r.vm.ToValue(map[string]any{"topic": "t", "payload": payload}))
+	v, err := f(goja.Undefined(), r.vm.ToValue(map[string]any{"topic": "t", "payload": asAction(payload)}))
 	if err != nil {
 		fail("%s: %v", name, err)
 	}
@@ -105,7 +134,7 @@ func (r runtime) call(name string, f goja.Callable, payload map[string]any) []ma
 // callOne is call for a node of one output, which must answer with the message itself: the pipeline refuses a list
 // ("processed data is not of type Message")
 func (r runtime) callOne(name string, f goja.Callable, payload map[string]any) []map[string]any {
-	v, err := f(goja.Undefined(), r.vm.ToValue(map[string]any{"topic": "t", "payload": payload}))
+	v, err := f(goja.Undefined(), r.vm.ToValue(map[string]any{"topic": "t", "payload": asAction(payload)}))
 	if err != nil {
 		fail("%s: %v", name, err)
 	}
@@ -204,8 +233,6 @@ func main() {
 	check(alarms["gust"] == 22.0 && alarms["rain24"] == 8.0, "the alarms: %v", alarms)
 	// the local wind, with its button: the forecast kept
 	localWind := r.load(filepath.Join(dir, "local_wind.js"))
-	check(r.call("local wind", localWind, map[string]any{"$slide": "site", "simulate": 1}) == nil, "another button")
-	check(r.call("local wind", localWind, map[string]any{"$slide": "buildings", "wind": 1}) == nil, "another slide")
 	out = r.call("local wind", localWind, map[string]any{"$slide": "site", "wind": 1})
 	fmt.Println("local wind: " + text(out, "site", "wind"))
 	wind := payloadOf(out, 1)
@@ -238,7 +265,6 @@ func main() {
 	check(json.Unmarshal([]byte(vm.Get("KV").ToObject(vm).Get("riverside_cfd_forecast").String()), &kept) == nil && len(kept) == 25,
 		"the forecast kept for the buildings: %v", vm.Get("KV").ToObject(vm).Get("riverside_cfd_forecast"))
 	scenarioWind := r.load(filepath.Join(dir, "wind_scenario.js"))
-	check(r.call("wind scenario", scenarioWind, map[string]any{"$slide": "site", "calculate": 1}) == nil, "a message of another slide")
 	check(r.call("wind scenario", scenarioWind, map[string]any{"$slide": "buildings", "speed": 15}) == nil, "the sliders are of the View tab")
 	windView := r.load(filepath.Join(dir, "wind_view.js"))
 	for slide, field := range map[string]string{"buildings": "cfd", "loads": "state", "yard": "state"} {
@@ -246,8 +272,8 @@ func main() {
 		fmt.Println("wind view: " + said)
 		check(strings.Contains(said, "15 m/s at 10 m from the NW (300°)"), "the wind of the sliders: %s", said)
 	}
-	check(r.callOne("wind view", windView, map[string]any{"$slide": "site"}) == nil && r.callOne("wind view", windView, map[string]any{"$slide": "loads", "play": 1}) == nil,
-		"another slide, or a button, in the View tab")
+	check(r.callOne("wind view", windView, map[string]any{"$slide": "site"}) == nil,
+		"another slide in the View tab")
 	out = r.call("wind scenario", scenarioWind, map[string]any{"$slide": "buildings", "speed": 15, "direction": 300, "calculate": 1})
 	fmt.Println("wind scenario: " + text(out, "buildings", "cfd"))
 	chosen, _ := payloadOf(out, 1)["cfd"].(map[string]any)
@@ -344,11 +370,8 @@ func main() {
 
 	// a flood scenario, and its report
 	scenario := r.load(filepath.Join(dir, "flood_scenario.js"))
-	check(r.call("scenario", scenario, map[string]any{"$slide": "warehouse", "simulate": 1}) == nil, "a message of another slide")
-	check(r.call("scenario", scenario, map[string]any{"$slide": "site", "peak": 400}) == nil, "the sliders are of the View tab")
 	floodView := r.load(filepath.Join(dir, "flood_view.js"))
 	fmt.Println("flood view: " + text(r.callOne("flood view", floodView, map[string]any{"$slide": "site", "peak": 400}), "site", "flood"))
-	check(r.callOne("flood view", floodView, map[string]any{"$slide": "site", "simulate": 1}) == nil, "a button in the View tab")
 	out = r.call("scenario", scenario, map[string]any{"$slide": "site", "peak": 600, "duration": 6, "rain": 40, "simulated": 8, "simulate": 1})
 	fmt.Println("scenario: " + text(out, "site", "flood"))
 	flood, _ := payloadOf(out, 1)["flood"].(map[string]any)
@@ -371,7 +394,6 @@ func main() {
 
 	// the warehouse under the wind of OpenFOAM: the box sent is a model of go.fem, and the report of its loads
 	loadScenario := r.load(filepath.Join(dir, "load_scenario.js"))
-	check(r.call("load scenario", loadScenario, map[string]any{"$slide": "buildings", "load": 1}) == nil, "a message of another slide")
 	check(r.call("load scenario", loadScenario, map[string]any{"$slide": "loads", "speed": 30}) == nil, "the sliders are of the View tab")
 	out = r.call("load scenario", loadScenario, map[string]any{"$slide": "loads", "speed": 30, "direction": 240, "gust": 1.4, "load": 1})
 	fmt.Println("load scenario: " + text(out, "loads", "state"))
@@ -423,8 +445,6 @@ func main() {
 	}
 	check(names["Tank A"] && names["Tank B"] && names["Canopy"] && len(meshes) == 7, "the objects of the yard: %v", names)
 	yardScenario := r.load(filepath.Join(dir, "yard_scenario.js"))
-	check(r.call("yard scenario", yardScenario, map[string]any{"$slide": "loads", "load": 1}) == nil, "a message of another slide")
-	check(r.call("yard scenario", yardScenario, map[string]any{"$slide": "yard", "speed": 30}) == nil, "the sliders are of the View tab")
 	out = r.call("yard scenario", yardScenario, map[string]any{"$slide": "yard", "speed": 30, "direction": 270, "gust": 1.5, "load": 1})
 	fmt.Println("yard scenario: " + text(out, "yard", "state"))
 	sent = payloadOf(out, 1)

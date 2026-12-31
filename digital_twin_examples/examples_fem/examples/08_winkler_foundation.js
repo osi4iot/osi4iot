@@ -3,6 +3,7 @@ title: Beam on elastic foundation (Winkler)
 category: Beams and frames
 shows: "springs on elements (Winkler foundation), springReactions, summary.springs"
 benchmark: "Hetényi: w = P·λ/(2k), M = P/(4λ), λ = (k/4EI)^¼"
+live: {P: load}
 simulator:
   P: {label: Load P, units: kN, min: 10, max: 500, default: 100, step: 10}
   logk: {label: "Ground stiffness log10(k)", units: N/m², min: 6, max: 9, default: 7.7, step: 0.1}

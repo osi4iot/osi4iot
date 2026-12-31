@@ -3,6 +3,7 @@ title: Columns past buckling (elastica)
 category: Stability and large displacements
 shows: "geometry nonlinear with arc length, the secondary branch at a bifurcation, imperfections from the buckling shapes, critical points"
 benchmark: "elastica: P/Pc = (2K(p)/π)², δ/L = p/K(p); imperfect: δ = a·(P/Pe)/(1 − P/Pe)"
+live: {ratio: all}
 simulator:
   ratio: {label: P/Pe, units: "-", min: 0.2, max: 2.5, default: 1.5, step: 0.05}
   how: {label: How it leaves the straight shape, options: [secondary branch, "imperfection L/500"]}

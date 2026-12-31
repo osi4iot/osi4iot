@@ -3,6 +3,7 @@ title: 3D building frame with slabs
 category: Beams and frames
 shows: "fem.Frame (FRAME3D columns and beams, SHELL3D slabs), gravity, loads per area on the slabs, wind on the levels, fem.Check"
 benchmark: "equilibrium: the reactions balance the weight, the live load and the wind"
+live: {live: load, wind: load}
 simulator:
   storeys: {label: Storeys, units: "-", min: 1, max: 3, default: 3, step: 1}
   lx: {label: Span along x, units: m, min: 4, max: 7, default: 6, step: 0.5}
@@ -22,9 +23,10 @@ about: |
 
   **Try:** `Shell_Mx'` on the slabs, `Bending_Moment_Z` on the frames, `Disp_X` for the sway under the wind.
 ---*/
-function example(p, fem) {
+// tools is go.fem; in the View tab, without the functions that make or check a model (prelude_view.js)
+function example(p, tools) {
     const ns = p.storeys, t = p.slab / 100;
-    const mesh = fem.Frame({ x: [p.lx], y: [p.ly], z: Array(ns).fill(3.2), slabs: { t: t, cell: 3 } });
+    const mesh = tools.Frame({ x: [p.lx], y: [p.ly], z: Array(ns).fill(3.2), slabs: { t: t, cell: 3 } });
     const loads = loose([{ gravity: [0, 0, -9.81] }, { elements: "slabs", qz: -p.live * 1e3 }]);
     for (let s = 1; s <= ns; s++) loads.push({ nodes: "level" + s, fx: (p.wind * 1e3) / 4 });
     const model = {
@@ -38,11 +40,11 @@ function example(p, fem) {
     };
     return {
         model: model,
-        view: {},
+        view: { diagrams: ["N", "My", "Mz"], fields: ["Axial_Force", "Bending_Moment_Y", "Bending_Moment_Z", "Shell_Mx'", "Shell_My'"] },
         report: (r) => {
             const area = p.lx * p.ly;
             const live = p.live * 1e3 * area * ns;
-            const check = fem.Check(model, { size: [p.lx, p.ly, ns * 3.2], bars: 4 * ns + 4 * ns });
+            const check = tools.Check(model, { size: [p.lx, p.ly, ns * 3.2], bars: 4 * ns + 4 * ns });
             return {
                 rows: [
                     { q: "Vertical reaction", v: r.summary.reactions.fz / 1000, unit: "kN", target: -r.summary.applied.fz / 1000, ref: "Σ loads (weight + live)", tol: 1e-6 },

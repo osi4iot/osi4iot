@@ -3,6 +3,7 @@ title: A cooling fin
 category: Heat and electricity
 shows: "thermal bars (BAR02) with lateral convection (perimeter P), a prescribed temperature, the heat through it"
 benchmark: "T(L) = T∞ + (Tb − T∞)/cosh(mL); Q = √(hPkA)·(Tb − T∞)·tanh(mL)"
+live: {Tb: ends}
 simulator:
   L: {label: Length L, units: cm, min: 2, max: 30, default: 10, step: 1}
   d: {label: Diameter d, units: mm, min: 2, max: 20, default: 5, step: 0.5}

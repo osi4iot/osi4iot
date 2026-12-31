@@ -3,6 +3,7 @@ title: Pratt truss bridge
 category: Trusses and bars
 shows: "fem.Truss (joints and bars), TRUSS2D, axial forces"
 benchmark: "method of sections: top chord at midspan −M/h, end diagonal −R/sin θ"
+live: {P: load}
 simulator:
   n: {label: Panels (even), units: "-", min: 4, max: 16, default: 8, step: 2}
   L: {label: Span L, units: m, min: 10, max: 60, default: 30, step: 1}

@@ -3,6 +3,7 @@ title: "Solids: tetrahedra, bricks, wedges and pyramids"
 category: Solids
 shows: "fem.Brick, the 3D continuum (TETRA4, TETRA10, HEXA8, WEDGE6, PYRA5), face loads on a boundary, locking in bending and the incompatible modes of the brick"
 benchmark: "Timoshenko beam: P·L³/(3EI) + P·L/(κ·G·A)"
+live: {F: load}
 simulator:
   type: {label: Element, options: [TETRA10, HEXA8, HEXA8 without incompatible modes, WEDGE6, PYRA5, TETRA4]}
   nx: {label: Cells along the length, units: "-", min: 4, max: 24, default: 10, step: 1}

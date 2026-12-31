@@ -107,6 +107,13 @@ export const SCHEMA_CHANGES: { version: number; name: string; sql: string }[] = 
 				ADD COLUMN results           varchar(10) NOT NULL DEFAULT 'kept';
 			CREATE INDEX idx_fem_job_fem_model ON platform.fem_job (fem_model_id, created_at DESC) WHERE fem_model_id IS NOT NULL;`,
 	},
+	{
+		version: 5,
+		name: "the FEM models meshed here: how, and the job that does it",
+		sql: `ALTER TABLE platform.fem_model_version ADD COLUMN IF NOT EXISTS meshing jsonb,
+			ADD COLUMN IF NOT EXISTS task varchar(10) NOT NULL DEFAULT 'source',
+			ADD COLUMN IF NOT EXISTS job_id varchar(64) NOT NULL DEFAULT ''`,
+	},
 ];
 
 export const FIRST_VERSION = 1;

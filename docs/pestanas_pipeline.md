@@ -85,8 +85,8 @@ no permitida lanza un error que nombra la función y la pestaña. El editor, ade
 
 | Función | En View |
 |---|---|
-| `fem.Points`, `ReducedCoefficients`, `ViewerCoordinates`, `Validate`, `Estimate`; `geo` sin guardar; `dsp`, `color`, `image`, `time` | ✓ |
-| `fem.Solve`, `ViewerUpdate`, `ToViewer`, `ParametricModel`, `ReducedModel`, `SectionStresses`, `Check`; `FromScene`, `FromSopy` y los generadores de malla | – (calculan o generan un modelo) |
+| `fem.Points`, `ReducedCoefficients`, `ViewerCoordinates`, `Validate`, `Estimate` y las mallas (`Beam`, `Frame`, `Truss`, `Rect`, `Brick`, `Box`); `geo` sin guardar; `dsp`, `color`, `image`, `time` | ✓ |
+| `fem.Solve`, `ViewerUpdate`, `ToViewer`, `ParametricModel`, `ReducedModel`, `SectionStresses`, `Check`; `FromScene`, `FromSopy` | – (calculan o leen un modelo) |
 | `fem.SdofDuhamel`, `SdofNewmark`, `Amplification`: fórmulas de un grado de libertad | ✓ |
 | `fem.SaveToSlide`, `geo.SaveToSlide`, `RemoveFromSlide` | – (escriben en S3) |
 | `geo.ReadFromSlide`, lecturas de `kvStore` | ✓ |
@@ -137,7 +137,7 @@ La comprobación de ciclos que ya hace admin_api (`pipeline_cycles_detection.ts`
 
 ## 6. Acciones: lo que se puede lanzar
 
-Hoy un cálculo se lanza con un botón del simulador, que envía un `sim2dtm` a todo el pipeline: no dice quién lo pulsó ni qué va a costar.
+Antes, un cálculo se lanzaba con un botón del simulador, que enviaba un `sim2dtm` a todo el pipeline: no decía quién lo pulsó ni qué iba a costar.
 
 El nodo **Action** (solo en Operate) es la entrada de un flujo que alguien puede lanzar:
 
@@ -169,6 +169,20 @@ en una lista del panel Pipeline y se conserva 90 días.
 
 **Diferencia con AI Tool:** AI Tool es una consulta que responde en segundos a un agente y no aparece en ningún botón. Action es una operación con
 nombre, permisos, confirmación y registro. **Approval** sigue igual: pide permiso a mitad de un flujo; *Confirm* lo pide antes de empezar.
+
+**Cómo quedó programado** (P3):
+
+- **Ajustes.** Nombre de hasta 48 caracteres (letras, cifras y `_`), único en el pipeline. *Estimated time* es un texto. *Who* es Viewer, Editor o Admin.
+- **Petición.** JSON `{name, values, slide, confirmed}` en `user.<login>.action.Group_g.Topic_t`, con la ventana en `Sim-Window`. Con `do: "status"`
+  responde qué es la acción, si quien pregunta puede lanzarla y si está en marcha. Un valor que no es un parámetro se ignora; uno fuera de sus límites se rechaza y se dice cuál.
+- **Mensaje que sale.** Los valores en `payload`, más `payload.action` (con `name`), `userName` y `$slide`, la diapositiva o el marco del botón. Un
+  Function con varias acciones las distingue por `payload.action.name`.
+- **Botones.** En el formato del simulador, `{type: "button", label, action}`; funciona sin *Start simulation*. En el panel de texto, una lista de botones
+  con sus valores. Un botón que el rol no puede pulsar sale desactivado y dice por qué.
+- **Registro.** Va a `iot_data.action_run` (TimescaleDB, 90 días), y no a una tabla de `platform`: son históricos que escribe pipelines. Se ve con
+  *History* en el nodo.
+- **La lista de funciones de View se comprueba también al llamarlas** (`function_library/view_tab.go`). `fem.Check` sale de la lista: con cargas, calcula.
+- **El agente** todavía no las lanza (P4), aunque *Confirm* ya tiene su opción.
 
 ### 6.1 Un simulador, varias personas a la vez
 
@@ -263,7 +277,7 @@ CREATE TABLE platform.pipeline_tab (
 
 Está en `ACCOUNT_PARENTS` y en `SCHEMA_CHANGES` (versión 4: el pipeline que hubiera pasa a ser una pestaña Operate *Main*). La función
 `platform.pipeline_data(digital_twin_id)` da el pipeline entero como un texto, vacío si no tiene nodos: es el `pipelineFileData` que ya leían pipelines, el
-frontend y el archivo del asset. Otra tabla, `pipeline_action_run`, guardará el registro de §6.
+frontend y el archivo del asset. El registro de §6 está en `iot_data.action_run`, con los demás históricos.
 
 Se guarda con **una sola petición**, y no con una ruta por pestaña como decía la primera versión de este diseño: mover un nodo de una pestaña a otra, o
 crear los dos extremos de un enlace, cambia dos pestañas a la vez, y lo que se comprueba (uids, enlaces, ciclos) es del pipeline entero.
@@ -275,7 +289,8 @@ crear los dos extremos de un enlace, cambia dos pestañas a la vez, y lo que se 
 | `DELETE` | Editor | el pipeline entero |
 | `POST _action` | Editor | `{action, reinitialize, tabs?}`: start, stop o restart |
 
-Comprobar sin guardar (`_check`) llega con el agente (P4), y lanzar una acción sin NATS (`_action/:name`), con las acciones (P3).
+Comprobar sin guardar (`_check`) llega con el agente (P4). Las acciones tienen su ruta: `GET /pipeline_action_run/:groupId/:digitalTwinId` da el registro y
+`POST …/:name` lanza una sin NATS.
 
 - **Dos Editores** pueden trabajar a la vez en pestañas distintas. Hoy, el último que guarda pisa al otro.
 - El mensaje a pipelines (`pipeline_action`) añade `tabs` en su contexto; sin ella son todas.
@@ -339,15 +354,19 @@ lanzar y con qué confirmación. En `docs/modelos_fem.md`: leer modelos y ejecuc
 |---|---|---|
 | `floating_wind_turbine` | *Motions* (la escena en vivo y los simuladores del tiempo y de las olas) | *Weather*, *Structure* (guarda el modelo), *Acquisition* (sensores virtuales, base de datos), *Fatigue and alarms*, *Assistant* |
 | `riverside_estate` | *Wind scenario*, *Flood scenario* (lo que dicen los sliders; los botones que calculan son de Operate) | *Forecast*, *Wind (CFD)*, *Flood*, *Warehouse and yard*, *Assistant* |
-| `fem_solvers` | *Hall (parametric)*, *Strip (reduced)* | *Solver benchmark*, *FEM Runner* (un flujo por acción desde P3) |
-| `examples_fem` | Los paramétricos, reducidos y precalculados (§11.1) | Los que calculan, en una pestaña por tema, *Server* y *Assistant* |
+| `fem_solvers` | *Hall (parametric)*, *Strip (reduced)* | *Solver benchmark*, *FEM Runner* (cada botón, una acción) |
+| `examples_fem` | Una pestaña por tema con los sliders que se mueven al momento (§11.1) | *Calculate: …*, una por tema, *Server* y *Assistant* |
+| `fem_lab` | – | *Calculate* (un *Calculate* y un *Save in 3D* por diapositiva), *Assistant* |
+| `class_potential_energy` | *Bars* (una fórmula) | *Cantilever* |
+| `class_thermomechanical_problems` | – | *Calculate* |
+| `class_dynamic_analysis` | *Lessons* (un grado de libertad, carga armónica, Newmark) | *Calculate* (las lecciones con `fem.Solve`), *Experiment* (el móvil) |
 
 Es también la prueba del diseño. En `fem_lab`, 8 de sus 9 Functions guardan el modelo en la diapositiva (`SaveToSlide`), así que va casi entero a
-Operate: lo correcto con estas reglas, y un buen candidato a usar modelos de la pestaña FEM Models. Los que usan `kvStore` para dibujar pasan a `tabStore`.
+Operate: lo correcto con estas reglas, y un buen candidato a usar modelos de la pestaña FEM Models.
 
 ### 11.1 `examples_fem`, reconstruido
 
-De sus 92 Functions, **91 llaman a `fem.Solve`**: hoy cada movimiento de un slider calcula. Sin `fem.Solve` en View, cada ejemplo toma uno de estos caminos:
+De sus 92 Functions, **91 llamaban a `fem.Solve`**: cada movimiento de un slider calculaba. Sin `fem.Solve` en View, cada ejemplo toma uno de estos caminos:
 
 | Camino | Cuándo | En la diapositiva |
 |---|---|---|
@@ -366,7 +385,24 @@ De sus 92 Functions, **91 llaman a `fem.Solve`**: hoy cada movimiento de un slid
   en puntos que no están en el estudio.
 - Los estudios se guardan en *Viewer data*. Límite: 100 MB más en total que hoy; si no caben, el ejemplo va a *Calculate*.
 
-También hay que revisar los demás gemelos que calculan al mover un slider: `fem_lab` y las clases (`class_*`).
+**Cómo quedó.** Cada ejemplo declara en su cabecera qué sliders se mueven al momento y cómo:
+
+| `live` | Qué se guarda en la diapositiva | Exacto |
+|---|---|---|
+| `load` | Un estado con esa carga sola; el slider es su factor (`superposition`) | Sí, en un modelo lineal |
+| `speed` | Igual, con el cuadrado del slider (cargas centrífugas) | Sí |
+| `ends` | Un estudio paramétrico con los dos extremos del slider | Solo si el resultado es lineal en él |
+| `all` | Un estudio paramétrico con todos sus valores (no lineales) | En esos valores |
+
+- 35 ejemplos tienen sliders al momento. Los demás sliders, y las listas, van con **Calculate**, que puede pulsar un Viewer: es corto y solo lo ve él. Si
+  otro slider no está en su valor inicial, la pestaña View no responde con un resultado que no sería el suyo: pide pulsar *Calculate*.
+- `build.py` compara la respuesta al momento con `fem.Solve` en valores que no están entre los guardados: el informe, con la tolerancia del ejemplo, y
+  cada campo del modelo 3D. Los que no pasaban (28 y 29, plasticidad) se quedaron en *Calculate*.
+- El informe también se obtiene de los estados guardados, no solo el modelo 3D. Los momentos máximos de una barra no se suman: se buscan en la curva sumada.
+- *Viewer data* pasa de 33 a 36 MB. Son 25 pestañas y 85 acciones.
+- Al hacerlo salió un error de `fem_go_lib`: una combinación o superposición perdía la carga centrífuga y daba cero. Corregido en v0.54.0.
+
+`fem_lab` y las clases calculan también con *Calculate*, y los botones de `fem_solvers`, `riverside_estate` y `floating_wind_turbine` lanzan acciones.
 
 ## 12. Entregas
 
@@ -374,7 +410,7 @@ También hay que revisar los demás gemelos que calculan al mover un slider: `fe
 |---|---|---|
 | **P1. Pestañas** (hecha) | Tabla, API, archivo v2, barra de pestañas, Link, despliegue por pestaña, `revision` | Desplegar una pestaña no pierde ningún mensaje de otra. Los pipelines de ejemplo antiguos se importan y funcionan igual. `utils/test_platform/run.sh` |
 | **P2. Clases y simulación por persona** (hecha) | Reglas de nodos y de funciones, `tabStore`, *Change class* y mover nodos; simuladores privados para cualquier rol (§6.1), *Only me / Everyone*; los ejemplos repartidos en pestañas, con los que calculan en Operate tal como están | Un nodo y cada función prohibidos se rechazan en las tres partes; la prueba común de §4.3. Dos Viewers en la misma diapositiva ven cada uno lo suyo; un Viewer no llega a una pestaña Operate, tampoco publicando a mano. Prueba con 50 personas |
-| **P3. Acciones** | Nodo Action, botones, topic `action`, registro; `examples_fem` reconstruido (§11.1) | Un Viewer no lanza una acción de Editor, tampoco publicando a mano. Cada ejemplo cumple su tolerancia por su camino nuevo |
+| **P3. Acciones** (hecha) | Nodo Action, botones, topic `action`, registro; `examples_fem` reconstruido (§11.1) | Un Viewer no lanza una acción de Editor, tampoco publicando a mano. Cada ejemplo cumple su tolerancia por su camino nuevo |
 | **P4. Agente** | Herramientas de leer, lanzar con tarjeta de confirmación y proponer pestañas | Con un Viewer, ninguna herramienta cambia nada. Un documento con órdenes escondidas no lanza ninguna acción |
 | **P5. Roles** | Roles del grupo, permisos por tag, pestaña y acción | Cada nivel, en las cuatro partes que lo hacen cumplir |
 

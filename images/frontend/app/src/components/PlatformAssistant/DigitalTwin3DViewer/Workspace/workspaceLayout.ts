@@ -165,8 +165,9 @@ export interface WorkspacePanel {
     // image: the topicRef of its frames, or "any", and how they are shown (video when not said)
     source?: string;
     display?: ImageDisplay;
-    // markdown: its text
+    // markdown: its text, and the buttons below it
     text?: string;
+    actions?: PanelAction[];
     // picture: the image (a file of the twin, folder viewerImages), how it fits the panel and, for an SVG, the
     // animations of its elements with the values of the NATS messages
     file?: string;
@@ -567,6 +568,8 @@ export interface SimulatorListParameter {
 export interface SimulatorButtonParameter {
     type: "button";
     label: string;
+    // the action of the pipeline (its Action node) that it launches, instead of sending the message
+    action?: string;
 }
 export type SimulatorParameter = SimulatorNumberParameter | SimulatorListParameter | SimulatorButtonParameter;
 const MAX_LIST_OPTIONS = 50;
@@ -583,6 +586,35 @@ const sanitizeListParameter = (v: Record<string, unknown>): SimulatorListParamet
     return { type: "list", label: v.label, units, options: [...(options as string[])], defaultValue };
 };
 
+// the name of an Action node of the pipeline
+const isActionName = (value: unknown): value is string => typeof value === "string" && /^[A-Za-z][A-Za-z0-9_]{0,47}$/.test(value);
+
+// A button of a Text panel: the action of the pipeline that it launches, with some values of its parameters
+export interface PanelAction {
+    action: string;
+    label: string;
+    values?: Record<string, string | number | boolean>;
+}
+export const MAX_PANEL_ACTIONS = 12;
+
+// the buttons of a Text panel, as admin_api checks them (validatePanelActions): those that are not valid are left out
+export const sanitizePanelActions = (raw: unknown): PanelAction[] => {
+    if (!Array.isArray(raw)) return [];
+    const out: PanelAction[] = [];
+    for (const item of raw.slice(0, MAX_PANEL_ACTIONS)) {
+        if (!item || typeof item !== "object") continue;
+        const { action, label, values } = item as Record<string, unknown>;
+        if (!isActionName(action) || typeof label !== "string" || label.trim() === "") continue;
+        const button: PanelAction = { action, label: label.trim().slice(0, 80) };
+        const entries = Object.entries(values && typeof values === "object" && !Array.isArray(values) ? values : {}).filter(
+            ([name, v]) => isActionName(name) && (typeof v === "boolean" || (typeof v === "number" && Number.isFinite(v)) || (typeof v === "string" && v.length <= 500)),
+        );
+        if (entries.length > 0) button.values = Object.fromEntries(entries.slice(0, 20)) as PanelAction["values"];
+        out.push(button);
+    }
+    return out;
+};
+
 // the format of a slide's simulator, as admin_api checks it (validateSimulatorFormat); undefined: not a format
 export const sanitizeSimulatorFormat = (raw: unknown): Record<string, SimulatorParameter> | undefined => {
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
@@ -594,7 +626,7 @@ export const sanitizeSimulatorFormat = (raw: unknown): Record<string, SimulatorP
         const v = value as Record<string, unknown>;
         if (v.type === "button") {
             if (typeof v.label !== "string") return undefined;
-            format[name] = { type: "button", label: v.label };
+            format[name] = { type: "button", label: v.label, ...(isActionName(v.action) ? { action: v.action } : {}) };
             continue;
         }
         if (v.type === "list") {
@@ -775,7 +807,11 @@ const sanitizePanels = (panels: unknown, hasModel: boolean, grid: PageGrid = gri
             panel.source = typeof p.source === "string" && SOURCE.test(p.source) ? p.source : ANY_IMAGE_SOURCE;
             if (p.display === "photo" || p.display === "video") panel.display = p.display;
         }
-        if (p.type === "markdown") panel.text = typeof p.text === "string" ? p.text.slice(0, MARKDOWN_MAX_LENGTH) : "";
+        if (p.type === "markdown") {
+            panel.text = typeof p.text === "string" ? p.text.slice(0, MARKDOWN_MAX_LENGTH) : "";
+            const actions = sanitizePanelActions(p.actions);
+            if (actions.length) panel.actions = actions;
+        }
         if (p.type === "picture") {
             if (typeof p.file === "string" && PICTURE_FILE.test(p.file)) panel.file = p.file;
             if (PICTURE_FITS.includes(p.fit as PictureFit)) panel.fit = p.fit as PictureFit;

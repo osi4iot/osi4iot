@@ -3,6 +3,7 @@ title: Space truss (tripod)
 category: Trusses and bars
 shows: "TRUSS3D, a space structure from joints and bars, reactions in 3D"
 benchmark: "the leg forces from the equilibrium of the apex (3 × 3 system)"
+live: {Fz: load, Fx: load}
 simulator:
   h: {label: Height h, units: m, min: 1, max: 8, default: 4, step: 0.25}
   r: {label: Radius of the feet, units: m, min: 0.5, max: 5, default: 2, step: 0.1}

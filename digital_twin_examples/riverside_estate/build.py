@@ -25,7 +25,7 @@ import yaml
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
-from pipeline_tabs import pipeline_file, tab  # noqa: E402
+from pipeline_tabs import button_actions, names_of, pipeline_file, tab, with_actions  # noqa: E402
 PIPELINES = os.path.normpath(os.path.join(HERE, "../../images/pipelines"))
 TITLE = "Riverside estate"
 SITE = "site"
@@ -185,6 +185,48 @@ def run_nodes():
         env.setdefault("CGO_LDFLAGS", "-L" + os.path.join(PIPELINES, "assets", "tokenizers_linux_amd64"))
     subprocess.run(["go", "run", ".", os.path.join(HERE, "nodes")], check=True, cwd=os.path.join(HERE, "runner"),
                    env=env, stdout=subprocess.DEVNULL)
+
+
+# the buttons of the simulators: the action that each one launches (its name, what it does and its settings)
+SITE_ACTIONS = {
+    "simulate": ("simulate_flood", "Simulate the flood. fem_runner simulates the flood of the ravine with the peak, the duration, the rain "
+                 "and the hours given, and leaves it on the map (geo sets flood and flood_max).",
+                 {"effects": ["costly", "changes"], "estimatedTime": "some minutes"}),
+}
+LOCAL_WIND_ACTIONS = {
+    "wind": ("local_wind", "Calculate the local wind. The wind of the last forecast over the terrain (geo set local_wind), and the "
+             "frame of the warehouse under its peak. The values of the sliders are not used.",
+             {"effects": ["costly", "changes"], "estimatedTime": "about a minute"}),
+}
+OPENFOAM = {"effects": ["costly", "changes"], "estimatedTime": "seconds if its directions are calculated; hours the first time"}
+WIND_ACTIONS = {
+    "calculate": ("wind_around_buildings", "Calculate a wind around the buildings. The mean wind at 10 m given, by OpenFOAM: the wind "
+                  "around the buildings on the map and the pressures on the warehouse and the yard.", OPENFOAM),
+    "transient": ("transient_wind_les", "Calculate a wind in time (LES). The direction given, in time, by OpenFOAM: the pressures "
+                  "along the time for the slide loads.", {"effects": ["costly", "changes"], "estimatedTime": "some hours"}),
+    "forecast": ("forecast_around_buildings", "Calculate the forecast around the buildings. The winds of the last forecast, by "
+                 "OpenFOAM. The values of the sliders are not used.", OPENFOAM),
+    "comfort": ("pedestrian_comfort", "Calculate the comfort of the pedestrians. With the winds of ERA5 of the last 10 years and the "
+                "directions of OpenFOAM. The values of the sliders are not used.", OPENFOAM),
+}
+GEOMETRY_ACTIONS = {
+    "draw": ("draw_cfd_geometry", "Draw the geometry of the wind calculation. The buildings, the relief and the domain of the "
+             "direction given, as OpenFOAM receives them.", {"effects": ["changes"], "estimatedTime": "up to two minutes"}),
+    "mesh": ("draw_cfd_mesh", "Draw the mesh of OpenFOAM. OpenFOAM makes the mesh of the direction given and it is drawn; nothing is "
+             "solved.", {"effects": ["costly", "changes"], "estimatedTime": "some minutes"}),
+}
+LOADS_ACTIONS = {
+    "load": ("load_warehouse", "Load the warehouse with the wind. Its forces and displacements under the pressures of OpenFOAM with the "
+             "wind and the gust factor given; it needs the wind around the buildings calculated.",
+             {"effects": ["costly", "changes"], "estimatedTime": "about a minute"}),
+    "play": ("play_pressures", "Play the pressures on the warehouse. Ten seconds of the transient calculation (LES) of the direction "
+             "given, which has to be done before.", {"effects": ["costly", "changes"], "estimatedTime": "about a minute"}),
+}
+YARD_ACTIONS = {
+    "load": ("load_yard", "Load the yard with the wind. The tanks and the canopy under the pressures of OpenFOAM with the wind and the "
+             "gust factor given; it needs the wind around the buildings calculated.",
+             {"effects": ["costly", "changes"], "estimatedTime": "about a minute"}),
+}
 
 
 SYSTEM_PROMPT = """# OSI, the assistant of the Riverside estate
@@ -368,13 +410,16 @@ def pipeline():
         tab(uid(), "Wind scenario", "View", view("Wind scenarios", "wind_view.js")),
         tab(uid(), "Flood scenario", "View", view("Flood scenario", "flood_view.js")),
         # the forecast and the local wind over the terrain, with the warehouse under it
-        tab(uid(), "Forecast", "Operate", [terrain, weather, simulators(280, 80, local_wind), local_wind, forecast_fn, wind,
+        tab(uid(), "Forecast", "Operate", [terrain, weather, *button_actions(node, SIMULATOR, local_wind, 280, 80, LOCAL_WIND_ACTIONS), local_wind, forecast_fn, wind,
                                            warehouse, gust_alarm, rain_alarm, pressure_alarm, publish_forecast]),
-        tab(uid(), "Wind (CFD)", "Operate", [buildings_terrain, simulators(280, 340, wind_scenario), wind_scenario, cfd,
+        tab(uid(), "Wind (CFD)", "Operate", [buildings_terrain,
+                                             *button_actions(node, WIND_SIMULATOR, wind_scenario, 280, 340, WIND_ACTIONS),
+                                             *button_actions(node, GEOMETRY_SIMULATOR, wind_scenario, 280, 580, GEOMETRY_ACTIONS), wind_scenario, cfd,
                                              cfd_report, door_alarm, publish_cfd]),
-        tab(uid(), "Flood", "Operate", [simulators(280, 440, scenario), scenario, flood, report, water_alarm, publish_flood]),
+        tab(uid(), "Flood", "Operate", [*button_actions(node, SIMULATOR, scenario, 280, 440, SITE_ACTIONS), scenario, flood, report, water_alarm, publish_flood]),
         tab(uid(), "Warehouse and yard", "Operate", [
-            simulators(280, 560, load_scenario, yard_scenario), load_scenario, fem_loads, loads_report, yard_scenario, fem_yard,
+            *button_actions(node, LOADS_SIMULATOR, load_scenario, 280, 560, LOADS_ACTIONS),
+            *button_actions(node, YARD_SIMULATOR, yard_scenario, 280, 680, YARD_ACTIONS), load_scenario, fem_loads, loads_report, yard_scenario, fem_yard,
             yard_report, publish_loads]),
         tab(uid(), "Assistant", "Operate", [listen_llm, agent, publish_llm]),
     ])
@@ -559,7 +604,7 @@ def buildings_slide():
         # OpenFOAM's log while it runs, the jobs waiting and Cancel for the Editors.
         {"id": f"{s}-logs", "type": "femRunnerLogs", "title": "FEM runner logs", "x": 0, "y": 8, "w": 8, "h": 4},
         {"id": f"{s}-sim", "type": "simulator", "x": 8, "y": 0, "w": 4, "h": 6, "title": "A wind to calculate",
-         "format": WIND_SIMULATOR},
+         "format": with_actions(WIND_SIMULATOR, **names_of(WIND_ACTIONS))},
         {"id": f"{s}-cfd", "type": "markdown", "title": "The wind at the door", "x": 8, "y": 6, "w": 4, "h": 3,
          "text": f"{{{{dtm2sim.{s}.cfd}}}}"},
         {"id": f"{s}-about", "type": "markdown", "title": "How it is calculated", "x": 8, "y": 9, "w": 4, "h": 3,
@@ -607,7 +652,7 @@ def geometry_slide():
     return {"id": s, "title": "The geometry of the calculation", "tag": "Geometry", "panels": [
         {"id": f"{s}-3d", "type": "model", "title": "What OpenFOAM receives", "x": 0, "y": 0, "w": 8, "h": 12},
         {"id": f"{s}-sim", "type": "simulator", "x": 8, "y": 0, "w": 4, "h": 4, "title": "Geometry and mesh",
-         "format": GEOMETRY_SIMULATOR},
+         "format": with_actions(GEOMETRY_SIMULATOR, **names_of(GEOMETRY_ACTIONS))},
         {"id": f"{s}-heights", "type": "markdown", "title": "What is drawn", "x": 8, "y": 4, "w": 4, "h": 4,
          "text": f"{{{{dtm2sim.{s}.mesh}}}}\n\n{{{{dtm2sim.{s}.state}}}}"},
         {"id": f"{s}-about", "type": "markdown", "title": "What it is", "x": 8, "y": 8, "w": 4, "h": 4,
@@ -619,7 +664,7 @@ def site_slide():
     s = SITE
     return {"id": s, "title": "The estate: forecast, wind and flood", "tag": "Site", "panels": [
         {"id": f"{s}-sim", "type": "simulator", "x": 0, "y": 0, "w": 3, "h": 7, "title": "Flood scenario",
-         "format": SIMULATOR},
+         "format": with_actions(SIMULATOR, **names_of({**SITE_ACTIONS, **LOCAL_WIND_ACTIONS}))},
         {"id": f"{s}-flood", "type": "markdown", "title": "The flood", "x": 0, "y": 7, "w": 3, "h": 5,
          "text": f"{{{{dtm2sim.{s}.flood}}}}"},
         {"id": f"{s}-map", "type": "map", "title": "The estate", "x": 3, "y": 0, "w": 6, "h": 12, "map": map_options()},
@@ -650,7 +695,7 @@ def loads_slide():
         {"id": f"{s}-3d", "type": "model", "title": "The warehouse as a box of shells", "x": 0, "y": 0, "w": 8,
          "h": 12, "modelFromPipeline": True},
         {"id": f"{s}-sim", "type": "simulator", "x": 8, "y": 0, "w": 4, "h": 6, "title": "A wind on the warehouse",
-         "format": LOADS_SIMULATOR},
+         "format": with_actions(LOADS_SIMULATOR, **names_of(LOADS_ACTIONS))},
         {"id": f"{s}-loads", "type": "markdown", "title": "The loads", "x": 8, "y": 6, "w": 4, "h": 3,
          "text": f"{{{{dtm2sim.{s}.state}}}}\n\n{{{{dtm2sim.{s}.loads}}}}"},
         {"id": f"{s}-about", "type": "markdown", "title": "How it is loaded", "x": 8, "y": 9, "w": 4, "h": 3,
@@ -690,7 +735,7 @@ def yard_slide():
         {"id": f"{s}-3d", "type": "model", "title": "The yard: its scene and its structure under the wind", "x": 0,
          "y": 0, "w": 8, "h": 12, "modelFromPipeline": True},
         {"id": f"{s}-sim", "type": "simulator", "x": 8, "y": 0, "w": 4, "h": 6, "title": "A wind on the yard",
-         "format": YARD_SIMULATOR},
+         "format": with_actions(YARD_SIMULATOR, **names_of(YARD_ACTIONS))},
         {"id": f"{s}-loads", "type": "markdown", "title": "The loads", "x": 8, "y": 6, "w": 4, "h": 3,
          "text": f"{{{{dtm2sim.{s}.state}}}}\n\n{{{{dtm2sim.{s}.loads}}}}"},
         {"id": f"{s}-about", "type": "markdown", "title": "How it is loaded", "x": 8, "y": 9, "w": 4, "h": 3,

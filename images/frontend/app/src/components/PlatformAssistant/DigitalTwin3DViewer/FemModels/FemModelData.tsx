@@ -6,8 +6,9 @@ import styled from "styled-components";
 import { Braces, ChevronDown, ChevronRight, CircleAlert, Crosshair, Plus, Trash2, TriangleAlert } from "lucide-react";
 import { focusRing, panelColors as c } from "../AssistantPanel/controls";
 import type { FemModelProblem, FemModelSummary, Measure } from "./femModelsApi";
-import { Json, inlineText, isScalar, itemSummary, numberText, scalarText, sectionsOf, unitOf } from "./modelData";
-import { AddField, Data, Names, addKinds, addTo, choicesOf, optionalOf, readValue, removeAt, setAt } from "./modelEdit";
+import { Json, inlineText, isScalar, itemSummary, numberText, scalarText, sectionsOf } from "./modelData";
+import { AddField, Data, Names, addKinds, addKindsOf, addTo, choicesOf, dofsOf, heldBy, holding, namesOf, optionalOf, readValue, removeAt, setAt, unitIn, valueAt } from "./modelEdit";
+import { Condition, ModelGroup, alsoWith, conditionsOf, groupsOf } from "./modelGroups";
 import type { ViewSelection } from "./modelView";
 import { Button, Form } from "./parts";
 
@@ -186,6 +187,18 @@ const Field = styled.div`
     }
 `;
 
+const Dofs = styled.div`
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 8px;
+
+    label {
+        display: inline-flex;
+        align-items: center;
+        gap: 3px;
+    }
+`;
+
 const Bar = styled.div<{ $depth: number }>`
     display: flex;
     flex-wrap: wrap;
@@ -259,12 +272,12 @@ const without = (data: Data, path: string): Data => {
 const PAGE = 50;
 
 // one that opens, and that highlights its part of the mesh
-const Item: FC<{ path: string; name: string; summary?: string; depth: number; children?: ReactNode }> = ({ path, name, summary, depth, children }) => {
+const Item: FC<{ path: string; name: string; summary?: string; depth: number; of?: string[]; children?: ReactNode }> = ({ path, name, summary, depth, of = [path], children }) => {
     const { selections, highlighted, onHighlight, wrong } = useContext(HighlightContext);
     const [open, setOpen] = useState(false);
     const selects = path in selections;
     const on = highlighted === path;
-    const faulty = [...wrong].some(([at, p]) => p.level === "error" && at.startsWith(path) && /^($|[.[])/.test(at.slice(path.length)));
+    const faulty = [...wrong].some(([at, p]) => p.level === "error" && of.some((from) => at.startsWith(from) && /^($|[.[])/.test(at.slice(from.length))));
     const click = () => {
         if (children) setOpen(!open || (selects && !on));
         if (selects) onHighlight(on ? null : path);
@@ -359,7 +372,7 @@ const Editor: FC<{ name: string; path: string; value: Json; onChange: (data: Dat
     const { data, names } = useContext(HighlightContext);
     const [text, setText] = useState<string | null>(null);
     const [error, setError] = useState("");
-    const unit = typeof value === "string" ? "" : unitOf(path);
+    const unit = typeof value === "string" ? "" : unitIn(data, path, names);
     const label = `${name || path} (${path})`;
     const set = (next: Json) => next !== value && onChange(setAt(data, path, next));
     if (typeof value === "boolean") return <input type="checkbox" aria-label={label} checked={value} onChange={(e) => set(e.target.checked)} />;
@@ -402,6 +415,28 @@ const Editor: FC<{ name: string; path: string; value: Json; onChange: (data: Dat
             {unit && <small>{unit}</small>}
             {error && <p role="alert">{error}</p>}
         </>
+    );
+};
+
+// What a support holds, each degree of freedom apart
+const Held: FC<{ path: string; held: string[]; onChange: (data: Data) => void }> = ({ path, held, onChange }) => {
+    const { data, dim } = useContext(HighlightContext);
+    return (
+        <Dofs>
+            {dofsOf(dim).map((d) => (
+                <label key={d}>
+                    <input
+                        type="checkbox"
+                        aria-label={`${d} (${path})`}
+                        checked={held.includes(d)}
+                        // (a support that holds nothing is deleted, not left empty)
+                        disabled={held.length === 1 && held[0] === d}
+                        onChange={(e) => onChange(setAt(data, path, holding(e.target.checked ? [...held, d] : held.filter((x) => x !== d), dim)))}
+                    />
+                    {d}
+                </label>
+            ))}
+        </Dofs>
     );
 };
 
@@ -454,15 +489,16 @@ const ItemBar: FC<{ path: string; name: string; value: Json; depth: number }> = 
 };
 
 const Value: FC<{ name: string; value: Json; path: string; depth: number }> = ({ name, value, path, depth }) => {
-    const { wrong, onChange } = useContext(HighlightContext);
+    const { data, names, dim, wrong, onChange } = useContext(HighlightContext);
     const problem = wrong.get(path);
     const line = inlineText(value);
+    const held = onChange && /^supports\[\d+\]\.fix$/.test(path) ? heldBy(value, dim) : null;
     if (onChange && value !== null && (isScalar(value) || (Array.isArray(value) && line !== null && value.every((v) => v !== null && isScalar(v))))) {
         return (
             <Row as="div" $depth={depth}>
                 <span>{name}</span>
                 <Field>
-                    <Editor name={name} path={path} value={value} onChange={onChange} />
+                    {held ? <Held path={path} held={held} onChange={onChange} /> : <Editor name={name} path={path} value={value} onChange={onChange} />}
                     {path !== "problem" && <Delete path={path} name={name} />}
                     {problem && <p>{problem.message}</p>}
                 </Field>
@@ -470,7 +506,7 @@ const Value: FC<{ name: string; value: Json; path: string; depth: number }> = ({
         );
     }
     if (line !== null && (isScalar(value) || !(value as Json[]).some((v) => typeof v === "object" && v !== null && !Array.isArray(v)))) {
-        const unit = typeof value === "string" ? "" : unitOf(path);
+        const unit = typeof value === "string" ? "" : unitIn(data, path, names);
         return (
             <Row $depth={depth}>
                 <span>{name}</span>
@@ -534,13 +570,16 @@ export const sizeText = (box: [number[], number[]] | undefined, dim = 3): string
 
 const countOfValue = (v: Json): number => (isScalar(v) ? 1 : Object.keys(v).length);
 
-// What is added to a section, with its form
-const Add: FC<{ section: string }> = ({ section }) => {
+// What is added to a section, or to a group, with its form
+const Add: FC<{ section?: string; group?: string }> = ({ section, group }) => {
     const { data, names, dim, onChange } = useContext(HighlightContext);
     const [kindTitle, setKindTitle] = useState<string | null>(null);
     const [values, setValues] = useState<Record<string, string>>({});
     const [error, setError] = useState("");
-    const kinds = useMemo(() => addKinds(data, names, dim).filter((k) => k.section === section), [data, names, dim, section]);
+    const kinds = useMemo(
+        () => (group === undefined ? addKinds(data, names, dim).filter((k) => k.section === section) : addKindsOf(data, names, dim, group)),
+        [data, names, dim, section, group],
+    );
     if (!onChange || kinds.length === 0) return null;
     const kind = kinds.find((k) => k.title === kindTitle);
     const valueOf = (field: AddField) => values[field.key] ?? field.first ?? field.options?.[0] ?? "";
@@ -562,7 +601,7 @@ const Add: FC<{ section: string }> = ({ section }) => {
     }
     return (
         <Form
-            aria-label={`Add: ${kind.title}`}
+            aria-label={group === undefined ? `Add: ${kind.title}` : `Add to ${group}: ${kind.title}`}
             onSubmit={(e) => {
                 e.preventDefault();
                 const made = kind.make(data, Object.fromEntries(kind.fields.map((f) => [f.key, valueOf(f).trim()])));
@@ -616,6 +655,79 @@ const Add: FC<{ section: string }> = ({ section }) => {
     );
 };
 
+const Note = styled.p<{ $depth: number }>`
+    margin: 0;
+    padding: 2px 10px 4px ${({ $depth }) => 28 + 14 * $depth}px;
+    font-size: 12px;
+    color: ${c.textMuted};
+    overflow-wrap: anywhere;
+`;
+
+// the material or the section of a group, which is changed there; the others that have it change too, and it says which
+const OfGroup: FC<{ of: Condition; kind: "material" | "section" }> = ({ of, kind }) => {
+    const { data } = useContext(HighlightContext);
+    const name = of[kind];
+    const path = `${kind}s.${name}`;
+    const value = name === undefined ? undefined : valueAt(data, path);
+    if (name === undefined || value === undefined) return null;
+    const others = alsoWith(data, kind, name, of.path);
+    return (
+        <>
+            <Value name={`${kind === "material" ? "Material" : "Section"} ${name}`} value={value} path={path} depth={2} />
+            {others.length > 0 && <Note $depth={2}>Also of {others.join(", ")}: what is changed in it changes them.</Note>}
+        </>
+    );
+};
+
+const GroupItem: FC<{ group: ModelGroup }> = ({ group: g }) => {
+    const { data, onChange } = useContext(HighlightContext);
+    const conditions = useMemo(() => conditionsOf(data, g.name), [data, g.name]);
+    const size = [
+        g.elements && `${g.elements} elements`,
+        g.faces && `${g.faces} faces`,
+        g.lines && `${g.lines} lines`,
+        !g.elements && !g.faces && !g.lines && g.nodes && `${g.nodes} nodes`,
+        measureText(g.measure),
+    ].filter(Boolean);
+    const given = [...new Set(conditions.map((x) => x.title))].join(", ");
+    return (
+        <Item path={g.path} name={g.name === "all" ? "The whole model" : g.name} depth={0} of={conditions.map((x) => x.path)} summary={[given || "without data", ...size].join(" · ")}>
+            {size.length > 0 && <Note $depth={0}>{size.join(" · ")}</Note>}
+            {conditions.length === 0 && <Note $depth={0}>Nothing is given to this group.</Note>}
+            {conditions.map((x) => (
+                <div key={x.path}>
+                    <Value name={x.title} value={x.value} path={x.path} depth={1} />
+                    <OfGroup of={x} kind="material" />
+                    <OfGroup of={x} kind="section" />
+                </div>
+            ))}
+            {onChange && <Add group={g.name} />}
+        </Item>
+    );
+};
+
+const WHOLE: ModelGroup = { name: "all", path: "", nodes: 0, elements: 0, lines: 0, faces: 0, measure: undefined };
+
+// The groups of the model, each with everything it is given
+const Groups: FC<{ summary: FemModelSummary }> = ({ summary }) => {
+    const { data } = useContext(HighlightContext);
+    const [shown, setShown] = useState(PAGE);
+    const groups = useMemo(() => [...(conditionsOf(data, "all").length > 0 ? [WHOLE] : []), ...groupsOf(summary)], [data, summary]);
+    if (groups.length === 0) return null;
+    return (
+        <Fold title="Groups" count={groups.length} open>
+            {groups.slice(0, shown).map((g) => (
+                <GroupItem key={g.name} group={g} />
+            ))}
+            {groups.length > shown && (
+                <More type="button" onClick={() => setShown(shown + 4 * PAGE)}>
+                    Show more ({groups.length - shown} left)
+                </More>
+            )}
+        </Fold>
+    );
+};
+
 interface FemModelDataProps extends Highlighting {
     data: Record<string, unknown>;
     summary: FemModelSummary;
@@ -627,7 +739,7 @@ interface FemModelDataProps extends Highlighting {
 const FemModelData: FC<FemModelDataProps> = ({ data, summary: s, problems, selections, highlighted, onHighlight, onChange }) => {
     const sections = useMemo(() => sectionsOf(data, onChange !== undefined), [data, onChange]);
     const highlighting = useMemo(() => {
-        const names = { sets: Object.keys(s.sets ?? {}), groups: Object.keys(s.groups ?? {}) };
+        const names = namesOf(s);
         const wrong = new Map([...problems].reverse().flatMap((p) => (p.path ? [[p.path, p] as const] : [])));
         return { selections, highlighted, onHighlight, data, names, dim: s.dim ?? 3, wrong, onChange };
     }, [selections, highlighted, onHighlight, data, s, problems, onChange]);
@@ -639,7 +751,6 @@ const FemModelData: FC<FemModelDataProps> = ({ data, summary: s, problems, selec
                 <span>{value}</span>
             </Row>
         );
-    const [sets, groups] = [Object.entries(s.sets ?? {}), Object.entries(s.groups ?? {})];
     const estimate = s.estimate;
     return (
         <HighlightContext.Provider value={highlighting}>
@@ -669,20 +780,7 @@ const FemModelData: FC<FemModelDataProps> = ({ data, summary: s, problems, selec
                 {estimate && row("Memory estimated", `${rounded(estimate.memoryMB)} MB`)}
                 {s.noEstimate && row("Memory estimated", s.noEstimate)}
             </Fold>
-            {groups.length > 0 && (
-                <Fold title="Groups of elements" count={groups.length}>
-                    {groups.map(([name, m]) => (
-                        <Item key={name} path={`elementSets.${name}`} name={name} depth={1} summary={[`${m.elements} elements`, measureText(m)].filter(Boolean).join(" · ")} />
-                    ))}
-                </Fold>
-            )}
-            {sets.length > 0 && (
-                <Fold title="Groups of nodes" count={sets.length}>
-                    {sets.map(([name, n]) => (
-                        <Item key={name} path={`sets.${name}`} name={name} depth={1} summary={`${n} nodes`} />
-                    ))}
-                </Fold>
-            )}
+            <Groups summary={s} />
             {sections.map((section) => (
                 <Fold
                     key={section.title}

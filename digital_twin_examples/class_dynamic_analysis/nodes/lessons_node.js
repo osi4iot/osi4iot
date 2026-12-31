@@ -934,22 +934,19 @@ const FRAMES = {
     "tIWmUygZJCR7GlyL": "experiment"
 };
 
-// The simulators of the frames (sim2dtm): each frame its lesson; the experiment's simulator keeps the parameters of
-// the bar (kvStore "dyn_bar") and answers with the model's frequencies and the last analysis.
+// The lessons of the buttons (Calculate, or Set the bar), launched by an Action: those that solve with go.fem, and the
+// experiment, which keeps its data. A View tab can do neither: the other lessons are in lessons_view.js.
+// Each frame its lesson; the experiment's keeps the parameters of the bar (kvStore "dyn_bar")
+// and answers with the model's frequencies and the last analysis.
 function compute(msg) {
     usePlatform();
     const p = msg.payload || {};
     const lesson = FRAMES[scopeFrame(p)];
     let out;
-    if (lesson === "sdof") out = lessonSdof(p);
-    else if (lesson === "free") out = lessonFree(p);
-    else if (lesson === "damped") out = lessonDamped(p);
-    else if (lesson === "harmonic") out = lessonHarmonic(p);
-    else if (lesson === "duhamel") out = lessonDuhamel(p);
+    if (lesson === "duhamel") out = lessonDuhamel(p);
     else if (lesson === "modes") out = lessonModes(p);
     else if (lesson === "rayleigh") out = lessonRayleigh(p);
     else if (lesson === "modal") out = lessonModal(p);
-    else if (lesson === "newmark") out = lessonNewmark(p);
     else if (lesson === "experiment") {
         kvStore.SetValue("dyn_bar", { L: num(p.L, BAR.L), M: num(p.M, BAR.M * 1000), Enom: num(p.Enom, 69), amplify: num(p.amplify, 1) });
         const bar = barParams();

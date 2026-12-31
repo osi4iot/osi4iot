@@ -3,6 +3,7 @@ title: Hinges and semi-rigid connections
 category: Beams and frames
 shows: "releases of frame ends: hinges and rotational springs ({rz: k}), the hinges result"
 benchmark: "end moment qL²/12 / (1 + 2EI/(kL))"
+live: {q: load}
 simulator:
   L: {label: Span L, units: m, min: 3, max: 12, default: 6, step: 0.5}
   q: {label: Load q, units: kN/m, min: 0, max: 50, default: 20, step: 1}

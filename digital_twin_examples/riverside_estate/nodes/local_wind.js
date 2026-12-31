@@ -1,5 +1,5 @@
 // ===== Riverside estate: the local wind, on demand =====
-// The simulator of the slide "site" sends here its values (sim2dtm). Its button "Calculate the local wind" sends the
+// The button "Calculate the local wind" of the slide "site" launches an Action node, and this one sends the
 // last forecast, which the node Forecast keeps in the twin's store, to the FEM Runner node of type wind (output 2), with
 // the warehouse as a probe: the wind adjusted to the terrain, whose end solves the frame of the slide "warehouse". The
 // texts go to dtm2sim (output 1). Nothing is calculated by itself when a forecast arrives.
@@ -8,8 +8,6 @@ const WAREHOUSE = { name: "warehouse", lon: -0.41725, lat: 39.43235 };
 const WIND_KEY = "riverside_wind_forecast";
 
 function process(msg) {
-    const p = msg.payload || {};
-    if (p.$slide !== SLIDE || p.wind !== 1) return null; // another slide, or not this button
     const out = {};
     const panel = {};
     out[SLIDE] = panel;

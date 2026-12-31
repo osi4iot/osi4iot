@@ -5,17 +5,17 @@ const COMPASS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
 const compass = (deg) => COMPASS[Math.round(((deg % 360) + 360) % 360 / 45) % 8];
 // of each slide: the field of its text, its usual speed (m/s), its buttons and what they do
 const SLIDES = {
-    buildings: { field: "cfd", speed: 12, buttons: ["calculate", "transient", "forecast", "comfort"],
+    buildings: { field: "cfd", speed: 12,
         next: "**Calculate this wind** calculates it, and **Calculate the forecast** the next hours (Editors)." },
-    loads: { field: "state", speed: 25, gust: 1.5, buttons: ["load", "play"],
+    loads: { field: "state", speed: 25, gust: 1.5,
         next: "**Load the warehouse** applies it, and **Play the pressures** after a transient calculation (Editors)." },
-    yard: { field: "state", speed: 25, gust: 1.5, buttons: ["load"], next: "**Load the yard** applies it (Editors)." },
+    yard: { field: "state", speed: 25, gust: 1.5, next: "**Load the yard** applies it (Editors)." },
 };
 
 function process(msg) {
     const p = msg.payload || {};
     const slide = SLIDES[p.$slide];
-    if (!slide || slide.buttons.some((button) => p[button] === 1)) return null; // another slide, or a button
+    if (!slide) return null; // another slide
     const speed = Number(p.speed === undefined ? slide.speed : p.speed);
     const direction = Number(p.direction === undefined ? 270 : p.direction);
     const gust = slide.gust ? ", gusts × " + Number(p.gust === undefined ? slide.gust : p.gust) : "";

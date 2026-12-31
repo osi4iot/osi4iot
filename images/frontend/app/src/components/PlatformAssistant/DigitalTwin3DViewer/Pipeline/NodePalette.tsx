@@ -31,6 +31,7 @@ import {
     Factory,
     TrendingDown,
     UserCheck,
+    Rocket,
     ServerCog,
     CloudSun,
     Grid3x3,
@@ -241,6 +242,7 @@ const NODE_DESCRIPTIONS: Record<string, string> = {
     OEE: "OEE per shift or day (availability × performance × quality) from machine states and pieces, with a calendar.",
     Degradation: "Trend of a health indicator and its remaining useful life (RUL) to a failure threshold, with its history.",
     Approval: "Holds a message until a group administrator approves or rejects it, from the viewer or from Telegram.",
+    Action: "Something that can be launched by its name, from a button of a slide or from the pipeline, with its parameters and who may do it. Only one runs at a time.",
     FemRunner:
         "Sends a long calculation to the FEM runner (a FEM model, a parametric study, a reduced model, a flood, the wind over the terrain or around buildings) and tells its progress and end.",
     Weather:
@@ -811,6 +813,16 @@ const nodeTypes = [
         numOutputs: 4,
         debug: "off",
         settings: SIGNAL_DEFAULT_SETTINGS.Approval,
+    },
+    {
+        type: "Action",
+        label: "Action",
+        bgColor: "#8a6d3b",
+        hoverColor: "#a3844f",
+        icon: <Rocket size="30px" color="#e7e3df" />,
+        numOutputs: 1,
+        debug: "off",
+        settings: SIGNAL_DEFAULT_SETTINGS.Action,
     },
     {
         type: "FemRunner",

@@ -9,8 +9,11 @@ import { MessageContent, renderExplicitMathBlocks } from "../ChatAssitant/MathMe
 import { copyText } from "../Pipeline/CopyCodeButton";
 import { scrollbarStyle } from "../../../Tools/FormTools";
 import { LiveTopic, LiveValueStore, fillPlaceholders, topicRefsOf, useLiveTick } from "./liveValues";
-import { MARKDOWN_MAX_LENGTH, WorkspacePanel } from "./workspaceLayout";
+import { MARKDOWN_MAX_LENGTH, type PanelAction, WorkspacePanel } from "./workspaceLayout";
 import { downloadBlob } from "./viewerConfig";
+import ActionButton from "./ActionButton";
+import PanelActionsEditor from "./PanelActionsEditor";
+import type { PipelineAction } from "../Pipeline/actionNode";
 import { FormulaDialog } from "./canvas/FormulaDialog";
 
 const font = `Roboto, "Helvetica Neue", Arial, sans-serif`;
@@ -32,6 +35,17 @@ const Empty = styled.p`
     font-size: 13px;
 `;
 
+const Buttons = styled.div`
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+
+    * + & {
+        margin-top: 12px;
+    }
+`;
+
 // the text with the values and drawn as HTML (markdown and LaTeX)
 export const renderMarkdownPanel = (text: string, store?: LiveValueStore): string =>
     renderExplicitMathBlocks(store ? fillPlaceholders(text, store.get) : text, { document: true, jsonTools: true });
@@ -47,7 +61,7 @@ export const jsonFileName = (name: string | undefined, index: number): string =>
 };
 
 // name: what the files downloaded from its ```json blocks are called
-export const MarkdownView: FC<{ text: string; store?: LiveValueStore; name?: string }> = ({ text, store, name }) => {
+export const MarkdownView: FC<{ text: string; store?: LiveValueStore; name?: string; actions?: PanelAction[] }> = ({ text, store, name, actions = [] }) => {
     const refs = useMemo(() => topicRefsOf([text]), [text]);
     const tick = useLiveTick(store, refs);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -77,7 +91,14 @@ export const MarkdownView: FC<{ text: string; store?: LiveValueStore; name?: str
     );
     return (
         <Scroll className="ws-no-drag">
-            {text.trim() ? <MessageContent onClick={onClick} dangerouslySetInnerHTML={html} /> : <Empty>No text yet: edit the layout and use the pencil of this panel.</Empty>}
+            {text.trim() ? <MessageContent onClick={onClick} dangerouslySetInnerHTML={html} /> : actions.length === 0 && <Empty>No text yet: edit the layout and use the pencil of this panel.</Empty>}
+            {actions.length > 0 && (
+                <Buttons>
+                    {actions.map((a, i) => (
+                        <ActionButton key={i} action={a.action} label={a.label} values={a.values} />
+                    ))}
+                </Buttons>
+            )}
         </Scroll>
     );
 };
@@ -317,14 +338,17 @@ export interface MarkdownEditorProps {
     store?: LiveValueStore;
     // the topics whose values can be named (dev2pdb with their sensors' fields, dtm2sim, dev2sim)
     topics: LiveTopic[];
+    // the actions of the pipeline, that its buttons can launch
+    pipelineActions?: PipelineAction[];
     onApply: (panel: WorkspacePanel) => void;
     onDiscard: () => void;
 }
 
-export const MarkdownEditor: FC<MarkdownEditorProps> = ({ panel, store, topics, onApply, onDiscard }) => {
+export const MarkdownEditor: FC<MarkdownEditorProps> = ({ panel, store, topics, pipelineActions = [], onApply, onDiscard }) => {
     const topicRefs = useMemo(() => topics.map((t) => t.ref), [topics]);
     const [text, setText] = useState(panel.text ?? "");
     const [title, setTitle] = useState(panel.title ?? "");
+    const [actions, setActions] = useState<PanelAction[]>(panel.actions ?? []);
     const [topic, setTopic] = useState(() => topicRefsOf([panel.text ?? ""])[0] ?? (topicRefs.includes("dtm2sim") ? "dtm2sim" : topicRefs[0] ?? ""));
     const sourceRef = useRef<HTMLTextAreaElement>(null);
     const titleId = useId();
@@ -383,6 +407,9 @@ export const MarkdownEditor: FC<MarkdownEditorProps> = ({ panel, store, topics, 
                     const next: WorkspacePanel = { ...panel, text };
                     if (title.trim()) next.title = title.trim().slice(0, 80);
                     else delete next.title;
+                    const buttons = actions.map((a) => ({ ...a, label: a.label.trim() || a.action }));
+                    if (buttons.length > 0) next.actions = buttons;
+                    else delete next.actions;
                     onApply(next);
                 }}
             >
@@ -453,6 +480,7 @@ export const MarkdownEditor: FC<MarkdownEditorProps> = ({ panel, store, topics, 
                         </Fields>
                     </Column>
                 </Body>
+                <PanelActionsEditor value={actions} actions={pipelineActions} onChange={setActions} />
                 <Help>
                     <code># Title</code> · <code>**bold**</code> · <code>_italic_</code> · <code>- list</code> · <code>| table |</code> ·{" "}
                     <code>[link](https://…)</code> · <code>![image](https://…)</code> · <code>&gt; quote</code> · <code>---</code> · LaTeX{" "}

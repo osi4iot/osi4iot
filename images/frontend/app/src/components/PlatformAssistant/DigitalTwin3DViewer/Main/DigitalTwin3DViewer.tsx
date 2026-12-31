@@ -32,7 +32,7 @@ import Model, { type IFemSimulationObject } from "./Model";
 import SetGltfObjects from "../Objects/SetGlftOjbects";
 import { type FemLook, withFemLooks } from "../Objects/femLook";
 import { availableResult, barSizeOf, diagramNames, diagramScaleOf, diagramShown, femSpinOf, type FemSizes, hasBars, hasDiagrams, hasLocalAxes, hasReactions, hasSymbols, listedResults, resultNamesOf, modelAxesOf, resolveShown } from "../Objects/femDisplay";
-import { applyFemModelUpdate, fitsModel, sameMeshes, shownFemModel } from "../Objects/femUpdate";
+import { applyFemModelUpdate, SAVED_MODEL, fitsModel, sameMeshes, shownFemModel } from "../Objects/femUpdate";
 import { type FemScopeOptions, switchFemScope } from "../Utils/femScopeOptions";
 import SimulationLegend from "../Utils/SimulationLegend";
 import ChatAssistant, { LlmMessage } from "../ChatAssitant/ChatAssistant";
@@ -126,6 +126,10 @@ import {
     SensorState,
 } from "../ViewerTools/ViewerUtils";
 import Flow from "../Pipeline/Flow";
+import ActionRunsDialog, { loadActionRuns } from "../Pipeline/ActionRunsDialog";
+import { pipelineActions as actionsOfPipeline } from "../Pipeline/actionNode";
+import { ActionContext, type ActionContextValue } from "../Workspace/ActionButton";
+import { ACTION_TOPIC_REF, type ActionClient, createActionClient } from "../Workspace/actionRequests";
 import PipelineTabBar, { TAB_BAR_HEIGHT, TabAction } from "../Pipeline/PipelineTabBar";
 import { usePipelineTabs } from "../Pipeline/usePipelineTabs";
 import { addTab, discardChanges, changeToView, duplicateTab, editTab, freeTabName, moveTab, newTab, removeTab, tabNameProblem, viewProblems } from "../Pipeline/editorTabs";
@@ -738,16 +742,23 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
     femScopeRef.current = femScope;
     const femBaseRef = useRef(femBase);
     femBaseRef.current = femBase;
-    const onFemModelUpdate = useCallback((update: any) => {
+    // true: the model shown is going to be another
+    const onFemModelUpdate = useCallback((update: any): boolean => {
         const scope = femScopeRef.current;
-        // only a model like the one shown (the same meshes): not that of another simulator, nor of the model left
-        if (!scope || !sameMeshes(femBaseRef.current, update)) return;
-        femUpdates.current.set(scope, update);
-        if (femUpdateTimer.current !== undefined) return;
+        if (scope && update === SAVED_MODEL) {
+            // back to the model saved in the slide, which the values of this message move
+            if (!femUpdates.current.delete(scope)) return false;
+        } else {
+            // only a model like the one shown (the same meshes): not that of another simulator, nor of the model left
+            if (!scope || !sameMeshes(femBaseRef.current, update)) return false;
+            femUpdates.current.set(scope, update);
+        }
+        if (femUpdateTimer.current !== undefined) return true;
         femUpdateTimer.current = window.setTimeout(() => {
             femUpdateTimer.current = undefined;
             setFemUpdate(femUpdates.current.get(femScopeRef.current ?? "") ?? null);
         }, FEM_UPDATE_MS);
+        return true;
     }, []);
     useEffect(() => () => window.clearTimeout(femUpdateTimer.current), []);
     // another model: the last update of its scope
@@ -1291,7 +1302,9 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                         opts.digitalTwinSimulatorState !== programmaticSimulatorValues.current &&
                         current !== simulatorValuesKey(state.initialDigitalTwinSimulatorState) &&
                         current !== simulatorValuesKey(lastNatsMessageSent) &&
-                        !(chatVisible || state.activeViewer !== "3D")
+                        !(chatVisible || state.activeViewer !== "3D") &&
+                        // (its values may be for the button of an action, which sends them itself)
+                        !Object.values(digitalTwinGltfData.digitalTwinSimulationFormat ?? {}).some((p: any) => p?.type === "button" && p.action)
                     ) {
                         toast.warning(
                             "To send these values to the digital twin, start the simulation in the Simulator panel.",
@@ -1791,6 +1804,32 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
         h.set("Json-Structure", "object");
         natsClient?.publish(digitalTwinModelNatsTopic?.natsSubject ?? "", sc.encode(message), { headers: h });
     };
+    // The buttons that launch the actions of the pipeline. Their results are seen by who launches them, or by everybody as
+    // the simulator says
+    const twinPipelineFile = digitalTwinSelected?.pipelineFileData;
+    const twinActions = useMemo(() => actionsOfPipeline(twinPipelineFile), [twinPipelineFile]);
+    const [showActionRuns, setShowActionRuns] = useState(false);
+    const actionSubject = digitalTwinGltfData?.natsSubjectsData?.find((subject) => subject.topicRef === ACTION_TOPIC_REF)?.natsSubject ?? "";
+    const [actionClient, setActionClient] = useState<ActionClient | null>(null);
+    useEffect(() => {
+        if (!natsClient || !promptUserName || !actionSubject) return;
+        const client = createActionClient(natsClient, promptUserName, actionSubject);
+        setActionClient(client);
+        return () => {
+            client.close();
+            setActionClient(null);
+        };
+    }, [natsClient, promptUserName, actionSubject]);
+    useEffect(() => () => ownSimulation.stop(), [dtUid]);
+    const actionContextOf = (panel: WorkspacePanel): ActionContextValue => ({
+        client: actionClient,
+        slide: panelScope(currentSlide.id, panel),
+        prepare: () => {
+            if (isShared) return undefined;
+            ownSimulation.act();
+            return ownSimulation.window;
+        },
+    });
     const { press: pressSimulatorButton } = useSimulatorValues({
         scope: simulatorScope,
         format: simulatorFormat,
@@ -3793,8 +3832,10 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                                     format={digitalTwinGltfData.digitalTwinSimulationFormat ?? {}}
                                     onSave={saveEditedSimulatorFormat}
                                     onCancel={() => setSimulatorEditing(false)}
+                                    actions={twinActions.map((a) => a.name)}
                                 />
                             ) : (
+                            <ActionContext.Provider value={actionContextOf(panel)}>
                             <SimulatorPanel
                                 format={digitalTwinGltfData.digitalTwinSimulationFormat ?? {}}
                                 values={opts.digitalTwinSimulatorState}
@@ -3808,6 +3849,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                                 blocked={canSimulate ? undefined : "Only the editors of the group can move this simulator: no View tab of the pipeline listens to it."}
                                 canEdit={canSaveLayout}
                             />
+                            </ActionContext.Provider>
                             )
                         ) : panel.type === "systemMetrics" ? (
                             systemMonitoring && digitalTwinSelected ? (
@@ -3930,7 +3972,9 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                                 speed={panel.playbackSpeed}
                             />
                         ) : panel.type === "markdown" ? (
-                            <MarkdownView text={panel.text ?? ""} store={storesOfPanel(panel).live} name={currentSlide.title} />
+                            <ActionContext.Provider value={actionContextOf(panel)}>
+                                <MarkdownView text={panel.text ?? ""} store={storesOfPanel(panel).live} name={currentSlide.title} actions={panel.actions} />
+                            </ActionContext.Provider>
                         ) : panel.type === "map" ? (
                             <MapView
                                 options={panel.map ?? defaultMap()}
@@ -3993,7 +4037,14 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                         onAdd={(tabClass) => setPipeline((p) => addTab(p, newTab(freeTabName(p.tabs, tabClass), tabClass)))}
                         onRename={handleRenamePipelineTab}
                         onAction={handlePipelineTab}
+                        onActionRuns={() => setShowActionRuns(true)}
                     />
+                    {showActionRuns && digitalTwinSelected && (
+                        <ActionRunsDialog
+                            load={() => loadActionRuns(digitalTwinSelected.groupId, digitalTwinSelected.id, layoutAuth)}
+                            onClose={() => setShowActionRuns(false)}
+                        />
+                    )}
                     {tabToView && (
                         <ViewTabDialog
                             pipeline={pipeline}
@@ -4374,6 +4425,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                         panel={editingPanel}
                         store={slideLiveStore}
                         topics={liveTopics}
+                        pipelineActions={twinActions}
                         onApply={applyPanel}
                         onDiscard={() => setEditingPanelId(null)}
                     />

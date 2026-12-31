@@ -4,6 +4,7 @@ import { axiosAuth } from "../../../../tools/tools";
 import { getAxiosInstance } from "../../../../tools/axiosIntance";
 import { DOMAIN_NAME, PROTOCOL } from "../Utils/constants";
 import type { ApiAuth } from "../Workspace/viewerLayoutApi";
+import { meshingKind, type Meshing } from "./modelMesh";
 import type { ModelView } from "./modelView";
 
 // (draft: one that was changed and not checked yet)
@@ -34,11 +35,15 @@ export interface FemModelSummary {
     measure?: Measure;
     sets?: Record<string, number>;
     groups?: Record<string, Measure>;
+    // the groups of the model, as those of GiD; sets and groups above are its sets of nodes and of elements
+    modelGroups?: Record<string, Measure & { nodes: number; lines?: number; faces?: number }>;
     quality?: { min: number; mean: number; poor: number; worst: number[] };
     cases?: string[];
     equations?: number;
     estimate?: { equations: number; solver: string; memoryMB: number; limitMB?: number };
     noEstimate?: string;
+    // what came of the data of the model in a new mesh: the groups that it has not and those that are new
+    kept?: { missing?: { name: string; paths: string[]; byNumber?: boolean }[]; added?: string[] };
 }
 
 export interface FemModelVersion {
@@ -57,6 +62,12 @@ export interface FemModelVersion {
     note: string;
     // of a draft (version 0): it changes with each change
     revision: string;
+    // of a geometry: how it is meshed
+    meshing?: Meshing | null;
+    // what is done to prepare it: mesh or file, its mesh is made again
+    task?: "source" | "mesh" | "file" | "data";
+    // the job of fem_runner that does it (null: the service pipelines)
+    job?: { state: string; startedAt: string | null } | null;
 }
 
 // the last calculation of a model
@@ -167,6 +178,34 @@ export const discardFemModelDraft = (groupId: Id, id: string, revision: string, 
 export const saveFemModelVersion = (groupId: Id, id: string, revision: string, note: string, auth: ApiAuth) =>
     request<FemModel>(auth, "post", `fem_model_version/${groupId}/${id}`, { revision, note });
 
+// Meshes again the geometry of a model, for its draft, whose revision is given ("": there is none)
+export const meshFemModel = (groupId: Id, id: string, meshing: Meshing, revision: string, auth: ApiAuth) =>
+    request<FemModel>(auth, "post", `fem_model_mesh/${groupId}/${id}`, { meshing, revision });
+
+const upload = (path: string, file: File, sourceName: string, auth: ApiAuth, onProgress?: (share: number) => void): Promise<FemModel> => {
+    const form = new FormData();
+    form.append("file", file, sourceName);
+    return request<FemModel>(auth, "post", path, form, {
+        headers: { Authorization: `Bearer ${auth.accessToken}`, "Content-Type": "multipart/form-data" },
+        timeout: 0,
+        onUploadProgress: (e: { loaded: number; total?: number }) => onProgress?.(e.total ? e.loaded / e.total : 0),
+    });
+};
+
+// Another file of a model, for its draft: keep, whose data it has, those of the model now (platform) or those of the file
+export const replaceFemModelFile = (
+    groupId: Id,
+    id: string,
+    file: File,
+    keep: "platform" | "file",
+    revision: string,
+    auth: ApiAuth,
+    onProgress?: (share: number) => void,
+): Promise<FemModel> => {
+    const name = fileNameOf(file.name);
+    return upload(`fem_model_file/${groupId}/${id}?revision=${revision}&keep=${keep}&name=${encodeURIComponent(name)}`, file, name, auth, onProgress);
+};
+
 export const listFemModelRuns = (groupId: Id, id: string, auth: ApiAuth) => request<FemModelRun[]>(auth, "get", `fem_model_runs/${groupId}/${id}`);
 export const runFemModel = (groupId: Id, id: string, run: { version: number; slide: string; fem?: string; maxSeconds?: number }, auth: ApiAuth) =>
     request<unknown>(auth, "post", `fem_model_run/${groupId}/${id}`, run);
@@ -192,13 +231,7 @@ export const createFemModel = async (
     const sourceName = fileNameOf(file.name);
     const model = await request<FemModel>(auth, "post", `fem_model/${groupId}/${digitalTwinId}`, { ...names, sourceName });
     try {
-        const form = new FormData();
-        form.append("file", file, sourceName);
-        return await request<FemModel>(auth, "post", `fem_model_source/${groupId}/${model.id}`, form, {
-            headers: { Authorization: `Bearer ${auth.accessToken}`, "Content-Type": "multipart/form-data" },
-            timeout: 0,
-            onUploadProgress: (e: { loaded: number; total?: number }) => onProgress?.(e.total ? e.loaded / e.total : 0),
-        });
+        return await upload(`fem_model_source/${groupId}/${model.id}`, file, sourceName, auth, onProgress);
     } catch (error) {
         await deleteFemModel(groupId, model.id, auth).catch(() => undefined);
         throw error;
@@ -228,23 +261,25 @@ export const modelNameOf = (fileName: string, taken: string[]): string => {
     return name;
 };
 
+// the files that a model may come from, for the browser to offer
+export const SOURCE_FILES = ".json,.zip,.dat,.xml,.step,.stp,.brep,.xao,.glb";
 export const MODEL_NAME = /^[A-Za-z0-9_-]{1,40}$/;
 export const MAX_SOURCE_BYTES = 256 * 1024 * 1024;
 
 const TREE = "-tree.xml";
 
-// The file to upload of those chosen: a .json, a .zip, or the two that the problemtype of GiD writes (<project>.dat and
+// The file to upload of those chosen: a .json, a .zip, a scene (.glb), a CAD file, or the two that the problemtype of GiD writes (<project>.dat and
 // <project>-tree.xml), which go in a .zip. The text is what is wrong.
 export const sourceOf = async (files: File[]): Promise<File | string> => {
     const tooLarge = "The file is too large: at most 256 MB";
-    if (files.length === 1 && /\.(json|zip)$/i.test(files[0].name)) return files[0].size > MAX_SOURCE_BYTES ? tooLarge : files[0];
+    if (files.length === 1 && (/\.(json|zip)$/i.test(files[0].name) || meshingKind(files[0].name))) return files[0].size > MAX_SOURCE_BYTES ? tooLarge : files[0];
     const tree = files.find((f) => f.name.endsWith(TREE));
     const project = tree?.name.slice(0, -TREE.length);
     const mesh = files.find((f) => f.name === `${project}.dat`);
     if (!tree || !mesh) {
         return files.some((f) => f.name.endsWith(".dat") || f.name.endsWith(TREE))
             ? "Choose the two files of the GiD project together: <project>.dat and <project>-tree.xml"
-            : "Choose a .json with a FEM model, or the files <project>.dat and <project>-tree.xml of a GiD project";
+            : "Choose a .json with a FEM model, the files <project>.dat and <project>-tree.xml of a GiD project, a CAD file (.step, .brep, .xao) or a scene (.glb)";
     }
     const [a, b] = await Promise.all([mesh, tree].map(async (f) => new Uint8Array(await f.arrayBuffer())));
     const packed = await new Promise<Uint8Array>((resolve, reject) =>

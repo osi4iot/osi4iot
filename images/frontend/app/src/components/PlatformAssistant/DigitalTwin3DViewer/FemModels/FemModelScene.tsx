@@ -66,7 +66,8 @@ interface SceneProps {
     highlight: Highlight | null;
     options: SceneOptions;
     fitRequest: number;
-    onPick: (element: number | null) => void;
+    // the element, and its triangle in the drawing if it is not a bar
+    onPick: (element: number | null, triangle?: number) => void;
 }
 
 const Hint = styled.div`
@@ -124,7 +125,7 @@ const Mesh: FC<Omit<SceneProps, "fitRequest">> = ({ drawing: d, coloured, highli
     return (
         <group>
             {d.triangles.length > 0 && (
-                <mesh geometry={faces} onClick={(e) => e.delta < 4 && onPick(d.triangleElements[e.faceIndex ?? 0])}>
+                <mesh geometry={faces} onClick={(e) => e.delta < 4 && onPick(d.triangleElements[e.faceIndex ?? 0], e.faceIndex ?? 0)}>
                     <meshStandardMaterial
                         key={String(faded)}
                         vertexColors

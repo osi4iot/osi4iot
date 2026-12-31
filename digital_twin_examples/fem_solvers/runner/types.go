@@ -115,7 +115,7 @@ func types(r runtime, dir string) map[string]slideModel {
 		for k, v := range values {
 			p[k] = v
 		}
-		return map[string]any{"topic": "sim2dtm", "payload": p}
+		return map[string]any{"topic": "sim2dtm", "payload": asAction(p)}
 	}
 	check := func(ok bool, format string, a ...any) {
 		if !ok {
@@ -220,8 +220,6 @@ func types(r runtime, dir string) map[string]slideModel {
 	q, _ := payload["femResultsModalValues"].(map[string]any)
 	check(len(q) > 0 && ms < 1000, "strip, coefficients: %v", payload)
 	fmt.Printf("strip: the coefficients in %.0f ms: %v; %s\n", ms, q, strings.ReplaceAll(fmt.Sprint(panel["rom"]), "\n", " "))
-	msgs, _ = r.call(stripView, sim("strip", map[string]any{"k": 2, "T": 0, "live": 1}))
-	check(len(msgs) == 0 || msgs[0] == nil, "strip: a button in the View tab: %v", msgs)
 	msgs, _ = r.call(strip, sim("strip", map[string]any{"k": 2, "T": 0, "live": 1}))
 	payload, _ = msgs[0]["payload"].(map[string]any)
 	check(payload["femModelUpdate"] != nil, "strip, back to live: %v", payload)

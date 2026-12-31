@@ -17,6 +17,8 @@ export type OwnMessageListener = (natsSubject: string, text: string) => void;
 
 export const createOwnSimulation = (window = newUid()) => {
     let running = false;
+    // it launched an action of the pipeline: its answers are shown too, without a simulation
+    let acting = false;
     let seq = 0;
     const sent = new Set<OwnMessageListener>();
     const ended = new Set<() => void>();
@@ -29,13 +31,18 @@ export const createOwnSimulation = (window = newUid()) => {
     return {
         window,
         isRunning: () => running,
+        isListening: () => running || acting,
+        act: () => {
+            acting = true;
+        },
         start: () => {
             running = true;
         },
         // the page goes back to what everybody sees
         stop: () => {
-            if (!running) return;
+            if (!running && !acting) return;
             running = false;
+            acting = false;
             ended.forEach((listener) => listener());
         },
         // nobody else receives it, so those who listen to sim2dtm in this page are told here
@@ -74,7 +81,7 @@ export const createSimulationFilter = (simulation: OwnSimulation = ownSimulation
             const ofSimulation = topicRef === "sim2dtm" || (isRecord(payload) && payload.eventTriggerTopicType === "sim2dtm");
             return ofSimulation && simulation.isRunning() ? "common" : "show";
         }
-        if (!simulation.isRunning() || msgHeaders?.get(WINDOW_HEADER) !== simulation.window) return "drop";
+        if (!simulation.isListening() || msgHeaders?.get(WINDOW_HEADER) !== simulation.window) return "drop";
         const seq = Number(msgHeaders.get(SEQ_HEADER));
         if (!isRecord(payload) || !(seq > 0)) return "show";
         const key = JSON.stringify([payload[SLIDE_FIELD] ?? "", Object.keys(payload).sort()]);

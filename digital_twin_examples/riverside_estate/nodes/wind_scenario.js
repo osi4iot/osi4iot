@@ -1,6 +1,6 @@
 // ===== Riverside estate: a wind around the buildings, on demand =====
-// The simulator of the slide "buildings" sends here its values (sim2dtm): a wind at 10 m (speed and where it comes
-// from) and some buttons. "Calculate this wind" sends that wind to the FEM Runner node of type cfd_wind (output 2);
+// The buttons of the slide "buildings" launch Action nodes with the values of its simulator, a wind at 10 m (speed and
+// where it comes from). "Calculate this wind" sends that wind to the FEM Runner node of type cfd_wind (output 2);
 // "Transient (LES), this wind" too, but calculated in time and only from its direction (payload.cfd.method and only);
 // "Calculate the forecast" sends the winds of the last forecast, which the node Forecast keeps in the twin's store;
 // "Calculate the comfort" asks for the comfort of the pedestrians with the wind climate of ERA5 (payload.cfd.comfort).
@@ -16,24 +16,24 @@ const compass = (deg) => COMPASS[Math.round(((deg % 360) + 360) % 360 / 45) % 8]
 
 function process(msg) {
     const p = msg.payload || {};
-    if (p.$slide === GEOMETRY) {
-        if (p.draw !== 1 && p.mesh !== 1) return null;
+    const pressed = (action) => !!p.action && p.action.name === action; // each button launches an Action node
+    if (pressed("draw_cfd_geometry") || pressed("draw_cfd_mesh")) {
+        const mesh = pressed("draw_cfd_mesh");
         const drawn = {};
         const reading = "⏳ The buildings and their heights are being read (the first time, up to a minute or two).";
-        drawn[GEOMETRY] = p.mesh === 1 ? { mesh: reading + " Then OpenFOAM makes the mesh." } : { state: reading, mesh: "" };
+        drawn[GEOMETRY] = mesh ? { mesh: reading + " Then OpenFOAM makes the mesh." } : { state: reading, mesh: "" };
         const time = new Date().toISOString().slice(0, 19) + "Z";
         const from = Number(p.direction === undefined ? 270 : p.direction);
         const cfd = { times: [{ time: time, speed: 1, direction: from }] };
-        cfd[p.mesh === 1 ? "mesh" : "draw"] = true;
+        cfd[mesh ? "mesh" : "draw"] = true;
         return [{ topic: msg.topic, payload: drawn }, { topic: msg.topic, payload: { cfd: cfd } }];
     }
-    if (p.$slide !== SLIDE) return null; // the simulator of another slide
     const speed = Number(p.speed === undefined ? 10 : p.speed);
     const direction = Number(p.direction === undefined ? 270 : p.direction);
     const out = {};
     const panel = {};
     out[SLIDE] = panel;
-    if (p.calculate === 1) {
+    if (pressed("wind_around_buildings")) {
         // now, to the second: a new job each time the button is pressed
         const now = new Date();
         now.setMilliseconds(0);
@@ -41,7 +41,7 @@ function process(msg) {
         panel.cfd = "🚀 **Sent:** " + speed + " m/s at 10 m from the " + compass(direction) + " (" + direction + "°).";
         return [{ topic: msg.topic, payload: out }, { topic: msg.topic, payload: { cfd: { times: times, probes: [DOOR] } } }];
     }
-    if (p.transient === 1) {
+    if (pressed("transient_wind_les")) {
         // only the direction of this wind, or the two around it, of the 12: each one takes hours
         const now = new Date();
         now.setMilliseconds(0);
@@ -53,11 +53,11 @@ function process(msg) {
         return [{ topic: msg.topic, payload: out },
             { topic: msg.topic, payload: { cfd: { times: times, method: "les", only: only, probes: [DOOR] } } }];
     }
-    if (p.comfort === 1) {
+    if (pressed("pedestrian_comfort")) {
         panel.cfd = "🚀 **Sent:** the comfort of the pedestrians with the winds of ERA5 of the last 10 years.";
         return [{ topic: msg.topic, payload: out }, { topic: msg.topic, payload: { cfd: { comfort: true, probes: [DOOR] } } }];
     }
-    if (p.forecast === 1) {
+    if (pressed("forecast_around_buildings")) {
         let times = null;
         try {
             const kept = Go().KvStore().GetStringValue(FORECAST_KEY);

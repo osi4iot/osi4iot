@@ -33,7 +33,8 @@ formulas, a simulator in each lesson and a real experiment with an aluminium bar
 2. **Load the data:** in the Viewer, *Viewer data › Load files…* with `viewer_data.zip`, and load everything. The model
    `Aluminum_bar_20cm_80cm.glb` and its FEM results go to frame 18.
 3. **Try the lessons:** present the slide. In each frame with a simulator, press **Start simulation** and move the
-   sliders.
+   sliders: each student moves its own. In frames 9, 12, 13 and 15, which solve with `go.fem`, press **Calculate**. In frame
+   19, *Set the bar* (only the Editors can) keeps the data of the bar.
 4. **Do the experiment:**
    - Lay the phone flat on the bar, near the tip.
    - On the phone: *Mobile sensors*, topic `dev2pdb_1`, **Mobile motion**, at 50 Hz and for 30 s. (*Mobile
@@ -67,13 +68,13 @@ formulas, a simulator in each lesson and a real experiment with an aluminium bar
 | 19 | Experiment: analysis | The signal with its peaks and the fit e^(−ξωt), the spectrum; a simulator with L, mass of the phone, nominal E and 3D scale |
 | 20 | Conclusions | — |
 
-## Pipeline (11 nodes)
+## Pipeline (three tabs)
 
-- **Listen sim2dtm → Lessons → Publish dtm2sim.**
+- ***Lessons* (View) and *Calculate* (Operate): Listen sim2dtm, or the Action of a button → Lessons → Publish dtm2sim.**
   - Each simulator sends its frame in `"$slide"`, and the answer goes back to that frame only.
   - The pipeline calculates the curves: closed-form solutions, Newmark, beam modes by inverse iteration with consistent
     matrices and the point mass of the phone, and Rayleigh.
-- **Listen dev2pdb_1 (phone) → The bar moves → Publish dtm2sim (frame 18).**
+- ***Experiment* (Operate): Listen dev2pdb_1 (phone) → The bar moves → Publish dtm2sim (frame 18).**
   - Each sample moves the 3D model: u = −a/ω² at the phone, taken to the tip with the shape of mode 1 →
     `femResultsModalValues`.
 - **Listen dev2pdb_1 → Every 2 s (Batch) → Vibration analysis.** With the last 20 s:

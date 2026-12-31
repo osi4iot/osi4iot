@@ -102,7 +102,8 @@ function convergence(fem, p) {
 
 function calculate(msg) {
     const p = msg.payload;
-    if (p.$slide !== "solid") return null;
+    // (each button of the slide launches an Action node: this one is of Save in 3D)
+    const save = !!p.action && p.action.name === "save_solid";
     const { fem } = Go().All();
     const L = p.L, b = p.b / 100, h = p.h / 100, E = p.E * 1e9, F = p.F * 1000;
     const n = Math.round(p.n);
@@ -136,7 +137,7 @@ function calculate(msg) {
     const conv = convergence(fem, p);
 
     let saved = "Press *Save in 3D*";
-    if (p.save === 1) {
+    if (save) {
         try {
             const s = fem.SaveToSlide(fem.ToViewer(model), { slide: "solid" });
             saved = s.saved ? "✅ saved" : "⏳ " + s.reason;

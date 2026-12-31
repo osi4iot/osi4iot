@@ -49,7 +49,8 @@ more than half a metre of water?".
 | *Warehouse and yard* | Operate | The structures under the pressures of OpenFOAM |
 | *Assistant* | Operate | The chat |
 
-The buttons that calculate are of the Operate tabs: only Editors reach them.
+Each button that calculates launches an **Action** node of an Operate tab (`simulate_flood`, `wind_around_buildings`…), of
+Editors, with its history in the node. Nothing is calculated by itself.
 
 ## Files
 

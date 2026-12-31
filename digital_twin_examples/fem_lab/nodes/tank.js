@@ -2,7 +2,8 @@
 // pressure of the water (hydrostatic) and elastic ground in x, y and z (springs on the elements of the bottom)
 function calculate(msg) {
     const p = msg.payload;
-    if (p.$slide !== "tank") return null;
+    // (each button of the slide launches an Action node: this one is of Save in 3D)
+    const save = !!p.action && p.action.name === "save_tank";
     const { fem } = Go().All();
 
     // The box: the mid-plane of the walls, of side L, with the opening centred in the lid. fem.Box gives its nodes,
@@ -51,7 +52,7 @@ function calculate(msg) {
     };
 
     let saved = "Press *Save in 3D*";
-    if (p.save === 1) {
+    if (save) {
         try {
             const s = fem.SaveToSlide(fem.ToViewer(model), { slide: "tank" });
             saved = s.saved ? "✅ saved" : "⏳ " + s.reason;

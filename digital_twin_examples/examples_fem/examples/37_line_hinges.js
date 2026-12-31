@@ -3,6 +3,7 @@ title: Line hinges in slabs
 category: Shells and plates
 shows: "lineHinges: shells turning freely (or through k per metre) about a line"
 benchmark: "hinged strip: clamp moment q·a²·b; Σ reactions q·2a·b"
+live: {q: load}
 simulator:
   a: {label: Distance to the hinge a, units: m, min: 1, max: 4, default: 2, step: 0.25}
   q: {label: Load q, units: kPa, min: 1, max: 30, default: 10, step: 1}

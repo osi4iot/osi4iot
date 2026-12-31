@@ -62,11 +62,13 @@
               },
               "simulate": {
                 "type": "button",
-                "label": "Simulate the flood"
+                "label": "Simulate the flood",
+                "action": "simulate_flood"
               },
               "wind": {
                 "type": "button",
-                "label": "Calculate the local wind"
+                "label": "Calculate the local wind",
+                "action": "local_wind"
               }
             }
           },
@@ -301,11 +303,13 @@
               },
               "draw": {
                 "type": "button",
-                "label": "Draw the geometry"
+                "label": "Draw the geometry",
+                "action": "draw_cfd_geometry"
               },
               "mesh": {
                 "type": "button",
-                "label": "Draw the mesh of OpenFOAM"
+                "label": "Draw the mesh of OpenFOAM",
+                "action": "draw_cfd_mesh"
               }
             }
           },
@@ -464,19 +468,23 @@
               },
               "calculate": {
                 "type": "button",
-                "label": "Calculate this wind"
+                "label": "Calculate this wind",
+                "action": "wind_around_buildings"
               },
               "transient": {
                 "type": "button",
-                "label": "Transient (LES), this wind"
+                "label": "Transient (LES), this wind",
+                "action": "transient_wind_les"
               },
               "forecast": {
                 "type": "button",
-                "label": "Calculate the forecast"
+                "label": "Calculate the forecast",
+                "action": "forecast_around_buildings"
               },
               "comfort": {
                 "type": "button",
-                "label": "Calculate the comfort"
+                "label": "Calculate the comfort",
+                "action": "pedestrian_comfort"
               }
             }
           },
@@ -552,11 +560,13 @@
               },
               "load": {
                 "type": "button",
-                "label": "Load the warehouse"
+                "label": "Load the warehouse",
+                "action": "load_warehouse"
               },
               "play": {
                 "type": "button",
-                "label": "Play the pressures"
+                "label": "Play the pressures",
+                "action": "play_pressures"
               }
             }
           },
@@ -632,7 +642,8 @@
               },
               "load": {
                 "type": "button",
-                "label": "Load the yard"
+                "label": "Load the yard",
+                "action": "load_yard"
               }
             }
           },

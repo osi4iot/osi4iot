@@ -3,6 +3,8 @@ title: Composite laminate (CFRP)
 category: Shells and plates
 shows: "orthotropic materials, layered sections (layers with angle), ply stresses and the Tsai–Wu index"
 benchmark: "classical lamination theory: ply stresses and Tsai–Wu index computed by hand"
+live: {Nx: all}
+liveFirst: shells.plies # of this list the report only reads the first one (the element 0)
 simulator:
   layup: {label: Layup, options: ["[0/90]s", "[±45]s", "[0/±45/90]s", "[0]4"]}
   Nx: {label: Load Nx, units: kN/m, min: 10, max: 1000, default: 100, step: 10}

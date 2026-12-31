@@ -3,7 +3,8 @@
 // animation, the viewer also plays the impact by itself (the bar over the 3D panel), without messages.
 function calculate(msg) {
     const p = msg.payload;
-    if (p.$slide !== "modes") return null;
+    // (each button of the slide launches an Action node: this one is of Save in 3D)
+    const save = !!p.action && p.action.name === "save_modes";
     const { fem } = Go().All();
     const base = Object.assign({}, fem.Beam({ L: 0.8, n: 1 }), {
         problem: "structural",
@@ -39,7 +40,7 @@ function calculate(msg) {
         q = r.modalCoordinates[step];
     }
     let saved = "Only needed if the mass of the phone changes (the shapes change)";
-    if (p.save === 1) {
+    if (save) {
         try {
             const s = fem.SaveToSlide(x, { slide: "modes" });
             saved = s.saved ? "✅ saved" : "⏳ " + s.reason;

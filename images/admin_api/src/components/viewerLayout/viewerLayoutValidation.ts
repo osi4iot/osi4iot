@@ -682,6 +682,8 @@ export interface IViewerPanel {
 	// image: shown as a video (live, with pause) or as a photo (the last one); video when not said
 	display?: "video" | "photo";
 	text?: string;
+	// markdown: the buttons below its text, each one launches an action of the pipeline
+	actions?: IPanelAction[];
 	file?: string;
 	fit?: (typeof VIEWER_PICTURE_FITS)[number];
 	bindings?: IPictureBinding[];
@@ -750,16 +752,54 @@ export interface ISimulatorListParameter {
 	options: string[];
 	defaultValue: string;
 }
-// a button: 0, and 1 in the one message sent when it is pressed
+// a button: 0, and 1 in the one message sent when it is pressed; with action, it launches that action of the pipeline
+// (its Action node) with the values of the simulator, and sends no message
 export interface ISimulatorButtonParameter {
 	type: "button";
 	label: string;
+	action?: string;
 }
 export type ISimulatorParameter = ISimulatorNumberParameter | ISimulatorListParameter | ISimulatorButtonParameter;
 export const MAX_LIST_OPTIONS = 50;
 const MAX_OPTION_LENGTH = 80;
 export const MAX_SIMULATOR_PARAMETERS = 200;
 const SIMULATOR_PARAMETER_NAME = /^[A-Za-z0-9_.-]{1,80}$/;
+
+// The name of an Action node of the pipeline (docs/pestanas_pipeline.md §6), as pipelines checks it
+const ACTION_NAME = /^[A-Za-z][A-Za-z0-9_]{0,47}$/;
+const isActionName = (value: unknown): value is string => typeof value === "string" && ACTION_NAME.test(value);
+
+// A button of a Text panel: its action, with the values of its parameters that are not the defaults
+export interface IPanelAction {
+	action: string;
+	label: string;
+	values?: Record<string, string | number | boolean>;
+}
+export const MAX_PANEL_ACTIONS = 12;
+
+export const validatePanelActions = (raw: unknown): IPanelAction[] | string => {
+	if (raw === undefined) return [];
+	if (!Array.isArray(raw) || raw.length > MAX_PANEL_ACTIONS) return `actions must be a list of at most ${MAX_PANEL_ACTIONS} buttons`;
+	const actions: IPanelAction[] = [];
+	for (const item of raw as unknown[]) {
+		if (!item || typeof item !== "object" || Array.isArray(item)) return "each of its actions must be an object";
+		const { action, label, values } = item as Record<string, unknown>;
+		if (!isActionName(action)) return "each button needs the name of an action of the pipeline";
+		if (typeof label !== "string" || label.trim() === "" || label.length > 80) return `the button of ${action} needs a label (at most 80 characters)`;
+		const button: IPanelAction = { action, label: label.trim() };
+		if (values !== undefined) {
+			if (!values || typeof values !== "object" || Array.isArray(values)) return `the button of ${action}: values must be an object`;
+			const entries = Object.entries(values as Record<string, unknown>);
+			const valid = (v: unknown) => typeof v === "boolean" || (typeof v === "number" && Number.isFinite(v)) || (typeof v === "string" && v.length <= 500);
+			if (entries.length > 20 || entries.some(([name, v]) => !ACTION_NAME.test(name) || !valid(v))) {
+				return `the button of ${action}: values has at most 20 parameters, each one a number, a text or true or false`;
+			}
+			if (entries.length > 0) button.values = Object.fromEntries(entries) as IPanelAction["values"];
+		}
+		actions.push(button);
+	}
+	return actions;
+};
 
 // The format of the simulator of a slide (its parameters: the fields of the sim2dtm messages it sends), or why not
 export const validateSimulatorFormat = (raw: unknown): Record<string, ISimulatorParameter> | string => {
@@ -775,7 +815,8 @@ export const validateSimulatorFormat = (raw: unknown): Record<string, ISimulator
 		const [minValue, maxValue, defaultValue, step] = [num("minValue"), num("maxValue"), num("defaultValue"), num("step")];
 		if (typeof v.label !== "string" || v.label.length > 120) return `the parameter ${name} needs a label (at most 120 characters)`;
 		if (v.type === "button") {
-			format[name] = { type: "button", label: v.label };
+			if (v.action !== undefined && !isActionName(v.action)) return `the parameter ${name}: action must be the name of an action of the pipeline`;
+			format[name] = { type: "button", label: v.label, ...(v.action ? { action: v.action as string } : {}) };
 			continue;
 		}
 		if (v.type === "list") {
@@ -1019,6 +1060,9 @@ const validatePanels = (
 			const text = (p.text as string | undefined) ?? "";
 			if (text.length > VIEWER_MARKDOWN_MAX_LENGTH) return `${where}: the text must have at most ${VIEWER_MARKDOWN_MAX_LENGTH} characters`;
 			panel.text = text;
+			const actions = validatePanelActions(p.actions);
+			if (typeof actions === "string") return `${where}: ${actions}`;
+			if (actions.length) panel.actions = actions;
 		}
 		if (p.type === "picture") {
 			if (p.file !== undefined) {

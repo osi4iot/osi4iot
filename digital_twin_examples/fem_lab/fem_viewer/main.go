@@ -1,6 +1,6 @@
 // The 3D model a node of the laboratory saves in its slide, made with the platform's go.fem (only read:
 // ../../../images/pipelines): go run . <node.js> <payload.json> <out dir>
-// Runs process(payload) of the Function node with "save" = 1, keeps what it passes to fem.SaveToSlide instead of
+// Runs process(payload) of the Function node as its button Save in 3D launches it, keeps what it passes to fem.SaveToSlide instead of
 // saving it, and writes model.glb and results.json (as SaveToSlide keeps them) and answer.json (its answer, without
 // femModelUpdate).
 package main
@@ -52,7 +52,7 @@ func main() {
 	if err != nil {
 		fail("%v", err)
 	}
-	if _, err := vm.RunString("var PAYLOAD = " + string(payload) + "; PAYLOAD.save = 1;"); err != nil {
+	if _, err := vm.RunString("var PAYLOAD = " + string(payload) + "; PAYLOAD.action = { name: \"save_\" + PAYLOAD.$slide };"); err != nil {
 		fail("the payload: %v", err)
 	}
 	answer, err := vm.RunString(`(() => { const a = process({ topic: "sim2dtm", payload: PAYLOAD });

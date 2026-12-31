@@ -15,7 +15,7 @@ import type { Id } from "../../types/id";
 import pool, { readQuery } from "../../config/dbconfig";
 import timescaledb_pool from "../../config/timescaledb_config";
 
-export const FEM_JOB_KINDS = ["viewer", "solve", "parametric", "reduced", "flood", "wind", "cfd_wind"] as const;
+export const FEM_JOB_KINDS = ["viewer", "solve", "parametric", "reduced", "flood", "wind", "cfd_wind", "prepare"] as const;
 export type FemJobKind = (typeof FEM_JOB_KINDS)[number];
 export const FEM_JOB_SOURCES = ["pipeline", "agent", "frontend"] as const;
 export type FemJobSource = (typeof FEM_JOB_SOURCES)[number];
@@ -81,8 +81,11 @@ export const updateFemRunnerSettings = async (orgId: Id, s: Partial<IFemRunnerSe
 };
 
 export interface IFemModelFiles {
-	mesh: string;
-	data: string;
+	mesh?: string;
+	data?: string;
+	// prepare: the file that it reads, and the draft that waits for it ("": a version)
+	source?: string;
+	revision?: string;
 }
 
 export interface IFemJobRow {

@@ -2,7 +2,8 @@
 // animated: the bar over the 3D panel plays the temperatures hour by hour.
 function calculate(msg) {
     const p = msg.payload;
-    if (p.$slide !== "heat") return null;
+    // (each button of the slide launches an Action node: this one is of Save in 3D)
+    const save = !!p.action && p.action.name === "save_heat";
     const { fem } = Go().All();
     const e = p.e / 100;
     const wall = Object.assign({}, fem.Rect({ lx: e, ly: 0.1, nx: 16, ny: 1 }), {
@@ -44,7 +45,7 @@ function calculate(msg) {
     });
     const options = { thickness: false, animation: { frames: 31, duration: 6, loop: false } };
     let saved = "Press *Save in 3D*";
-    if (p.save === 1) {
+    if (save) {
         try {
             const s = fem.SaveToSlide(fem.ToViewer(transient, options), { slide: "heat" });
             saved = s.saved ? "✅ saved" : "⏳ " + s.reason;

@@ -1,12 +1,12 @@
 version: 2
 tabs:
-- tabUid: sjniQStYF05MyE9dpY1G
+- tabUid: dngVO0wvQtPX2Crn7Mkc
   name: Wind scenario
   class: View
   enabled: true
   nodes:
   - name: Listen sim2dtm (simulator)
-    nodeUid: LzmjILS2O5LKirX2PHjN
+    nodeUid: iIk5WjFLaYa0paE2OiAH
     type: Listen
     x: 40
     y: 60
@@ -16,9 +16,9 @@ tabs:
       listenTo: Topic reference
       topic: sim2dtm
     wires:
-    - - nodeEndUid: JRZY31Chixj18OJcXOnj
+    - - nodeEndUid: jbxrOSbNivBeRISimpz3
   - name: Wind scenarios
-    nodeUid: JRZY31Chixj18OJcXOnj
+    nodeUid: jbxrOSbNivBeRISimpz3
     type: Function
     x: 300
     y: 60
@@ -33,17 +33,17 @@ tabs:
         const compass = (deg) => COMPASS[Math.round(((deg % 360) + 360) % 360 / 45) % 8];
         // of each slide: the field of its text, its usual speed (m/s), its buttons and what they do
         const SLIDES = {
-            buildings: { field: "cfd", speed: 12, buttons: ["calculate", "transient", "forecast", "comfort"],
+            buildings: { field: "cfd", speed: 12,
                 next: "**Calculate this wind** calculates it, and **Calculate the forecast** the next hours (Editors)." },
-            loads: { field: "state", speed: 25, gust: 1.5, buttons: ["load", "play"],
+            loads: { field: "state", speed: 25, gust: 1.5,
                 next: "**Load the warehouse** applies it, and **Play the pressures** after a transient calculation (Editors)." },
-            yard: { field: "state", speed: 25, gust: 1.5, buttons: ["load"], next: "**Load the yard** applies it (Editors)." },
+            yard: { field: "state", speed: 25, gust: 1.5, next: "**Load the yard** applies it (Editors)." },
         };
 
         function process(msg) {
             const p = msg.payload || {};
             const slide = SLIDES[p.$slide];
-            if (!slide || slide.buttons.some((button) => p[button] === 1)) return null; // another slide, or a button
+            if (!slide) return null; // another slide
             const speed = Number(p.speed === undefined ? slide.speed : p.speed);
             const direction = Number(p.direction === undefined ? 270 : p.direction);
             const gust = slide.gust ? ", gusts × " + Number(p.gust === undefined ? slide.gust : p.gust) : "";
@@ -54,9 +54,9 @@ tabs:
             return { topic: msg.topic, payload: out };
         }
     wires:
-    - - nodeEndUid: x7IX6N4buZrGmjTHZaJ7
+    - - nodeEndUid: qpIMvuf4bNzmQ0cO29nq
   - name: Publish dtm2sim
-    nodeUid: x7IX6N4buZrGmjTHZaJ7
+    nodeUid: qpIMvuf4bNzmQ0cO29nq
     type: Publish
     x: 560
     y: 60
@@ -66,13 +66,13 @@ tabs:
       publishTo: Topic reference
       topic: dtm2sim
     wires: []
-- tabUid: 3oUc7RDNs9TZZQ0XdJzY
+- tabUid: SLanlVU4K7MjiS6s4Ffb
   name: Flood scenario
   class: View
   enabled: true
   nodes:
   - name: Listen sim2dtm (simulator)
-    nodeUid: dngVO0wvQtPX2Crn7Mkc
+    nodeUid: Ok3jSH52XHVEUeOghmdm
     type: Listen
     x: 40
     y: 60
@@ -82,9 +82,9 @@ tabs:
       listenTo: Topic reference
       topic: sim2dtm
     wires:
-    - - nodeEndUid: S577akVM8qjFAedmsshh
+    - - nodeEndUid: mmzBNOyQxl3fvlnzCQ5e
   - name: Flood scenario
-    nodeUid: S577akVM8qjFAedmsshh
+    nodeUid: mmzBNOyQxl3fvlnzCQ5e
     type: Function
     x: 300
     y: 60
@@ -99,7 +99,7 @@ tabs:
 
         function process(msg) {
             const p = msg.payload || {};
-            if (p.$slide !== SLIDE || p.simulate === 1 || p.wind === 1) return null; // another slide, or a button
+            if (p.$slide !== SLIDE) return null; // another slide
             const value = (name, usual) => Number(p[name] === undefined ? usual : p[name]);
             const out = { $slide: SLIDE };
             out[SLIDE] = { flood: "🌊 **Scenario:** a peak of " + value("peak", 400) + " m³/s in the ravine, " + value("duration", 6) + " h of flood and " +
@@ -107,9 +107,9 @@ tabs:
             return { topic: msg.topic, payload: out };
         }
     wires:
-    - - nodeEndUid: EqbEZkNUcS3Xk4cN3fJE
+    - - nodeEndUid: pUKyIQzSgZY97MjGh5oF
   - name: Publish dtm2sim
-    nodeUid: EqbEZkNUcS3Xk4cN3fJE
+    nodeUid: pUKyIQzSgZY97MjGh5oF
     type: Publish
     x: 560
     y: 60
@@ -119,13 +119,13 @@ tabs:
       publishTo: Topic reference
       topic: dtm2sim
     wires: []
-- tabUid: qpIMvuf4bNzmQ0cO29nq
+- tabUid: oJTVnFPb5BTqjMgbTgMs
   name: Forecast
   class: Operate
   enabled: true
   nodes:
   - name: Terrain (IGN MDT)
-    nodeUid: W1TxMbnFsISniHyPSH6k
+    nodeUid: mWpchHx33LnX8EeY3IJG
     type: Raster
     x: 40
     y: 60
@@ -147,7 +147,7 @@ tabs:
       set: terrain
     wires: []
   - name: Forecast (Open-Meteo)
-    nodeUid: 3WZbh9CKmXXaQhBCb2l7
+    nodeUid: 4c5Gev3afr4eKlKW2SnS
     type: Weather
     x: 280
     y: 180
@@ -173,21 +173,62 @@ tabs:
       slide: site
       set: forecast
     wires:
-    - - nodeEndUid: LPOVcKzRTc5u8v5bmQxp
-  - name: Listen sim2dtm (simulator)
-    nodeUid: jbxrOSbNivBeRISimpz3
-    type: Listen
+    - - nodeEndUid: wHD1iyaax7U87ORfXGFN
+  - name: Calculate the local wind
+    nodeUid: omXweOS09IJOkjJs7zNb
+    type: Action
     x: 280
     y: 100
     numOutputs: 1
     debug: 'off'
     settings:
-      listenTo: Topic reference
-      topic: sim2dtm
+      actionName: local_wind
+      description: Calculate the local wind. The wind of the last forecast over the terrain (geo set local_wind), and the
+        frame of the warehouse under its peak. The values of the sliders are not used.
+      parameters:
+      - name: peak
+        description: Peak discharge of the ravine
+        required: false
+        type: number
+        unit: m³/s
+        min: 50
+        max: 2500
+        default: 400
+      - name: duration
+        description: Duration of the flood
+        required: false
+        type: number
+        unit: h
+        min: 2
+        max: 24
+        default: 6
+      - name: rain
+        description: Rain over the estate
+        required: false
+        type: number
+        unit: mm/h
+        min: 0
+        max: 120
+        default: 30
+      - name: simulated
+        description: Hours to simulate
+        required: false
+        type: number
+        unit: h
+        min: 2
+        max: 24
+        default: 8
+      effects:
+      - costly
+      - changes
+      estimatedTime: about a minute
+      minRole: Editor
+      confirm: agent
+      ifRunning: skip
     wires:
-    - - nodeEndUid: D7sNArQgRSN76bpVdtud
+    - - nodeEndUid: YrcsU30WyCOdSqBwn8Tb
   - name: Local wind scenario
-    nodeUid: D7sNArQgRSN76bpVdtud
+    nodeUid: YrcsU30WyCOdSqBwn8Tb
     type: Function
     x: 520
     y: 100
@@ -196,7 +237,7 @@ tabs:
     settings:
       onMessageScript: |
         // ===== Riverside estate: the local wind, on demand =====
-        // The simulator of the slide "site" sends here its values (sim2dtm). Its button "Calculate the local wind" sends the
+        // The button "Calculate the local wind" of the slide "site" launches an Action node, and this one sends the
         // last forecast, which the node Forecast keeps in the twin's store, to the FEM Runner node of type wind (output 2), with
         // the warehouse as a probe: the wind adjusted to the terrain, whose end solves the frame of the slide "warehouse". The
         // texts go to dtm2sim (output 1). Nothing is calculated by itself when a forecast arrives.
@@ -205,8 +246,6 @@ tabs:
         const WIND_KEY = "riverside_wind_forecast";
 
         function process(msg) {
-            const p = msg.payload || {};
-            if (p.$slide !== SLIDE || p.wind !== 1) return null; // another slide, or not this button
             const out = {};
             const panel = {};
             out[SLIDE] = panel;
@@ -224,10 +263,10 @@ tabs:
             return [{ topic: msg.topic, payload: out }, { topic: msg.topic, payload: job }];
         }
     wires:
-    - - nodeEndUid: vk1Zv1wtUz06UCaGXMqP
-    - - nodeEndUid: pSA3n1T9XZJjVu0ovzbF
+    - - nodeEndUid: HmLKCAhFzemghn5NyDdO
+    - - nodeEndUid: aOgydLx6cUWt2Agl9SkD
   - name: Forecast
-    nodeUid: LPOVcKzRTc5u8v5bmQxp
+    nodeUid: wHD1iyaax7U87ORfXGFN
     type: Function
     x: 520
     y: 180
@@ -297,11 +336,11 @@ tabs:
             return [{ topic: msg.topic, payload: out }, toAlarms];
         }
     wires:
-    - - nodeEndUid: vk1Zv1wtUz06UCaGXMqP
-    - - nodeEndUid: MfcwOtex4TntLwas3MuI
-      - nodeEndUid: HmLKCAhFzemghn5NyDdO
+    - - nodeEndUid: HmLKCAhFzemghn5NyDdO
+    - - nodeEndUid: pNSkj9QSLGtnOjWPk52q
+      - nodeEndUid: LPOVcKzRTc5u8v5bmQxp
   - name: 'FEM Runner: the local wind'
-    nodeUid: pSA3n1T9XZJjVu0ovzbF
+    nodeUid: aOgydLx6cUWt2Agl9SkD
     type: FemRunner
     x: 760
     y: 100
@@ -327,11 +366,11 @@ tabs:
       verticalWeight: 1
       windHours: 48
     wires:
-    - - nodeEndUid: TE7nLPh5245BwvJ4zn9H
-    - - nodeEndUid: TE7nLPh5245BwvJ4zn9H
-    - - nodeEndUid: TE7nLPh5245BwvJ4zn9H
+    - - nodeEndUid: 3WZbh9CKmXXaQhBCb2l7
+    - - nodeEndUid: 3WZbh9CKmXXaQhBCb2l7
+    - - nodeEndUid: 3WZbh9CKmXXaQhBCb2l7
   - name: Warehouse under the wind
-    nodeUid: TE7nLPh5245BwvJ4zn9H
+    nodeUid: 3WZbh9CKmXXaQhBCb2l7
     type: Function
     x: 980
     y: 100
@@ -444,10 +483,10 @@ tabs:
             return [{ topic: msg.topic, payload: out }, { topic: msg.topic, payload: { pressure: Math.round(q * 100) / 100, drift: Math.round(drift * 10) / 10 } }];
         }
     wires:
-    - - nodeEndUid: vk1Zv1wtUz06UCaGXMqP
-    - - nodeEndUid: CJMDxbWg4vuLWj8xNiN8
+    - - nodeEndUid: HmLKCAhFzemghn5NyDdO
+    - - nodeEndUid: D7sNArQgRSN76bpVdtud
   - name: Gust in the forecast
-    nodeUid: MfcwOtex4TntLwas3MuI
+    nodeUid: pNSkj9QSLGtnOjWPk52q
     type: Alarm
     x: 760
     y: 180
@@ -469,7 +508,7 @@ tabs:
       latched: false
     wires: []
   - name: Rain in the forecast
-    nodeUid: HmLKCAhFzemghn5NyDdO
+    nodeUid: LPOVcKzRTc5u8v5bmQxp
     type: Alarm
     x: 760
     y: 260
@@ -491,7 +530,7 @@ tabs:
       latched: false
     wires: []
   - name: Wind on the warehouse
-    nodeUid: CJMDxbWg4vuLWj8xNiN8
+    nodeUid: D7sNArQgRSN76bpVdtud
     type: Alarm
     x: 1200
     y: 180
@@ -513,7 +552,7 @@ tabs:
       latched: false
     wires: []
   - name: Publish dtm2sim
-    nodeUid: vk1Zv1wtUz06UCaGXMqP
+    nodeUid: HmLKCAhFzemghn5NyDdO
     type: Publish
     x: 1200
     y: 100
@@ -523,13 +562,13 @@ tabs:
       publishTo: Topic reference
       topic: dtm2sim
     wires: []
-- tabUid: iIk5WjFLaYa0paE2OiAH
+- tabUid: YfgBG9Za9xWy8SIGiIz5
   name: Wind (CFD)
   class: Operate
   enabled: true
   nodes:
   - name: Terrain of the buildings (IGN MDT)
-    nodeUid: ualatYZtW80REXjfelCp
+    nodeUid: xQCAGB46nq3wpg4e5K0A
     type: Raster
     x: 40
     y: 100
@@ -550,20 +589,208 @@ tabs:
       slide: buildings
       set: terrain
     wires: []
-  - name: Listen sim2dtm (simulator)
-    nodeUid: SLanlVU4K7MjiS6s4Ffb
-    type: Listen
+  - name: Calculate a wind around the buildings
+    nodeUid: VBb16yqEtlZlRcxKxsO2
+    type: Action
     x: 280
     y: 140
     numOutputs: 1
     debug: 'off'
     settings:
-      listenTo: Topic reference
-      topic: sim2dtm
+      actionName: wind_around_buildings
+      description: 'Calculate a wind around the buildings. The mean wind at 10 m given, by OpenFOAM: the wind around the buildings
+        on the map and the pressures on the warehouse and the yard.'
+      parameters:
+      - name: speed
+        description: Wind at 10 m
+        required: false
+        type: number
+        unit: m/s
+        min: 2
+        max: 35
+        default: 12
+      - name: direction
+        description: From (0 north, 90 east, 270 west)
+        required: false
+        type: number
+        unit: °
+        min: 0
+        max: 350
+        default: 270
+      effects: &id001
+      - costly
+      - changes
+      estimatedTime: seconds if its directions are calculated; hours the first time
+      minRole: Editor
+      confirm: agent
+      ifRunning: skip
     wires:
-    - - nodeEndUid: wHD1iyaax7U87ORfXGFN
+    - - nodeEndUid: aZvoi9wtekeDJAdE2NRC
+  - name: Calculate a wind in time (LES)
+    nodeUid: K5IpmdYjyRM32VHmlpBd
+    type: Action
+    x: 280
+    y: 200
+    numOutputs: 1
+    debug: 'off'
+    settings:
+      actionName: transient_wind_les
+      description: 'Calculate a wind in time (LES). The direction given, in time, by OpenFOAM: the pressures along the time
+        for the slide loads.'
+      parameters:
+      - name: speed
+        description: Wind at 10 m
+        required: false
+        type: number
+        unit: m/s
+        min: 2
+        max: 35
+        default: 12
+      - name: direction
+        description: From (0 north, 90 east, 270 west)
+        required: false
+        type: number
+        unit: °
+        min: 0
+        max: 350
+        default: 270
+      effects:
+      - costly
+      - changes
+      estimatedTime: some hours
+      minRole: Editor
+      confirm: agent
+      ifRunning: skip
+    wires:
+    - - nodeEndUid: aZvoi9wtekeDJAdE2NRC
+  - name: Calculate the forecast around the buildings
+    nodeUid: 0M1mfZVP0wMDemZJQexw
+    type: Action
+    x: 280
+    y: 260
+    numOutputs: 1
+    debug: 'off'
+    settings:
+      actionName: forecast_around_buildings
+      description: Calculate the forecast around the buildings. The winds of the last forecast, by OpenFOAM. The values of
+        the sliders are not used.
+      parameters:
+      - name: speed
+        description: Wind at 10 m
+        required: false
+        type: number
+        unit: m/s
+        min: 2
+        max: 35
+        default: 12
+      - name: direction
+        description: From (0 north, 90 east, 270 west)
+        required: false
+        type: number
+        unit: °
+        min: 0
+        max: 350
+        default: 270
+      effects: *id001
+      estimatedTime: seconds if its directions are calculated; hours the first time
+      minRole: Editor
+      confirm: agent
+      ifRunning: skip
+    wires:
+    - - nodeEndUid: aZvoi9wtekeDJAdE2NRC
+  - name: Calculate the comfort of the pedestrians
+    nodeUid: uCE67cOqAvxXrhRqOmcn
+    type: Action
+    x: 280
+    y: 320
+    numOutputs: 1
+    debug: 'off'
+    settings:
+      actionName: pedestrian_comfort
+      description: Calculate the comfort of the pedestrians. With the winds of ERA5 of the last 10 years and the directions
+        of OpenFOAM. The values of the sliders are not used.
+      parameters:
+      - name: speed
+        description: Wind at 10 m
+        required: false
+        type: number
+        unit: m/s
+        min: 2
+        max: 35
+        default: 12
+      - name: direction
+        description: From (0 north, 90 east, 270 west)
+        required: false
+        type: number
+        unit: °
+        min: 0
+        max: 350
+        default: 270
+      effects: *id001
+      estimatedTime: seconds if its directions are calculated; hours the first time
+      minRole: Editor
+      confirm: agent
+      ifRunning: skip
+    wires:
+    - - nodeEndUid: aZvoi9wtekeDJAdE2NRC
+  - name: Draw the geometry of the wind calculation
+    nodeUid: KdGVYD75dzNkcmaSGRlx
+    type: Action
+    x: 280
+    y: 380
+    numOutputs: 1
+    debug: 'off'
+    settings:
+      actionName: draw_cfd_geometry
+      description: Draw the geometry of the wind calculation. The buildings, the relief and the domain of the direction given,
+        as OpenFOAM receives them.
+      parameters:
+      - name: direction
+        description: Domain of the wind from (0 north, 90 east, 270 west)
+        required: false
+        type: number
+        unit: °
+        min: 0
+        max: 330
+        default: 270
+      effects:
+      - changes
+      estimatedTime: up to two minutes
+      minRole: Editor
+      confirm: agent
+      ifRunning: skip
+    wires:
+    - - nodeEndUid: aZvoi9wtekeDJAdE2NRC
+  - name: Draw the mesh of OpenFOAM
+    nodeUid: 2Cm49wp7c8gRScCuXmSc
+    type: Action
+    x: 280
+    y: 440
+    numOutputs: 1
+    debug: 'off'
+    settings:
+      actionName: draw_cfd_mesh
+      description: Draw the mesh of OpenFOAM. OpenFOAM makes the mesh of the direction given and it is drawn; nothing is solved.
+      parameters:
+      - name: direction
+        description: Domain of the wind from (0 north, 90 east, 270 west)
+        required: false
+        type: number
+        unit: °
+        min: 0
+        max: 330
+        default: 270
+      effects:
+      - costly
+      - changes
+      estimatedTime: some minutes
+      minRole: Editor
+      confirm: agent
+      ifRunning: skip
+    wires:
+    - - nodeEndUid: aZvoi9wtekeDJAdE2NRC
   - name: Wind scenario
-    nodeUid: wHD1iyaax7U87ORfXGFN
+    nodeUid: aZvoi9wtekeDJAdE2NRC
     type: Function
     x: 520
     y: 140
@@ -572,8 +799,8 @@ tabs:
     settings:
       onMessageScript: |
         // ===== Riverside estate: a wind around the buildings, on demand =====
-        // The simulator of the slide "buildings" sends here its values (sim2dtm): a wind at 10 m (speed and where it comes
-        // from) and some buttons. "Calculate this wind" sends that wind to the FEM Runner node of type cfd_wind (output 2);
+        // The buttons of the slide "buildings" launch Action nodes with the values of its simulator, a wind at 10 m (speed and
+        // where it comes from). "Calculate this wind" sends that wind to the FEM Runner node of type cfd_wind (output 2);
         // "Transient (LES), this wind" too, but calculated in time and only from its direction (payload.cfd.method and only);
         // "Calculate the forecast" sends the winds of the last forecast, which the node Forecast keeps in the twin's store;
         // "Calculate the comfort" asks for the comfort of the pedestrians with the wind climate of ERA5 (payload.cfd.comfort).
@@ -589,24 +816,24 @@ tabs:
 
         function process(msg) {
             const p = msg.payload || {};
-            if (p.$slide === GEOMETRY) {
-                if (p.draw !== 1 && p.mesh !== 1) return null;
+            const pressed = (action) => !!p.action && p.action.name === action; // each button launches an Action node
+            if (pressed("draw_cfd_geometry") || pressed("draw_cfd_mesh")) {
+                const mesh = pressed("draw_cfd_mesh");
                 const drawn = {};
                 const reading = "⏳ The buildings and their heights are being read (the first time, up to a minute or two).";
-                drawn[GEOMETRY] = p.mesh === 1 ? { mesh: reading + " Then OpenFOAM makes the mesh." } : { state: reading, mesh: "" };
+                drawn[GEOMETRY] = mesh ? { mesh: reading + " Then OpenFOAM makes the mesh." } : { state: reading, mesh: "" };
                 const time = new Date().toISOString().slice(0, 19) + "Z";
                 const from = Number(p.direction === undefined ? 270 : p.direction);
                 const cfd = { times: [{ time: time, speed: 1, direction: from }] };
-                cfd[p.mesh === 1 ? "mesh" : "draw"] = true;
+                cfd[mesh ? "mesh" : "draw"] = true;
                 return [{ topic: msg.topic, payload: drawn }, { topic: msg.topic, payload: { cfd: cfd } }];
             }
-            if (p.$slide !== SLIDE) return null; // the simulator of another slide
             const speed = Number(p.speed === undefined ? 10 : p.speed);
             const direction = Number(p.direction === undefined ? 270 : p.direction);
             const out = {};
             const panel = {};
             out[SLIDE] = panel;
-            if (p.calculate === 1) {
+            if (pressed("wind_around_buildings")) {
                 // now, to the second: a new job each time the button is pressed
                 const now = new Date();
                 now.setMilliseconds(0);
@@ -614,7 +841,7 @@ tabs:
                 panel.cfd = "🚀 **Sent:** " + speed + " m/s at 10 m from the " + compass(direction) + " (" + direction + "°).";
                 return [{ topic: msg.topic, payload: out }, { topic: msg.topic, payload: { cfd: { times: times, probes: [DOOR] } } }];
             }
-            if (p.transient === 1) {
+            if (pressed("transient_wind_les")) {
                 // only the direction of this wind, or the two around it, of the 12: each one takes hours
                 const now = new Date();
                 now.setMilliseconds(0);
@@ -626,11 +853,11 @@ tabs:
                 return [{ topic: msg.topic, payload: out },
                     { topic: msg.topic, payload: { cfd: { times: times, method: "les", only: only, probes: [DOOR] } } }];
             }
-            if (p.comfort === 1) {
+            if (pressed("pedestrian_comfort")) {
                 panel.cfd = "🚀 **Sent:** the comfort of the pedestrians with the winds of ERA5 of the last 10 years.";
                 return [{ topic: msg.topic, payload: out }, { topic: msg.topic, payload: { cfd: { comfort: true, probes: [DOOR] } } }];
             }
-            if (p.forecast === 1) {
+            if (pressed("forecast_around_buildings")) {
                 let times = null;
                 try {
                     const kept = Go().KvStore().GetStringValue(FORECAST_KEY);
@@ -646,10 +873,10 @@ tabs:
             return null; // its sliders: the node "Wind scenarios" of the View tab says what they are
         }
     wires:
-    - - nodeEndUid: cLUzJJPYyv4kJjsewX2T
-    - - nodeEndUid: pNSkj9QSLGtnOjWPk52q
+    - - nodeEndUid: CJMDxbWg4vuLWj8xNiN8
+    - - nodeEndUid: qeEFWKkTTr6YpBrvDwpZ
   - name: 'FEM Runner: the wind around the buildings'
-    nodeUid: pNSkj9QSLGtnOjWPk52q
+    nodeUid: qeEFWKkTTr6YpBrvDwpZ
     type: FemRunner
     x: 760
     y: 100
@@ -695,11 +922,11 @@ tabs:
       cfdGroundRoughness: 0.05
       cfdScenes: '[{"slide": "yard", "lon": -0.4169016, "lat": 39.43235, "bearing": 0}]'
     wires:
-    - - nodeEndUid: xQCAGB46nq3wpg4e5K0A
-    - - nodeEndUid: xQCAGB46nq3wpg4e5K0A
-    - - nodeEndUid: xQCAGB46nq3wpg4e5K0A
+    - - nodeEndUid: mqpfkevucOSd3PbV9O4l
+    - - nodeEndUid: mqpfkevucOSd3PbV9O4l
+    - - nodeEndUid: mqpfkevucOSd3PbV9O4l
   - name: Wind around the buildings
-    nodeUid: xQCAGB46nq3wpg4e5K0A
+    nodeUid: mqpfkevucOSd3PbV9O4l
     type: Function
     x: 980
     y: 60
@@ -902,10 +1129,10 @@ tabs:
             return [{ topic: msg.topic, payload: out }, alarm];
         }
     wires:
-    - - nodeEndUid: cLUzJJPYyv4kJjsewX2T
-    - - nodeEndUid: mWpchHx33LnX8EeY3IJG
+    - - nodeEndUid: CJMDxbWg4vuLWj8xNiN8
+    - - nodeEndUid: U3mmx1kpVsk68SQFTzQL
   - name: Wind at the door
-    nodeUid: mWpchHx33LnX8EeY3IJG
+    nodeUid: U3mmx1kpVsk68SQFTzQL
     type: Alarm
     x: 1200
     y: 140
@@ -927,7 +1154,7 @@ tabs:
       latched: false
     wires: []
   - name: Publish dtm2sim
-    nodeUid: cLUzJJPYyv4kJjsewX2T
+    nodeUid: CJMDxbWg4vuLWj8xNiN8
     type: Publish
     x: 1200
     y: 60
@@ -937,25 +1164,66 @@ tabs:
       publishTo: Topic reference
       topic: dtm2sim
     wires: []
-- tabUid: pUKyIQzSgZY97MjGh5oF
+- tabUid: P4pYCgJeP4ME4WlTKjJM
   name: Flood
   class: Operate
   enabled: true
   nodes:
-  - name: Listen sim2dtm (simulator)
-    nodeUid: mmzBNOyQxl3fvlnzCQ5e
-    type: Listen
+  - name: Simulate the flood
+    nodeUid: XVpmHmSYKLiaXXU6FWCi
+    type: Action
     x: 40
     y: 60
     numOutputs: 1
     debug: 'off'
     settings:
-      listenTo: Topic reference
-      topic: sim2dtm
+      actionName: simulate_flood
+      description: Simulate the flood. fem_runner simulates the flood of the ravine with the peak, the duration, the rain
+        and the hours given, and leaves it on the map (geo sets flood and flood_max).
+      parameters:
+      - name: peak
+        description: Peak discharge of the ravine
+        required: false
+        type: number
+        unit: m³/s
+        min: 50
+        max: 2500
+        default: 400
+      - name: duration
+        description: Duration of the flood
+        required: false
+        type: number
+        unit: h
+        min: 2
+        max: 24
+        default: 6
+      - name: rain
+        description: Rain over the estate
+        required: false
+        type: number
+        unit: mm/h
+        min: 0
+        max: 120
+        default: 30
+      - name: simulated
+        description: Hours to simulate
+        required: false
+        type: number
+        unit: h
+        min: 2
+        max: 24
+        default: 8
+      effects:
+      - costly
+      - changes
+      estimatedTime: some minutes
+      minRole: Editor
+      confirm: agent
+      ifRunning: skip
     wires:
-    - - nodeEndUid: qeEFWKkTTr6YpBrvDwpZ
+    - - nodeEndUid: iTP89zqilS4bkVzI6Lbg
   - name: Flood scenario
-    nodeUid: qeEFWKkTTr6YpBrvDwpZ
+    nodeUid: iTP89zqilS4bkVzI6Lbg
     type: Function
     x: 280
     y: 60
@@ -964,8 +1232,8 @@ tabs:
     settings:
       onMessageScript: |
         // ===== Riverside estate: a flood scenario =====
-        // The simulator of the slide "site" sends here its values (sim2dtm): the peak discharge of the ravine, how long the
-        // flood lasts, the rain over the estate and the hours to simulate. "Simulate the flood" sends the FEM Runner node of
+        // The Action of the button "Simulate the flood" sends here the values of its simulator: the peak discharge of the ravine, how long the
+        // flood lasts, the rain over the estate and the hours to simulate. This node sends the FEM Runner node of
         // type flood a triangular hydrograph where the ravine enters the terrain (output 2), with the warehouse as a probe;
         // the texts go to dtm2sim (output 1).
         //
@@ -998,8 +1266,6 @@ tabs:
 
         function process(msg) {
             const p = msg.payload || {};
-            // the simulator of another slide, or its sliders (the node "Flood scenario" of the View tab says what they are)
-            if (p.$slide !== SLIDE || p.simulate !== 1) return null;
             const peak = Number(p.peak === undefined ? 400 : p.peak);
             const hours = Number(p.duration === undefined ? 6 : p.duration);
             const rain = Number(p.rain === undefined ? 30 : p.rain);
@@ -1030,10 +1296,10 @@ tabs:
             return [{ topic: msg.topic, payload: out }, { topic: msg.topic, payload: { flood: flood } }];
         }
     wires:
-    - - nodeEndUid: i5wShMaMX3yjbyOv7qeU
-    - - nodeEndUid: mqpfkevucOSd3PbV9O4l
+    - - nodeEndUid: TE7nLPh5245BwvJ4zn9H
+    - - nodeEndUid: 1NPMpZejaNLFEiqEYTNG
   - name: 'FEM Runner: the flood'
-    nodeUid: mqpfkevucOSd3PbV9O4l
+    nodeUid: 1NPMpZejaNLFEiqEYTNG
     type: FemRunner
     x: 520
     y: 60
@@ -1058,11 +1324,11 @@ tabs:
       outputMinutes: 15
       edges: free
     wires:
-    - - nodeEndUid: U3mmx1kpVsk68SQFTzQL
-    - - nodeEndUid: U3mmx1kpVsk68SQFTzQL
-    - - nodeEndUid: U3mmx1kpVsk68SQFTzQL
+    - - nodeEndUid: qOJLOvb0kZvrFvh92Ura
+    - - nodeEndUid: qOJLOvb0kZvrFvh92Ura
+    - - nodeEndUid: qOJLOvb0kZvrFvh92Ura
   - name: Flood report
-    nodeUid: U3mmx1kpVsk68SQFTzQL
+    nodeUid: qOJLOvb0kZvrFvh92Ura
     type: Function
     x: 740
     y: 60
@@ -1123,10 +1389,10 @@ tabs:
             return [{ topic: msg.topic, payload: out }, { topic: msg.topic, payload: { depth: depth, arrivalHours: arrival < 0 ? -1 : Math.round(arrival / 360) / 10 } }];
         }
     wires:
-    - - nodeEndUid: i5wShMaMX3yjbyOv7qeU
-    - - nodeEndUid: aOgydLx6cUWt2Agl9SkD
+    - - nodeEndUid: TE7nLPh5245BwvJ4zn9H
+    - - nodeEndUid: 9kHACX8e4A6hYE6kdgru
   - name: Water at the warehouse
-    nodeUid: aOgydLx6cUWt2Agl9SkD
+    nodeUid: 9kHACX8e4A6hYE6kdgru
     type: Alarm
     x: 960
     y: 140
@@ -1148,7 +1414,7 @@ tabs:
       latched: false
     wires: []
   - name: Publish dtm2sim
-    nodeUid: i5wShMaMX3yjbyOv7qeU
+    nodeUid: TE7nLPh5245BwvJ4zn9H
     type: Publish
     x: 960
     y: 60
@@ -1158,26 +1424,148 @@ tabs:
       publishTo: Topic reference
       topic: dtm2sim
     wires: []
-- tabUid: Ok3jSH52XHVEUeOghmdm
+- tabUid: GfHyC7VHv0zbRieMRWBA
   name: Warehouse and yard
   class: Operate
   enabled: true
   nodes:
-  - name: Listen sim2dtm (simulator)
-    nodeUid: oJTVnFPb5BTqjMgbTgMs
-    type: Listen
+  - name: Load the warehouse with the wind
+    nodeUid: Pd7OCiYgKCZHkw75unD2
+    type: Action
     x: 40
     y: 60
     numOutputs: 1
     debug: 'off'
     settings:
-      listenTo: Topic reference
-      topic: sim2dtm
+      actionName: load_warehouse
+      description: Load the warehouse with the wind. Its forces and displacements under the pressures of OpenFOAM with the
+        wind and the gust factor given; it needs the wind around the buildings calculated.
+      parameters:
+      - name: speed
+        description: Wind at 10 m
+        required: false
+        type: number
+        unit: m/s
+        min: 5
+        max: 45
+        default: 25
+      - name: direction
+        description: From (0 north, 90 east, 270 west)
+        required: false
+        type: number
+        unit: °
+        min: 0
+        max: 330
+        default: 270
+      - name: gust
+        description: Gust factor
+        required: false
+        type: number
+        unit: ''
+        min: 1
+        max: 2
+        default: 1.5
+      effects:
+      - costly
+      - changes
+      estimatedTime: about a minute
+      minRole: Editor
+      confirm: agent
+      ifRunning: skip
     wires:
-    - - nodeEndUid: iTP89zqilS4bkVzI6Lbg
-      - nodeEndUid: Ayk9gA2gCg6DBYEkgTOU
+    - - nodeEndUid: LzmjILS2O5LKirX2PHjN
+  - name: Play the pressures on the warehouse
+    nodeUid: jHv74xlET2eW8gKFB02r
+    type: Action
+    x: 40
+    y: 120
+    numOutputs: 1
+    debug: 'off'
+    settings:
+      actionName: play_pressures
+      description: Play the pressures on the warehouse. Ten seconds of the transient calculation (LES) of the direction given,
+        which has to be done before.
+      parameters:
+      - name: speed
+        description: Wind at 10 m
+        required: false
+        type: number
+        unit: m/s
+        min: 5
+        max: 45
+        default: 25
+      - name: direction
+        description: From (0 north, 90 east, 270 west)
+        required: false
+        type: number
+        unit: °
+        min: 0
+        max: 330
+        default: 270
+      - name: gust
+        description: Gust factor
+        required: false
+        type: number
+        unit: ''
+        min: 1
+        max: 2
+        default: 1.5
+      effects:
+      - costly
+      - changes
+      estimatedTime: about a minute
+      minRole: Editor
+      confirm: agent
+      ifRunning: skip
+    wires:
+    - - nodeEndUid: LzmjILS2O5LKirX2PHjN
+  - name: Load the yard with the wind
+    nodeUid: EeZwNDebLph4zUnPLM4z
+    type: Action
+    x: 40
+    y: 180
+    numOutputs: 1
+    debug: 'off'
+    settings:
+      actionName: load_yard
+      description: Load the yard with the wind. The tanks and the canopy under the pressures of OpenFOAM with the wind and
+        the gust factor given; it needs the wind around the buildings calculated.
+      parameters:
+      - name: speed
+        description: Wind at 10 m
+        required: false
+        type: number
+        unit: m/s
+        min: 5
+        max: 45
+        default: 25
+      - name: direction
+        description: From (0 north, 90 east, 270 west)
+        required: false
+        type: number
+        unit: °
+        min: 0
+        max: 330
+        default: 270
+      - name: gust
+        description: Gust factor
+        required: false
+        type: number
+        unit: ''
+        min: 1
+        max: 2
+        default: 1.5
+      effects:
+      - costly
+      - changes
+      estimatedTime: about a minute
+      minRole: Editor
+      confirm: agent
+      ifRunning: skip
+    wires:
+    - - nodeEndUid: S577akVM8qjFAedmsshh
   - name: Warehouse loads scenario
-    nodeUid: iTP89zqilS4bkVzI6Lbg
+    nodeUid: LzmjILS2O5LKirX2PHjN
     type: Function
     x: 280
     y: 60
@@ -1242,7 +1630,7 @@ tabs:
 
         function process(msg) {
             const p = msg.payload || {};
-            if (p.$slide !== SLIDE) return null; // the simulator of another slide
+            const pressed = (action) => !!p.action && p.action.name === action; // each button launches an Action node
             const speed = Number(p.speed === undefined ? 25 : p.speed);
             const direction = Number(p.direction === undefined ? 270 : p.direction);
             const gust = Number(p.gust === undefined ? 1.5 : p.gust);
@@ -1250,23 +1638,23 @@ tabs:
             const panel = {};
             out[SLIDE] = panel;
             const wind = speed + " m/s at 10 m from the " + compass(direction) + " (" + direction + "°), gusts × " + gust;
-            if (p.load === 1) {
+            if (pressed("load_warehouse")) {
                 panel.state = "🚀 **Sent:** " + wind + ".";
                 return [{ topic: msg.topic, payload: out }, { topic: msg.topic, payload: { model: skin(), windLoad: { speed: speed, direction: direction, gust: gust } } }];
             }
-            if (p.play === 1) {
+            if (pressed("play_pressures")) {
                 // the speed is the mean one: the pressures have the gusts
                 panel.state = "🚀 **Sent:** 10 s of the pressures with " + speed + " m/s at 10 m from the " + compass(direction) + " (" + direction + "°).";
                 return [{ topic: msg.topic, payload: out }, { topic: msg.topic, payload: { model: skin(),
                     windLoad: { speed: speed, direction: direction, evolution: { seconds: 10, frames: 60 } } } }];
             }
-            return null; // its sliders: the node "Wind scenarios" of the View tab says what they are
+            return null;
         }
     wires:
-    - - nodeEndUid: ZQntPnX5vMxsrPOCCC0o
-    - - nodeEndUid: 1NPMpZejaNLFEiqEYTNG
+    - - nodeEndUid: pSA3n1T9XZJjVu0ovzbF
+    - - nodeEndUid: JRZY31Chixj18OJcXOnj
   - name: 'FEM Runner: the warehouse under OpenFOAM'
-    nodeUid: 1NPMpZejaNLFEiqEYTNG
+    nodeUid: JRZY31Chixj18OJcXOnj
     type: FemRunner
     x: 520
     y: 60
@@ -1293,11 +1681,11 @@ tabs:
       cfdLoadElements: ''
       cfdLoadKey: ''
     wires:
-    - - nodeEndUid: qOJLOvb0kZvrFvh92Ura
-    - - nodeEndUid: qOJLOvb0kZvrFvh92Ura
-    - - nodeEndUid: qOJLOvb0kZvrFvh92Ura
+    - - nodeEndUid: x7IX6N4buZrGmjTHZaJ7
+    - - nodeEndUid: x7IX6N4buZrGmjTHZaJ7
+    - - nodeEndUid: x7IX6N4buZrGmjTHZaJ7
   - name: Warehouse loads report
-    nodeUid: qOJLOvb0kZvrFvh92Ura
+    nodeUid: x7IX6N4buZrGmjTHZaJ7
     type: Function
     x: 740
     y: 60
@@ -1364,9 +1752,9 @@ tabs:
             return { topic: msg.topic, payload: out };
         }
     wires:
-    - - nodeEndUid: ZQntPnX5vMxsrPOCCC0o
+    - - nodeEndUid: pSA3n1T9XZJjVu0ovzbF
   - name: Yard loads scenario
-    nodeUid: Ayk9gA2gCg6DBYEkgTOU
+    nodeUid: S577akVM8qjFAedmsshh
     type: Function
     x: 280
     y: 120
@@ -1375,8 +1763,8 @@ tabs:
     settings:
       onMessageScript: |
         // ===== Riverside estate: the yard under the wind of OpenFOAM =====
-        // The simulator of the slide "yard" sends here its values (sim2dtm): a wind at 10 m (speed, where it comes from and a
-        // gust factor) and the button "Load the yard". The 3D scene of the slide has two steel tanks and a canopy on four
+        // The Action of the button "Load the yard" sends here the values of its simulator: a wind at 10 m (speed, where it comes from and a
+        // gust factor). The 3D scene of the slide has two steel tanks and a canopy on four
         // columns; the FEM Runner node of type cfd_wind places that scene east of the warehouse (cfdScenes) and keeps the
         // pressures on the tanks and the canopy (cfdLoadBuildings = scene:yard). This node idealises the scene as a structure
         // (fem.FromScene: the tanks shells on their skin, the canopy a shell, the columns bars; fixed where they stand on the
@@ -1396,8 +1784,6 @@ tabs:
 
         function process(msg) {
             const p = msg.payload || {};
-            // the simulator of another slide, or its sliders (the node "Wind scenarios" of the View tab says what they are)
-            if (p.$slide !== SLIDE || p.load !== 1) return null;
             const speed = Number(p.speed === undefined ? 25 : p.speed);
             const direction = Number(p.direction === undefined ? 270 : p.direction);
             const gust = Number(p.gust === undefined ? 1.5 : p.gust);
@@ -1425,10 +1811,10 @@ tabs:
             return [{ topic: msg.topic, payload: out }, { topic: msg.topic, payload: { model: model, windLoad: { speed: speed, direction: direction, gust: gust } } }];
         }
     wires:
-    - - nodeEndUid: ZQntPnX5vMxsrPOCCC0o
-    - - nodeEndUid: SxOuhcw5ubpFONWESORF
+    - - nodeEndUid: pSA3n1T9XZJjVu0ovzbF
+    - - nodeEndUid: EqbEZkNUcS3Xk4cN3fJE
   - name: 'FEM Runner: the yard under OpenFOAM'
-    nodeUid: SxOuhcw5ubpFONWESORF
+    nodeUid: EqbEZkNUcS3Xk4cN3fJE
     type: FemRunner
     x: 520
     y: 120
@@ -1456,11 +1842,11 @@ tabs:
       cfdLoadKey: ''
       cfdLoadScene: yard
     wires:
-    - - nodeEndUid: aZvoi9wtekeDJAdE2NRC
-    - - nodeEndUid: aZvoi9wtekeDJAdE2NRC
-    - - nodeEndUid: aZvoi9wtekeDJAdE2NRC
+    - - nodeEndUid: 3oUc7RDNs9TZZQ0XdJzY
+    - - nodeEndUid: 3oUc7RDNs9TZZQ0XdJzY
+    - - nodeEndUid: 3oUc7RDNs9TZZQ0XdJzY
   - name: Yard loads report
-    nodeUid: aZvoi9wtekeDJAdE2NRC
+    nodeUid: 3oUc7RDNs9TZZQ0XdJzY
     type: Function
     x: 740
     y: 120
@@ -1517,9 +1903,9 @@ tabs:
             return { topic: msg.topic, payload: out };
         }
     wires:
-    - - nodeEndUid: ZQntPnX5vMxsrPOCCC0o
+    - - nodeEndUid: pSA3n1T9XZJjVu0ovzbF
   - name: Publish dtm2sim
-    nodeUid: ZQntPnX5vMxsrPOCCC0o
+    nodeUid: pSA3n1T9XZJjVu0ovzbF
     type: Publish
     x: 960
     y: 90
@@ -1529,13 +1915,13 @@ tabs:
       publishTo: Topic reference
       topic: dtm2sim
     wires: []
-- tabUid: omXweOS09IJOkjJs7zNb
+- tabUid: GcmskSVXUM9fthIxFgmR
   name: Assistant
   class: Operate
   enabled: true
   nodes:
   - name: Listen sim2llm (chat)
-    nodeUid: 9kHACX8e4A6hYE6kdgru
+    nodeUid: sjniQStYF05MyE9dpY1G
     type: Listen
     x: 40
     y: 60
@@ -1545,9 +1931,9 @@ tabs:
       listenTo: Topic reference
       topic: sim2llm
     wires:
-    - - nodeEndUid: 4c5Gev3afr4eKlKW2SnS
+    - - nodeEndUid: Ayk9gA2gCg6DBYEkgTOU
   - name: Riverside assistant
-    nodeUid: 4c5Gev3afr4eKlKW2SnS
+    nodeUid: Ayk9gA2gCg6DBYEkgTOU
     type: AiAgent
     x: 280
     y: 60
@@ -1594,9 +1980,9 @@ tabs:
       - platform:answer-format
       imageModel: eu.anthropic.claude-haiku-5-5
     wires:
-    - - nodeEndUid: YrcsU30WyCOdSqBwn8Tb
+    - - nodeEndUid: SxOuhcw5ubpFONWESORF
   - name: Publish llm2sim
-    nodeUid: YrcsU30WyCOdSqBwn8Tb
+    nodeUid: SxOuhcw5ubpFONWESORF
     type: Publish
     x: 520
     y: 60

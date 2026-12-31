@@ -3,6 +3,7 @@ title: Inclined supports
 category: Beams and frames
 shows: "supports in local axes (angle), localReactions"
 benchmark: "R = P/(2·cos α) across the plane"
+live: {P: load}
 simulator:
   L: {label: Span L, units: m, min: 2, max: 10, default: 4, step: 0.5}
   P: {label: Midspan load P, units: kN, min: 0, max: 100, default: 10, step: 1}

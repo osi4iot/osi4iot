@@ -2,7 +2,8 @@
 import { FC } from "react";
 import styled from "styled-components";
 import { Trash2 } from "lucide-react";
-import { AiToolParameter, AiToolParameterType, AI_TOOL_MAX_PARAMETERS } from "./aiTool";
+import type { ActionParameter } from "./actionNode";
+import { AiToolParameterType, AI_TOOL_MAX_PARAMETERS } from "./aiTool";
 import { Button, CheckboxInput, Input, Label, Select } from "./types";
 
 const Card = styled.div`
@@ -63,21 +64,32 @@ const TYPES: { value: AiToolParameterType; label: string }[] = [
 ];
 
 interface Props {
-    value: AiToolParameter[];
-    onChange: (parameters: AiToolParameter[]) => void;
+    value: ActionParameter[];
+    onChange: (parameters: ActionParameter[]) => void;
+    // of an Action node: with unit, limits and default
+    action?: boolean;
 }
 
-const AiToolParametersEditor: FC<Props> = ({ value, onChange }) => {
+const AiToolParametersEditor: FC<Props> = ({ value, onChange, action = false }) => {
     const parameters = Array.isArray(value) ? value : [];
-    const update = (index: number, change: Partial<AiToolParameter>) =>
+    const update = (index: number, change: Partial<ActionParameter>) =>
         onChange(parameters.map((p, i) => (i === index ? { ...p, ...change } : p)));
 
     return (
         <>
             <Hint>
+                {action ? (
+                    <>
+                        They arrive as fields of msg.payload, with msg.payload.action (name, runId, by, via, values). A button of a
+                        simulator sends the values of its sliders and lists with these names.
+                    </>
+                ) : (
+                    <>
                 The model sends these arguments when it calls the tool; they arrive as fields of msg.payload (also
                 msg.payload.userName, who asked, and msg.payload.toolName). Describe each one: the model fills them
                 from the description.
+                    </>
+                )}
             </Hint>
             {parameters.map((param, index) => (
                 <Card key={index}>
@@ -121,7 +133,7 @@ const AiToolParametersEditor: FC<Props> = ({ value, onChange }) => {
                         <Input
                             type="text"
                             aria-label={`Parameter ${index + 1} description`}
-                            placeholder="description for the model (units, meaning…)"
+                            placeholder={action ? "description" : "description for the model (units, meaning…)"}
                             value={param.description ?? ""}
                             onChange={(e: { target: { value: string } }) =>
                                 update(index, { description: e.target.value })
@@ -146,7 +158,7 @@ const AiToolParametersEditor: FC<Props> = ({ value, onChange }) => {
                                     aria-label={`Parameter ${index + 1} element type`}
                                     value={param.items ?? "string"}
                                     onChange={(e: { target: { value: string } }) =>
-                                        update(index, { items: e.target.value as AiToolParameter["items"] })
+                                        update(index, { items: e.target.value as ActionParameter["items"] })
                                     }
                                     style={{ maxWidth: 140 }}
                                 >
@@ -168,6 +180,20 @@ const AiToolParametersEditor: FC<Props> = ({ value, onChange }) => {
                             />
                         )}
                     </Row>
+                    {action && param.type !== "array" && (
+                        <Row>
+                            {(["number", "integer"].includes(param.type) ? (["unit", "min", "max", "default"] as const) : (["default"] as const)).map((field) => (
+                                <Input
+                                    key={field}
+                                    type="text"
+                                    aria-label={`Parameter ${index + 1} ${field}`}
+                                    placeholder={field === "default" && param.type === "boolean" ? "default (true or false)" : field}
+                                    value={String(param[field] ?? "")}
+                                    onChange={(e: { target: { value: string } }) => update(index, { [field]: e.target.value === "" ? undefined : e.target.value })}
+                                />
+                            ))}
+                        </Row>
+                    )}
                 </Card>
             ))}
             {parameters.length < AI_TOOL_MAX_PARAMETERS && (
@@ -181,7 +207,7 @@ const AiToolParametersEditor: FC<Props> = ({ value, onChange }) => {
             )}
             {parameters.length === 0 && (
                 <Label style={{ marginTop: 10, fontWeight: 400, color: "#9ca3af" }}>
-                    No parameters: the model calls the tool without arguments.
+                    {action ? "No parameters." : "No parameters: the model calls the tool without arguments."}
                 </Label>
             )}
         </>

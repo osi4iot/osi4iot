@@ -4,6 +4,7 @@ category: Tools
 shows: "fem.FromScene: bars, plates and rigid blocks idealised from the objects of a Blender scene, their materials by name"
 benchmark: "Σ reactions = the weight of steel and granite + the load on the top"
 scene: scene_table.glb
+live: {q: load}
 simulator:
   q: {label: Load on the top, units: kN/m², min: 0, max: 10, default: 2, step: 0.5}
   legs: {label: Feet, options: [fixed, pinned]}
@@ -21,8 +22,9 @@ about: |
   **Benchmark.** The vertical reactions add up to the weight (steel 1.6 × 0.9 × 0.03 top, four legs 50 × 50 mm
   0.765 m long, a rail 40 × 60 mm 1.5 m long, a granite block 0.25 × 0.25 × 0.1 m) plus the load on the top.
 ---*/
-function example(p, fem) {
-    const sc = fem.FromScene({ slide: SLIDE }, { shellSize: p.shell / 100 });
+// tools is go.fem; in the View tab, without the functions that make or check a model (prelude_view.js)
+function example(p, tools) {
+    const sc = tools.FromScene({ slide: SLIDE }, { shellSize: p.shell / 100 });
     const model = sc.model;
     model.supports = [{ nodes: "base", fix: p.legs }];
     const shells = Object.keys(model.elementSets).filter((k) => k === "Top");
@@ -37,7 +39,7 @@ function example(p, fem) {
             rows: [
                 { q: "Vertical reactions", v: r.summary.reactions.fz, unit: "N", target: weight + p.q * 1e3 * 1.6 * 0.9, ref: "weight + q·area", tol: 0.03 },
                 { q: "Objects", v: sc.report.objects.map((o) => o.name + ": " + o.role).join(", ") },
-                { q: "Largest deflection of the top", v: Math.abs(r.summary.range.uz.min.value) * 1000, unit: "mm" },
+                { q: "Largest deflection of the top", v: -Math.min(...r.nodes.uz) * 1000, unit: "mm" },
             ],
         }),
     };

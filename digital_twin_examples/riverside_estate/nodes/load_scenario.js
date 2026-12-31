@@ -55,7 +55,7 @@ function skin() {
 
 function process(msg) {
     const p = msg.payload || {};
-    if (p.$slide !== SLIDE) return null; // the simulator of another slide
+    const pressed = (action) => !!p.action && p.action.name === action; // each button launches an Action node
     const speed = Number(p.speed === undefined ? 25 : p.speed);
     const direction = Number(p.direction === undefined ? 270 : p.direction);
     const gust = Number(p.gust === undefined ? 1.5 : p.gust);
@@ -63,15 +63,15 @@ function process(msg) {
     const panel = {};
     out[SLIDE] = panel;
     const wind = speed + " m/s at 10 m from the " + compass(direction) + " (" + direction + "°), gusts × " + gust;
-    if (p.load === 1) {
+    if (pressed("load_warehouse")) {
         panel.state = "🚀 **Sent:** " + wind + ".";
         return [{ topic: msg.topic, payload: out }, { topic: msg.topic, payload: { model: skin(), windLoad: { speed: speed, direction: direction, gust: gust } } }];
     }
-    if (p.play === 1) {
+    if (pressed("play_pressures")) {
         // the speed is the mean one: the pressures have the gusts
         panel.state = "🚀 **Sent:** 10 s of the pressures with " + speed + " m/s at 10 m from the " + compass(direction) + " (" + direction + "°).";
         return [{ topic: msg.topic, payload: out }, { topic: msg.topic, payload: { model: skin(),
             windLoad: { speed: speed, direction: direction, evolution: { seconds: 10, frames: 60 } } } }];
     }
-    return null; // its sliders: the node "Wind scenarios" of the View tab says what they are
+    return null;
 }

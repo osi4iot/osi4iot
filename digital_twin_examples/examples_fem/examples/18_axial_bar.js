@@ -3,6 +3,7 @@ title: Bars in tension (BAR02, BAR03)
 category: Trusses and bars
 shows: "1D bars of 2 and 3 nodes, distributed axial load qx, a hanging bar under its weight"
 benchmark: "u(L) = P·L/EA + q·L²/(2EA); N(0) = P + q·L"
+live: {P: load, q: load}
 simulator:
   L: {label: Length L, units: m, min: 1, max: 100, default: 20, step: 1}
   P: {label: Load at the end P, units: kN, min: 0, max: 100, default: 20, step: 1}

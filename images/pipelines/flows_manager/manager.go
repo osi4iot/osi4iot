@@ -522,20 +522,25 @@ var groupRoles sync.Map // "<groupId>/<login>" -> groupRoleEntry
 const groupRoleTTL = time.Minute
 
 func (fm *FlowsManager) CanOperateGroup(ctx context.Context, groupId string, login string) (bool, error) {
+	role, err := fm.GetGroupRole(ctx, groupId, login)
+	return role == "Editor" || role == "Admin", err
+}
+
+// GetGroupRole: see common.Manager.
+func (fm *FlowsManager) GetGroupRole(ctx context.Context, groupId string, login string) (string, error) {
 	key := groupId + "/" + login
 	if e, ok := groupRoles.Load(key); ok && time.Since(e.(groupRoleEntry).at) < groupRoleTTL {
-		role := e.(groupRoleEntry).role
-		return role == "Editor" || role == "Admin", nil
+		return e.(groupRoleEntry).role, nil
 	}
 	if fm.Admin == nil {
-		return false, fmt.Errorf("the platform administration is not available")
+		return "", fmt.Errorf("the platform administration is not available")
 	}
 	role, err := fm.Admin.GetGroupRole(ctx, groupId, login)
 	if err != nil {
-		return false, err
+		return "", err
 	}
 	groupRoles.Store(key, groupRoleEntry{role: role, at: time.Now()})
-	return role == "Editor" || role == "Admin", nil
+	return role, nil
 }
 
 // GetSubassets: see common.Manager.

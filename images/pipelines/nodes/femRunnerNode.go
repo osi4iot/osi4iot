@@ -217,7 +217,7 @@ func (n *FemRunnerNode) submit(from common.Message, topic string, state map[stri
 	}
 	if out["accepted"] == true {
 		job := &femRunnerJob{JobId: out["jobId"].(string), Kind: fmt.Sprint(out["fem_runner_type"]), Topic: topic,
-			State: state, Submitted: time.Now().UTC().Format(time.RFC3339Nano), Mesh: mesh}
+			State: state, Submitted: time.Now().UTC().Format(time.RFC3339Nano), Mesh: mesh, Action: n.holdAction(from, "job_"+out["jobId"].(string), actionJobHoldTTL)}
 		if err := modifyState(n.Ctx, n.state, n.state.key(job.JobId), func(*femRunnerJob) (*femRunnerJob, error) {
 			return job, nil
 		}); err != nil {
@@ -225,6 +225,9 @@ func (n *FemRunnerNode) submit(from common.Message, topic string, state map[stri
 		}
 	} else {
 		n.HandleWarn(fmt.Sprintf("FEM job refused: %v", out["error"]))
+		if from != nil {
+			from.GetRun().Fail(fmt.Sprintf("FEM job refused: %v", out["error"]))
+		}
 	}
 	n.sendToOutput(n.reply(from, topic, state, out), femRunnerOutputAccepted, log)
 	return out["accepted"] == true, nil
@@ -463,8 +466,11 @@ func (n *FemRunnerNode) processEvent(msg *nats.Msg, log *logger.Logger) error {
 	if err != nil || job == nil {
 		return err
 	}
-	n.sendToOutput(message.NewMessage(job.Topic, progressPayload(job, e), stateOrEmpty(job.State), "", nil),
-		femRunnerOutputProgress, log)
+	out := message.NewMessage(job.Topic, progressPayload(job, e), stateOrEmpty(job.State), "", nil)
+	if job.Action != nil {
+		out.SetSender(job.Action.Sender)
+	}
+	n.sendToOutput(out, femRunnerOutputProgress, log)
 	return nil
 }
 
@@ -496,6 +502,9 @@ func (n *FemRunnerNode) fetch(ctx context.Context, jobId string) (femJobAnswer, 
 // admin_api does not have it within the minute.
 func (n *FemRunnerNode) finish(job *femRunnerJob, event *femJobEvent, log *logger.Logger) {
 	defer common.Survive(log, "node "+n.Type+" "+n.NodeUid)
+	// what follows the job in the flow is still part of the action that sent it
+	run := n.resumeAction(job.Action)
+	defer run.Release()
 	ctx, cancel := context.WithTimeout(n.Ctx, time.Minute)
 	defer cancel()
 	var a femJobAnswer
@@ -534,8 +543,14 @@ func (n *FemRunnerNode) finish(job *femRunnerJob, event *femJobEvent, log *logge
 			n.HandleWarn(fmt.Sprintf("The mesh of the FEM job %s: %v", job.JobId, err))
 		}
 	}
-	n.sendToOutput(message.NewMessage(job.Topic, end, stateOrEmpty(job.State), "", nil), femRunnerOutputEnd, log)
+	out := message.NewMessage(job.Topic, end, stateOrEmpty(job.State), "", nil)
+	out.SetRun(run)
+	if job.Action != nil {
+		out.SetSender(job.Action.Sender)
+	}
+	n.sendToOutput(out, femRunnerOutputEnd, log)
 	if a.State != "done" {
+		run.Fail(fmt.Sprintf("the FEM job ended %s: %s", a.State, a.Error))
 		n.HandleWarn(fmt.Sprintf("FEM job %s ended %s: %s", job.JobId, a.State, a.Error))
 	}
 }

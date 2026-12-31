@@ -2,29 +2,29 @@
 title: Calculate on the server (FEM Runner node)
 category: Tools
 shows: "A FEM Runner node: a study of 143 nonlinear analyses of a membrane, too long for a Function node, sent with a button to fem_runner; its results come back to this slide, and the node says how it goes"
-benchmark: "the hoop force p·R at the crown, live; the server's study gives the same analysis at the points of the sliders"
+benchmark: "the hoop force p·R at the crown; the server's study gives the same analysis at the points of the sliders"
 modelFromPipeline: true
 server: true
 simulator:
   p: {label: Inner pressure, units: Pa, min: 250, max: 500, default: 300, step: 25}
   dir: {label: Wind, options: ["none", "front", "side"], default: "none"}
   w: {label: Wind pressure, units: Pa, min: 0, max: 150, default: 75, step: 25}
-  calc: {label: Calculate on the server, button: true}
+  calc: {label: Calculate on the server, button: true, effects: [costly, changes], time: "2 min", does: "Sends the study of 143 analyses of the hall to fem_runner and saves its results in the slide server_study."}
 about: |
   The inflated hall of slide 89, now with a study of **143 analyses**: the inner pressure every 25 Pa and each wind every
-  25 Pa, on a mesh **twice as fine** as the live one. Each analysis takes about 0.4 s, the study about a minute of CPU,
+  25 Pa, on a mesh **twice as fine** as that of the button *Calculate*. Each analysis takes about 0.4 s, the study about a minute of CPU,
   and a Function node has 10 s. So the Function does not solve them: it **prepares** the job and passes it to a
   **FEM Runner** node, which sends it to `fem_runner`, the service of the platform for long calculations. With the mesh
   of a real hall it would be hours, and it would work the same.
 
   ### Try it
 
-  1. Press *Start simulation* and move the sliders: the hall is solved **live**, one analysis at a time, as in the other
-     slides.
-  2. Press **Calculate on the server**. *Results (live)* says that the job was accepted, then how many analyses are done
-     and the CPU used. Nothing waits: you can go on moving the sliders.
-  3. When it ends, the 143 analyses are saved in this slide and the open viewers load them. From then on a slider only
-     sends `femResultsParameters` and the viewer interpolates, as in slide 89, without solving.
+  1. Choose the values and press **Calculate**: one analysis, for who presses the button, as in the other slides.
+  2. Press **Calculate on the server** (only the Editors can). *Results* says that the job was accepted, then how many
+     analyses are done and the CPU used. Nothing waits: you can go on.
+  3. When it ends, the 143 analyses are saved in this slide and the open viewers load them. From then on press *Start
+     simulation* and move the sliders: they only send `femResultsParameters` and the viewer interpolates, as in slide 89,
+     without solving.
 
   The jobs of the twin are also listed in the **Files** tab of the 3D model settings, with a Cancel button, and their CPU
   in the **FEM usage** section of the organization.
@@ -32,17 +32,17 @@ about: |
   ### The pipeline
 
   ```
-  Listen sim2dtm → Function ─┬─ output 1 → Publish dtm2sim            (the live analysis)
-                             └─ output 2 → FEM Runner ─┬─ accepted ─┐
-                                                       ├─ progress ─┼→ Function "Server status" → Publish dtm2sim
-                                                       └─ end ──────┘
+  Action (button) → Function ─┬─ output 1 → Publish dtm2sim            (one analysis)
+                              └─ output 2 → FEM Runner ─┬─ accepted ─┐
+                                                        ├─ progress ─┼→ Function "Server status" → Publish dtm2sim
+                                                        └─ end ──────┘
   ```
 
   When the button is pressed, the Function returns two messages, the second one with the job:
 
   ```js
   const points = fem.Points(study); // 143 points
-  return [live, { topic: msg.topic, payload: {
+  return [answer, { topic: msg.topic, payload: {
       kind: "parametric", study: study,
       points: points.map((at) => ({ parameters: at, model: hall(at, fineMesh) })) } }];
   ```
@@ -161,7 +161,7 @@ function example(p, fem) {
     const job = serverJob();
     return {
         model: model,
-        // with the results of the server in the slide, the viewer interpolates; without them, the live analysis
+        // with the results of the server in the slide, the viewer interpolates; without them, this analysis is drawn
         states: () => {
             if (!job) return { femModelUpdate: fem.ViewerUpdate(model) };
             const sent = loose({ p_int: at.p_int });
@@ -190,8 +190,18 @@ function example(p, fem) {
                     ? "🚀 **Sent to the FEM Runner node:** " + fem.Points(STUDY).length + " analyses. Below, what the server says."
                     : job
                         ? "📦 The study of the server (job `" + job + "`) is in the slide: the viewer interpolates between its analyses."
-                        : "👁️ **Live analysis.** Press **Calculate on the server** for the whole study.",
+                        : "👁️ **One analysis.** Press **Calculate on the server** for the whole study.",
             };
         },
     };
+}
+
+// what the node of the View tab does with each move of a slider: once the study of the server is in the slide, the values of
+// its variables; nothing is solved
+function viewOf(p) {
+    if (!serverJob()) return { status: "👉 There is no study in this slide yet. Press **Calculate** for one analysis with these values, or **Calculate on the server** for the whole study: then the sliders move among its analyses." };
+    const at = pointOf(p), sent = loose({ p_int: at.p_int });
+    if (at.w_front) sent.w_front = at.w_front;
+    if (at.w_side) sent.w_side = at.w_side;
+    return { status: "✅ The study of the server, interpolated. Sent: `femResultsParameters: " + JSON.stringify(sent) + "`", message: { femModelUpdate: "saved", femResultsParameters: sent } };
 }

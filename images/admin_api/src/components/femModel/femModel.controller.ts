@@ -28,6 +28,12 @@
 //       pipelines checks and draws it (check: false, not yet). Answers with the model.
 //   DELETE /fem_model_draft/:groupId/:femModelId?revision=
 //       Leaves what was not saved (an Editor).
+//   POST /fem_model_mesh/:groupId/:femModelId
+//       { meshing, revision }: meshes again the geometry of the model (a scene or a CAD file) as meshing says, for the draft,
+//       with the data that the model has now (an Editor). A first version that could not be meshed is tried again.
+//   POST /fem_model_file/:groupId/:femModelId?revision=&name=&keep=platform|file
+//       Another file of the model (multipart, field "file"): a corrected geometry or project, for the draft, with the data that
+//       the model has now or those of the file (an Editor).
 //   POST /fem_model_version/:groupId/:femModelId
 //       { revision, note } makes the next version of the draft, once checked, with errors too (an Editor). Answers 201 with
 //       the model.
@@ -47,9 +53,20 @@ import { groupEditorAuth, groupViewerAuth } from "../../middleware/auth.middlewa
 import IRequestWithUserAndGroup from "../group/interfaces/requestWithUserAndGroup.interface";
 import process_env from "../../config/api_config";
 import s3Client from "../../config/s3Config";
-import natsClient from "../../config/natsConfig";
 import { getDigitalTwinByProp } from "../digitalTwin/digitalTwinDAL";
 import { copyPrefix, removePrefix } from "../digitalTwin/slideModels";
+import {
+	copyOwnSource,
+	copyShown,
+	finishUnheard,
+	isMeshTask,
+	IModelTwin,
+	preparationFiles,
+	removeUnusedMeshes,
+	shownFiles,
+	startPreparation,
+	stopPreparation,
+} from "./femModelPrepare";
 import { activeRunsOfModel, removeRunsOfModel } from "./femModelRuns";
 import {
 	claimPreparation,
@@ -69,20 +86,25 @@ import {
 	MAX_FEM_MODELS_OF_TWIN,
 	MAX_SOURCE_BYTES,
 	PREPARED_STATES,
+	PrepareTask,
+	retrySource,
 	saveDraft,
+	saveMeshDraft,
 	savePrepared,
 	saveVersion,
 	sourceUploaded,
 	updateFemModel,
 } from "./femModelDAL";
-import { readDraft, readNames, readPrepared, REVISION, SOURCE_NAME } from "./femModelRequests";
-import { draftFolder, femModelFolder, meshKey, putGzip, signFiles, sourceKey, versionFolder } from "./femModelStore";
+import { meshingKind, readDraft, readMeshing, readNames, readPrepared, REVISION, SOURCE_NAME } from "./femModelRequests";
+import { draftFolder, femModelFolder, meshKey, putGzip, signFiles, sourceKey, sourceOfVersion, versionFolder } from "./femModelStore";
 
 export interface IRequestWithFemModel extends IRequestWithUserAndGroup {
 	femModel?: IFemModel;
+	// of another file for a model: the draft it makes
+	newRevision?: string;
 }
 
-export const twinOf = (req: IRequestWithFemModel, digitalTwinId: Id) => ({ orgId: req.group.orgId, groupId: req.group.id, id: digitalTwinId });
+export const twinOf = (req: IRequestWithFemModel, digitalTwinId: Id): IModelTwin => ({ orgId: req.group.orgId, groupId: req.group.id, id: digitalTwinId });
 
 const upload = multer({
 	limits: { fileSize: MAX_SOURCE_BYTES, files: 1 },
@@ -95,6 +117,20 @@ const upload = multer({
 		},
 	}),
 }).single("file");
+
+const uploadOther = multer({
+	limits: { fileSize: MAX_SOURCE_BYTES, files: 1 },
+	storage: multerS3({
+		s3: s3Client,
+		bucket: process_env.S3_BUCKET_NAME,
+		key: (req: IRequestWithFemModel, _file, cb) => {
+			const model = req.femModel;
+			cb(null, `${draftFolder(twinOf(req, model.digitalTwinId), model.id)}/${req.newRevision}/source/${String(req.query.name)}`);
+		},
+	}),
+}).single("file");
+
+const newRevision = (): string => randomBytes(8).toString("hex");
 
 const versionOf = (req: IRequestWithFemModel, res: Response): number => {
 	const text = req.params.version;
@@ -132,10 +168,12 @@ class FemModelController implements IController {
 			.get(`${this.path}_versions/:groupId/:femModelId`, groupExists, groupViewerAuth, femModelExists, this.versions)
 			.put(`${this.path}_draft/:groupId/:femModelId`, groupExists, groupEditorAuth, femModelExists, this.changeDraft)
 			.delete(`${this.path}_draft/:groupId/:femModelId`, groupExists, groupEditorAuth, femModelExists, this.discardDraft)
+			.post(`${this.path}_mesh/:groupId/:femModelId`, groupExists, groupEditorAuth, femModelExists, this.meshAgain)
+			.post(`${this.path}_file/:groupId/:femModelId`, groupExists, groupEditorAuth, femModelExists, this.takesFile, this.receiveWith(uploadOther), this.otherFile)
 			.post(`${this.path}_version/:groupId/:femModelId`, groupExists, groupEditorAuth, femModelExists, this.save)
 			.get(`${this.path}_download/:groupId/:femModelId/:version`, groupExists, groupEditorAuth, femModelExists, this.getDownload)
 			.post(`${this.path}/:groupId/:digitalTwinId`, groupExists, groupEditorAuth, this.create)
-			.post(`${this.path}_source/:groupId/:femModelId`, groupExists, groupEditorAuth, femModelExists, this.waitsForFile, this.receive, this.uploaded)
+			.post(`${this.path}_source/:groupId/:femModelId`, groupExists, groupEditorAuth, femModelExists, this.waitsForFile, this.receiveWith(upload), this.uploaded)
 			.patch(`${this.path}/:groupId/:femModelId`, groupExists, groupEditorAuth, femModelExists, this.update)
 			.post(`${this.path}_copy/:groupId/:femModelId`, groupExists, groupEditorAuth, femModelExists, this.copy)
 			.delete(`${this.path}/:groupId/:femModelId`, groupExists, groupEditorAuth, femModelExists, this.remove)
@@ -148,13 +186,13 @@ class FemModelController implements IController {
 		else next(new HttpException(req, res, 403, "Only the pipelines service prepares the FEM models"));
 	};
 
-	private announce = async (req: IRequestWithFemModel, femModelId: Id, version: number): Promise<void> => {
-		await natsClient.jsPublish("femModel", "create", femModelId, { groupId: req.group.id, version });
-	};
+	private prepare = (req: IRequestWithFemModel, femModelId: Id, digitalTwinId: Id, version: number): Promise<void> =>
+		startPreparation(twinOf(req, digitalTwinId), femModelId, version);
 
 	private list = async (req: IRequestWithFemModel, res: Response, next: NextFunction): Promise<void> => {
 		try {
-			for (const { id, version } of await lostPreparations(req.params.digitalTwinId)) await this.announce(req, id, version);
+			await finishUnheard(req.params.digitalTwinId);
+			for (const { id, version } of await lostPreparations(req.params.digitalTwinId)) await this.prepare(req, id, req.params.digitalTwinId, version);
 			res.status(200).json(await listFemModels(req.params.digitalTwinId));
 		} catch (error) {
 			next(error);
@@ -195,10 +233,8 @@ class FemModelController implements IController {
 		try {
 			const { id, digitalTwinId, draft } = req.femModel;
 			// (the draft has its data before it is prepared, and its drawing after)
-			const waits = versionOf(req, res) === 0 && draft !== null && !PREPARED_STATES.includes(draft.state);
-			const version = waits ? draft : await this.preparedVersion(req, res);
-			const folder = versionFolder(twinOf(req, digitalTwinId), id, version);
-			const signed = await this.sign(req, res, { data: `${folder}/data.json.gz`, ...(waits ? {} : { view: `${folder}/view.json.gz` }) });
+			const version = versionOf(req, res) === 0 && draft !== null ? draft : await this.preparedVersion(req, res);
+			const signed = await this.sign(req, res, { ...(await shownFiles(twinOf(req, digitalTwinId), id, version)) });
 			res.status(200).json({ version, ...signed });
 		} catch (error) {
 			next(error);
@@ -212,7 +248,7 @@ class FemModelController implements IController {
 			const signed = await this.sign(req, res, {
 				mesh: meshKey(twin, req.femModel.id, version.meshHash),
 				data: `${versionFolder(twin, req.femModel.id, version)}/data.json.gz`,
-				source: sourceKey(twin, req.femModel.id, version.sourceVersion, version.sourceName),
+				source: sourceOfVersion(twin, req.femModel.id, version),
 			});
 			res.status(200).json({ sourceName: version.sourceName, ...signed });
 		} catch (error) {
@@ -240,7 +276,7 @@ class FemModelController implements IController {
 			if (!twin) throw new HttpException(req, res, 404, "The digital twin was not found");
 			const sourceName: unknown = req.body?.sourceName;
 			if (typeof sourceName !== "string" || !SOURCE_NAME.test(sourceName)) {
-				throw new HttpException(req, res, 400, "sourceName must be the name of a .json or .zip file: letters, digits, _, - and .");
+				throw new HttpException(req, res, 400, "sourceName must be the name of a .json, .zip, .glb, .step, .stp, .brep or .xao file: letters, digits, _, - and .");
 			}
 			const id = await this.insert(req, res, req.params.digitalTwinId, sourceName);
 			res.status(201).json(await getFemModel(id));
@@ -255,8 +291,8 @@ class FemModelController implements IController {
 		else next(new HttpException(req, res, 409, "This FEM model already has its file"));
 	};
 
-	private receive = (req: IRequestWithFemModel, res: Response, next: NextFunction): void => {
-		upload(req, res, (error: unknown) => {
+	private receiveWith = (take: typeof upload) => (req: IRequestWithFemModel, res: Response, next: NextFunction): void => {
+		take(req, res, (error: unknown) => {
 			if ((error as { code?: string })?.code === "LIMIT_FILE_SIZE") {
 				next(new HttpException(req, res, 413, `The file of a FEM model must have at most ${MAX_SOURCE_BYTES / 1024 / 1024} MB`));
 			} else if (error) next(error);
@@ -271,7 +307,7 @@ class FemModelController implements IController {
 			if (!(await sourceUploaded(id, version.version, req.file.size ?? 0))) {
 				throw new HttpException(req, res, 409, "This FEM model already has its file");
 			}
-			await this.announce(req, id, version.version);
+			await this.prepare(req, id, req.femModel.digitalTwinId, version.version);
 			res.status(200).json(await getFemModel(id));
 		} catch (error) {
 			next(error);
@@ -321,19 +357,108 @@ class FemModelController implements IController {
 			const asked = readDraft(req.body);
 			if (typeof asked === "string") throw new HttpException(req, res, 400, asked);
 			const base = asked.base || draft?.base || version.version;
-			const from = await getFemModelVersion(id, base);
+			// (the draft of the same version may have a mesh of its own)
+			const from = draft?.base === base ? draft : await getFemModelVersion(id, base);
 			if (!from?.meshHash) throw new HttpException(req, res, 409, `The version ${base} of the FEM model has no mesh`);
 			if ((draft?.revision ?? "") !== asked.revision) throw new HttpException(req, res, 409, CHANGED);
+			if (draft?.state === "preparing" && isMeshTask(draft)) throw new HttpException(req, res, 409, "The mesh of the FEM model is being made: wait until it ends");
 			// (each revision has files of its own: a preparation that comes late does not write over a later one)
-			const revision = randomBytes(8).toString("hex");
-			const folder = draftFolder(twinOf(req, digitalTwinId), id);
+			const revision = newRevision();
+			const twin = twinOf(req, digitalTwinId);
+			const folder = draftFolder(twin, id);
 			await putGzip(`${folder}/${revision}/data.json.gz`, asked.text);
+			if (from === draft) await copyOwnSource(twin, id, draft, revision);
 			const saved = await saveDraft(id, { base, expected: asked.revision, revision, check: asked.check, login: req.user?.login ?? "" });
+			if (saved) await stopPreparation(draft);
 			const left = saved ? asked.revision : revision;
 			if (left) await removePrefix(`${folder}/${left}`);
 			if (!saved) throw new HttpException(req, res, 409, CHANGED);
-			if (asked.check) await this.announce(req, id, 0);
+			if (asked.check) await this.prepare(req, id, digitalTwinId, 0);
 			res.status(200).json(await getFemModel(id));
+		} catch (error) {
+			next(error);
+		}
+	};
+
+	// makes the draft whose mesh is made again, in the folder of its revision, and starts it
+	private newMesh = async (
+		req: IRequestWithFemModel,
+		res: Response,
+		change: { revision: string; expected: string; task: PrepareTask; meshing: Record<string, unknown> | null; source: { name: string; bytes: number } | null }
+	): Promise<void> => {
+		const { id, digitalTwinId, version, draft } = req.femModel;
+		const twin = twinOf(req, digitalTwinId);
+		const folder = draftFolder(twin, id);
+		const from = draft ?? version;
+		await copyShown(twin, id, from, change.revision);
+		if (draft && !change.source) await copyOwnSource(twin, id, draft, change.revision);
+		const saved = await saveMeshDraft(id, { ...change, login: req.user?.login ?? "" });
+		if (!saved) {
+			await removePrefix(`${folder}/${change.revision}`);
+			throw new HttpException(req, res, 409, CHANGED);
+		}
+		await stopPreparation(draft);
+		if (change.expected) await removePrefix(`${folder}/${change.expected}`);
+		await this.prepare(req, id, digitalTwinId, 0);
+		res.status(200).json(await getFemModel(id));
+	};
+
+	private meshAgain = async (req: IRequestWithFemModel, res: Response, next: NextFunction): Promise<void> => {
+		try {
+			const { id, digitalTwinId, version, draft } = req.femModel;
+			const { meshing: asked, revision: expected = "" } = (req.body ?? {}) as { meshing?: unknown; revision?: unknown };
+			const meshing = readMeshing(asked, (draft ?? version).sourceName);
+			if (typeof meshing === "string") throw new HttpException(req, res, 400, meshing);
+			if (typeof expected !== "string" || (expected !== "" && !REVISION.test(expected))) throw new HttpException(req, res, 400, "revision must be that of the draft");
+			if (version.version === 1 && version.state === "failed") {
+				// it never had a mesh: the same version is tried again
+				if (!(await retrySource(id, meshing))) throw new HttpException(req, res, 409, CHANGED);
+				await this.prepare(req, id, digitalTwinId, 1);
+				res.status(200).json(await getFemModel(id));
+				return;
+			}
+			if (!(draft ?? version).meshHash) throw new HttpException(req, res, 409, "The FEM model has not been prepared yet");
+			if ((draft?.revision ?? "") !== expected) throw new HttpException(req, res, 409, CHANGED);
+			await this.newMesh(req, res, { revision: newRevision(), expected, task: "mesh", meshing, source: null });
+		} catch (error) {
+			next(error);
+		}
+	};
+
+	// (checked before the file is read)
+	private takesFile = (req: IRequestWithFemModel, res: Response, next: NextFunction): void => {
+		const { version, draft } = req.femModel;
+		const { name, keep = "platform", revision = "" } = req.query;
+		const wrong = (status: number, message: string) => next(new HttpException(req, res, status, message));
+		if (typeof name !== "string" || !SOURCE_NAME.test(name)) return wrong(400, "name must be that of a .json, .zip, .glb, .step, .stp, .brep or .xao file");
+		if (keep !== "platform" && keep !== "file") return wrong(400, "keep must be platform or file");
+		if (!(draft ?? version).meshHash) return wrong(409, "The FEM model has not been prepared yet");
+		if ((draft?.revision ?? "") !== revision) return wrong(409, CHANGED);
+		req.newRevision = newRevision();
+		next();
+	};
+
+	private otherFile = async (req: IRequestWithFemModel, res: Response, next: NextFunction): Promise<void> => {
+		try {
+			const { id, digitalTwinId, version, draft } = req.femModel;
+			const name = String(req.query.name);
+			if (!req.file) throw new HttpException(req, res, 400, "The file is missing: field file of a multipart form");
+			// (how the geometry was meshed is that of the new one: its faces are found by where they are)
+			const { sourceName, meshing } = draft ?? version;
+			try {
+				await this.newMesh(req, res, {
+					revision: req.newRevision,
+					expected: draft?.revision ?? "",
+					task: req.query.keep === "file" && meshingKind(name) === null ? "file" : "mesh",
+					meshing: meshingKind(name) === meshingKind(sourceName) ? meshing : null,
+					source: { name, bytes: req.file.size ?? 0 },
+				});
+			} catch (error) {
+				if ((await getFemModel(id))?.draft?.revision !== req.newRevision) {
+					await removePrefix(`${draftFolder(twinOf(req, digitalTwinId), id)}/${req.newRevision}`);
+				}
+				throw error;
+			}
 		} catch (error) {
 			next(error);
 		}
@@ -341,9 +466,11 @@ class FemModelController implements IController {
 
 	private discardDraft = async (req: IRequestWithFemModel, res: Response, next: NextFunction): Promise<void> => {
 		try {
-			const { id, digitalTwinId } = req.femModel;
+			const { id, digitalTwinId, draft } = req.femModel;
 			if (!(await deleteDraft(id, String(req.query.revision ?? "")))) throw new HttpException(req, res, 409, CHANGED);
+			await stopPreparation(draft);
 			await removePrefix(draftFolder(twinOf(req, digitalTwinId), id));
+			await removeUnusedMeshes(twinOf(req, digitalTwinId), id);
 			res.status(200).json(await getFemModel(id));
 		} catch (error) {
 			next(error);
@@ -360,10 +487,11 @@ class FemModelController implements IController {
 			const twin = twinOf(req, digitalTwinId);
 			const folder = draftFolder(twin, id);
 			const saved = await saveVersion(id, revision, note.trim(), req.user?.login ?? "", async (n) => {
-				await copyPrefix(`${folder}/${revision}`, versionFolder(twin, id, { version: n, revision }));
+				await copyPrefix(`${folder}/${revision}`, versionFolder(twin, id, { version: n, revision }), ["data.json.gz", "view.json.gz", "source"]);
 			});
 			if (saved === null) throw new HttpException(req, res, 409, "The draft changed, or it has not been checked yet");
 			await removePrefix(folder);
+			await removeUnusedMeshes(twin, id);
 			res.status(201).json(await getFemModel(id));
 		} catch (error) {
 			next(error);
@@ -376,6 +504,8 @@ class FemModelController implements IController {
 			if ((await activeRunsOfModel(id)) > 0) {
 				throw new HttpException(req, res, 409, "The FEM model is being calculated: cancel its calculation first");
 			}
+			await stopPreparation(req.femModel.version);
+			await stopPreparation(req.femModel.draft);
 			await removeRunsOfModel(id);
 			await deleteFemModel(id);
 			await removePrefix(femModelFolder(twinOf(req, digitalTwinId), id));
@@ -395,12 +525,15 @@ class FemModelController implements IController {
 			const twin = twinOf(req, model.digitalTwinId);
 			const folder = femModelFolder(twin, model.id);
 			const of = versionFolder(twin, model.id, claimed);
-			// a draft has its data, over the mesh of its version; the others, the file they come from
-			const from =
-				version === 0
-					? { mesh: meshKey(twin, model.id, claimed.meshHash), data: `${of}/data.json.gz`, origin: claimed.origin, revision: claimed.revision }
-					: { source: sourceKey(twin, model.id, version, claimed.sourceName) };
-			res.status(200).json({ folder, versionFolder: of, ...from });
+			res.status(200).json({
+				folder,
+				versionFolder: of,
+				...preparationFiles(twin, model.id, claimed),
+				origin: claimed.origin,
+				revision: claimed.revision,
+				meshing: claimed.meshing ?? undefined,
+				keepFile: claimed.task === "file",
+			});
 		} catch (error) {
 			next(error);
 		}
@@ -410,6 +543,14 @@ class FemModelController implements IController {
 		try {
 			const result = readPrepared(req.body);
 			if (typeof result === "string") throw new HttpException(req, res, 400, result);
+			if (result.state === "failed" && result.tooLarge) {
+				// it takes more memory than pipelines has: fem_runner prepares it, if there is one
+				const model = await getFemModel(req.params.femModelId);
+				if (!model) throw new HttpException(req, res, 404, "The FEM model was not found");
+				await startPreparation(twinOf(req, model.digitalTwinId), model.id, versionOf(req, res), true);
+				res.status(200).json({ message: "fem_runner prepares it" });
+				return;
+			}
 			if (!(await savePrepared(req.params.femModelId, versionOf(req, res), result))) {
 				throw new HttpException(req, res, 409, "The FEM model was not being prepared");
 			}

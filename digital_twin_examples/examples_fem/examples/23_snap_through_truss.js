@@ -3,6 +3,7 @@ title: Snap-through of a shallow truss
 category: Stability and large displacements
 shows: "geometry nonlinear trusses (total Lagrangian), arc length past a limit point, the path"
 benchmark: "limit load 2·EA·h³/(3√3·L³) (von Mises truss)"
+live: {P: all}
 simulator:
   h: {label: Rise h, units: m, min: 0.05, max: 0.6, default: 0.25, step: 0.05}
   b: {label: Half span b, units: m, min: 1, max: 4, default: 2, step: 0.25}

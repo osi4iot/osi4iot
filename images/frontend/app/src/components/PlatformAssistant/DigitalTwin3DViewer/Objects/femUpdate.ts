@@ -22,6 +22,36 @@ const runs = (text: string): Float32Array => {
 // uint32, or uint16 when the mesh says so (pipelines fem, ViewerUpdateMesh.Uint16): always read as Uint32Array
 const integers = (text: string, small = false) => (small ? Uint32Array.from(new Uint16Array(bytesOf(text))) : new Uint32Array(bytesOf(text)));
 
+// femModelUpdate: "saved" shows again the model saved in the slide, in the place of the one that a message brought
+export const SAVED_MODEL = "saved";
+
+// The messages that go back to the saved model bring its values too, which can only be applied once it is shown again: they
+// wait for it, only the last one (the others are of a slider that went on). show says whether another model has to go
+export const createSavedModelWait = <T>(show: () => boolean, apply: (message: T) => void, wait: number) => {
+    let last: { message: T } | null = null;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const drop = () => {
+        clearTimeout(timer);
+        timer = undefined;
+        last = null;
+    };
+    return {
+        // true: it waits; false: the saved model is already the one shown
+        hold: (message: T): boolean => {
+            if (!show() && timer === undefined) return false;
+            last = { message };
+            timer ??= setTimeout(() => {
+                const next = last;
+                drop();
+                if (next) apply(next.message);
+            }, wait);
+            return true;
+        },
+        // another model comes in its place, or the page is left
+        drop,
+    };
+};
+
 // the update of a message (its text); null when it has none
 export const femModelUpdateOf = (message: string): any | null => {
     // most messages have none: they are not parsed twice

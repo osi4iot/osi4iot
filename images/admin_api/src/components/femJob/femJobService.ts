@@ -89,6 +89,8 @@ export interface IFemJobRequest {
 	byEditor: boolean;
 	// a version of a FEM model of the digital twin, instead of model: only femModel (femModelRun.controller.ts) sends it
 	femModel?: IFemModelRef;
+	// prepare: what is done with its files (femgo job, prepare)
+	prepare?: Record<string, unknown>;
 }
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -123,7 +125,9 @@ export const readFemJobRequest = (body: unknown, trusted: boolean, userName: str
 	const unknown = Object.keys(body).filter((k) => !known.includes(k));
 	if (unknown.length > 0) return `Unknown fields: ${unknown.join(", ")}`;
 	const kind = body.kind as FemJobKind;
-	if (!FEM_JOB_KINDS.includes(kind)) return `kind must be one of ${FEM_JOB_KINDS.join(", ")}`;
+	// (a FEM model of a digital twin is prepared only through its routes: femModelPrepare.ts)
+	const kinds: readonly string[] = FEM_JOB_KINDS.filter((k) => k !== "prepare");
+	if (!kinds.includes(kind)) return `kind must be one of ${kinds.join(", ")}`;
 	const study = kind === "parametric" || kind === "reduced";
 	if (kind === "flood") {
 		if (!isObject(body.flood) || !isObject(body.geo))
@@ -270,7 +274,8 @@ export const femJobMessage = (job: IFemJobRow, groupUid: string, folder: string)
 	input: `${folder}/input.json.zst`,
 	output: `${folder}/out/`,
 	limits: { maxSeconds: job.maxSeconds },
-	model: job.modelFiles ?? undefined,
+	model: job.modelFiles?.mesh ? { mesh: job.modelFiles.mesh, data: job.modelFiles.data } : undefined,
+	source: job.modelFiles?.source,
 	method: job.method || undefined, // les: the replicas give it longer
 	submittedAt: new Date(job.createdAt).toISOString(),
 	cache: job.kind === "cfd_wind" ? cfdCacheFolder(job.orgId, job.groupId, job.digitalTwinId) : undefined,
@@ -310,7 +315,7 @@ export const submitFemJob = async (request: IFemJobRequest, target: IFemJobTarge
 			kind: request.kind,
 			model: request.model,
 			// the names that fem_runner gives to its files (images/fem_runner/job.go)
-			modelFiles: request.femModel ? { mesh: "mesh.json.gz", data: "data.json.gz" } : undefined,
+			modelFiles: request.femModel?.files.mesh ? { mesh: "mesh.json.gz", data: "data.json.gz" } : undefined,
 			study: request.study,
 			points: request.points,
 			cases: request.cases,
@@ -319,6 +324,7 @@ export const submitFemJob = async (request: IFemJobRequest, target: IFemJobTarge
 			wind: request.wind,
 			cfd: request.cfd,
 			geo: request.geo,
+			prepare: request.prepare,
 			partials: request.kind === "parametric" && request.slide !== "" ? true : undefined,
 		})
 	);

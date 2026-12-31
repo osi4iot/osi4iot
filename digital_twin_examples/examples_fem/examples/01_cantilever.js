@@ -4,6 +4,7 @@ category: Beams and frames
 shows: fem.Beam, FRAME2D, point and distributed loads, Validate
 errorsOk: [mistake]
 benchmark: tip deflection P·L³/(3EI) + q·L⁴/(8EI)
+live: {P: load, q: load}
 simulator:
   L: {label: Length L, units: m, min: 1, max: 10, default: 4, step: 0.1}
   P: {label: Tip load P, units: kN, min: 0, max: 50, default: 10, step: 0.5}

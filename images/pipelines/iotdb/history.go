@@ -89,6 +89,23 @@ type ApprovalRecord struct {
 	TriggerPayload map[string]any
 }
 
+// ActionRecord is one event of an Action node, kept 90 days.
+type ActionRecord struct {
+	Ctx        HistoryContext
+	Time       time.Time
+	EventId    string
+	RunId      string // "" refused, skipped or queued
+	Action     string
+	Event      string // started, done, failed; refused, skipped, queued
+	LaunchedBy string // "" the pipeline
+	Via        string // button, agent, api, pipeline
+	ApprovedBy string
+	Parameters map[string]any
+	Error      string
+	StartedAt  *time.Time
+	Seconds    *float64 // how long it lasted, at its end
+}
+
 // NewEventId is a random UUID (v4): the key that makes inserting a row twice
 // (a retried batch) harmless.
 func NewEventId() string {
@@ -227,6 +244,17 @@ func ApprovalArgs(r ApprovalRecord) []any {
 		r.RequestId, r.Event, r.Title, r.Detail, r.Channel, nonEmptyTime(r.RequestedAt), r.ExpiresAt, r.DecidedAt,
 		clip(r.DecidedBy, 190), r.Via, r.Comment, r.WaitSeconds, clip(r.TriggerTopic, 1024),
 		TriggerJSON(r.TriggerPayload, MaxTriggerBytes))
+}
+
+var ActionColumns = append(append([]string{"time", "event_id"}, contextColumns...),
+	"run_id", "action", "event", "launched_by", "via", "approved_by", "parameters", "error", "started_at", "seconds")
+
+// ActionArgs are the values of a row, in the order of ActionColumns.
+func ActionArgs(r ActionRecord) []any {
+	args := []any{nonEmptyTime(r.Time), r.EventId}
+	args = append(args, contextArgs(r.Ctx)...)
+	return append(args, r.RunId, clip(r.Action, 60), r.Event, clip(r.LaunchedBy, 190), r.Via, clip(r.ApprovedBy, 190),
+		TriggerJSON(r.Parameters, MaxTriggerBytes), r.Error, r.StartedAt, r.Seconds)
 }
 
 // InsertSQL inserts rows rows of the columns into the table; a row already

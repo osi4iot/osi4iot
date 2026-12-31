@@ -9,11 +9,15 @@ import os
 import random
 import string
 import subprocess
+import sys
 import tempfile
 import zipfile
 from datetime import datetime, timezone
 
 import yaml
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+from pipeline_tabs import action_settings, pipeline_file, tab, with_actions  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 os.chdir(HERE)
@@ -66,8 +70,8 @@ FORMAT_D = {
 }
 
 # ---------------------------------------------------------------------------------------------------------------
-# Pipeline: Listen sim2dtm -> Plates (a, b, c) | Furnace wall -> Publish dtm2sim (the answer keeps the "$slide" of
-# the message: it goes back to the frame of the canvas whose simulator sent it). The nodes' process(msg) already
+# Pipeline: Calculate (an Action per simulator) -> Plates (a, b, c) | Furnace wall -> Publish dtm2sim (the answer keeps the
+# "$slide" of the message: it goes back to the frame of the canvas whose button was pressed). The nodes' process(msg) already
 # answers with a new message.
 
 
@@ -82,21 +86,26 @@ def script(path):
 
 
 comment = node("Thermomechanical problems", "Comment", 40, 20, {
-    "comment": "Each simulator frame of the canvas sends its values (sim2dtm, with the frame's scope in \"$slide\"). "
+    "comment": "Each simulator frame of the canvas has a button Calculate: an Action node, with the frame's scope in \"$slide\". "
                "Plates answers the three plates with a temperature change (a: dT, b: support, c: dTn) and Wall the "
                "wall of the furnace (Th), with go.fem; the answer (dtm2sim, same scope) carries the results and the "
-               "live 3D model (femModelUpdate).",
+               "3D model (femModelUpdate), for who pressed the button.",
 }, outputs=0)
 pub = node("Publish dtm2sim (results)", "Publish", 600, 120, {"publishTo": "Topic reference", "topic": "dtm2sim"}, outputs=0)
 plates = node("Plates with ΔT (TR03, plane stress)", "Function", 300, 100, {"onMessageScript": script("nodes/plate.js")}, [[pub["nodeUid"]]])
 wall_node = node("Furnace wall (one-way thermomechanical)", "Function", 300, 200, {"onMessageScript": script("nodes/wall.js")}, [[pub["nodeUid"]]])
-listen = node("Listen sim2dtm (simulators of the frames)", "Listen", 40, 140, {"listenTo": "Topic reference", "topic": "sim2dtm"},
-              [[plates["nodeUid"], wall_node["nodeUid"]]])
-nodes = [comment, listen, plates, wall_node, pub]
+# the button Calculate of each simulator launches its action
+FORMATS = {"a": ("the determinate plate (case a)", FORMAT_A, plates), "b": ("the indeterminate plate (case b)", FORMAT_B, plates),
+           "c": ("the plate with a hot core (case c)", FORMAT_C, plates), "wall": ("the wall of the furnace", FORMAT_D, wall_node)}
+actions = [node(f"Calculate {what}", "Action", 40, 100 + 80 * i,
+                action_settings(f"calculate_{key}", f"Calculates {what} with the values given and shows it.", fmt), [[to["nodeUid"]]])
+           for i, (key, (what, fmt, to)) in enumerate(FORMATS.items())]
+FORMAT_A, FORMAT_B, FORMAT_C, FORMAT_D = (with_actions(fmt, f"calculate_{key}") for key, (_, fmt, _) in FORMATS.items())
+nodes = [comment, *actions, plates, wall_node, pub]
 pipeline_text = (
-    "# Thermomechanical problems (OSI4IOT) — 2026-12-07\n"
-    "# Listen sim2dtm (the Simulator of each frame) -> Plates | Wall -> Publish dtm2sim (back to that frame).\n"
-    + yaml.dump({"nodes": nodes}, allow_unicode=True, sort_keys=False, width=110)
+    "# Thermomechanical problems (OSI4IOT) — 2026-12-31\n"
+    "# Calculate (the button of the Simulator of each frame) -> Plates | Wall -> Publish dtm2sim (back to that frame).\n"
+    + yaml.dump(pipeline_file([tab(uid(), "Calculate", "Operate", nodes)]), allow_unicode=True, sort_keys=False, width=110)
 )
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -478,7 +487,7 @@ F9 = f
 results_header(f, X, Y, "Case a · statically determinate supports and uniform ΔT",
                "ΔL = {{dtm2sim.plate.dLfem|3}} mm (αΔT·L = {{dtm2sim.plate.dLtheory|3}} mm)  ·  Δh = {{dtm2sim.plate.dhfem|3}} mm "
                "(αΔT·h = {{dtm2sim.plate.dhtheory|3}} mm)  ·  σ: from {{dtm2sim.plate.sMin|2}} to {{dtm2sim.plate.sMax|2}} MPa",
-               "Largest reaction = {{dtm2sim.plate.Rmax|3}} kN  ·  {{dtm2sim.plate.elements}} triangles · {{dtm2sim.plate.dof}} DOF · t = 10 cm · Start simulation and move the parameters",
+               "Largest reaction = {{dtm2sim.plate.Rmax|3}} kN  ·  {{dtm2sim.plate.elements}} triangles · {{dtm2sim.plate.dof}} DOF · t = 10 cm · Choose the values and press Calculate",
                ys=(5, 56, 89))
 # the layout of this frame as retouched by hand in the platform (export of 2026-12-07 15:30)
 panel_el("a-3d", X + 57.78, Y + 130, 903.33, 527.78, f)
@@ -624,7 +633,7 @@ def data_chart(id_, title_, x, y, w, h, data, frame_):
 
 
 def sim(id_, title_, fmt, y, frame_):
-    return {"id": id_, "type": "simulator", "title": title_, "x": 24, "y": y, "w": 12, "h": 14, "format": fmt, "frame": frame_}
+    return {"id": id_, "type": "simulator", "title": title_ + ": press Calculate", "x": 24, "y": y, "w": 12, "h": 14, "format": fmt, "frame": frame_}
 
 
 def model(id_, title_, y, frame_):
@@ -690,8 +699,8 @@ config = {
 
 # ---------------------------------------------------------------------------------------------------------------
 # The initial 3D models of the simulator frames, as fem.SaveToSlide saves them (fem_<version>.glb and .json): made by
-# fem_viewer (go run, with the platform's go.fem) with the default values of each simulator. Their live updates
-# (fem.ViewerUpdate) replace them while the simulation runs.
+# fem_viewer (go run, with the platform's go.fem) with the default values of each simulator. What their buttons
+# calculate (fem.ViewerUpdate) replaces them for who pressed them.
 
 
 def initial_model(script_path, payload):

@@ -135,14 +135,15 @@ function process(msg) {
         return [{ topic: msg.topic, payload: panel({ server: "⏳ **Calculating on the server:** " + p.state +
             (p.total ? ", " + (p.done || 0) + " of " + p.total + " analyses" : "") + ", CPU " + fmtSeconds(p.cpuSeconds || 0) }) }, null];
     }
-    if (p.$slide !== SLIDE) return null; // a message of another slide
+    const pressed = (action) => !!p.action && p.action.name === action; // each button launches an Action node
+    if (p.$slide !== SLIDE && !p.action) return null; // the sliders of another slide
     const at = pointOf(p);
-    if (p.live === 1) kv.SetValue(SERVER_KEY, ""); // back to the live analysis
+    if (pressed("hall_forget_study")) kv.SetValue(SERVER_KEY, ""); // back to the live analysis
     const job = kv.GetStringValue(SERVER_KEY) || "";
     const out = panel({});
     let send = null;
     try {
-        if (p.calc === 1) {
+        if (pressed("hall_study")) {
             const fine = hallMesh(FINE);
             const points = fem.Points(STUDY);
             send = { topic: msg.topic, payload: { fem_runner_type: "parametric", study: STUDY, points: points.map((pt) => ({ parameters: pt, model: hall(pt, fine) })) } };

@@ -35,7 +35,7 @@ tabs:
 
         function process(msg) {
             const p = msg.payload || {};
-            if (p.$slide !== SLIDE || p.calc === 1 || p.live === 1) return null; // another slide, or a button
+            if (p.$slide !== SLIDE) return null; // another slide
             const job = Go().KvStore().GetStringValue(SERVER_KEY) || "";
             const panel = (view, more) => {
                 const out = Object.assign({ $slide: SLIDE }, more);
@@ -98,7 +98,7 @@ tabs:
 
         function process(msg) {
             const p = msg.payload || {};
-            if (p.$slide !== SLIDE || p.calc === 1 || p.live === 1) return null; // another slide, or a button
+            if (p.$slide !== SLIDE) return null; // another slide
             const { fem, kvStore } = Go().All();
             const kept = kvStore.GetStringValue(ROM_KEY);
             const panel = (view, more) => {
@@ -141,13 +141,13 @@ tabs:
     debug: 'off'
     settings:
       comment: 'The simulator publishes its values on sim2dtm; each slide has its Function, which ignores the messages of
-        the others. The View tabs have the sliders of what the server left in the slides: each person moves its own. ''Solver
-        benchmark'' tells the size of the mesh and, with the button, sends it to the FEM Runner node (its second output),
-        which has fem_runner solve it and save its results in the slide. ''Server status'' tells what the node says and adds
-        each run to the table (the twin''s store, key solver_runs). Below, the slide of the shells has the same nodes; the
-        tab FEM Runner has one slide for each other type of the FEM Runner node: solve, parametric and reduced (their Function
-        gets back the messages of the node), and a model written in the node (FEM JSON), whose values come from the messages
-        of a load cell.'
+        the others. The View tabs have the sliders of what the server left in the slides: each person moves its own. Each
+        button launches its Action node, with the values of the sliders. ''Solver benchmark'' tells the size of the mesh and,
+        with the button, sends it to the FEM Runner node (its second output), which has fem_runner solve it and save its results
+        in the slide. ''Server status'' tells what the node says and adds each run to the table (the twin''s store, key solver_runs).
+        Below, the slide of the shells has the same nodes; the tab FEM Runner has one slide for each other type of the FEM
+        Runner node: solve, parametric and reduced (their Function gets back the messages of the node), and a model written
+        in the node (FEM JSON), whose values come from the messages of a load cell.'
       commentWidth: 640
     wires: []
   - name: Listen sim2dtm (simulator)
@@ -163,6 +163,246 @@ tabs:
     wires:
     - - nodeEndUid: FyGIrGYpTUhZzCaq6pml
       - nodeEndUid: GdBzFBX75YYNLcEmzTxH
+  - name: Solve the block on the server
+    nodeUid: ATeHb5vwE6c44UA64jiR
+    type: Action
+    x: 40
+    y: 260
+    numOutputs: 1
+    debug: 'off'
+    settings:
+      actionName: solve_block_on_server
+      description: Solve the block on the server. fem_runner solves the mesh and solver given and saves its results in the
+        slide; the run is added to the table.
+      parameters:
+      - name: shape
+        description: Shape
+        required: false
+        type: string
+        enum: column, cube
+        default: column
+      - name: n
+        description: Elements per side of the section
+        required: false
+        type: number
+        unit: ''
+        min: 2
+        max: 48
+        default: 6
+      - name: elemType
+        description: Element
+        required: false
+        type: string
+        enum: TETRA10, HEXA8, TETRA4
+        default: TETRA10
+      - name: solver
+        description: Solver
+        required: false
+        type: string
+        enum: auto, skyline, mumps, iterative
+        default: auto
+      effects:
+      - costly
+      - changes
+      estimatedTime: from seconds to minutes
+      minRole: Editor
+      confirm: agent
+      ifRunning: skip
+    wires:
+    - - nodeEndUid: FyGIrGYpTUhZzCaq6pml
+  - name: Solve the block in the pipeline
+    nodeUid: N2lPJH88aWS5RA4VKal5
+    type: Action
+    x: 40
+    y: 320
+    numOutputs: 1
+    debug: 'off'
+    settings:
+      actionName: solve_block_in_pipeline
+      description: Solve the block in the pipeline. Only for small meshes, by the skyline; its results are saved in the slide
+        and the run is added to the table.
+      parameters:
+      - name: shape
+        description: Shape
+        required: false
+        type: string
+        enum: column, cube
+        default: column
+      - name: n
+        description: Elements per side of the section
+        required: false
+        type: number
+        unit: ''
+        min: 2
+        max: 48
+        default: 6
+      - name: elemType
+        description: Element
+        required: false
+        type: string
+        enum: TETRA10, HEXA8, TETRA4
+        default: TETRA10
+      - name: solver
+        description: Solver
+        required: false
+        type: string
+        enum: auto, skyline, mumps, iterative
+        default: auto
+      effects:
+      - changes
+      estimatedTime: up to 10 s
+      minRole: Editor
+      confirm: agent
+      ifRunning: skip
+    wires:
+    - - nodeEndUid: FyGIrGYpTUhZzCaq6pml
+  - name: Clear the table of the block
+    nodeUid: wGGjFCcAloaqYj9gMbCL
+    type: Action
+    x: 40
+    y: 380
+    numOutputs: 1
+    debug: 'off'
+    settings:
+      actionName: clear_block_runs
+      description: Clear the table of the block. Its runs are forgotten.
+      parameters:
+      - name: shape
+        description: Shape
+        required: false
+        type: string
+        enum: column, cube
+        default: column
+      - name: n
+        description: Elements per side of the section
+        required: false
+        type: number
+        unit: ''
+        min: 2
+        max: 48
+        default: 6
+      - name: elemType
+        description: Element
+        required: false
+        type: string
+        enum: TETRA10, HEXA8, TETRA4
+        default: TETRA10
+      - name: solver
+        description: Solver
+        required: false
+        type: string
+        enum: auto, skyline, mumps, iterative
+        default: auto
+      effects:
+      - changes
+      estimatedTime: 1 s
+      minRole: Editor
+      confirm: agent
+      ifRunning: skip
+    wires:
+    - - nodeEndUid: FyGIrGYpTUhZzCaq6pml
+  - name: Solve the roof of shells on the server
+    nodeUid: rWWpjhIRS0aLQkEglguH
+    type: Action
+    x: 40
+    y: 500
+    numOutputs: 1
+    debug: 'off'
+    settings:
+      actionName: solve_shells_on_server
+      description: Solve the roof of shells on the server. fem_runner solves the mesh and solver given and saves its results
+        in the slide; the run is added to the table.
+      parameters:
+      - name: n
+        description: Elements per side of the roof
+        required: false
+        type: number
+        unit: ''
+        min: 4
+        max: 400
+        default: 16
+      - name: solver
+        description: Solver
+        required: false
+        type: string
+        enum: auto, skyline, mumps
+        default: auto
+      effects:
+      - costly
+      - changes
+      estimatedTime: from seconds to minutes
+      minRole: Editor
+      confirm: agent
+      ifRunning: skip
+    wires:
+    - - nodeEndUid: GdBzFBX75YYNLcEmzTxH
+  - name: Solve the roof of shells in the pipeline
+    nodeUid: r5luebIqLmurMlB08wNo
+    type: Action
+    x: 40
+    y: 560
+    numOutputs: 1
+    debug: 'off'
+    settings:
+      actionName: solve_shells_in_pipeline
+      description: Solve the roof of shells in the pipeline. Only for small meshes, by the skyline; its results are saved
+        in the slide and the run is added to the table.
+      parameters:
+      - name: n
+        description: Elements per side of the roof
+        required: false
+        type: number
+        unit: ''
+        min: 4
+        max: 400
+        default: 16
+      - name: solver
+        description: Solver
+        required: false
+        type: string
+        enum: auto, skyline, mumps
+        default: auto
+      effects:
+      - changes
+      estimatedTime: up to 10 s
+      minRole: Editor
+      confirm: agent
+      ifRunning: skip
+    wires:
+    - - nodeEndUid: GdBzFBX75YYNLcEmzTxH
+  - name: Clear the table of the roof of shells
+    nodeUid: BJVabzsM36OnJ7dOs6Xl
+    type: Action
+    x: 40
+    y: 620
+    numOutputs: 1
+    debug: 'off'
+    settings:
+      actionName: clear_shells_runs
+      description: Clear the table of the roof of shells. Its runs are forgotten.
+      parameters:
+      - name: n
+        description: Elements per side of the roof
+        required: false
+        type: number
+        unit: ''
+        min: 4
+        max: 400
+        default: 16
+      - name: solver
+        description: Solver
+        required: false
+        type: string
+        enum: auto, skyline, mumps
+        default: auto
+      effects:
+      - changes
+      estimatedTime: 1 s
+      minRole: Editor
+      confirm: agent
+      ifRunning: skip
+    wires:
+    - - nodeEndUid: GdBzFBX75YYNLcEmzTxH
   - name: Solver benchmark
     nodeUid: FyGIrGYpTUhZzCaq6pml
     type: Function
@@ -266,9 +506,10 @@ tabs:
 
         function process(msg) {
             let p = msg.payload || {};
-            if (p.$slide !== SLIDE) return null; // a message of another slide
+            if (p.$slide !== SLIDE && !p.action) return null; // the sliders of another slide
             const { fem } = Go().All();
             const kv = Go().KvStore();
+            const pressed = (action) => !!p.action && p.action.name === action; // each button launches an Action node
             if (p.$refresh) {
                 try {
                     p = Object.assign(JSON.parse(kv.GetStringValue(LAST_KEY) || "{}"), { $slide: SLIDE });
@@ -286,7 +527,7 @@ tabs:
             let job = null;
             let panel = {};
             try {
-                if (p.clear === 1) kv.SetValue(RUNS_KEY, "[]");
+                if (pressed("clear_block_runs")) kv.SetValue(RUNS_KEY, "[]");
                 // the size: its nodes and equations (those of the bottom face are fixed) and, up to ESTIMATE_MAX equations, the
                 // profile and operations as the skyline would factorise it (fem.Estimate numbers the mesh: some 9 s with
                 // 1.4 M equations, too long for a Function; this pipeline has neither MUMPS nor the iterative solver: they would not validate here)
@@ -312,11 +553,11 @@ tabs:
                         MUMPS_MIN_WORK.toExponential(0) + " operations)" : "") +
                     ". The server checks that it fits in the memory of its replica (80 % of its container) before solving it.";
                 const run = { n: n, elemType: elemType, shape: shape, equations: equations, asked: asked, solver: solver };
-                if (p.calc === 1) {
+                if (pressed("solve_block_on_server")) {
                     kv.SetValue(NEXT_KEY, JSON.stringify(Object.assign({ where: "server" }, run)));
                     job = { fem_runner_type: "viewer", model: blockModel(n, elemType, asked, shape) };
                     panel.server = "🚀 **Sent to the FEM Runner node:** " + elemType + " " + shape + " n=" + n + ", " + solver + ". Below, what the server says.";
-                } else if (p.local === 1) {
+                } else if (pressed("solve_block_in_pipeline")) {
                     if (!e || e.operations > LOCAL_MAX_WORK) {
                         panel.server = "⚠️ **Too large for the pipeline** (" + (e ? e.operations.toExponential(1) + " operations, at most " +
                             LOCAL_MAX_WORK.toExponential(0) : fmtCount(equations) + " equations") + " in the 10 s of a Function): calculate it on the server.";
@@ -569,9 +810,10 @@ tabs:
 
         function process(msg) {
             let p = msg.payload || {};
-            if (p.$slide !== SLIDE) return null; // a message of another slide
+            if (p.$slide !== SLIDE && !p.action) return null; // the sliders of another slide
             const { fem } = Go().All();
             const kv = Go().KvStore();
+            const pressed = (action) => !!p.action && p.action.name === action; // each button launches an Action node
             if (p.$refresh) {
                 try {
                     p = Object.assign(JSON.parse(kv.GetStringValue(LAST_KEY) || "{}"), { $slide: SLIDE });
@@ -587,7 +829,7 @@ tabs:
             let job = null;
             const panel = {};
             try {
-                if (p.clear === 1) kv.SetValue(RUNS_KEY, "[]");
+                if (pressed("clear_shells_runs")) kv.SetValue(RUNS_KEY, "[]");
                 if (n > MAX_N) {
                     out[SLIDE] = Object.assign({ size: "⚠️ **SHELL3D, n = " + n + ":** " + fmtCount(2 * n * n) + " triangles. This twin makes meshes up to n = " + MAX_N +
                         " (the time of a Function): choose a smaller n." }, runsPanel(runs()));
@@ -602,12 +844,12 @@ tabs:
                     e.operations.toExponential(2) + " operations of a factorisation by the skyline. On the server, **" + solver + "** factorises it" +
                     (asked === "auto" ? " (auto: MUMPS from " + MUMPS_MIN_WORK.toExponential(0) + " operations)" : "") + ".";
                 const run = { n: n, elemType: "SHELL3D", shape: "vault", equations: e.equations, asked: asked, solver: solver };
-                if (p.calc === 1) {
+                if (pressed("solve_shells_on_server")) {
                     kv.SetValue(NEXT_KEY, JSON.stringify(Object.assign({ where: "server" }, run)));
                     model.analysis.solver = asked;
                     job = { fem_runner_type: "viewer", model: model };
                     panel.server = "🚀 **Sent to the FEM Runner node:** n = " + n + ", " + solver + ". Below, what the server says.";
-                } else if (p.local === 1) {
+                } else if (pressed("solve_shells_in_pipeline")) {
                     if (e.operations > LOCAL_MAX_WORK) {
                         panel.server = "⚠️ **Too large for the pipeline** (" + e.operations.toExponential(1) + " operations, at most " +
                             LOCAL_MAX_WORK.toExponential(0) + " in the 10 s of a Function): calculate it on the server.";
@@ -745,13 +987,13 @@ tabs:
     wires:
     - - nodeEndUid: fKvz7dsylVc5uc6ZYex4
     - - nodeEndUid: GdBzFBX75YYNLcEmzTxH
-- tabUid: ATeHb5vwE6c44UA64jiR
+- tabUid: 7WoQtOaCnEAXz28EcKqh
   name: FEM Runner
   class: Operate
   enabled: true
   nodes:
   - name: Listen sim2dtm (simulator)
-    nodeUid: N2lPJH88aWS5RA4VKal5
+    nodeUid: J2O8HD2gfknoH9g0CFIk
     type: Listen
     x: 40
     y: 60
@@ -765,6 +1007,202 @@ tabs:
       - nodeEndUid: DqwRQXNiduzUfBzB8j1M
       - nodeEndUid: HMsnTDHombC5FLKP1Hhd
       - nodeEndUid: XFrA392aEEvyqloR1Stg
+  - name: Solve the beam on the server
+    nodeUid: 29uZSwat5vt2ZV07lwxY
+    type: Action
+    x: 40
+    y: 140
+    numOutputs: 1
+    debug: 'off'
+    settings:
+      actionName: solve_beam
+      description: Solve the beam on the server. fem_runner solves it and gives back its deflection, moments and reactions,
+        checked against the beam theory.
+      parameters:
+      - name: L
+        description: Span
+        required: false
+        type: number
+        unit: m
+        min: 2
+        max: 16
+        default: 8
+      - name: profile
+        description: Profile
+        required: false
+        type: string
+        enum: IPE 200, IPE 240, IPE 300, IPE 360, IPE 400, IPE 450, IPE 500
+        default: IPE 300
+      - name: q
+        description: Uniform load
+        required: false
+        type: number
+        unit: kN/m
+        min: 0
+        max: 40
+        default: 10
+      effects:
+      - costly
+      estimatedTime: some seconds
+      minRole: Editor
+      confirm: agent
+      ifRunning: skip
+    wires:
+    - - nodeEndUid: EZ4zstKs4RTNlDp7tgMe
+  - name: Calculate the study of the hall
+    nodeUid: ACsg57ntvNBZasPM6c5L
+    type: Action
+    x: 40
+    y: 420
+    numOutputs: 1
+    debug: 'off'
+    settings:
+      actionName: hall_study
+      description: Calculate the study of the hall. fem_runner does 143 analyses of the inflated hall (pressure and winds)
+        and saves the study in the slide, whose sliders then interpolate. The values of the sliders are not used.
+      parameters:
+      - name: p
+        description: Inner pressure
+        required: false
+        type: number
+        unit: Pa
+        min: 250
+        max: 500
+        default: 300
+      - name: dir
+        description: Wind
+        required: false
+        type: string
+        enum: none, front, side
+        default: none
+      - name: w
+        description: Wind pressure
+        required: false
+        type: number
+        unit: Pa
+        min: 0
+        max: 150
+        default: 75
+      effects: &id001
+      - costly
+      - changes
+      estimatedTime: about a minute
+      minRole: Editor
+      confirm: agent
+      ifRunning: skip
+    wires:
+    - - nodeEndUid: DqwRQXNiduzUfBzB8j1M
+  - name: Forget the study of the hall
+    nodeUid: Ag5nhJ5ipKq7apEfOsco
+    type: Action
+    x: 40
+    y: 480
+    numOutputs: 1
+    debug: 'off'
+    settings:
+      actionName: hall_forget_study
+      description: Forget the study of the hall. The sliders of the Editors solve it live again.
+      parameters:
+      - name: p
+        description: Inner pressure
+        required: false
+        type: number
+        unit: Pa
+        min: 250
+        max: 500
+        default: 300
+      - name: dir
+        description: Wind
+        required: false
+        type: string
+        enum: none, front, side
+        default: none
+      - name: w
+        description: Wind pressure
+        required: false
+        type: number
+        unit: Pa
+        min: 0
+        max: 150
+        default: 75
+      effects:
+      - changes
+      estimatedTime: 1 s
+      minRole: Editor
+      confirm: agent
+      ifRunning: skip
+    wires:
+    - - nodeEndUid: DqwRQXNiduzUfBzB8j1M
+  - name: Calculate the reduced model of the strip
+    nodeUid: 4GxeaVXRd9rsJTbnHnEw
+    type: Action
+    x: 40
+    y: 780
+    numOutputs: 1
+    debug: 'off'
+    settings:
+      actionName: strip_reduced_model
+      description: Calculate the reduced model of the strip. fem_runner does 25 nonlinear analyses and saves the reduced model
+        in the slide, whose sliders then follow it. The values of the sliders are not used.
+      parameters:
+      - name: k
+        description: Load at the end, P·L²/EI
+        required: false
+        type: number
+        unit: ''
+        min: 0
+        max: 5
+        default: 3.2
+      - name: T
+        description: Torque at the end
+        required: false
+        type: number
+        unit: N·m
+        min: 0
+        max: 6
+        default: 2.2
+      effects: *id001
+      estimatedTime: about a minute
+      minRole: Editor
+      confirm: agent
+      ifRunning: skip
+    wires:
+    - - nodeEndUid: HMsnTDHombC5FLKP1Hhd
+  - name: Forget the reduced model of the strip
+    nodeUid: EWn0OwlRvnRC2WJdM8oT
+    type: Action
+    x: 40
+    y: 840
+    numOutputs: 1
+    debug: 'off'
+    settings:
+      actionName: strip_forget_model
+      description: Forget the reduced model of the strip. The sliders of the Editors solve it live again.
+      parameters:
+      - name: k
+        description: Load at the end, P·L²/EI
+        required: false
+        type: number
+        unit: ''
+        min: 0
+        max: 5
+        default: 3.2
+      - name: T
+        description: Torque at the end
+        required: false
+        type: number
+        unit: N·m
+        min: 0
+        max: 6
+        default: 2.2
+      effects:
+      - changes
+      estimatedTime: 1 s
+      minRole: Editor
+      confirm: agent
+      ifRunning: skip
+    wires:
+    - - nodeEndUid: HMsnTDHombC5FLKP1Hhd
   - name: Beam (solve)
     nodeUid: EZ4zstKs4RTNlDp7tgMe
     type: Function
@@ -888,9 +1326,10 @@ tabs:
                 panel.server = "⏳ **Calculating on the server:** " + p.state + ", CPU " + fmtSeconds(p.cpuSeconds || 0);
                 return [{ topic: msg.topic, payload: out }, null];
             }
-            if (p.$slide !== SLIDE) return null; // a message of another slide
+            const pressed = (action) => !!p.action && p.action.name === action; // each button launches an Action node
+            if (p.$slide !== SLIDE && !p.action) return null; // the sliders of another slide
             const beam = { L: Number(p.L || 8), profile: p.profile || "IPE 300", q: Number(p.q === undefined ? 10 : p.q) };
-            if (p.calc === 1) {
+            if (pressed("solve_beam")) {
                 kv.SetValue(NEXT_KEY, JSON.stringify(beam));
                 panel.server = "🚀 **Sent to the FEM Runner node:** " + beam.profile + ", L = " + beam.L + " m, q = " + beam.q + " kN/m, type `solve`.";
                 return [{ topic: msg.topic, payload: out }, { topic: msg.topic, payload: { fem_runner_type: "solve", model: beamModel(beam.L, beam.profile, beam.q) } }];
@@ -1070,14 +1509,15 @@ tabs:
                 return [{ topic: msg.topic, payload: panel({ server: "⏳ **Calculating on the server:** " + p.state +
                     (p.total ? ", " + (p.done || 0) + " of " + p.total + " analyses" : "") + ", CPU " + fmtSeconds(p.cpuSeconds || 0) }) }, null];
             }
-            if (p.$slide !== SLIDE) return null; // a message of another slide
+            const pressed = (action) => !!p.action && p.action.name === action; // each button launches an Action node
+            if (p.$slide !== SLIDE && !p.action) return null; // the sliders of another slide
             const at = pointOf(p);
-            if (p.live === 1) kv.SetValue(SERVER_KEY, ""); // back to the live analysis
+            if (pressed("hall_forget_study")) kv.SetValue(SERVER_KEY, ""); // back to the live analysis
             const job = kv.GetStringValue(SERVER_KEY) || "";
             const out = panel({});
             let send = null;
             try {
-                if (p.calc === 1) {
+                if (pressed("hall_study")) {
                     const fine = hallMesh(FINE);
                     const points = fem.Points(STUDY);
                     send = { topic: msg.topic, payload: { fem_runner_type: "parametric", study: STUDY, points: points.map((pt) => ({ parameters: pt, model: hall(pt, fine) })) } };
@@ -1208,14 +1648,15 @@ tabs:
                 return [{ topic: msg.topic, payload: panel({ server: "⏳ **Calculating on the server:** " + p.state +
                     (p.total ? ", " + (p.done || 0) + " of " + p.total + " analyses" : "") + ", CPU " + fmtSeconds(p.cpuSeconds || 0) }) }, null];
             }
-            if (p.$slide !== SLIDE) return null; // a message of another slide
-            if (p.live === 1) kv.SetValue(ROM_KEY, ""); // back to the live analysis
+            const pressed = (action) => !!p.action && p.action.name === action; // each button launches an Action node
+            if (p.$slide !== SLIDE && !p.action) return null; // the sliders of another slide
+            if (pressed("strip_forget_model")) kv.SetValue(ROM_KEY, ""); // back to the live analysis
             const k = Number(p.k === undefined ? 3.2 : p.k), T = Number(p.T === undefined ? 2.2 : p.T);
             const rom = readRom(kv);
             const out = panel({});
             let send = null;
             try {
-                if (p.calc === 1) {
+                if (pressed("strip_reduced_model")) {
                     send = { topic: msg.topic, payload: { fem_runner_type: "reduced", cases: cases() } };
                     out[SLIDE].server = "🚀 **Sent to the FEM Runner node:** " + KS.length * TS.length + " cases, type `reduced`. Below, what the server says.";
                 } else if (rom) {

@@ -3,6 +3,7 @@ title: Heat generated inside
 category: Heat and electricity
 shows: "heat generation per volume (qv), prescribed temperatures on a boundary, quadratic elements (exact)"
 benchmark: "Tmax = T0 + qv·L²/(8k)"
+live: {qv: ends, T0: ends}
 simulator:
   qv: {label: Heat generated qv, units: kW/m³, min: 1, max: 1000, default: 100, step: 10}
   L: {label: Thickness L, units: cm, min: 1, max: 50, default: 10, step: 1}

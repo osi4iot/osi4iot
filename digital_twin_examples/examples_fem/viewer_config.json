@@ -27,7 +27,7 @@
             "y": 0,
             "w": 5,
             "h": 12,
-            "text": "## A slide for each capability of `go.fem`\n\nThe finite element package of the platform, `go.fem`, solves structural, thermal and electrical problems: bars, trusses, frames, shells, 2D and 3D solids, membranes and cables. It does static, modal, buckling, spectrum, harmonic, transient, thermal and thermomechanical analyses. It covers bodies of revolution, large displacements and strains, plasticity, contact with friction, heat and wear, and one-way supports. This digital twin has **one example per slide**, each made by a short **Function node** of the pipeline.\n\n**On each slide**\n\n- **Simulator** (left): press **Start simulation** and move the sliders. The node solves the model again with each change.\n- **3D model**: the mesh and the results, which change in real time. Open its settings (**FEM**) to choose the result shown (`Disp_Y` is the vertical displacement of the 2D models and `Disp_Z` that of the 3D ones, `Von_Mises`, `Bending_Moment_Z`…), the deformation and its scale. Use the bar over the model to play animations.\n- **Results (live)**: the values the node computes. Where the example is a **benchmark**, the target value, the difference and the reference it comes from.\n- **About this example**: what it shows, what to try and the `go.fem` features it uses.\n- **Model JSON**: the model given to `fem.Solve` at the default values. Copy it into a Function node, or into the chat.\n\n**The chat** builds geometry in Blender and FEM models from what you describe, and answers about the model of the slide you are viewing (see the last slide, *Workshop*).\n\n**Read more:** `fem/FORMAT.md` of [fem_go_lib](https://github.com/osi4iot/fem_go_lib) (the format) and `images/pipelines/function_library/fem_guide.md` of OSI4IOT (a guide with examples)."
+            "text": "## A slide for each capability of `go.fem`\n\nThe finite element package of the platform, `go.fem`, solves structural, thermal and electrical problems: bars, trusses, frames, shells, 2D and 3D solids, membranes and cables. It does static, modal, buckling, spectrum, harmonic, transient, thermal and thermomechanical analyses. It covers bodies of revolution, large displacements and strains, plasticity, contact with friction, heat and wear, and one-way supports. This digital twin has **one example per slide**, each made by a short **Function node** of the pipeline.\n\n**On each slide**\n\n- **Simulator** (left). The first line of *Results* says what each slider does:\n  - some answer **at once** (press **Start simulation**). They are mostly loads: the analyses are saved in the slide, and the viewer adds them up or interpolates between them. Each person moves its own sliders and sees its own results, at the same time as others.\n  - the others make another structure: choose the values and press **Calculate**.\n- **3D model**: the mesh and the results. Open its settings (**FEM**) to choose the result shown (`Disp_Y` is the vertical displacement of the 2D models and `Disp_Z` that of the 3D ones, `Von_Mises`, `Bending_Moment_Z`…), the deformation and its scale. Use the bar over the model to play animations.\n- **Results**: the values of the example. Where the example is a **benchmark**, the target value, the difference and the reference it comes from.\n- **About this example**: what it shows, what to try and the `go.fem` features it uses.\n- **Model JSON**: the model given to `fem.Solve` at the default values. Copy it into a Function node, or into the chat.\n\n**The chat** builds geometry in Blender and FEM models from what you describe, and answers about the model of the slide you are viewing (see the last slide, *Workshop*).\n\n**Read more:** `fem/FORMAT.md` of [fem_go_lib](https://github.com/osi4iot/fem_go_lib) (the format) and `images/pipelines/function_library/fem_guide.md` of OSI4IOT (a guide with examples)."
           },
           {
             "id": "intro-index",
@@ -37,7 +37,7 @@
             "y": 0,
             "w": 7,
             "h": 8,
-            "text": "| # | Slide | Category | Shows | Benchmark |\n|---|---|---|---|---|\n| 1 | Cantilever beam | Beams and frames | fem.Beam, FRAME2D, point and distributed loads, Validate | tip deflection P·L³/(3EI) + q·L⁴/(8EI) |\n| 2 | Simply supported beam | Beams and frames | a material by its name (S275), point loads inside a bar (atDistance), trapezoidal loads on a part of the span (span), elements.extremes | midspan deflection by the influence line, reactions by statics |\n| 3 | Load cases and combinations (EN 1990) | Beams and frames | loadCases, combinations by rule (ULS), envelope with the governing combination | hogging moment over the middle support (w1 + w2)·L²/16 |\n| 4 | Support settlement | Beams and frames | prescribed displacements (fix: {uy: value}), reactions of a statically indeterminate beam | M = 6EIΔ/L² (both ends clamped), 3EIΔ/L² (propped) |\n| 5 | Hinges and semi-rigid connections | Beams and frames | releases of frame ends: hinges and rotational springs ({rz: k}), the hinges result | end moment qL²/12 / (1 + 2EI/(kL)) |\n| 6 | Deep beams (Timoshenko) | Beams and frames | shearDeformation: Timoshenko frames, shear areas from shape | P·L³/(3EI) + P·L/(G·Av), Av = 5/6·b·h |\n| 7 | Inclined supports | Beams and frames | supports in local axes (angle), localReactions | R = P/(2·cos α) across the plane |\n| 8 | Beam on elastic foundation (Winkler) | Beams and frames | springs on elements (Winkler foundation), springReactions, summary.springs | Hetényi: w = P·λ/(2k), M = P/(4λ), λ = (k/4EI)^¼ |\n| 9 | 3D building frame with slabs | Beams and frames | fem.Frame (FRAME3D columns and beams, SHELL3D slabs), gravity, loads per area on the slabs, wind on the levels, fem.Check | equilibrium: the reactions balance the weight, the live load and the wind |\n| 10 | Rigid offsets | Beams and frames | offset of frame ends (rigid arms to the faces of the columns), releases at the end of an offset | beam hinged at the faces: M = q·Lc²/8 over the clear span Lc |\n| 11 | 3D frame in bending and torsion | Beams and frames | FRAME3D, torsion (G·J), the local axes of the bars | δ = P·a³/3EI + P·b³/3EI + P·b²·a/GJ |\n| 12 | Stresses in cross sections | Beams and frames | fem.SectionStresses: normal, shear and von Mises stresses inside sections of the bars, saved as FEM models of their own | σ = N/A + M·(h/2)/I at the bottom of the beam |\n| 13 | Temperature loads on frames | Beams and frames | dT (uniform change) and dTy (gradient across the depth) on frames, hy from the shape | N = −E·A·α·ΔT (restrained), tip deflection α·ΔTy·L²/(2h) (free) |\n| 14 | Pratt truss bridge | Trusses and bars | fem.Truss (joints and bars), TRUSS2D, axial forces | method of sections: top chord at midspan −M/h, end diagonal −R/sin θ |\n| 15 | Space truss (tripod) | Trusses and bars | TRUSS3D, a space structure from joints and bars, reactions in 3D | the leg forces from the equilibrium of the apex (3 × 3 system) |\n| 16 | Tension-only bracing | Trusses and bars | one-way trusses (only: tension), the active set, the unilateral result | the working diagonal carries H·√2; the other one is slack |\n| 17 | Supports that only push | Trusses and bars | unilateral supports (\"+\"), lift-off and its gap | the far end lifts off qL⁴/(24EI); the loaded span is simply supported |\n| 18 | Bars in tension (BAR02, BAR03) | Trusses and bars | 1D bars of 2 and 3 nodes, distributed axial load qx, a hanging bar under its weight | u(L) = P·L/EA + q·L²/(2EA); N(0) = P + q·L |\n| 19 | Euler buckling of columns | Stability and large displacements | linear buckling (eigenvalue), the four classical end conditions, buckling shapes | Pcr = π²EI/(K·L)²: K = 1, 2, 0.699, 0.5 |\n| 20 | Buckling with its own weight | Stability and large displacements | buckling with fixed loads (fixed: true): the weight is kept, the load on top is multiplied | P + 0.3·q·L ≈ π²EI/(4L²) (Timoshenko & Gere) |\n| 21 | Lateral–torsional buckling | Stability and large displacements | FRAME3D buckling with bending and torsion coupled (Yang–McGuire), fork supports | Mcr = (π/L)·√(E·Iy·G·J) under a uniform moment |\n| 22 | Columns past buckling (elastica) | Stability and large displacements | geometry nonlinear with arc length, the secondary branch at a bifurcation, imperfections from the buckling shapes, critical points | elastica: P/Pc = (2K(p)/π)², δ/L = p/K(p); imperfect: δ = a·(P/Pe)/(1 − P/Pe) |\n| 23 | Snap-through of a shallow truss | Stability and large displacements | geometry nonlinear trusses (total Lagrangian), arc length past a limit point, the path | limit load 2·EA·h³/(3√3·L³) (von Mises truss) |\n| 24 | A cantilever rolled into a circle | Stability and large displacements | geometry nonlinear frames (co-rotational), large rotations, load steps | tip at (EI/M)·sin θ, (EI/M)·(1 − cos θ), θ = M·L/EI |\n| 25 | Large deflection of a cantilever | Stability and large displacements | geometry nonlinear frames, dead and follower loads (follower: true) | Bisshopp & Drucker / Mattiasson: the elastica of a cantilever under a tip load |\n| 26 | Plastic collapse of a clamped beam | Plasticity | plastic hinges of frames (plasticHinges with at), the sequence of yielding, collapse: true | first hinges at 12·Mp/L², collapse at 16·Mp/L² |\n| 27 | Pushover of a portal frame | Plasticity | pushover (a target displacement), fixed gravity loads, the capacity curve, P-Δ with geometry nonlinear | sway mechanism: base shear 4·Mp/h |\n| 28 | Plasticity of the continuum (von Mises) | Plasticity | J2 plasticity of 2D elements with linear hardening, plastic strain, the incompressible plastic flow | εp = (σ − fy)/H; the strip contracts across by ν·σ/E + εp/2 |\n| 29 | Plastic collapse of a plate | Plasticity | plasticity of shells (layered through the thickness), limit load | Mp = (2/√3)·fy·b·t²/4 in plane strain (about 4 % less with 7 points across) |\n| 30 | 2D elements: a cantilever in plane stress | 2D continuum | TR03, TR06, QU04, QU08, QU09 in plane stress; locking of the linear elements in bending | Timoshenko beam: P·L³/(3EI) + P·L/(κ·G·A), κ = 5/6 |\n| 31 | Plate with a hole (Kirsch) | 2D continuum | a mapped QU08 mesh made in the script, symmetry supports, stress concentration | Kt = 3 (Kirsch); finite width Kt = (2 + (1 − d/W)³)/(1 − d/W) (Heywood) |\n| 32 | Thick cylinder under pressure (Lamé) | 2D continuum | plane strain, a polar QU08 mesh, pressure on a named boundary set | Lamé: σθ(a) = p·(a² + b²)/(b² − a²), u(a) in plane strain |\n| 33 | Gravity dam | 2D continuum | hydrostatic pressure on a boundary (level, fluid), gravity, a mesh mapped from fem.Rect, plane strain | the water push γ·hw²/2 and the weight ρ·g·A are the reactions |\n| 34 | Rectangular plate (Navier) | Shells and plates | SHELL3D (DKT) plates, simply supported or clamped edges, shell moments | w = α·q·a⁴/D (Timoshenko & Woinowsky-Krieger, tables 8 and 35) |\n| 35 | Scordelis–Lo roof | Shells and plates | a curved shell mesh made in the script, symmetry supports with rotations, load per area (qz) | vertical displacement at the middle of the free edge 0.3024 (MacNeal & Harder, 1985) |\n| 36 | Rectangular water tank | Shells and plates | fem.Box (shells, normals out of the box), hydrostatic pressure on shells (level, fluid), shell moments | the reactions carry the weight of the water γ·lx·ly·hw |\n| 37 | Line hinges in slabs | Shells and plates | lineHinges: shells turning freely (or through k per metre) about a line | hinged strip: clamp moment q·a²·b; Σ reactions q·2a·b |\n| 38 | Composite laminate (CFRP) | Shells and plates | orthotropic materials, layered sections (layers with angle), ply stresses and the Tsai–Wu index | classical lamination theory: ply stresses and Tsai–Wu index computed by hand |\n| 39 | Thick plates (DKMT) | Shells and plates | shearDeformation on shells: the DKMT of Katili, the DKT as its thin limit | a plate strip as a Timoshenko beam: P·L³/(3EI) + P·L/(κ·G·A) |\n| 40 | Buckling of a plate in compression | Shells and plates | buckling of SHELL3D (the geometric stiffness of the co-rotational shell), hard simple supports | Ncr = k·π²·D/b², k = min over m of (m·b/a + a/(m·b))² |\n| 41 | Solids: tetrahedra, bricks, wedges and pyramids | Solids | fem.Brick, the 3D continuum (TETRA4, TETRA10, HEXA8, WEDGE6, PYRA5), face loads on a boundary, locking in bending and the incompatible modes of the brick | Timoshenko beam: P·L³/(3EI) + P·L/(κ·G·A) |\n| 42 | Footing on the ground (one-way) | Contact and ground | ground supports on surfaces (springs on a boundary with k.n), unilateral ground, lift-off, Ground_Pressure | p max = N/B·(1 + 6e/B) within the core; 2N/(3·(B/2 − e)) beyond B/6 (only pushing) |\n| 43 | Hertz contact of a cylinder | Contact and ground | contact between surfaces (dual mortar, frictionless) with large displacements: no penetration for any load, a graded mesh | Hertz: a = √(4PR/(πE*)), p0 = 2P/(πa) |\n| 44 | Contact between meshes that do not match | Contact and ground | contacts with slave and master on boundaries of element sets, non-matching meshes, the patch test of the dual mortar | the contact patch test: a uniform pressure goes through uniform |\n| 45 | Sliding with friction | Contact and ground | contact with Coulomb friction by the penalty, large sliding (geometry nonlinear), stick and slip | the friction force μ·N once it slides |\n| 46 | Self contact | Contact and ground | a thin square tube crushed along its axis: it folds into plastic lobes that close onto each other (explicit dynamics, plastic shells and their self contact; precomputed) | mean crushing force of Abramowicz and Jones: Pm = 52.22·M0·(b/t)^(1/3), M0 = fy·t²/4 |\n| 47 | A block that slides to a stop | Contact and ground | contact in the transient analysis (geometry nonlinear, energy-conserving), friction, initial velocity, dissipated energy | it stops after v0²/(2μg), having dissipated ½·m·v0² |\n| 48 | Natural frequencies of a cantilever | Dynamics | modal analysis, consistent and lumped mass, effective modal mass, the animation of a mode | f = λ²/(2πL²)·√(EI/ρA), λ = 1.8751, 4.6941, 7.8548 |\n| 49 | Shear building | Dynamics | modal analysis of a frame with point masses, rigid beams, lumped mass | ωj = 2·√(k/m)·sin((2j − 1)·π/(2(2n + 1))) for n equal storeys |\n| 50 | Vibration of a plate | Dynamics | modes of SHELL3D, the animation of a mode of a plate | f_mn = (π/2)·(m²/a² + n²/b²)·√(D/(ρt)) (simply supported) |\n| 51 | Response spectrum (EN 1998-1) | Dynamics | spectrum analysis: the EC8 elastic and design spectra, ground types, behaviour factor q, CQC | Sa(T) of EN 1998-1 §3.2.2; base shear m·Sa for one mass |\n| 52 | Frequency response (harmonic) | Dynamics | harmonic analysis by modal superposition, damping ratio, the FRF | the resonance at f1 = 1.8751²/(2πL²)·√(EI/ρA); peak ≈ static/(2ξ) |\n| 53 | Harmonic base motion and fem.Amplification | Dynamics | harmonic analysis with a base acceleration, fem.Amplification (one degree of freedom) | relative amplitude (A/ωn²)·D(β, ξ), D = 1/√((1 − β²)² + (2ξβ)²) |\n| 54 | A load applied suddenly (Newmark) | Dynamics | transient analysis, Newmark (direct) or modal superposition (Duhamel), Rayleigh damping, time functions | peak = static·(1 + e^(−πξ/√(1 − ξ²))): twice the static without damping |\n| 55 | Earthquake time history | Dynamics | transient analysis with base acceleration (an accelerogram as a table function), Rayleigh damping from ratios, fem.SdofDuhamel | the portal as one degree of freedom: fem.SdofDuhamel (exact for piecewise linear ground motion) |\n| 56 | A pendulum (large rotations in time) | Dynamics | transient geometry nonlinear (energy-conserving scheme), gravity, the energy balance, animation of a transient | period 4·√(L/g)·K(sin²(θ0/2)), longer than 2π·√(L/g) at large amplitudes |\n| 57 | Heat through a wall | Heat and electricity | thermal problem in 2D, convection on boundaries (h, Tinf), heat flux | q = (Tin − Tout)/(1/h_in + L/k + 1/h_out) |\n| 58 | A cooling fin | Heat and electricity | thermal bars (BAR02) with lateral convection (perimeter P), a prescribed temperature, the heat through it | T(L) = T∞ + (Tb − T∞)/cosh(mL); Q = √(hPkA)·(Tb − T∞)·tanh(mL) |\n| 59 | Heat generated inside | Heat and electricity | heat generation per volume (qv), prescribed temperatures on a boundary, quadratic elements (exact) | Tmax = T0 + qv·L²/(8k) |\n| 60 | Radiation and convection | Heat and electricity | radiation to the surroundings (emissivity, Tsur, absoluteZero), a nonlinear thermal problem solved by Newton | q = h·(T − T∞) + ε·σ·(T⁴ − Tsur⁴) solved for T |\n| 61 | Heating in time | Heat and electricity | thermalTransient (θ-method), initial temperature T0, a temperature that jumps, the animation of the temperature | a semi-infinite body: T = T0 + (T1 − T0)·erfc(x/(2√(α·t))) |\n| 62 | Thermal stresses in time (thermomechanical) | Heat and electricity | the thermomechanical problem: heat first at each step, then the structure with ΔT = T − Tref; quasiStatic or dynamic | at the end the bar is at the air's temperature: N = −E·A·α·(T∞ − Tref) |\n| 63 | A restrained plate heated | Heat and electricity | temperature changes at the nodes of the 2D continuum (dT), plane stress and plane strain | σ = −E·α·ΔT/(1 − ν) (plane stress, held on all its sides) |\n| 64 | A Wheatstone bridge (electrical) | Heat and electricity | the electrical problem: bars with conductivity σ, prescribed voltages, currents | the current in the bridge by nodal analysis; 0 when R1/R2 = R3/R4 |\n| 65 | A hanging cable (elastic catenary) | Membranes and cables | the membrane analysis with CABLE3D: tension only, large displacements, own weight, a point load | Irvine's elastic catenary (solved exactly by bisection): sag and horizontal tension |\n| 66 | An air-supported hall | Membranes and cables | MEMBRANE3 fabric with a chamber of air (inflation, the volume to the floor), wrinkling, wind as a pressure | a cylinder under pressure: hoop N = p·R, axial N = p·R/2 (far from the ends) |\n| 67 | A model of sopy_fem | Tools | fem.FromSopy: the models of sopy_fem (the Python teaching code) read as they are | the results of sopy_fem itself (testdata/sopy/structural_TRUSS02): N = F·√2, ux = 0.19142·F/10 |\n| 68 | A structure from a 3D scene | Tools | fem.FromScene: bars, plates and rigid blocks idealised from the objects of a Blender scene, their materials by name | Σ reactions = the weight of steel and granite + the load on the top |\n| 69 | A cable struck by a load (membrane dynamics) | Membranes and cables | the membrane analysis in time: initial static equilibrium, a load with a time function, Rayleigh damping, the energy balance, animation | without damping the energy is kept (balance ≈ 10⁻⁸); with damping it comes to rest: reactions = weight + P |\n| 70 | Airbag: two flat discs become a sphere | Membranes and cables | rubber MEMBRANE3 (neo-Hookean) inflated to a volume, from a flat envelope without any air, with symmetry; the whole inflation animated | at large stretches the rubber is as a soap film: a sphere, with p = 2·μt/R and N = μt |\n| 71 | A cube inflated into a sphere | Membranes and cables | a closed cube of rubber MEMBRANE3 (neo-Hookean) inflated to a volume: edges and corners disappear; symmetry, animation | at large stretches the rubber is as a soap film: a sphere, with p = 2·μt/R and N = μt |\n| 72 | Two contact methods: penalty and dual multipliers | Contact and ground | the same contact with friction by the penalty and by dual Lagrange multipliers (method), large sliding, 2D | the friction force μ·N, with N the load, once the roller slides |\n| 73 | Contact in 3D: a half ring dragged askew, two methods | Contact and ground | contact with friction between solids in 3D, large sliding in any direction, by dual multipliers and by the penalty | the friction force: its size μ·N and its direction, against the drag |\n| 74 | Hertz contact in 3D: a ball on a plane | Contact and ground | contact of a curved solid in 3D by dual multipliers, a mesh graded to the contact, the two geometries (linear and nonlinear) | Hertz: a = ∛(3PR/(4E*)), p0 = 3P/(2πa²) |\n| 75 | Necking of a round bar (large plastic strains) | Plasticity | bodies of revolution (planeType axisymmetric), plasticity with large strains, the fall of the load past its maximum (pushover), the body drawn turned around its axis | Considère, for the straight bar: the load is largest where σ = H, Pmax = A0·H·e^(−(1 − fy/H)) |\n| 76 | Centrifugal stresses in a spinning disc (body of revolution) | 2D continuum | planeType axisymmetric, the centrifugal load spin, hoop stresses, the section drawn turned around its axis (revolve) | σθ(a) = ρω²/4·((3 + ν)·b² + (1 − ν)·a²) at the edge of the hole (Timoshenko) |\n| 77 | A strip that heats as it is pulled (two-way coupling) | Heat and electricity | thermomechanical with coupling twoWay: the cooling of the elastic stretch (Kelvin) and the heat of the plastic flow (Taylor–Quinney); supports that follow motion | pulled fast: ΔT = χ·∫σ·dεp/(ρc) − T0·α·σ/(ρc) |\n| 78 | Residual stresses of a weld (hot plasticity) | Heat and electricity | properties by tables of temperature (E, fy, alpha, k, c), plasticity in the thermomechanical analysis, residual stresses | cold again, the seam is left in tension at its yield strength at 20 °C, in equilibrium with the compression beside it |\n| 79 | A gap that closes with the heat (thermal contact) | Contact and ground | conductance of a contact by its pressure, thermomechanical analysis with contact: the heat moves the bodies and their contact lets the heat through | p = E/(2L)·(α·L·(Th − Tc) − gap); q = (Th − Tc)/(2L/k + 1/h(p)) |\n| 80 | A brake pad: the heat of the friction | Contact and ground | coupling twoWay with friction: half of its work heats each surface; large sliding, conductance between the surfaces | the heat held by the two bodies is the work of the friction, μ·p·A·s |\n| 81 | A round pin that wears flat (Archard) | Contact and ground | wear of a contact (Archard), by the penalty or by dual multipliers; nodes.wear, maxWear and wornVolume; how the pressure spreads | the volume worn is k·N·s, whatever the shape of the pressure |\n| 82 | A mesh of bricks, wedges, pyramids and tetrahedra | Solids | WEDGE6 and PYRA5, elemType by elements in properties: the mixed meshes of other programs | in tension the stress is uniform, exactly F/A in every element: the patch test |\n| 83 | A double pendulum (explicit method with hinges) | Dynamics | the explicit method with released ends of frames: the hinge is tied exactly, without a penalty; energy; animation | the equations of the double pendulum of two point masses, integrated by Runge–Kutta |\n| 84 | Load cases and an earthquake, added up in the viewer | Dynamics | fem.ToViewer with superposition: load cases, vibration modes and the history of an earthquake in one file; femResultsModalValues and femResultsHistory by name | each combination against fem.Solve of all its loads together; the earthquake against the direct transient (Newmark) |\n| 85 | Response spectrum combined with the loads, and the envelope | Dynamics | fem.ToViewer with superposition: an EC8 spectrum over the modes and the envelope of the combinations; a spectrum and an envelope by name in femResultsModalValues | the spectrum of the file against the analysis spectrum of fem.Solve; the envelope against the combinations one by one |\n| 86 | Reduced model (ROM) of a nonlinear analysis | Stability and large displacements | fem.ReducedModel: 25 nonlinear analyses of a strip that bends and twists, as a few fields whose coefficients follow the sliders in milliseconds (precomputed) | two analyses that are not among the cases; the elastica of a cantilever with a load at its end (Mattiasson 1981) |\n| 87 | Save a model in a slide (fem.SaveToSlide) | Tools | fem.SaveToSlide: the design chosen with the sliders is saved in the slide with a button, for everyone and for later; beside fem.ViewerUpdate, which only shows it now | equilibrium: the reactions balance the weight, the live load and the wind |\n| 88 | A pressure vessel (solid of revolution) | 2D continuum | planeType axisymmetric: a whole vessel from its section, pressure on a curved wall, principal stresses, the solid drawn whole or cut (revolve) | Lamé: thick cylinder, σθ(a) = p·(a² + b²)/(b² − a²); thick sphere, σ(a) = p·(b³ + 2a³)/(2(b³ − a³)) |\n| 89 | An inflated hall under two winds (parametric model) | Membranes and cables | fem.Points and fem.ParametricModel: 19 nonlinear analyses of a membrane, for the inner pressure and two winds that never blow together, saved whole in one file; femResultsParameters chooses the point and the viewer interpolates (precomputed) | the hoop force p·R at the crown; a point that is not among those calculated against its own analysis |\n| 90 | A truck crossing a bridge (moving load) | Beams and frames | fem.ToViewer with superposition.moving: a load at 37 positions along the deck in one file; femResultsParameters moves it and femResultsModalValues gives the factors, without solving | the moment over the first pier, as the viewer interpolates it between two positions, against fem.Solve with the truck exactly there |\n| 91 | Calculate on the server (FEM Runner node) | Tools | A FEM Runner node: a study of 143 nonlinear analyses of a membrane, too long for a Function node, sent with a button to fem_runner; its results come back to this slide, and the node says how it goes | the hoop force p·R at the crown, live; the server's study gives the same analysis at the points of the sliders |"
+            "text": "| # | Slide | Category | Shows | Benchmark |\n|---|---|---|---|---|\n| 1 | Cantilever beam | Beams and frames | fem.Beam, FRAME2D, point and distributed loads, Validate | tip deflection P·L³/(3EI) + q·L⁴/(8EI) |\n| 2 | Simply supported beam | Beams and frames | a material by its name (S275), point loads inside a bar (atDistance), trapezoidal loads on a part of the span (span), elements.extremes | midspan deflection by the influence line, reactions by statics |\n| 3 | Load cases and combinations (EN 1990) | Beams and frames | loadCases, combinations by rule (ULS), envelope with the governing combination | hogging moment over the middle support (w1 + w2)·L²/16 |\n| 4 | Support settlement | Beams and frames | prescribed displacements (fix: {uy: value}), reactions of a statically indeterminate beam | M = 6EIΔ/L² (both ends clamped), 3EIΔ/L² (propped) |\n| 5 | Hinges and semi-rigid connections | Beams and frames | releases of frame ends: hinges and rotational springs ({rz: k}), the hinges result | end moment qL²/12 / (1 + 2EI/(kL)) |\n| 6 | Deep beams (Timoshenko) | Beams and frames | shearDeformation: Timoshenko frames, shear areas from shape | P·L³/(3EI) + P·L/(G·Av), Av = 5/6·b·h |\n| 7 | Inclined supports | Beams and frames | supports in local axes (angle), localReactions | R = P/(2·cos α) across the plane |\n| 8 | Beam on elastic foundation (Winkler) | Beams and frames | springs on elements (Winkler foundation), springReactions, summary.springs | Hetényi: w = P·λ/(2k), M = P/(4λ), λ = (k/4EI)^¼ |\n| 9 | 3D building frame with slabs | Beams and frames | fem.Frame (FRAME3D columns and beams, SHELL3D slabs), gravity, loads per area on the slabs, wind on the levels, fem.Check | equilibrium: the reactions balance the weight, the live load and the wind |\n| 10 | Rigid offsets | Beams and frames | offset of frame ends (rigid arms to the faces of the columns), releases at the end of an offset | beam hinged at the faces: M = q·Lc²/8 over the clear span Lc |\n| 11 | 3D frame in bending and torsion | Beams and frames | FRAME3D, torsion (G·J), the local axes of the bars | δ = P·a³/3EI + P·b³/3EI + P·b²·a/GJ |\n| 12 | Stresses in cross sections | Beams and frames | fem.SectionStresses: normal, shear and von Mises stresses inside sections of the bars, saved as FEM models of their own | σ = N/A + M·(h/2)/I at the bottom of the beam |\n| 13 | Temperature loads on frames | Beams and frames | dT (uniform change) and dTy (gradient across the depth) on frames, hy from the shape | N = −E·A·α·ΔT (restrained), tip deflection α·ΔTy·L²/(2h) (free) |\n| 14 | Pratt truss bridge | Trusses and bars | fem.Truss (joints and bars), TRUSS2D, axial forces | method of sections: top chord at midspan −M/h, end diagonal −R/sin θ |\n| 15 | Space truss (tripod) | Trusses and bars | TRUSS3D, a space structure from joints and bars, reactions in 3D | the leg forces from the equilibrium of the apex (3 × 3 system) |\n| 16 | Tension-only bracing | Trusses and bars | one-way trusses (only: tension), the active set, the unilateral result | the working diagonal carries H·√2; the other one is slack |\n| 17 | Supports that only push | Trusses and bars | unilateral supports (\"+\"), lift-off and its gap | the far end lifts off qL⁴/(24EI); the loaded span is simply supported |\n| 18 | Bars in tension (BAR02, BAR03) | Trusses and bars | 1D bars of 2 and 3 nodes, distributed axial load qx, a hanging bar under its weight | u(L) = P·L/EA + q·L²/(2EA); N(0) = P + q·L |\n| 19 | Euler buckling of columns | Stability and large displacements | linear buckling (eigenvalue), the four classical end conditions, buckling shapes | Pcr = π²EI/(K·L)²: K = 1, 2, 0.699, 0.5 |\n| 20 | Buckling with its own weight | Stability and large displacements | buckling with fixed loads (fixed: true): the weight is kept, the load on top is multiplied | P + 0.3·q·L ≈ π²EI/(4L²) (Timoshenko & Gere) |\n| 21 | Lateral–torsional buckling | Stability and large displacements | FRAME3D buckling with bending and torsion coupled (Yang–McGuire), fork supports | Mcr = (π/L)·√(E·Iy·G·J) under a uniform moment |\n| 22 | Columns past buckling (elastica) | Stability and large displacements | geometry nonlinear with arc length, the secondary branch at a bifurcation, imperfections from the buckling shapes, critical points | elastica: P/Pc = (2K(p)/π)², δ/L = p/K(p); imperfect: δ = a·(P/Pe)/(1 − P/Pe) |\n| 23 | Snap-through of a shallow truss | Stability and large displacements | geometry nonlinear trusses (total Lagrangian), arc length past a limit point, the path | limit load 2·EA·h³/(3√3·L³) (von Mises truss) |\n| 24 | A cantilever rolled into a circle | Stability and large displacements | geometry nonlinear frames (co-rotational), large rotations, load steps | tip at (EI/M)·sin θ, (EI/M)·(1 − cos θ), θ = M·L/EI |\n| 25 | Large deflection of a cantilever | Stability and large displacements | geometry nonlinear frames, dead and follower loads (follower: true) | Bisshopp & Drucker / Mattiasson: the elastica of a cantilever under a tip load |\n| 26 | Plastic collapse of a clamped beam | Plasticity | plastic hinges of frames (plasticHinges with at), the sequence of yielding, collapse: true | first hinges at 12·Mp/L², collapse at 16·Mp/L² |\n| 27 | Pushover of a portal frame | Plasticity | pushover (a target displacement), fixed gravity loads, the capacity curve, P-Δ with geometry nonlinear | sway mechanism: base shear 4·Mp/h |\n| 28 | Plasticity of the continuum (von Mises) | Plasticity | J2 plasticity of 2D elements with linear hardening, plastic strain, the incompressible plastic flow | εp = (σ − fy)/H; the strip contracts across by ν·σ/E + εp/2 |\n| 29 | Plastic collapse of a plate | Plasticity | plasticity of shells (layered through the thickness), limit load | Mp = (2/√3)·fy·b·t²/4 in plane strain (about 4 % less with 7 points across) |\n| 30 | 2D elements: a cantilever in plane stress | 2D continuum | TR03, TR06, QU04, QU08, QU09 in plane stress; locking of the linear elements in bending | Timoshenko beam: P·L³/(3EI) + P·L/(κ·G·A), κ = 5/6 |\n| 31 | Plate with a hole (Kirsch) | 2D continuum | a mapped QU08 mesh made in the script, symmetry supports, stress concentration | Kt = 3 (Kirsch); finite width Kt = (2 + (1 − d/W)³)/(1 − d/W) (Heywood) |\n| 32 | Thick cylinder under pressure (Lamé) | 2D continuum | plane strain, a polar QU08 mesh, pressure on a named boundary set | Lamé: σθ(a) = p·(a² + b²)/(b² − a²), u(a) in plane strain |\n| 33 | Gravity dam | 2D continuum | hydrostatic pressure on a boundary (level, fluid), gravity, a mesh mapped from fem.Rect, plane strain | the water push γ·hw²/2 and the weight ρ·g·A are the reactions |\n| 34 | Rectangular plate (Navier) | Shells and plates | SHELL3D (DKT) plates, simply supported or clamped edges, shell moments | w = α·q·a⁴/D (Timoshenko & Woinowsky-Krieger, tables 8 and 35) |\n| 35 | Scordelis–Lo roof | Shells and plates | a curved shell mesh made in the script, symmetry supports with rotations, load per area (qz) | vertical displacement at the middle of the free edge 0.3024 (MacNeal & Harder, 1985) |\n| 36 | Rectangular water tank | Shells and plates | fem.Box (shells, normals out of the box), hydrostatic pressure on shells (level, fluid), shell moments | the reactions carry the weight of the water γ·lx·ly·hw |\n| 37 | Line hinges in slabs | Shells and plates | lineHinges: shells turning freely (or through k per metre) about a line | hinged strip: clamp moment q·a²·b; Σ reactions q·2a·b |\n| 38 | Composite laminate (CFRP) | Shells and plates | orthotropic materials, layered sections (layers with angle), ply stresses and the Tsai–Wu index | classical lamination theory: ply stresses and Tsai–Wu index computed by hand |\n| 39 | Thick plates (DKMT) | Shells and plates | shearDeformation on shells: the DKMT of Katili, the DKT as its thin limit | a plate strip as a Timoshenko beam: P·L³/(3EI) + P·L/(κ·G·A) |\n| 40 | Buckling of a plate in compression | Shells and plates | buckling of SHELL3D (the geometric stiffness of the co-rotational shell), hard simple supports | Ncr = k·π²·D/b², k = min over m of (m·b/a + a/(m·b))² |\n| 41 | Solids: tetrahedra, bricks, wedges and pyramids | Solids | fem.Brick, the 3D continuum (TETRA4, TETRA10, HEXA8, WEDGE6, PYRA5), face loads on a boundary, locking in bending and the incompatible modes of the brick | Timoshenko beam: P·L³/(3EI) + P·L/(κ·G·A) |\n| 42 | Footing on the ground (one-way) | Contact and ground | ground supports on surfaces (springs on a boundary with k.n), unilateral ground, lift-off, Ground_Pressure | p max = N/B·(1 + 6e/B) within the core; 2N/(3·(B/2 − e)) beyond B/6 (only pushing) |\n| 43 | Hertz contact of a cylinder | Contact and ground | contact between surfaces (dual mortar, frictionless) with large displacements: no penetration for any load, a graded mesh | Hertz: a = √(4PR/(πE*)), p0 = 2P/(πa) |\n| 44 | Contact between meshes that do not match | Contact and ground | contacts with slave and master on boundaries of element sets, non-matching meshes, the patch test of the dual mortar | the contact patch test: a uniform pressure goes through uniform |\n| 45 | Sliding with friction | Contact and ground | contact with Coulomb friction by the penalty, large sliding (geometry nonlinear), stick and slip | the friction force μ·N once it slides |\n| 46 | Self contact | Contact and ground | a thin square tube crushed along its axis: it folds into plastic lobes that close onto each other (explicit dynamics, plastic shells and their self contact; precomputed) | mean crushing force of Abramowicz and Jones: Pm = 52.22·M0·(b/t)^(1/3), M0 = fy·t²/4 |\n| 47 | A block that slides to a stop | Contact and ground | contact in the transient analysis (geometry nonlinear, energy-conserving), friction, initial velocity, dissipated energy | it stops after v0²/(2μg), having dissipated ½·m·v0² |\n| 48 | Natural frequencies of a cantilever | Dynamics | modal analysis, consistent and lumped mass, effective modal mass, the animation of a mode | f = λ²/(2πL²)·√(EI/ρA), λ = 1.8751, 4.6941, 7.8548 |\n| 49 | Shear building | Dynamics | modal analysis of a frame with point masses, rigid beams, lumped mass | ωj = 2·√(k/m)·sin((2j − 1)·π/(2(2n + 1))) for n equal storeys |\n| 50 | Vibration of a plate | Dynamics | modes of SHELL3D, the animation of a mode of a plate | f_mn = (π/2)·(m²/a² + n²/b²)·√(D/(ρt)) (simply supported) |\n| 51 | Response spectrum (EN 1998-1) | Dynamics | spectrum analysis: the EC8 elastic and design spectra, ground types, behaviour factor q, CQC | Sa(T) of EN 1998-1 §3.2.2; base shear m·Sa for one mass |\n| 52 | Frequency response (harmonic) | Dynamics | harmonic analysis by modal superposition, damping ratio, the FRF | the resonance at f1 = 1.8751²/(2πL²)·√(EI/ρA); peak ≈ static/(2ξ) |\n| 53 | Harmonic base motion and fem.Amplification | Dynamics | harmonic analysis with a base acceleration, fem.Amplification (one degree of freedom) | relative amplitude (A/ωn²)·D(β, ξ), D = 1/√((1 − β²)² + (2ξβ)²) |\n| 54 | A load applied suddenly (Newmark) | Dynamics | transient analysis, Newmark (direct) or modal superposition (Duhamel), Rayleigh damping, time functions | peak = static·(1 + e^(−πξ/√(1 − ξ²))): twice the static without damping |\n| 55 | Earthquake time history | Dynamics | transient analysis with base acceleration (an accelerogram as a table function), Rayleigh damping from ratios, fem.SdofDuhamel | the portal as one degree of freedom: fem.SdofDuhamel (exact for piecewise linear ground motion) |\n| 56 | A pendulum (large rotations in time) | Dynamics | transient geometry nonlinear (energy-conserving scheme), gravity, the energy balance, animation of a transient | period 4·√(L/g)·K(sin²(θ0/2)), longer than 2π·√(L/g) at large amplitudes |\n| 57 | Heat through a wall | Heat and electricity | thermal problem in 2D, convection on boundaries (h, Tinf), heat flux | q = (Tin − Tout)/(1/h_in + L/k + 1/h_out) |\n| 58 | A cooling fin | Heat and electricity | thermal bars (BAR02) with lateral convection (perimeter P), a prescribed temperature, the heat through it | T(L) = T∞ + (Tb − T∞)/cosh(mL); Q = √(hPkA)·(Tb − T∞)·tanh(mL) |\n| 59 | Heat generated inside | Heat and electricity | heat generation per volume (qv), prescribed temperatures on a boundary, quadratic elements (exact) | Tmax = T0 + qv·L²/(8k) |\n| 60 | Radiation and convection | Heat and electricity | radiation to the surroundings (emissivity, Tsur, absoluteZero), a nonlinear thermal problem solved by Newton | q = h·(T − T∞) + ε·σ·(T⁴ − Tsur⁴) solved for T |\n| 61 | Heating in time | Heat and electricity | thermalTransient (θ-method), initial temperature T0, a temperature that jumps, the animation of the temperature | a semi-infinite body: T = T0 + (T1 − T0)·erfc(x/(2√(α·t))) |\n| 62 | Thermal stresses in time (thermomechanical) | Heat and electricity | the thermomechanical problem: heat first at each step, then the structure with ΔT = T − Tref; quasiStatic or dynamic | at the end the bar is at the air's temperature: N = −E·A·α·(T∞ − Tref) |\n| 63 | A restrained plate heated | Heat and electricity | temperature changes at the nodes of the 2D continuum (dT), plane stress and plane strain | σ = −E·α·ΔT/(1 − ν) (plane stress, held on all its sides) |\n| 64 | A Wheatstone bridge (electrical) | Heat and electricity | the electrical problem: bars with conductivity σ, prescribed voltages, currents | the current in the bridge by nodal analysis; 0 when R1/R2 = R3/R4 |\n| 65 | A hanging cable (elastic catenary) | Membranes and cables | the membrane analysis with CABLE3D: tension only, large displacements, own weight, a point load | Irvine's elastic catenary (solved exactly by bisection): sag and horizontal tension |\n| 66 | An air-supported hall | Membranes and cables | MEMBRANE3 fabric with a chamber of air (inflation, the volume to the floor), wrinkling, wind as a pressure | a cylinder under pressure: hoop N = p·R, axial N = p·R/2 (far from the ends) |\n| 67 | A model of sopy_fem | Tools | fem.FromSopy: the models of sopy_fem (the Python teaching code) read as they are | the results of sopy_fem itself (testdata/sopy/structural_TRUSS02): N = F·√2, ux = 0.19142·F/10 |\n| 68 | A structure from a 3D scene | Tools | fem.FromScene: bars, plates and rigid blocks idealised from the objects of a Blender scene, their materials by name | Σ reactions = the weight of steel and granite + the load on the top |\n| 69 | A cable struck by a load (membrane dynamics) | Membranes and cables | the membrane analysis in time: initial static equilibrium, a load with a time function, Rayleigh damping, the energy balance, animation | without damping the energy is kept (balance ≈ 10⁻⁸); with damping it comes to rest: reactions = weight + P |\n| 70 | Airbag: two flat discs become a sphere | Membranes and cables | rubber MEMBRANE3 (neo-Hookean) inflated to a volume, from a flat envelope without any air, with symmetry; the whole inflation animated | at large stretches the rubber is as a soap film: a sphere, with p = 2·μt/R and N = μt |\n| 71 | A cube inflated into a sphere | Membranes and cables | a closed cube of rubber MEMBRANE3 (neo-Hookean) inflated to a volume: edges and corners disappear; symmetry, animation | at large stretches the rubber is as a soap film: a sphere, with p = 2·μt/R and N = μt |\n| 72 | Two contact methods: penalty and dual multipliers | Contact and ground | the same contact with friction by the penalty and by dual Lagrange multipliers (method), large sliding, 2D | the friction force μ·N, with N the load, once the roller slides |\n| 73 | Contact in 3D: a half ring dragged askew, two methods | Contact and ground | contact with friction between solids in 3D, large sliding in any direction, by dual multipliers and by the penalty | the friction force: its size μ·N and its direction, against the drag |\n| 74 | Hertz contact in 3D: a ball on a plane | Contact and ground | contact of a curved solid in 3D by dual multipliers, a mesh graded to the contact, the two geometries (linear and nonlinear) | Hertz: a = ∛(3PR/(4E*)), p0 = 3P/(2πa²) |\n| 75 | Necking of a round bar (large plastic strains) | Plasticity | bodies of revolution (planeType axisymmetric), plasticity with large strains, the fall of the load past its maximum (pushover), the body drawn turned around its axis | Considère, for the straight bar: the load is largest where σ = H, Pmax = A0·H·e^(−(1 − fy/H)) |\n| 76 | Centrifugal stresses in a spinning disc (body of revolution) | 2D continuum | planeType axisymmetric, the centrifugal load spin, hoop stresses, the section drawn turned around its axis (revolve) | σθ(a) = ρω²/4·((3 + ν)·b² + (1 − ν)·a²) at the edge of the hole (Timoshenko) |\n| 77 | A strip that heats as it is pulled (two-way coupling) | Heat and electricity | thermomechanical with coupling twoWay: the cooling of the elastic stretch (Kelvin) and the heat of the plastic flow (Taylor–Quinney); supports that follow motion | pulled fast: ΔT = χ·∫σ·dεp/(ρc) − T0·α·σ/(ρc) |\n| 78 | Residual stresses of a weld (hot plasticity) | Heat and electricity | properties by tables of temperature (E, fy, alpha, k, c), plasticity in the thermomechanical analysis, residual stresses | cold again, the seam is left in tension at its yield strength at 20 °C, in equilibrium with the compression beside it |\n| 79 | A gap that closes with the heat (thermal contact) | Contact and ground | conductance of a contact by its pressure, thermomechanical analysis with contact: the heat moves the bodies and their contact lets the heat through | p = E/(2L)·(α·L·(Th − Tc) − gap); q = (Th − Tc)/(2L/k + 1/h(p)) |\n| 80 | A brake pad: the heat of the friction | Contact and ground | coupling twoWay with friction: half of its work heats each surface; large sliding, conductance between the surfaces | the heat held by the two bodies is the work of the friction, μ·p·A·s |\n| 81 | A round pin that wears flat (Archard) | Contact and ground | wear of a contact (Archard), by the penalty or by dual multipliers; nodes.wear, maxWear and wornVolume; how the pressure spreads | the volume worn is k·N·s, whatever the shape of the pressure |\n| 82 | A mesh of bricks, wedges, pyramids and tetrahedra | Solids | WEDGE6 and PYRA5, elemType by elements in properties: the mixed meshes of other programs | in tension the stress is uniform, exactly F/A in every element: the patch test |\n| 83 | A double pendulum (explicit method with hinges) | Dynamics | the explicit method with released ends of frames: the hinge is tied exactly, without a penalty; energy; animation | the equations of the double pendulum of two point masses, integrated by Runge–Kutta |\n| 84 | Load cases and an earthquake, added up in the viewer | Dynamics | fem.ToViewer with superposition: load cases, vibration modes and the history of an earthquake in one file; femResultsModalValues and femResultsHistory by name | each combination against fem.Solve of all its loads together; the earthquake against the direct transient (Newmark) |\n| 85 | Response spectrum combined with the loads, and the envelope | Dynamics | fem.ToViewer with superposition: an EC8 spectrum over the modes and the envelope of the combinations; a spectrum and an envelope by name in femResultsModalValues | the spectrum of the file against the analysis spectrum of fem.Solve; the envelope against the combinations one by one |\n| 86 | Reduced model (ROM) of a nonlinear analysis | Stability and large displacements | fem.ReducedModel: 25 nonlinear analyses of a strip that bends and twists, as a few fields whose coefficients follow the sliders in milliseconds (precomputed) | two analyses that are not among the cases; the elastica of a cantilever with a load at its end (Mattiasson 1981) |\n| 87 | Save a model in a slide (fem.SaveToSlide) | Tools | fem.SaveToSlide: the design chosen with the sliders is saved in the slide with a button, for everyone and for later; beside fem.ViewerUpdate, which only shows it now | equilibrium: the reactions balance the weight, the live load and the wind |\n| 88 | A pressure vessel (solid of revolution) | 2D continuum | planeType axisymmetric: a whole vessel from its section, pressure on a curved wall, principal stresses, the solid drawn whole or cut (revolve) | Lamé: thick cylinder, σθ(a) = p·(a² + b²)/(b² − a²); thick sphere, σ(a) = p·(b³ + 2a³)/(2(b³ − a³)) |\n| 89 | An inflated hall under two winds (parametric model) | Membranes and cables | fem.Points and fem.ParametricModel: 19 nonlinear analyses of a membrane, for the inner pressure and two winds that never blow together, saved whole in one file; femResultsParameters chooses the point and the viewer interpolates (precomputed) | the hoop force p·R at the crown; a point that is not among those calculated against its own analysis |\n| 90 | A truck crossing a bridge (moving load) | Beams and frames | fem.ToViewer with superposition.moving: a load at 37 positions along the deck in one file; femResultsParameters moves it and femResultsModalValues gives the factors, without solving | the moment over the first pier, as the viewer interpolates it between two positions, against fem.Solve with the truck exactly there |\n| 91 | Calculate on the server (FEM Runner node) | Tools | A FEM Runner node: a study of 143 nonlinear analyses of a membrane, too long for a Function node, sent with a button to fem_runner; its results come back to this slide, and the node says how it goes | the hoop force p·R at the crown; the server's study gives the same analysis at the points of the sliders |"
           },
           {
             "id": "intro-how",
@@ -47,7 +47,7 @@
             "y": 8,
             "w": 7,
             "h": 4,
-            "text": "## How the pipeline is made\n\n`Listen sim2dtm` → one **Function** node per example → `Publish dtm2sim`.\n\nEach node has the same three parts:\n\n1. `const SLIDE = \"…\"`: it answers only the simulator of its slide.\n2. `example(p, fem)`: builds the model from the simulator's values `p` and returns `{model, view, report}`: the model, the options of the 3D view and the results to show, with their target values.\n3. The common part (`process`): `fem.Solve(model)`, `fem.ViewerUpdate(model, view)` (the 3D model in real time, without saving) and the table of results.\n\nThe 3D model of each slide was saved with the default values by `build.py`. A live update replaces it on the screen while the simulation runs.\n\n`Listen sim2llm` → **AI Agent** (`fem_solver`, `fem_results`, `blender`, skills `fem-modelling` and `blender-scenes`) → `Publish llm2sim`.\n\n## Ask the chat\n\n- *What is the deflection at the tip of the cantilever?* (on a slide: it reads the model shown)\n- *Solve a simply supported IPE 300 beam of 8 m with 12 kN/m and show the bending moment.*\n- *Model a two-storey steel frame of 6 × 4 m in Blender, save it in the slide and calculate it.*\n- *Calculate a 2 × 1 m steel plate 10 mm thick, clamped on one side, with 5 kPa.*"
+            "text": "## How the pipeline is made\n\nIt has tabs of two classes, two for each topic:\n\n- **View** (*Beams and frames*…): `Listen sim2dtm` → a **Function** per example → `Publish dtm2sim`. It answers the sliders and solves nothing: a View tab cannot. It has the few results that its table needs, of the analyses made when the twin was built.\n- **Operate** (*Calculate: beams and frames*…): an **Action** per button → a **Function** that solves the model → `Publish dtm2sim`. *Server* sends a long study to `fem_runner`, and *Assistant* is the chat.\n\nA Function that solves has three parts:\n\n1. `const SLIDE = \"…\"`: its slide.\n2. `example(p, fem)`: builds the model from the values `p` and returns `{model, view, report}`: the model, the options of the 3D view and the results to show, with their target values.\n3. The common part (`process`): `fem.Solve(model)`, `fem.ViewerUpdate(model, view)` (the 3D model, without saving it) and the table of results.\n\n## Ask the chat\n\n- *What is the deflection at the tip of the cantilever?* (on a slide: it reads the model shown)\n- *Solve a simply supported IPE 300 beam of 8 m with 12 kN/m and show the bending moment.*\n- *Model a two-storey steel frame of 6 × 4 m in Blender, save it in the slide and calculate it.*\n- *Calculate a 2 × 1 m steel plate 10 mm thick, clamped on one side, with 5 kPa.*"
           }
         ]
       },
@@ -114,6 +114,11 @@
                   "yes"
                 ],
                 "defaultValue": "no"
+              },
+              "calculate": {
+                "type": "button",
+                "label": "Calculate",
+                "action": "calculate_cantilever"
               }
             }
           },
@@ -163,12 +168,12 @@
           {
             "id": "cantilever-res",
             "type": "markdown",
-            "title": "Results (live)",
+            "title": "Results",
             "x": 6,
             "y": 7,
             "w": 3,
             "h": 5,
-            "text": "{{dtm2sim.cantilever.status}}\n\n{{dtm2sim.cantilever.table}}\n\n{{dtm2sim.cantilever.text}}"
+            "text": "*Start simulation* and move *Tip load P*, *Distributed load q*: the results follow, and nothing is solved. With another *Length L*, *Depth h*, *Width b*, *A model with mistakes*, press **Calculate**.\n\n{{dtm2sim.cantilever.status}}\n\n{{dtm2sim.cantilever.table}}\n\n{{dtm2sim.cantilever.text}}"
           },
           {
             "id": "cantilever-about",
@@ -245,6 +250,11 @@
                 "maxValue": 40,
                 "defaultValue": 15,
                 "step": 1
+              },
+              "calculate": {
+                "type": "button",
+                "label": "Calculate",
+                "action": "calculate_simply_supported"
               }
             }
           },
@@ -294,12 +304,12 @@
           {
             "id": "simply_supported-res",
             "type": "markdown",
-            "title": "Results (live)",
+            "title": "Results",
             "x": 6,
             "y": 7,
             "w": 3,
             "h": 5,
-            "text": "{{dtm2sim.simply_supported.status}}\n\n{{dtm2sim.simply_supported.table}}\n\n{{dtm2sim.simply_supported.text}}"
+            "text": "*Start simulation* and move *Uniform load q*, *Point load P*, *Triangular load on the right half (peak)*: the results follow, and nothing is solved. With another *Span L*, *Position of P (a/L)*, press **Calculate**.\n\n{{dtm2sim.simply_supported.status}}\n\n{{dtm2sim.simply_supported.table}}\n\n{{dtm2sim.simply_supported.text}}"
           },
           {
             "id": "simply_supported-about",
@@ -335,7 +345,7 @@
             "y": 0,
             "w": 3,
             "h": 12,
-            "title": "Simulator: press Start simulation",
+            "title": "Simulator: choose the values and press Calculate",
             "format": {
               "L": {
                 "label": "Each span L",
@@ -371,6 +381,11 @@
                   "1.35·G alone"
                 ],
                 "defaultValue": "worst over the support"
+              },
+              "calculate": {
+                "type": "button",
+                "label": "Calculate",
+                "action": "calculate_load_combinations"
               }
             }
           },
@@ -420,12 +435,12 @@
           {
             "id": "load_combinations-res",
             "type": "markdown",
-            "title": "Results (live)",
+            "title": "Results",
             "x": 6,
             "y": 7,
             "w": 3,
             "h": 5,
-            "text": "{{dtm2sim.load_combinations.status}}\n\n{{dtm2sim.load_combinations.table}}\n\n{{dtm2sim.load_combinations.text}}"
+            "text": "Choose the values and press **Calculate**.\n\n{{dtm2sim.load_combinations.status}}\n\n{{dtm2sim.load_combinations.table}}\n\n{{dtm2sim.load_combinations.text}}"
           },
           {
             "id": "load_combinations-about",
@@ -461,7 +476,7 @@
             "y": 0,
             "w": 3,
             "h": 12,
-            "title": "Simulator: press Start simulation",
+            "title": "Simulator: choose the values and press Calculate",
             "format": {
               "L": {
                 "label": "Span L",
@@ -488,6 +503,11 @@
                   "pinned"
                 ],
                 "defaultValue": "clamped"
+              },
+              "calculate": {
+                "type": "button",
+                "label": "Calculate",
+                "action": "calculate_support_settlement"
               }
             }
           },
@@ -503,12 +523,12 @@
           {
             "id": "support_settlement-res",
             "type": "markdown",
-            "title": "Results (live)",
+            "title": "Results",
             "x": 3,
             "y": 7,
             "w": 6,
             "h": 5,
-            "text": "{{dtm2sim.support_settlement.status}}\n\n{{dtm2sim.support_settlement.table}}\n\n{{dtm2sim.support_settlement.text}}"
+            "text": "Choose the values and press **Calculate**.\n\n{{dtm2sim.support_settlement.status}}\n\n{{dtm2sim.support_settlement.table}}\n\n{{dtm2sim.support_settlement.text}}"
           },
           {
             "id": "support_settlement-about",
@@ -580,6 +600,11 @@
                   "rigid"
                 ],
                 "defaultValue": "semi-rigid"
+              },
+              "calculate": {
+                "type": "button",
+                "label": "Calculate",
+                "action": "calculate_hinges_semirigid"
               }
             }
           },
@@ -621,12 +646,12 @@
           {
             "id": "hinges_semirigid-res",
             "type": "markdown",
-            "title": "Results (live)",
+            "title": "Results",
             "x": 6,
             "y": 7,
             "w": 3,
             "h": 5,
-            "text": "{{dtm2sim.hinges_semirigid.status}}\n\n{{dtm2sim.hinges_semirigid.table}}\n\n{{dtm2sim.hinges_semirigid.text}}"
+            "text": "*Start simulation* and move *Load q*: the results follow, and nothing is solved. With another *Span L*, *Connection stiffness log10(k)*, *Ends*, press **Calculate**.\n\n{{dtm2sim.hinges_semirigid.status}}\n\n{{dtm2sim.hinges_semirigid.table}}\n\n{{dtm2sim.hinges_semirigid.text}}"
           },
           {
             "id": "hinges_semirigid-about",
@@ -697,6 +722,11 @@
                   "no"
                 ],
                 "defaultValue": "yes"
+              },
+              "calculate": {
+                "type": "button",
+                "label": "Calculate",
+                "action": "calculate_timoshenko_beam"
               }
             }
           },
@@ -712,12 +742,12 @@
           {
             "id": "timoshenko_beam-res",
             "type": "markdown",
-            "title": "Results (live)",
+            "title": "Results",
             "x": 3,
             "y": 7,
             "w": 6,
             "h": 5,
-            "text": "{{dtm2sim.timoshenko_beam.status}}\n\n{{dtm2sim.timoshenko_beam.table}}\n\n{{dtm2sim.timoshenko_beam.text}}"
+            "text": "*Start simulation* and move *Tip load P*: the results follow, and nothing is solved. With another *Span L*, *Depth h*, *Shear deformation*, press **Calculate**.\n\n{{dtm2sim.timoshenko_beam.status}}\n\n{{dtm2sim.timoshenko_beam.table}}\n\n{{dtm2sim.timoshenko_beam.text}}"
           },
           {
             "id": "timoshenko_beam-about",
@@ -778,6 +808,11 @@
                 "maxValue": 60,
                 "defaultValue": 30,
                 "step": 1
+              },
+              "calculate": {
+                "type": "button",
+                "label": "Calculate",
+                "action": "calculate_inclined_support"
               }
             }
           },
@@ -793,12 +828,12 @@
           {
             "id": "inclined_support-res",
             "type": "markdown",
-            "title": "Results (live)",
+            "title": "Results",
             "x": 3,
             "y": 7,
             "w": 6,
             "h": 5,
-            "text": "{{dtm2sim.inclined_support.status}}\n\n{{dtm2sim.inclined_support.table}}\n\n{{dtm2sim.inclined_support.text}}"
+            "text": "*Start simulation* and move *Midspan load P*: the results follow, and nothing is solved. With another *Span L*, *Angle of the plane α*, press **Calculate**.\n\n{{dtm2sim.inclined_support.status}}\n\n{{dtm2sim.inclined_support.table}}\n\n{{dtm2sim.inclined_support.text}}"
           },
           {
             "id": "inclined_support-about",
@@ -859,6 +894,11 @@
                 "maxValue": 50000,
                 "defaultValue": 4000,
                 "step": 500
+              },
+              "calculate": {
+                "type": "button",
+                "label": "Calculate",
+                "action": "calculate_winkler_foundation"
               }
             }
           },
@@ -900,12 +940,12 @@
           {
             "id": "winkler_foundation-res",
             "type": "markdown",
-            "title": "Results (live)",
+            "title": "Results",
             "x": 6,
             "y": 7,
             "w": 3,
             "h": 5,
-            "text": "{{dtm2sim.winkler_foundation.status}}\n\n{{dtm2sim.winkler_foundation.table}}\n\n{{dtm2sim.winkler_foundation.text}}"
+            "text": "*Start simulation* and move *Load P*: the results follow, and nothing is solved. With another *Ground stiffness log10(k)*, *Inertia Iz*, press **Calculate**.\n\n{{dtm2sim.winkler_foundation.status}}\n\n{{dtm2sim.winkler_foundation.table}}\n\n{{dtm2sim.winkler_foundation.text}}"
           },
           {
             "id": "winkler_foundation-about",
@@ -990,6 +1030,11 @@
                 "maxValue": 35,
                 "defaultValue": 20,
                 "step": 1
+              },
+              "calculate": {
+                "type": "button",
+                "label": "Calculate",
+                "action": "calculate_building_frame"
               }
             }
           },
@@ -1005,12 +1050,12 @@
           {
             "id": "building_frame-res",
             "type": "markdown",
-            "title": "Results (live)",
+            "title": "Results",
             "x": 3,
             "y": 7,
             "w": 6,
             "h": 5,
-            "text": "{{dtm2sim.building_frame.status}}\n\n{{dtm2sim.building_frame.table}}\n\n{{dtm2sim.building_frame.text}}"
+            "text": "*Start simulation* and move *Live load on the slabs*, *Wind at each level*: the results follow, and nothing is solved. With another *Storeys*, *Span along x*, *Span along y*, *Slab thickness*, press **Calculate**.\n\n{{dtm2sim.building_frame.status}}\n\n{{dtm2sim.building_frame.table}}\n\n{{dtm2sim.building_frame.text}}"
           },
           {
             "id": "building_frame-about",
@@ -1081,6 +1126,11 @@
                   "rigid"
                 ],
                 "defaultValue": "hinged at the faces"
+              },
+              "calculate": {
+                "type": "button",
+                "label": "Calculate",
+                "action": "calculate_rigid_offsets"
               }
             }
           },
@@ -1096,12 +1146,12 @@
           {
             "id": "rigid_offsets-res",
             "type": "markdown",
-            "title": "Results (live)",
+            "title": "Results",
             "x": 3,
             "y": 7,
             "w": 6,
             "h": 5,
-            "text": "{{dtm2sim.rigid_offsets.status}}\n\n{{dtm2sim.rigid_offsets.table}}\n\n{{dtm2sim.rigid_offsets.text}}"
+            "text": "*Start simulation* and move *Load on the beam q*: the results follow, and nothing is solved. With another *Span between axes L*, *Column width c*, *Beam to column*, press **Calculate**.\n\n{{dtm2sim.rigid_offsets.status}}\n\n{{dtm2sim.rigid_offsets.table}}\n\n{{dtm2sim.rigid_offsets.text}}"
           },
           {
             "id": "rigid_offsets-about",
@@ -1170,6 +1220,11 @@
                 "maxValue": 20,
                 "defaultValue": 5,
                 "step": 0.5
+              },
+              "calculate": {
+                "type": "button",
+                "label": "Calculate",
+                "action": "calculate_frame3d_torsion"
               }
             }
           },
@@ -1185,12 +1240,12 @@
           {
             "id": "frame3d_torsion-res",
             "type": "markdown",
-            "title": "Results (live)",
+            "title": "Results",
             "x": 3,
             "y": 7,
             "w": 6,
             "h": 5,
-            "text": "{{dtm2sim.frame3d_torsion.status}}\n\n{{dtm2sim.frame3d_torsion.table}}\n\n{{dtm2sim.frame3d_torsion.text}}"
+            "text": "*Start simulation* and move *Load P*: the results follow, and nothing is solved. With another *First arm a*, *Second arm b*, *Diameter d*, press **Calculate**.\n\n{{dtm2sim.frame3d_torsion.status}}\n\n{{dtm2sim.frame3d_torsion.table}}\n\n{{dtm2sim.frame3d_torsion.text}}"
           },
           {
             "id": "frame3d_torsion-about",
@@ -1226,7 +1281,7 @@
             "y": 0,
             "w": 3,
             "h": 12,
-            "title": "Simulator: press Start simulation",
+            "title": "Simulator: choose the values and press Calculate",
             "format": {
               "q": {
                 "label": "Load on the beam q",
@@ -1251,6 +1306,11 @@
                 "maxValue": 0.9,
                 "defaultValue": 0.5,
                 "step": 0.05
+              },
+              "calculate": {
+                "type": "button",
+                "label": "Calculate",
+                "action": "calculate_section_stresses"
               }
             }
           },
@@ -1266,12 +1326,12 @@
           {
             "id": "section_stresses-res",
             "type": "markdown",
-            "title": "Results (live)",
+            "title": "Results",
             "x": 3,
             "y": 7,
             "w": 6,
             "h": 5,
-            "text": "{{dtm2sim.section_stresses.status}}\n\n{{dtm2sim.section_stresses.table}}\n\n{{dtm2sim.section_stresses.text}}"
+            "text": "Choose the values and press **Calculate**.\n\n{{dtm2sim.section_stresses.status}}\n\n{{dtm2sim.section_stresses.table}}\n\n{{dtm2sim.section_stresses.text}}"
           },
           {
             "id": "section_stresses-about",
@@ -1332,6 +1392,11 @@
                 "maxValue": 10,
                 "defaultValue": 4,
                 "step": 0.5
+              },
+              "calculate": {
+                "type": "button",
+                "label": "Calculate",
+                "action": "calculate_thermal_frame"
               }
             }
           },
@@ -1347,12 +1412,12 @@
           {
             "id": "thermal_frame-res",
             "type": "markdown",
-            "title": "Results (live)",
+            "title": "Results",
             "x": 3,
             "y": 7,
             "w": 6,
             "h": 5,
-            "text": "{{dtm2sim.thermal_frame.status}}\n\n{{dtm2sim.thermal_frame.table}}\n\n{{dtm2sim.thermal_frame.text}}"
+            "text": "*Start simulation* and move *Uniform change ΔT*, *Gradient ΔTy = T(top) − T(bottom)*: the results follow, and nothing is solved. With another *Length L*, press **Calculate**.\n\n{{dtm2sim.thermal_frame.status}}\n\n{{dtm2sim.thermal_frame.table}}\n\n{{dtm2sim.thermal_frame.text}}"
           },
           {
             "id": "thermal_frame-about",
@@ -1421,6 +1486,11 @@
                 "maxValue": 200,
                 "defaultValue": 50,
                 "step": 5
+              },
+              "calculate": {
+                "type": "button",
+                "label": "Calculate",
+                "action": "calculate_truss_bridge"
               }
             }
           },
@@ -1436,12 +1506,12 @@
           {
             "id": "truss_bridge-res",
             "type": "markdown",
-            "title": "Results (live)",
+            "title": "Results",
             "x": 3,
             "y": 7,
             "w": 6,
             "h": 5,
-            "text": "{{dtm2sim.truss_bridge.status}}\n\n{{dtm2sim.truss_bridge.table}}\n\n{{dtm2sim.truss_bridge.text}}"
+            "text": "*Start simulation* and move *Load at each bottom joint P*: the results follow, and nothing is solved. With another *Panels (even)*, *Span L*, *Depth h*, press **Calculate**.\n\n{{dtm2sim.truss_bridge.status}}\n\n{{dtm2sim.truss_bridge.table}}\n\n{{dtm2sim.truss_bridge.text}}"
           },
           {
             "id": "truss_bridge-about",
@@ -1510,6 +1580,11 @@
                 "maxValue": 30,
                 "defaultValue": 10,
                 "step": 1
+              },
+              "calculate": {
+                "type": "button",
+                "label": "Calculate",
+                "action": "calculate_tripod"
               }
             }
           },
@@ -1525,12 +1600,12 @@
           {
             "id": "tripod-res",
             "type": "markdown",
-            "title": "Results (live)",
+            "title": "Results",
             "x": 3,
             "y": 7,
             "w": 6,
             "h": 5,
-            "text": "{{dtm2sim.tripod.status}}\n\n{{dtm2sim.tripod.table}}\n\n{{dtm2sim.tripod.text}}"
+            "text": "*Start simulation* and move *Vertical load*, *Horizontal load*: the results follow, and nothing is solved. With another *Height h*, *Radius of the feet*, press **Calculate**.\n\n{{dtm2sim.tripod.status}}\n\n{{dtm2sim.tripod.table}}\n\n{{dtm2sim.tripod.text}}"
           },
           {
             "id": "tripod-about",
@@ -1590,12 +1665,12 @@
           {
             "id": "tension_only_bracing-res",
             "type": "markdown",
-            "title": "Results (live)",
+            "title": "Results",
             "x": 3,
             "y": 7,
             "w": 6,
             "h": 5,
-            "text": "{{dtm2sim.tension_only_bracing.status}}\n\n{{dtm2sim.tension_only_bracing.table}}\n\n{{dtm2sim.tension_only_bracing.text}}"
+            "text": "*Start simulation* and move *Lateral load H (sign = direction)*: the results follow, and nothing is solved.\n\n{{dtm2sim.tension_only_bracing.status}}\n\n{{dtm2sim.tension_only_bracing.table}}\n\n{{dtm2sim.tension_only_bracing.text}}"
           },
           {
             "id": "tension_only_bracing-about",
@@ -1631,7 +1706,7 @@
             "y": 0,
             "w": 3,
             "h": 12,
-            "title": "Simulator: press Start simulation",
+            "title": "Simulator: choose the values and press Calculate",
             "format": {
               "L": {
                 "label": "Each span L",
@@ -1656,6 +1731,11 @@
                 "maxValue": 30,
                 "defaultValue": 0,
                 "step": 1
+              },
+              "calculate": {
+                "type": "button",
+                "label": "Calculate",
+                "action": "calculate_unilateral_supports"
               }
             }
           },
@@ -1671,12 +1751,12 @@
           {
             "id": "unilateral_supports-res",
             "type": "markdown",
-            "title": "Results (live)",
+            "title": "Results",
             "x": 3,
             "y": 7,
             "w": 6,
             "h": 5,
-            "text": "{{dtm2sim.unilateral_supports.status}}\n\n{{dtm2sim.unilateral_supports.table}}\n\n{{dtm2sim.unilateral_supports.text}}"
+            "text": "Choose the values and press **Calculate**.\n\n{{dtm2sim.unilateral_supports.status}}\n\n{{dtm2sim.unilateral_supports.table}}\n\n{{dtm2sim.unilateral_supports.text}}"
           },
           {
             "id": "unilateral_supports-about",
@@ -1755,6 +1835,11 @@
                   "BAR02"
                 ],
                 "defaultValue": "BAR03"
+              },
+              "calculate": {
+                "type": "button",
+                "label": "Calculate",
+                "action": "calculate_axial_bar"
               }
             }
           },
@@ -1804,12 +1889,12 @@
           {
             "id": "axial_bar-res",
             "type": "markdown",
-            "title": "Results (live)",
+            "title": "Results",
             "x": 6,
             "y": 7,
             "w": 3,
             "h": 5,
-            "text": "{{dtm2sim.axial_bar.status}}\n\n{{dtm2sim.axial_bar.table}}\n\n{{dtm2sim.axial_bar.text}}"
+            "text": "*Start simulation* and move *Load at the end P*, *Axial load per length q*: the results follow, and nothing is solved. With another *Length L*, *Elements*, *Element*, press **Calculate**.\n\n{{dtm2sim.axial_bar.status}}\n\n{{dtm2sim.axial_bar.table}}\n\n{{dtm2sim.axial_bar.text}}"
           },
           {
             "id": "axial_bar-about",
@@ -1845,7 +1930,7 @@
             "y": 0,
             "w": 3,
             "h": 12,
-            "title": "Simulator: press Start simulation",
+            "title": "Simulator: choose the values and press Calculate",
             "format": {
               "L": {
                 "label": "Length L",
@@ -1885,6 +1970,11 @@
                   "3"
                 ],
                 "defaultValue": "1"
+              },
+              "calculate": {
+                "type": "button",
+                "label": "Calculate",
+                "action": "calculate_euler_buckling"
               }
             }
           },
@@ -1900,12 +1990,12 @@
           {
             "id": "euler_buckling-res",
             "type": "markdown",
-            "title": "Results (live)",
+            "title": "Results",
             "x": 3,
             "y": 7,
             "w": 6,
             "h": 5,
-            "text": "{{dtm2sim.euler_buckling.status}}\n\n{{dtm2sim.euler_buckling.table}}\n\n{{dtm2sim.euler_buckling.text}}"
+            "text": "Choose the values and press **Calculate**.\n\n{{dtm2sim.euler_buckling.status}}\n\n{{dtm2sim.euler_buckling.table}}\n\n{{dtm2sim.euler_buckling.text}}"
           },
           {
             "id": "euler_buckling-about",
@@ -1941,7 +2031,7 @@
             "y": 0,
             "w": 3,
             "h": 12,
-            "title": "Simulator: press Start simulation",
+            "title": "Simulator: choose the values and press Calculate",
             "format": {
               "L": {
                 "label": "Height L",
@@ -1976,6 +2066,11 @@
                   "2"
                 ],
                 "defaultValue": "1"
+              },
+              "calculate": {
+                "type": "button",
+                "label": "Calculate",
+                "action": "calculate_buckling_self_weight"
               }
             }
           },
@@ -1991,12 +2086,12 @@
           {
             "id": "buckling_self_weight-res",
             "type": "markdown",
-            "title": "Results (live)",
+            "title": "Results",
             "x": 3,
             "y": 7,
             "w": 6,
             "h": 5,
-            "text": "{{dtm2sim.buckling_self_weight.status}}\n\n{{dtm2sim.buckling_self_weight.table}}\n\n{{dtm2sim.buckling_self_weight.text}}"
+            "text": "Choose the values and press **Calculate**.\n\n{{dtm2sim.buckling_self_weight.status}}\n\n{{dtm2sim.buckling_self_weight.table}}\n\n{{dtm2sim.buckling_self_weight.text}}"
           },
           {
             "id": "buckling_self_weight-about",
@@ -2032,7 +2127,7 @@
             "y": 0,
             "w": 3,
             "h": 12,
-            "title": "Simulator: press Start simulation",
+            "title": "Simulator: choose the values and press Calculate",
             "format": {
               "L": {
                 "label": "Span L",
@@ -2067,6 +2162,11 @@
                   "2"
                 ],
                 "defaultValue": "1"
+              },
+              "calculate": {
+                "type": "button",
+                "label": "Calculate",
+                "action": "calculate_lateral_torsional"
               }
             }
           },
@@ -2082,12 +2182,12 @@
           {
             "id": "lateral_torsional-res",
             "type": "markdown",
-            "title": "Results (live)",
+            "title": "Results",
             "x": 3,
             "y": 7,
             "w": 6,
             "h": 5,
-            "text": "{{dtm2sim.lateral_torsional.status}}\n\n{{dtm2sim.lateral_torsional.table}}\n\n{{dtm2sim.lateral_torsional.text}}"
+            "text": "Choose the values and press **Calculate**.\n\n{{dtm2sim.lateral_torsional.status}}\n\n{{dtm2sim.lateral_torsional.table}}\n\n{{dtm2sim.lateral_torsional.text}}"
           },
           {
             "id": "lateral_torsional-about",
@@ -2142,6 +2242,11 @@
                   "imperfection L/500"
                 ],
                 "defaultValue": "secondary branch"
+              },
+              "calculate": {
+                "type": "button",
+                "label": "Calculate",
+                "action": "calculate_column_postbuckling"
               }
             }
           },
@@ -2191,12 +2296,12 @@
           {
             "id": "column_postbuckling-res",
             "type": "markdown",
-            "title": "Results (live)",
+            "title": "Results",
             "x": 6,
             "y": 7,
             "w": 3,
             "h": 5,
-            "text": "{{dtm2sim.column_postbuckling.status}}\n\n{{dtm2sim.column_postbuckling.table}}\n\n{{dtm2sim.column_postbuckling.text}}"
+            "text": "*Start simulation* and move *P/Pe*: the results follow, and nothing is solved. With another *How it leaves the straight shape*, press **Calculate**.\n\n{{dtm2sim.column_postbuckling.status}}\n\n{{dtm2sim.column_postbuckling.table}}\n\n{{dtm2sim.column_postbuckling.text}}"
           },
           {
             "id": "column_postbuckling-about",
@@ -2265,6 +2370,11 @@
                 "maxValue": 2,
                 "defaultValue": 1.5,
                 "step": 0.05
+              },
+              "calculate": {
+                "type": "button",
+                "label": "Calculate",
+                "action": "calculate_snap_through_truss"
               }
             }
           },
@@ -2314,12 +2424,12 @@
           {
             "id": "snap_through_truss-res",
             "type": "markdown",
-            "title": "Results (live)",
+            "title": "Results",
             "x": 6,
             "y": 7,
             "w": 3,
             "h": 5,
-            "text": "{{dtm2sim.snap_through_truss.status}}\n\n{{dtm2sim.snap_through_truss.table}}\n\n{{dtm2sim.snap_through_truss.text}}"
+            "text": "*Start simulation* and move *Load at the end P/Plim*: the results follow, and nothing is solved. With another *Rise h*, *Half span b*, *Axial stiffness EA*, press **Calculate**.\n\n{{dtm2sim.snap_through_truss.status}}\n\n{{dtm2sim.snap_through_truss.table}}\n\n{{dtm2sim.snap_through_truss.text}}"
           },
           {
             "id": "snap_through_truss-about",
@@ -2372,6 +2482,11 @@
                 "maxValue": 40,
                 "defaultValue": 20,
                 "step": 1
+              },
+              "calculate": {
+                "type": "button",
+                "label": "Calculate",
+                "action": "calculate_elastica_end_moment"
               }
             }
           },
@@ -2413,12 +2528,12 @@
           {
             "id": "elastica_end_moment-res",
             "type": "markdown",
-            "title": "Results (live)",
+            "title": "Results",
             "x": 6,
             "y": 7,
             "w": 3,
             "h": 5,
-            "text": "{{dtm2sim.elastica_end_moment.status}}\n\n{{dtm2sim.elastica_end_moment.table}}\n\n{{dtm2sim.elastica_end_moment.text}}"
+            "text": "*Start simulation* and move *M / (2π·EI/L)*: the results follow, and nothing is solved. With another *Load steps*, press **Calculate**.\n\n{{dtm2sim.elastica_end_moment.status}}\n\n{{dtm2sim.elastica_end_moment.table}}\n\n{{dtm2sim.elastica_end_moment.text}}"
           },
           {
             "id": "elastica_end_moment-about",
@@ -2473,6 +2588,11 @@
                   "follower"
                 ],
                 "defaultValue": "dead (vertical)"
+              },
+              "calculate": {
+                "type": "button",
+                "label": "Calculate",
+                "action": "calculate_large_deflection_cantilever"
               }
             }
           },
@@ -2488,12 +2608,12 @@
           {
             "id": "large_deflection_cantilever-res",
             "type": "markdown",
-            "title": "Results (live)",
+            "title": "Results",
             "x": 3,
             "y": 7,
             "w": 6,
             "h": 5,
-            "text": "{{dtm2sim.large_deflection_cantilever.status}}\n\n{{dtm2sim.large_deflection_cantilever.table}}\n\n{{dtm2sim.large_deflection_cantilever.text}}"
+            "text": "*Start simulation* and move *Load P·L²/EI*: the results follow, and nothing is solved. With another *Load*, press **Calculate**.\n\n{{dtm2sim.large_deflection_cantilever.status}}\n\n{{dtm2sim.large_deflection_cantilever.table}}\n\n{{dtm2sim.large_deflection_cantilever.text}}"
           },
           {
             "id": "large_deflection_cantilever-about",
@@ -2529,7 +2649,7 @@
             "y": 0,
             "w": 3,
             "h": 12,
-            "title": "Simulator: press Start simulation",
+            "title": "Simulator: choose the values and press Calculate",
             "format": {
               "L": {
                 "label": "Span L",
@@ -2554,6 +2674,11 @@
                 "maxValue": 80,
                 "defaultValue": 40,
                 "step": 1
+              },
+              "calculate": {
+                "type": "button",
+                "label": "Calculate",
+                "action": "calculate_plastic_collapse_beam"
               }
             }
           },
@@ -2595,12 +2720,12 @@
           {
             "id": "plastic_collapse_beam-res",
             "type": "markdown",
-            "title": "Results (live)",
+            "title": "Results",
             "x": 6,
             "y": 7,
             "w": 3,
             "h": 5,
-            "text": "{{dtm2sim.plastic_collapse_beam.status}}\n\n{{dtm2sim.plastic_collapse_beam.table}}\n\n{{dtm2sim.plastic_collapse_beam.text}}"
+            "text": "Choose the values and press **Calculate**.\n\n{{dtm2sim.plastic_collapse_beam.status}}\n\n{{dtm2sim.plastic_collapse_beam.table}}\n\n{{dtm2sim.plastic_collapse_beam.text}}"
           },
           {
             "id": "plastic_collapse_beam-about",
@@ -2636,7 +2761,7 @@
             "y": 0,
             "w": 3,
             "h": 12,
-            "title": "Simulator: press Start simulation",
+            "title": "Simulator: choose the values and press Calculate",
             "format": {
               "h": {
                 "label": "Height h",
@@ -2679,6 +2804,11 @@
                 "maxValue": 30,
                 "defaultValue": 15,
                 "step": 1
+              },
+              "calculate": {
+                "type": "button",
+                "label": "Calculate",
+                "action": "calculate_pushover"
               }
             }
           },
@@ -2720,12 +2850,12 @@
           {
             "id": "pushover-res",
             "type": "markdown",
-            "title": "Results (live)",
+            "title": "Results",
             "x": 6,
             "y": 7,
             "w": 3,
             "h": 5,
-            "text": "{{dtm2sim.pushover.status}}\n\n{{dtm2sim.pushover.table}}\n\n{{dtm2sim.pushover.text}}"
+            "text": "Choose the values and press **Calculate**.\n\n{{dtm2sim.pushover.status}}\n\n{{dtm2sim.pushover.table}}\n\n{{dtm2sim.pushover.text}}"
           },
           {
             "id": "pushover-about",
@@ -2761,7 +2891,7 @@
             "y": 0,
             "w": 3,
             "h": 12,
-            "title": "Simulator: press Start simulation",
+            "title": "Simulator: choose the values and press Calculate",
             "format": {
               "s": {
                 "label": "Stress σ/fy",
@@ -2786,6 +2916,11 @@
                 "maxValue": 500,
                 "defaultValue": 250,
                 "step": 5
+              },
+              "calculate": {
+                "type": "button",
+                "label": "Calculate",
+                "action": "calculate_j2_plasticity"
               }
             }
           },
@@ -2801,12 +2936,12 @@
           {
             "id": "j2_plasticity-res",
             "type": "markdown",
-            "title": "Results (live)",
+            "title": "Results",
             "x": 3,
             "y": 7,
             "w": 6,
             "h": 5,
-            "text": "{{dtm2sim.j2_plasticity.status}}\n\n{{dtm2sim.j2_plasticity.table}}\n\n{{dtm2sim.j2_plasticity.text}}"
+            "text": "Choose the values and press **Calculate**.\n\n{{dtm2sim.j2_plasticity.status}}\n\n{{dtm2sim.j2_plasticity.table}}\n\n{{dtm2sim.j2_plasticity.text}}"
           },
           {
             "id": "j2_plasticity-about",
@@ -2842,7 +2977,7 @@
             "y": 0,
             "w": 3,
             "h": 12,
-            "title": "Simulator: press Start simulation",
+            "title": "Simulator: choose the values and press Calculate",
             "format": {
               "t": {
                 "label": "Thickness t",
@@ -2875,6 +3010,11 @@
                 "maxValue": 1.2,
                 "defaultValue": 1.2,
                 "step": 0.05
+              },
+              "calculate": {
+                "type": "button",
+                "label": "Calculate",
+                "action": "calculate_shell_plasticity"
               }
             }
           },
@@ -2890,12 +3030,12 @@
           {
             "id": "shell_plasticity-res",
             "type": "markdown",
-            "title": "Results (live)",
+            "title": "Results",
             "x": 3,
             "y": 7,
             "w": 6,
             "h": 5,
-            "text": "{{dtm2sim.shell_plasticity.status}}\n\n{{dtm2sim.shell_plasticity.table}}\n\n{{dtm2sim.shell_plasticity.text}}"
+            "text": "Choose the values and press **Calculate**.\n\n{{dtm2sim.shell_plasticity.status}}\n\n{{dtm2sim.shell_plasticity.table}}\n\n{{dtm2sim.shell_plasticity.text}}"
           },
           {
             "id": "shell_plasticity-about",
@@ -2969,6 +3109,11 @@
                 "maxValue": 500,
                 "defaultValue": 100,
                 "step": 10
+              },
+              "calculate": {
+                "type": "button",
+                "label": "Calculate",
+                "action": "calculate_plane_cantilever"
               }
             }
           },
@@ -2984,12 +3129,12 @@
           {
             "id": "plane_cantilever-res",
             "type": "markdown",
-            "title": "Results (live)",
+            "title": "Results",
             "x": 3,
             "y": 7,
             "w": 6,
             "h": 5,
-            "text": "{{dtm2sim.plane_cantilever.status}}\n\n{{dtm2sim.plane_cantilever.table}}\n\n{{dtm2sim.plane_cantilever.text}}"
+            "text": "*Start simulation* and move *Load P*: the results follow, and nothing is solved. With another *Element*, *Elements along the length*, *Elements across the depth*, press **Calculate**.\n\n{{dtm2sim.plane_cantilever.status}}\n\n{{dtm2sim.plane_cantilever.table}}\n\n{{dtm2sim.plane_cantilever.text}}"
           },
           {
             "id": "plane_cantilever-about",
@@ -3050,6 +3195,11 @@
                 "maxValue": 20,
                 "defaultValue": 10,
                 "step": 1
+              },
+              "calculate": {
+                "type": "button",
+                "label": "Calculate",
+                "action": "calculate_kirsch_hole"
               }
             }
           },
@@ -3065,12 +3215,12 @@
           {
             "id": "kirsch_hole-res",
             "type": "markdown",
-            "title": "Results (live)",
+            "title": "Results",
             "x": 3,
             "y": 7,
             "w": 6,
             "h": 5,
-            "text": "{{dtm2sim.kirsch_hole.status}}\n\n{{dtm2sim.kirsch_hole.table}}\n\n{{dtm2sim.kirsch_hole.text}}"
+            "text": "*Start simulation* and move *Applied stress σ*: the results follow, and nothing is solved. With another *Hole radius a / half width*, *Elements radially*, press **Calculate**.\n\n{{dtm2sim.kirsch_hole.status}}\n\n{{dtm2sim.kirsch_hole.table}}\n\n{{dtm2sim.kirsch_hole.text}}"
           },
           {
             "id": "kirsch_hole-about",
@@ -3131,6 +3281,11 @@
                 "maxValue": 200,
                 "defaultValue": 50,
                 "step": 1
+              },
+              "calculate": {
+                "type": "button",
+                "label": "Calculate",
+                "action": "calculate_lame_cylinder"
               }
             }
           },
@@ -3146,12 +3301,12 @@
           {
             "id": "lame_cylinder-res",
             "type": "markdown",
-            "title": "Results (live)",
+            "title": "Results",
             "x": 3,
             "y": 7,
             "w": 6,
             "h": 5,
-            "text": "{{dtm2sim.lame_cylinder.status}}\n\n{{dtm2sim.lame_cylinder.table}}\n\n{{dtm2sim.lame_cylinder.text}}"
+            "text": "*Start simulation* and move *Internal pressure p*: the results follow, and nothing is solved. With another *Inner radius a*, *Outer radius b*, press **Calculate**.\n\n{{dtm2sim.lame_cylinder.status}}\n\n{{dtm2sim.lame_cylinder.table}}\n\n{{dtm2sim.lame_cylinder.text}}"
           },
           {
             "id": "lame_cylinder-about",
@@ -3187,7 +3342,7 @@
             "y": 0,
             "w": 3,
             "h": 12,
-            "title": "Simulator: press Start simulation",
+            "title": "Simulator: choose the values and press Calculate",
             "format": {
               "H": {
                 "label": "Height H",
@@ -3220,6 +3375,11 @@
                 "maxValue": 10,
                 "defaultValue": 4,
                 "step": 0.5
+              },
+              "calculate": {
+                "type": "button",
+                "label": "Calculate",
+                "action": "calculate_gravity_dam"
               }
             }
           },
@@ -3235,12 +3395,12 @@
           {
             "id": "gravity_dam-res",
             "type": "markdown",
-            "title": "Results (live)",
+            "title": "Results",
             "x": 3,
             "y": 7,
             "w": 6,
             "h": 5,
-            "text": "{{dtm2sim.gravity_dam.status}}\n\n{{dtm2sim.gravity_dam.table}}\n\n{{dtm2sim.gravity_dam.text}}"
+            "text": "Choose the values and press **Calculate**.\n\n{{dtm2sim.gravity_dam.status}}\n\n{{dtm2sim.gravity_dam.table}}\n\n{{dtm2sim.gravity_dam.text}}"
           },
           {
             "id": "gravity_dam-about",
@@ -3319,6 +3479,11 @@
                 "maxValue": 20,
                 "defaultValue": 16,
                 "step": 2
+              },
+              "calculate": {
+                "type": "button",
+                "label": "Calculate",
+                "action": "calculate_navier_plate"
               }
             }
           },
@@ -3334,12 +3499,12 @@
           {
             "id": "navier_plate-res",
             "type": "markdown",
-            "title": "Results (live)",
+            "title": "Results",
             "x": 3,
             "y": 7,
             "w": 6,
             "h": 5,
-            "text": "{{dtm2sim.navier_plate.status}}\n\n{{dtm2sim.navier_plate.table}}\n\n{{dtm2sim.navier_plate.text}}"
+            "text": "*Start simulation* and move *Pressure q*: the results follow, and nothing is solved. With another *Side a*, *Thickness t*, *Edges*, *Elements per side*, press **Calculate**.\n\n{{dtm2sim.navier_plate.status}}\n\n{{dtm2sim.navier_plate.table}}\n\n{{dtm2sim.navier_plate.text}}"
           },
           {
             "id": "navier_plate-about",
@@ -3375,7 +3540,7 @@
             "y": 0,
             "w": 3,
             "h": 12,
-            "title": "Simulator: press Start simulation",
+            "title": "Simulator: choose the values and press Calculate",
             "format": {
               "n": {
                 "label": "Elements per side (of a quarter)",
@@ -3384,6 +3549,11 @@
                 "maxValue": 12,
                 "defaultValue": 10,
                 "step": 1
+              },
+              "calculate": {
+                "type": "button",
+                "label": "Calculate",
+                "action": "calculate_scordelis_lo"
               }
             }
           },
@@ -3399,12 +3569,12 @@
           {
             "id": "scordelis_lo-res",
             "type": "markdown",
-            "title": "Results (live)",
+            "title": "Results",
             "x": 3,
             "y": 7,
             "w": 6,
             "h": 5,
-            "text": "{{dtm2sim.scordelis_lo.status}}\n\n{{dtm2sim.scordelis_lo.table}}\n\n{{dtm2sim.scordelis_lo.text}}"
+            "text": "Choose the values and press **Calculate**.\n\n{{dtm2sim.scordelis_lo.status}}\n\n{{dtm2sim.scordelis_lo.table}}\n\n{{dtm2sim.scordelis_lo.text}}"
           },
           {
             "id": "scordelis_lo-about",
@@ -3440,7 +3610,7 @@
             "y": 0,
             "w": 3,
             "h": 12,
-            "title": "Simulator: press Start simulation",
+            "title": "Simulator: choose the values and press Calculate",
             "format": {
               "lx": {
                 "label": "Length lx",
@@ -3481,6 +3651,11 @@
                 "maxValue": 40,
                 "defaultValue": 20,
                 "step": 1
+              },
+              "calculate": {
+                "type": "button",
+                "label": "Calculate",
+                "action": "calculate_water_tank"
               }
             }
           },
@@ -3496,12 +3671,12 @@
           {
             "id": "water_tank-res",
             "type": "markdown",
-            "title": "Results (live)",
+            "title": "Results",
             "x": 3,
             "y": 7,
             "w": 6,
             "h": 5,
-            "text": "{{dtm2sim.water_tank.status}}\n\n{{dtm2sim.water_tank.table}}\n\n{{dtm2sim.water_tank.text}}"
+            "text": "Choose the values and press **Calculate**.\n\n{{dtm2sim.water_tank.status}}\n\n{{dtm2sim.water_tank.table}}\n\n{{dtm2sim.water_tank.text}}"
           },
           {
             "id": "water_tank-about",
@@ -3572,6 +3747,11 @@
                   "semi-rigid"
                 ],
                 "defaultValue": "hinge"
+              },
+              "calculate": {
+                "type": "button",
+                "label": "Calculate",
+                "action": "calculate_line_hinges"
               }
             }
           },
@@ -3587,12 +3767,12 @@
           {
             "id": "line_hinges-res",
             "type": "markdown",
-            "title": "Results (live)",
+            "title": "Results",
             "x": 3,
             "y": 7,
             "w": 6,
             "h": 5,
-            "text": "{{dtm2sim.line_hinges.status}}\n\n{{dtm2sim.line_hinges.table}}\n\n{{dtm2sim.line_hinges.text}}"
+            "text": "*Start simulation* and move *Load q*: the results follow, and nothing is solved. With another *Distance to the hinge a*, *Stiffness of the line log10(k)*, *Line*, press **Calculate**.\n\n{{dtm2sim.line_hinges.status}}\n\n{{dtm2sim.line_hinges.table}}\n\n{{dtm2sim.line_hinges.text}}"
           },
           {
             "id": "line_hinges-about",
@@ -3649,6 +3829,11 @@
                 "maxValue": 1000,
                 "defaultValue": 100,
                 "step": 10
+              },
+              "calculate": {
+                "type": "button",
+                "label": "Calculate",
+                "action": "calculate_composite_laminate"
               }
             }
           },
@@ -3664,12 +3849,12 @@
           {
             "id": "composite_laminate-res",
             "type": "markdown",
-            "title": "Results (live)",
+            "title": "Results",
             "x": 3,
             "y": 7,
             "w": 6,
             "h": 5,
-            "text": "{{dtm2sim.composite_laminate.status}}\n\n{{dtm2sim.composite_laminate.table}}\n\n{{dtm2sim.composite_laminate.text}}"
+            "text": "*Start simulation* and move *Load Nx*: the results follow, and nothing is solved. With another *Layup*, press **Calculate**.\n\n{{dtm2sim.composite_laminate.status}}\n\n{{dtm2sim.composite_laminate.table}}\n\n{{dtm2sim.composite_laminate.text}}"
           },
           {
             "id": "composite_laminate-about",
@@ -3705,7 +3890,7 @@
             "y": 0,
             "w": 3,
             "h": 12,
-            "title": "Simulator: press Start simulation",
+            "title": "Simulator: choose the values and press Calculate",
             "format": {
               "Lt": {
                 "label": "Span over thickness L/t",
@@ -3724,6 +3909,11 @@
                   "no"
                 ],
                 "defaultValue": "yes"
+              },
+              "calculate": {
+                "type": "button",
+                "label": "Calculate",
+                "action": "calculate_thick_plate"
               }
             }
           },
@@ -3739,12 +3929,12 @@
           {
             "id": "thick_plate-res",
             "type": "markdown",
-            "title": "Results (live)",
+            "title": "Results",
             "x": 3,
             "y": 7,
             "w": 6,
             "h": 5,
-            "text": "{{dtm2sim.thick_plate.status}}\n\n{{dtm2sim.thick_plate.table}}\n\n{{dtm2sim.thick_plate.text}}"
+            "text": "Choose the values and press **Calculate**.\n\n{{dtm2sim.thick_plate.status}}\n\n{{dtm2sim.thick_plate.table}}\n\n{{dtm2sim.thick_plate.text}}"
           },
           {
             "id": "thick_plate-about",
@@ -3780,7 +3970,7 @@
             "y": 0,
             "w": 3,
             "h": 12,
-            "title": "Simulator: press Start simulation",
+            "title": "Simulator: choose the values and press Calculate",
             "format": {
               "ab": {
                 "label": "Aspect ratio a/b",
@@ -3815,6 +4005,11 @@
                   "2"
                 ],
                 "defaultValue": "1"
+              },
+              "calculate": {
+                "type": "button",
+                "label": "Calculate",
+                "action": "calculate_plate_buckling"
               }
             }
           },
@@ -3830,12 +4025,12 @@
           {
             "id": "plate_buckling-res",
             "type": "markdown",
-            "title": "Results (live)",
+            "title": "Results",
             "x": 3,
             "y": 7,
             "w": 6,
             "h": 5,
-            "text": "{{dtm2sim.plate_buckling.status}}\n\n{{dtm2sim.plate_buckling.table}}\n\n{{dtm2sim.plate_buckling.text}}"
+            "text": "Choose the values and press **Calculate**.\n\n{{dtm2sim.plate_buckling.status}}\n\n{{dtm2sim.plate_buckling.table}}\n\n{{dtm2sim.plate_buckling.text}}"
           },
           {
             "id": "plate_buckling-about",
@@ -3910,6 +4105,11 @@
                 "maxValue": 200,
                 "defaultValue": 50,
                 "step": 10
+              },
+              "calculate": {
+                "type": "button",
+                "label": "Calculate",
+                "action": "calculate_solid_cantilever"
               }
             }
           },
@@ -3925,12 +4125,12 @@
           {
             "id": "solid_cantilever-res",
             "type": "markdown",
-            "title": "Results (live)",
+            "title": "Results",
             "x": 3,
             "y": 7,
             "w": 6,
             "h": 5,
-            "text": "{{dtm2sim.solid_cantilever.status}}\n\n{{dtm2sim.solid_cantilever.table}}\n\n{{dtm2sim.solid_cantilever.text}}"
+            "text": "*Start simulation* and move *Load F*: the results follow, and nothing is solved. With another *Element*, *Cells along the length*, *Cells across*, press **Calculate**.\n\n{{dtm2sim.solid_cantilever.status}}\n\n{{dtm2sim.solid_cantilever.table}}\n\n{{dtm2sim.solid_cantilever.text}}"
           },
           {
             "id": "solid_cantilever-about",
@@ -3966,7 +4166,7 @@
             "y": 0,
             "w": 3,
             "h": 12,
-            "title": "Simulator: press Start simulation",
+            "title": "Simulator: choose the values and press Calculate",
             "format": {
               "N": {
                 "label": "Load N",
@@ -3993,6 +4193,11 @@
                   "both ways"
                 ],
                 "defaultValue": "only pushes"
+              },
+              "calculate": {
+                "type": "button",
+                "label": "Calculate",
+                "action": "calculate_footing_ground"
               }
             }
           },
@@ -4008,12 +4213,12 @@
           {
             "id": "footing_ground-res",
             "type": "markdown",
-            "title": "Results (live)",
+            "title": "Results",
             "x": 3,
             "y": 7,
             "w": 6,
             "h": 5,
-            "text": "{{dtm2sim.footing_ground.status}}\n\n{{dtm2sim.footing_ground.table}}\n\n{{dtm2sim.footing_ground.text}}"
+            "text": "Choose the values and press **Calculate**.\n\n{{dtm2sim.footing_ground.status}}\n\n{{dtm2sim.footing_ground.table}}\n\n{{dtm2sim.footing_ground.text}}"
           },
           {
             "id": "footing_ground-about",
@@ -4049,7 +4254,7 @@
             "y": 0,
             "w": 3,
             "h": 12,
-            "title": "Simulator: press Start simulation",
+            "title": "Simulator: choose the values and press Calculate",
             "format": {
               "P": {
                 "label": "Load per length P",
@@ -4066,6 +4271,11 @@
                 "maxValue": 5,
                 "defaultValue": 1,
                 "step": 0.1
+              },
+              "calculate": {
+                "type": "button",
+                "label": "Calculate",
+                "action": "calculate_hertz_contact"
               }
             }
           },
@@ -4081,12 +4291,12 @@
           {
             "id": "hertz_contact-res",
             "type": "markdown",
-            "title": "Results (live)",
+            "title": "Results",
             "x": 3,
             "y": 7,
             "w": 6,
             "h": 5,
-            "text": "{{dtm2sim.hertz_contact.status}}\n\n{{dtm2sim.hertz_contact.table}}\n\n{{dtm2sim.hertz_contact.text}}"
+            "text": "Choose the values and press **Calculate**.\n\n{{dtm2sim.hertz_contact.status}}\n\n{{dtm2sim.hertz_contact.table}}\n\n{{dtm2sim.hertz_contact.text}}"
           },
           {
             "id": "hertz_contact-about",
@@ -4122,7 +4332,7 @@
             "y": 0,
             "w": 3,
             "h": 12,
-            "title": "Simulator: press Start simulation",
+            "title": "Simulator: choose the values and press Calculate",
             "format": {
               "p": {
                 "label": "Pressure p",
@@ -4157,6 +4367,11 @@
                   "QU08"
                 ],
                 "defaultValue": "QU04"
+              },
+              "calculate": {
+                "type": "button",
+                "label": "Calculate",
+                "action": "calculate_mortar_patch_test"
               }
             }
           },
@@ -4172,12 +4387,12 @@
           {
             "id": "mortar_patch_test-res",
             "type": "markdown",
-            "title": "Results (live)",
+            "title": "Results",
             "x": 3,
             "y": 7,
             "w": 6,
             "h": 5,
-            "text": "{{dtm2sim.mortar_patch_test.status}}\n\n{{dtm2sim.mortar_patch_test.table}}\n\n{{dtm2sim.mortar_patch_test.text}}"
+            "text": "Choose the values and press **Calculate**.\n\n{{dtm2sim.mortar_patch_test.status}}\n\n{{dtm2sim.mortar_patch_test.table}}\n\n{{dtm2sim.mortar_patch_test.text}}"
           },
           {
             "id": "mortar_patch_test-about",
@@ -4213,7 +4428,7 @@
             "y": 0,
             "w": 3,
             "h": 12,
-            "title": "Simulator: press Start simulation",
+            "title": "Simulator: choose the values and press Calculate",
             "format": {
               "mu": {
                 "label": "Friction coefficient μ",
@@ -4240,6 +4455,11 @@
                   "1 cm (small sliding)"
                 ],
                 "defaultValue": "1 m (large sliding)"
+              },
+              "calculate": {
+                "type": "button",
+                "label": "Calculate",
+                "action": "calculate_friction_sliding"
               }
             }
           },
@@ -4255,12 +4475,12 @@
           {
             "id": "friction_sliding-res",
             "type": "markdown",
-            "title": "Results (live)",
+            "title": "Results",
             "x": 3,
             "y": 7,
             "w": 6,
             "h": 5,
-            "text": "{{dtm2sim.friction_sliding.status}}\n\n{{dtm2sim.friction_sliding.table}}\n\n{{dtm2sim.friction_sliding.text}}"
+            "text": "Choose the values and press **Calculate**.\n\n{{dtm2sim.friction_sliding.status}}\n\n{{dtm2sim.friction_sliding.table}}\n\n{{dtm2sim.friction_sliding.text}}"
           },
           {
             "id": "friction_sliding-about",
@@ -4362,12 +4582,12 @@
           {
             "id": "self_contact-res",
             "type": "markdown",
-            "title": "Results (live)",
+            "title": "Results",
             "x": 6,
             "y": 7,
             "w": 3,
             "h": 5,
-            "text": "{{dtm2sim.self_contact.status}}\n\n{{dtm2sim.self_contact.table}}\n\n{{dtm2sim.self_contact.text}}"
+            "text": "*Start simulation* and move the sliders: nothing is solved.\n\n{{dtm2sim.self_contact.status}}\n\n{{dtm2sim.self_contact.table}}\n\n{{dtm2sim.self_contact.text}}"
           },
           {
             "id": "self_contact-about",
@@ -4403,7 +4623,7 @@
             "y": 0,
             "w": 3,
             "h": 12,
-            "title": "Simulator: press Start simulation",
+            "title": "Simulator: choose the values and press Calculate",
             "format": {
               "v0": {
                 "label": "Initial speed v0",
@@ -4420,6 +4640,11 @@
                 "maxValue": 0.8,
                 "defaultValue": 0.4,
                 "step": 0.05
+              },
+              "calculate": {
+                "type": "button",
+                "label": "Calculate",
+                "action": "calculate_contact_dynamics"
               }
             }
           },
@@ -4469,12 +4694,12 @@
           {
             "id": "contact_dynamics-res",
             "type": "markdown",
-            "title": "Results (live)",
+            "title": "Results",
             "x": 6,
             "y": 7,
             "w": 3,
             "h": 5,
-            "text": "{{dtm2sim.contact_dynamics.status}}\n\n{{dtm2sim.contact_dynamics.table}}\n\n{{dtm2sim.contact_dynamics.text}}"
+            "text": "Choose the values and press **Calculate**.\n\n{{dtm2sim.contact_dynamics.status}}\n\n{{dtm2sim.contact_dynamics.table}}\n\n{{dtm2sim.contact_dynamics.text}}"
           },
           {
             "id": "contact_dynamics-about",
@@ -4510,7 +4735,7 @@
             "y": 0,
             "w": 3,
             "h": 12,
-            "title": "Simulator: press Start simulation",
+            "title": "Simulator: choose the values and press Calculate",
             "format": {
               "L": {
                 "label": "Length L",
@@ -4545,6 +4770,11 @@
                   "lumped"
                 ],
                 "defaultValue": "consistent"
+              },
+              "calculate": {
+                "type": "button",
+                "label": "Calculate",
+                "action": "calculate_modal_cantilever"
               }
             }
           },
@@ -4560,12 +4790,12 @@
           {
             "id": "modal_cantilever-res",
             "type": "markdown",
-            "title": "Results (live)",
+            "title": "Results",
             "x": 3,
             "y": 7,
             "w": 6,
             "h": 5,
-            "text": "{{dtm2sim.modal_cantilever.status}}\n\n{{dtm2sim.modal_cantilever.table}}\n\n{{dtm2sim.modal_cantilever.text}}"
+            "text": "Choose the values and press **Calculate**.\n\n{{dtm2sim.modal_cantilever.status}}\n\n{{dtm2sim.modal_cantilever.table}}\n\n{{dtm2sim.modal_cantilever.text}}"
           },
           {
             "id": "modal_cantilever-about",
@@ -4601,7 +4831,7 @@
             "y": 0,
             "w": 3,
             "h": 12,
-            "title": "Simulator: press Start simulation",
+            "title": "Simulator: choose the values and press Calculate",
             "format": {
               "n": {
                 "label": "Storeys n",
@@ -4634,6 +4864,11 @@
                 "maxValue": 3,
                 "defaultValue": 1,
                 "step": 1
+              },
+              "calculate": {
+                "type": "button",
+                "label": "Calculate",
+                "action": "calculate_shear_building"
               }
             }
           },
@@ -4649,12 +4884,12 @@
           {
             "id": "shear_building-res",
             "type": "markdown",
-            "title": "Results (live)",
+            "title": "Results",
             "x": 3,
             "y": 7,
             "w": 6,
             "h": 5,
-            "text": "{{dtm2sim.shear_building.status}}\n\n{{dtm2sim.shear_building.table}}\n\n{{dtm2sim.shear_building.text}}"
+            "text": "Choose the values and press **Calculate**.\n\n{{dtm2sim.shear_building.status}}\n\n{{dtm2sim.shear_building.table}}\n\n{{dtm2sim.shear_building.text}}"
           },
           {
             "id": "shear_building-about",
@@ -4690,7 +4925,7 @@
             "y": 0,
             "w": 3,
             "h": 12,
-            "title": "Simulator: press Start simulation",
+            "title": "Simulator: choose the values and press Calculate",
             "format": {
               "a": {
                 "label": "Side a",
@@ -4723,6 +4958,11 @@
                 "maxValue": 4,
                 "defaultValue": 1,
                 "step": 1
+              },
+              "calculate": {
+                "type": "button",
+                "label": "Calculate",
+                "action": "calculate_plate_vibration"
               }
             }
           },
@@ -4738,12 +4978,12 @@
           {
             "id": "plate_vibration-res",
             "type": "markdown",
-            "title": "Results (live)",
+            "title": "Results",
             "x": 3,
             "y": 7,
             "w": 6,
             "h": 5,
-            "text": "{{dtm2sim.plate_vibration.status}}\n\n{{dtm2sim.plate_vibration.table}}\n\n{{dtm2sim.plate_vibration.text}}"
+            "text": "Choose the values and press **Calculate**.\n\n{{dtm2sim.plate_vibration.status}}\n\n{{dtm2sim.plate_vibration.table}}\n\n{{dtm2sim.plate_vibration.text}}"
           },
           {
             "id": "plate_vibration-about",
@@ -4779,7 +5019,7 @@
             "y": 0,
             "w": 3,
             "h": 12,
-            "title": "Simulator: press Start simulation",
+            "title": "Simulator: choose the values and press Calculate",
             "format": {
               "H": {
                 "label": "Height H",
@@ -4830,6 +5070,11 @@
                   "4"
                 ],
                 "defaultValue": "elastic"
+              },
+              "calculate": {
+                "type": "button",
+                "label": "Calculate",
+                "action": "calculate_response_spectrum"
               }
             }
           },
@@ -4845,12 +5090,12 @@
           {
             "id": "response_spectrum-res",
             "type": "markdown",
-            "title": "Results (live)",
+            "title": "Results",
             "x": 3,
             "y": 7,
             "w": 6,
             "h": 5,
-            "text": "{{dtm2sim.response_spectrum.status}}\n\n{{dtm2sim.response_spectrum.table}}\n\n{{dtm2sim.response_spectrum.text}}"
+            "text": "Choose the values and press **Calculate**.\n\n{{dtm2sim.response_spectrum.status}}\n\n{{dtm2sim.response_spectrum.table}}\n\n{{dtm2sim.response_spectrum.text}}"
           },
           {
             "id": "response_spectrum-about",
@@ -4886,7 +5131,7 @@
             "y": 0,
             "w": 3,
             "h": 12,
-            "title": "Simulator: press Start simulation",
+            "title": "Simulator: choose the values and press Calculate",
             "format": {
               "xi": {
                 "label": "Damping ratio ξ",
@@ -4923,6 +5168,11 @@
                 "maxValue": 5,
                 "defaultValue": 1,
                 "step": 0.1
+              },
+              "calculate": {
+                "type": "button",
+                "label": "Calculate",
+                "action": "calculate_harmonic_frf"
               }
             }
           },
@@ -5006,12 +5256,12 @@
           {
             "id": "harmonic_frf-res",
             "type": "markdown",
-            "title": "Results (live)",
+            "title": "Results",
             "x": 7,
             "y": 7,
             "w": 2,
             "h": 5,
-            "text": "{{dtm2sim.harmonic_frf.status}}\n\n{{dtm2sim.harmonic_frf.table}}\n\n{{dtm2sim.harmonic_frf.text}}"
+            "text": "Choose the values and press **Calculate**.\n\n{{dtm2sim.harmonic_frf.status}}\n\n{{dtm2sim.harmonic_frf.table}}\n\n{{dtm2sim.harmonic_frf.text}}"
           },
           {
             "id": "harmonic_frf-about",
@@ -5047,7 +5297,7 @@
             "y": 0,
             "w": 3,
             "h": 12,
-            "title": "Simulator: press Start simulation",
+            "title": "Simulator: choose the values and press Calculate",
             "format": {
               "m": {
                 "label": "Mass on top",
@@ -5072,6 +5322,11 @@
                 "maxValue": 30,
                 "defaultValue": 5,
                 "step": 1
+              },
+              "calculate": {
+                "type": "button",
+                "label": "Calculate",
+                "action": "calculate_base_amplification"
               }
             }
           },
@@ -5121,12 +5376,12 @@
           {
             "id": "base_amplification-res",
             "type": "markdown",
-            "title": "Results (live)",
+            "title": "Results",
             "x": 6,
             "y": 7,
             "w": 3,
             "h": 5,
-            "text": "{{dtm2sim.base_amplification.status}}\n\n{{dtm2sim.base_amplification.table}}\n\n{{dtm2sim.base_amplification.text}}"
+            "text": "Choose the values and press **Calculate**.\n\n{{dtm2sim.base_amplification.status}}\n\n{{dtm2sim.base_amplification.table}}\n\n{{dtm2sim.base_amplification.text}}"
           },
           {
             "id": "base_amplification-about",
@@ -5162,7 +5417,7 @@
             "y": 0,
             "w": 3,
             "h": 12,
-            "title": "Simulator: press Start simulation",
+            "title": "Simulator: choose the values and press Calculate",
             "format": {
               "F": {
                 "label": "Load F",
@@ -5197,6 +5452,11 @@
                   "modal"
                 ],
                 "defaultValue": "direct"
+              },
+              "calculate": {
+                "type": "button",
+                "label": "Calculate",
+                "action": "calculate_step_load"
               }
             }
           },
@@ -5238,12 +5498,12 @@
           {
             "id": "step_load-res",
             "type": "markdown",
-            "title": "Results (live)",
+            "title": "Results",
             "x": 6,
             "y": 7,
             "w": 3,
             "h": 5,
-            "text": "{{dtm2sim.step_load.status}}\n\n{{dtm2sim.step_load.table}}\n\n{{dtm2sim.step_load.text}}"
+            "text": "Choose the values and press **Calculate**.\n\n{{dtm2sim.step_load.status}}\n\n{{dtm2sim.step_load.table}}\n\n{{dtm2sim.step_load.text}}"
           },
           {
             "id": "step_load-about",
@@ -5279,7 +5539,7 @@
             "y": 0,
             "w": 3,
             "h": 12,
-            "title": "Simulator: press Start simulation",
+            "title": "Simulator: choose the values and press Calculate",
             "format": {
               "pga": {
                 "label": "Peak ground acceleration",
@@ -5312,6 +5572,11 @@
                 "maxValue": 10,
                 "defaultValue": 5,
                 "step": 0.5
+              },
+              "calculate": {
+                "type": "button",
+                "label": "Calculate",
+                "action": "calculate_earthquake"
               }
             }
           },
@@ -5361,12 +5626,12 @@
           {
             "id": "earthquake-res",
             "type": "markdown",
-            "title": "Results (live)",
+            "title": "Results",
             "x": 6,
             "y": 7,
             "w": 3,
             "h": 5,
-            "text": "{{dtm2sim.earthquake.status}}\n\n{{dtm2sim.earthquake.table}}\n\n{{dtm2sim.earthquake.text}}"
+            "text": "Choose the values and press **Calculate**.\n\n{{dtm2sim.earthquake.status}}\n\n{{dtm2sim.earthquake.table}}\n\n{{dtm2sim.earthquake.text}}"
           },
           {
             "id": "earthquake-about",
@@ -5402,7 +5667,7 @@
             "y": 0,
             "w": 3,
             "h": 12,
-            "title": "Simulator: press Start simulation",
+            "title": "Simulator: choose the values and press Calculate",
             "format": {
               "theta": {
                 "label": "Initial angle θ0",
@@ -5419,6 +5684,11 @@
                 "maxValue": 5,
                 "defaultValue": 2,
                 "step": 0.1
+              },
+              "calculate": {
+                "type": "button",
+                "label": "Calculate",
+                "action": "calculate_pendulum"
               }
             }
           },
@@ -5460,12 +5730,12 @@
           {
             "id": "pendulum-res",
             "type": "markdown",
-            "title": "Results (live)",
+            "title": "Results",
             "x": 6,
             "y": 7,
             "w": 3,
             "h": 5,
-            "text": "{{dtm2sim.pendulum.status}}\n\n{{dtm2sim.pendulum.table}}\n\n{{dtm2sim.pendulum.text}}"
+            "text": "Choose the values and press **Calculate**.\n\n{{dtm2sim.pendulum.status}}\n\n{{dtm2sim.pendulum.table}}\n\n{{dtm2sim.pendulum.text}}"
           },
           {
             "id": "pendulum-about",
@@ -5550,6 +5820,11 @@
                 "maxValue": 40,
                 "defaultValue": 0,
                 "step": 1
+              },
+              "calculate": {
+                "type": "button",
+                "label": "Calculate",
+                "action": "calculate_wall_conduction"
               }
             }
           },
@@ -5565,12 +5840,12 @@
           {
             "id": "wall_conduction-res",
             "type": "markdown",
-            "title": "Results (live)",
+            "title": "Results",
             "x": 3,
             "y": 7,
             "w": 6,
             "h": 5,
-            "text": "{{dtm2sim.wall_conduction.status}}\n\n{{dtm2sim.wall_conduction.table}}\n\n{{dtm2sim.wall_conduction.text}}"
+            "text": "*Start simulation* and move *Inside*, *Outside*: the results follow, and nothing is solved. With another *Thickness L*, *Conductivity k*, *Inner film coefficient*, *Outer film coefficient*, press **Calculate**.\n\n{{dtm2sim.wall_conduction.status}}\n\n{{dtm2sim.wall_conduction.table}}\n\n{{dtm2sim.wall_conduction.text}}"
           },
           {
             "id": "wall_conduction-about",
@@ -5647,6 +5922,11 @@
                 "maxValue": 200,
                 "defaultValue": 100,
                 "step": 5
+              },
+              "calculate": {
+                "type": "button",
+                "label": "Calculate",
+                "action": "calculate_cooling_fin"
               }
             }
           },
@@ -5696,12 +5976,12 @@
           {
             "id": "cooling_fin-res",
             "type": "markdown",
-            "title": "Results (live)",
+            "title": "Results",
             "x": 6,
             "y": 7,
             "w": 3,
             "h": 5,
-            "text": "{{dtm2sim.cooling_fin.status}}\n\n{{dtm2sim.cooling_fin.table}}\n\n{{dtm2sim.cooling_fin.text}}"
+            "text": "*Start simulation* and move *Base temperature*: the results follow, and nothing is solved. With another *Length L*, *Diameter d*, *Conductivity k*, *Film coefficient h*, press **Calculate**.\n\n{{dtm2sim.cooling_fin.status}}\n\n{{dtm2sim.cooling_fin.table}}\n\n{{dtm2sim.cooling_fin.text}}"
           },
           {
             "id": "cooling_fin-about",
@@ -5770,6 +6050,11 @@
                 "maxValue": 100,
                 "defaultValue": 20,
                 "step": 5
+              },
+              "calculate": {
+                "type": "button",
+                "label": "Calculate",
+                "action": "calculate_heat_generation"
               }
             }
           },
@@ -5785,12 +6070,12 @@
           {
             "id": "heat_generation-res",
             "type": "markdown",
-            "title": "Results (live)",
+            "title": "Results",
             "x": 3,
             "y": 7,
             "w": 6,
             "h": 5,
-            "text": "{{dtm2sim.heat_generation.status}}\n\n{{dtm2sim.heat_generation.table}}\n\n{{dtm2sim.heat_generation.text}}"
+            "text": "*Start simulation* and move *Heat generated qv*, *Faces at*: the results follow, and nothing is solved. With another *Thickness L*, *Conductivity k*, press **Calculate**.\n\n{{dtm2sim.heat_generation.status}}\n\n{{dtm2sim.heat_generation.table}}\n\n{{dtm2sim.heat_generation.text}}"
           },
           {
             "id": "heat_generation-about",
@@ -5826,7 +6111,7 @@
             "y": 0,
             "w": 3,
             "h": 12,
-            "title": "Simulator: press Start simulation",
+            "title": "Simulator: choose the values and press Calculate",
             "format": {
               "q": {
                 "label": "Heat flux in",
@@ -5859,6 +6144,11 @@
                 "maxValue": 40,
                 "defaultValue": 20,
                 "step": 1
+              },
+              "calculate": {
+                "type": "button",
+                "label": "Calculate",
+                "action": "calculate_radiation"
               }
             }
           },
@@ -5874,12 +6164,12 @@
           {
             "id": "radiation-res",
             "type": "markdown",
-            "title": "Results (live)",
+            "title": "Results",
             "x": 3,
             "y": 7,
             "w": 6,
             "h": 5,
-            "text": "{{dtm2sim.radiation.status}}\n\n{{dtm2sim.radiation.table}}\n\n{{dtm2sim.radiation.text}}"
+            "text": "Choose the values and press **Calculate**.\n\n{{dtm2sim.radiation.status}}\n\n{{dtm2sim.radiation.table}}\n\n{{dtm2sim.radiation.text}}"
           },
           {
             "id": "radiation-about",
@@ -5915,7 +6205,7 @@
             "y": 0,
             "w": 3,
             "h": 12,
-            "title": "Simulator: press Start simulation",
+            "title": "Simulator: choose the values and press Calculate",
             "format": {
               "t": {
                 "label": "Time t",
@@ -5940,6 +6230,11 @@
                 "maxValue": 500,
                 "defaultValue": 100,
                 "step": 10
+              },
+              "calculate": {
+                "type": "button",
+                "label": "Calculate",
+                "action": "calculate_thermal_transient"
               }
             }
           },
@@ -5989,12 +6284,12 @@
           {
             "id": "thermal_transient-res",
             "type": "markdown",
-            "title": "Results (live)",
+            "title": "Results",
             "x": 6,
             "y": 7,
             "w": 3,
             "h": 5,
-            "text": "{{dtm2sim.thermal_transient.status}}\n\n{{dtm2sim.thermal_transient.table}}\n\n{{dtm2sim.thermal_transient.text}}"
+            "text": "Choose the values and press **Calculate**.\n\n{{dtm2sim.thermal_transient.status}}\n\n{{dtm2sim.thermal_transient.table}}\n\n{{dtm2sim.thermal_transient.text}}"
           },
           {
             "id": "thermal_transient-about",
@@ -6030,7 +6325,7 @@
             "y": 0,
             "w": 3,
             "h": 12,
-            "title": "Simulator: press Start simulation",
+            "title": "Simulator: choose the values and press Calculate",
             "format": {
               "Tinf": {
                 "label": "Air temperature",
@@ -6057,6 +6352,11 @@
                   "dynamic"
                 ],
                 "defaultValue": "quasiStatic"
+              },
+              "calculate": {
+                "type": "button",
+                "label": "Calculate",
+                "action": "calculate_thermomechanical"
               }
             }
           },
@@ -6106,12 +6406,12 @@
           {
             "id": "thermomechanical-res",
             "type": "markdown",
-            "title": "Results (live)",
+            "title": "Results",
             "x": 6,
             "y": 7,
             "w": 3,
             "h": 5,
-            "text": "{{dtm2sim.thermomechanical.status}}\n\n{{dtm2sim.thermomechanical.table}}\n\n{{dtm2sim.thermomechanical.text}}"
+            "text": "Choose the values and press **Calculate**.\n\n{{dtm2sim.thermomechanical.status}}\n\n{{dtm2sim.thermomechanical.table}}\n\n{{dtm2sim.thermomechanical.text}}"
           },
           {
             "id": "thermomechanical-about",
@@ -6174,6 +6474,11 @@
                   "planeStrain"
                 ],
                 "defaultValue": "planeStress"
+              },
+              "calculate": {
+                "type": "button",
+                "label": "Calculate",
+                "action": "calculate_restrained_plate_heated"
               }
             }
           },
@@ -6189,12 +6494,12 @@
           {
             "id": "restrained_plate_heated-res",
             "type": "markdown",
-            "title": "Results (live)",
+            "title": "Results",
             "x": 3,
             "y": 7,
             "w": 6,
             "h": 5,
-            "text": "{{dtm2sim.restrained_plate_heated.status}}\n\n{{dtm2sim.restrained_plate_heated.table}}\n\n{{dtm2sim.restrained_plate_heated.text}}"
+            "text": "*Start simulation* and move *Temperature change ΔT*: the results follow, and nothing is solved. With another *Poisson's ratio ν*, *Plane*, press **Calculate**.\n\n{{dtm2sim.restrained_plate_heated.status}}\n\n{{dtm2sim.restrained_plate_heated.table}}\n\n{{dtm2sim.restrained_plate_heated.text}}"
           },
           {
             "id": "restrained_plate_heated-about",
@@ -6247,6 +6552,11 @@
                 "maxValue": 200,
                 "defaultValue": 120,
                 "step": 5
+              },
+              "calculate": {
+                "type": "button",
+                "label": "Calculate",
+                "action": "calculate_wheatstone_bridge"
               }
             }
           },
@@ -6262,12 +6572,12 @@
           {
             "id": "wheatstone_bridge-res",
             "type": "markdown",
-            "title": "Results (live)",
+            "title": "Results",
             "x": 3,
             "y": 7,
             "w": 6,
             "h": 5,
-            "text": "{{dtm2sim.wheatstone_bridge.status}}\n\n{{dtm2sim.wheatstone_bridge.table}}\n\n{{dtm2sim.wheatstone_bridge.text}}"
+            "text": "*Start simulation* and move *Supply voltage*: the results follow, and nothing is solved. With another *Resistance R4*, press **Calculate**.\n\n{{dtm2sim.wheatstone_bridge.status}}\n\n{{dtm2sim.wheatstone_bridge.table}}\n\n{{dtm2sim.wheatstone_bridge.text}}"
           },
           {
             "id": "wheatstone_bridge-about",
@@ -6336,6 +6646,11 @@
                 "maxValue": 50,
                 "defaultValue": 0,
                 "step": 1
+              },
+              "calculate": {
+                "type": "button",
+                "label": "Calculate",
+                "action": "calculate_cable_sag"
               }
             }
           },
@@ -6351,12 +6666,12 @@
           {
             "id": "cable_sag-res",
             "type": "markdown",
-            "title": "Results (live)",
+            "title": "Results",
             "x": 3,
             "y": 7,
             "w": 6,
             "h": 5,
-            "text": "{{dtm2sim.cable_sag.status}}\n\n{{dtm2sim.cable_sag.table}}\n\n{{dtm2sim.cable_sag.text}}"
+            "text": "*Start simulation* and move *Load at mid-span*: the results follow, and nothing is solved. With another *Span*, *Sag of the cut shape*, *Diameter of the cable*, press **Calculate**.\n\n{{dtm2sim.cable_sag.status}}\n\n{{dtm2sim.cable_sag.table}}\n\n{{dtm2sim.cable_sag.text}}"
           },
           {
             "id": "cable_sag-about",
@@ -6392,7 +6707,7 @@
             "y": 0,
             "w": 3,
             "h": 12,
-            "title": "Simulator: press Start simulation",
+            "title": "Simulator: choose the values and press Calculate",
             "format": {
               "p": {
                 "label": "Inner pressure",
@@ -6417,6 +6732,11 @@
                 "maxValue": 600,
                 "defaultValue": 0,
                 "step": 50
+              },
+              "calculate": {
+                "type": "button",
+                "label": "Calculate",
+                "action": "calculate_air_supported_hall"
               }
             }
           },
@@ -6432,12 +6752,12 @@
           {
             "id": "air_supported_hall-res",
             "type": "markdown",
-            "title": "Results (live)",
+            "title": "Results",
             "x": 3,
             "y": 7,
             "w": 6,
             "h": 5,
-            "text": "{{dtm2sim.air_supported_hall.status}}\n\n{{dtm2sim.air_supported_hall.table}}\n\n{{dtm2sim.air_supported_hall.text}}"
+            "text": "Choose the values and press **Calculate**.\n\n{{dtm2sim.air_supported_hall.status}}\n\n{{dtm2sim.air_supported_hall.table}}\n\n{{dtm2sim.air_supported_hall.text}}"
           },
           {
             "id": "air_supported_hall-about",
@@ -6497,12 +6817,12 @@
           {
             "id": "from_sopy-res",
             "type": "markdown",
-            "title": "Results (live)",
+            "title": "Results",
             "x": 3,
             "y": 7,
             "w": 6,
             "h": 5,
-            "text": "{{dtm2sim.from_sopy.status}}\n\n{{dtm2sim.from_sopy.table}}\n\n{{dtm2sim.from_sopy.text}}"
+            "text": "*Start simulation* and move *Horizontal load F*: the results follow, and nothing is solved.\n\n{{dtm2sim.from_sopy.status}}\n\n{{dtm2sim.from_sopy.table}}\n\n{{dtm2sim.from_sopy.text}}"
           },
           {
             "id": "from_sopy-about",
@@ -6565,6 +6885,11 @@
                 "maxValue": 30,
                 "defaultValue": 15,
                 "step": 1
+              },
+              "calculate": {
+                "type": "button",
+                "label": "Calculate",
+                "action": "calculate_from_scene"
               }
             }
           },
@@ -6580,12 +6905,12 @@
           {
             "id": "from_scene-res",
             "type": "markdown",
-            "title": "Results (live)",
+            "title": "Results",
             "x": 3,
             "y": 7,
             "w": 6,
             "h": 5,
-            "text": "{{dtm2sim.from_scene.status}}\n\n{{dtm2sim.from_scene.table}}\n\n{{dtm2sim.from_scene.text}}"
+            "text": "*Start simulation* and move *Load on the top*: the results follow, and nothing is solved. With another *Feet*, *Mesh size of plates*, press **Calculate**.\n\n{{dtm2sim.from_scene.status}}\n\n{{dtm2sim.from_scene.table}}\n\n{{dtm2sim.from_scene.text}}"
           },
           {
             "id": "from_scene-about",
@@ -6621,7 +6946,7 @@
             "y": 0,
             "w": 3,
             "h": 12,
-            "title": "Simulator: press Start simulation",
+            "title": "Simulator: choose the values and press Calculate",
             "format": {
               "P": {
                 "label": "Load at a third of the span",
@@ -6638,6 +6963,11 @@
                 "maxValue": 20,
                 "defaultValue": 10,
                 "step": 1
+              },
+              "calculate": {
+                "type": "button",
+                "label": "Calculate",
+                "action": "calculate_cable_dynamics"
               }
             }
           },
@@ -6679,12 +7009,12 @@
           {
             "id": "cable_dynamics-res",
             "type": "markdown",
-            "title": "Results (live)",
+            "title": "Results",
             "x": 6,
             "y": 7,
             "w": 3,
             "h": 5,
-            "text": "{{dtm2sim.cable_dynamics.status}}\n\n{{dtm2sim.cable_dynamics.table}}\n\n{{dtm2sim.cable_dynamics.text}}"
+            "text": "Choose the values and press **Calculate**.\n\n{{dtm2sim.cable_dynamics.status}}\n\n{{dtm2sim.cable_dynamics.table}}\n\n{{dtm2sim.cable_dynamics.text}}"
           },
           {
             "id": "cable_dynamics-about",
@@ -6720,7 +7050,7 @@
             "y": 0,
             "w": 3,
             "h": 12,
-            "title": "Simulator: press Start simulation",
+            "title": "Simulator: choose the values and press Calculate",
             "format": {
               "R": {
                 "label": "Air inside, as the radius of its sphere",
@@ -6745,6 +7075,11 @@
                 "maxValue": 2,
                 "defaultValue": 1,
                 "step": 0.1
+              },
+              "calculate": {
+                "type": "button",
+                "label": "Calculate",
+                "action": "calculate_airbag"
               }
             }
           },
@@ -6794,12 +7129,12 @@
           {
             "id": "airbag-res",
             "type": "markdown",
-            "title": "Results (live)",
+            "title": "Results",
             "x": 6,
             "y": 7,
             "w": 3,
             "h": 5,
-            "text": "{{dtm2sim.airbag.status}}\n\n{{dtm2sim.airbag.table}}\n\n{{dtm2sim.airbag.text}}"
+            "text": "Choose the values and press **Calculate**.\n\n{{dtm2sim.airbag.status}}\n\n{{dtm2sim.airbag.table}}\n\n{{dtm2sim.airbag.text}}"
           },
           {
             "id": "airbag-about",
@@ -6835,7 +7170,7 @@
             "y": 0,
             "w": 3,
             "h": 12,
-            "title": "Simulator: press Start simulation",
+            "title": "Simulator: choose the values and press Calculate",
             "format": {
               "R": {
                 "label": "Air inside, as the radius of its sphere",
@@ -6860,6 +7195,11 @@
                 "maxValue": 2,
                 "defaultValue": 1,
                 "step": 0.1
+              },
+              "calculate": {
+                "type": "button",
+                "label": "Calculate",
+                "action": "calculate_cube_to_sphere"
               }
             }
           },
@@ -6909,12 +7249,12 @@
           {
             "id": "cube_to_sphere-res",
             "type": "markdown",
-            "title": "Results (live)",
+            "title": "Results",
             "x": 6,
             "y": 7,
             "w": 3,
             "h": 5,
-            "text": "{{dtm2sim.cube_to_sphere.status}}\n\n{{dtm2sim.cube_to_sphere.table}}\n\n{{dtm2sim.cube_to_sphere.text}}"
+            "text": "Choose the values and press **Calculate**.\n\n{{dtm2sim.cube_to_sphere.status}}\n\n{{dtm2sim.cube_to_sphere.table}}\n\n{{dtm2sim.cube_to_sphere.text}}"
           },
           {
             "id": "cube_to_sphere-about",
@@ -6950,7 +7290,7 @@
             "y": 0,
             "w": 3,
             "h": 12,
-            "title": "Simulator: press Start simulation",
+            "title": "Simulator: choose the values and press Calculate",
             "format": {
               "method": {
                 "type": "list",
@@ -6993,6 +7333,11 @@
                 "maxValue": 0.8,
                 "defaultValue": 0.5,
                 "step": 0.05
+              },
+              "calculate": {
+                "type": "button",
+                "label": "Calculate",
+                "action": "calculate_contact_methods"
               }
             }
           },
@@ -7050,12 +7395,12 @@
           {
             "id": "contact_methods-res",
             "type": "markdown",
-            "title": "Results (live)",
+            "title": "Results",
             "x": 6,
             "y": 7,
             "w": 3,
             "h": 5,
-            "text": "{{dtm2sim.contact_methods.status}}\n\n{{dtm2sim.contact_methods.table}}\n\n{{dtm2sim.contact_methods.text}}"
+            "text": "Choose the values and press **Calculate**.\n\n{{dtm2sim.contact_methods.status}}\n\n{{dtm2sim.contact_methods.table}}\n\n{{dtm2sim.contact_methods.text}}"
           },
           {
             "id": "contact_methods-about",
@@ -7091,7 +7436,7 @@
             "y": 0,
             "w": 3,
             "h": 12,
-            "title": "Simulator: press Start simulation",
+            "title": "Simulator: choose the values and press Calculate",
             "format": {
               "method": {
                 "type": "list",
@@ -7142,6 +7487,11 @@
                 "maxValue": 0.5,
                 "defaultValue": 0.4,
                 "step": 0.05
+              },
+              "calculate": {
+                "type": "button",
+                "label": "Calculate",
+                "action": "calculate_contact_3d"
               }
             }
           },
@@ -7199,12 +7549,12 @@
           {
             "id": "contact_3d-res",
             "type": "markdown",
-            "title": "Results (live)",
+            "title": "Results",
             "x": 6,
             "y": 7,
             "w": 3,
             "h": 5,
-            "text": "{{dtm2sim.contact_3d.status}}\n\n{{dtm2sim.contact_3d.table}}\n\n{{dtm2sim.contact_3d.text}}"
+            "text": "Choose the values and press **Calculate**.\n\n{{dtm2sim.contact_3d.status}}\n\n{{dtm2sim.contact_3d.table}}\n\n{{dtm2sim.contact_3d.text}}"
           },
           {
             "id": "contact_3d-about",
@@ -7240,7 +7590,7 @@
             "y": 0,
             "w": 3,
             "h": 12,
-            "title": "Simulator: press Start simulation",
+            "title": "Simulator: choose the values and press Calculate",
             "format": {
               "geometry": {
                 "type": "list",
@@ -7267,6 +7617,11 @@
                 "maxValue": 5,
                 "defaultValue": 1,
                 "step": 0.1
+              },
+              "calculate": {
+                "type": "button",
+                "label": "Calculate",
+                "action": "calculate_hertz_3d"
               }
             }
           },
@@ -7316,12 +7671,12 @@
           {
             "id": "hertz_3d-res",
             "type": "markdown",
-            "title": "Results (live)",
+            "title": "Results",
             "x": 6,
             "y": 7,
             "w": 3,
             "h": 5,
-            "text": "{{dtm2sim.hertz_3d.status}}\n\n{{dtm2sim.hertz_3d.table}}\n\n{{dtm2sim.hertz_3d.text}}"
+            "text": "Choose the values and press **Calculate**.\n\n{{dtm2sim.hertz_3d.status}}\n\n{{dtm2sim.hertz_3d.table}}\n\n{{dtm2sim.hertz_3d.text}}"
           },
           {
             "id": "hertz_3d-about",
@@ -7357,7 +7712,7 @@
             "y": 0,
             "w": 3,
             "h": 12,
-            "title": "Simulator: press Start simulation",
+            "title": "Simulator: choose the values and press Calculate",
             "format": {
               "waist": {
                 "label": "Waist (radius missing at the middle)",
@@ -7400,6 +7755,11 @@
                   "Cut in half"
                 ],
                 "defaultValue": "Whole"
+              },
+              "calculate": {
+                "type": "button",
+                "label": "Calculate",
+                "action": "calculate_necking"
               }
             }
           },
@@ -7449,12 +7809,12 @@
           {
             "id": "necking-res",
             "type": "markdown",
-            "title": "Results (live)",
+            "title": "Results",
             "x": 6,
             "y": 7,
             "w": 3,
             "h": 5,
-            "text": "{{dtm2sim.necking.status}}\n\n{{dtm2sim.necking.table}}\n\n{{dtm2sim.necking.text}}"
+            "text": "Choose the values and press **Calculate**.\n\n{{dtm2sim.necking.status}}\n\n{{dtm2sim.necking.table}}\n\n{{dtm2sim.necking.text}}"
           },
           {
             "id": "necking-about",
@@ -7526,6 +7886,11 @@
                   "180°"
                 ],
                 "defaultValue": "270°"
+              },
+              "calculate": {
+                "type": "button",
+                "label": "Calculate",
+                "action": "calculate_spinning_disc"
               }
             }
           },
@@ -7583,12 +7948,12 @@
           {
             "id": "spinning_disc-res",
             "type": "markdown",
-            "title": "Results (live)",
+            "title": "Results",
             "x": 6,
             "y": 7,
             "w": 3,
             "h": 5,
-            "text": "{{dtm2sim.spinning_disc.status}}\n\n{{dtm2sim.spinning_disc.table}}\n\n{{dtm2sim.spinning_disc.text}}"
+            "text": "*Start simulation* and move *Speed*: the results follow, and nothing is solved. With another *Radius of the hole a*, *Outer radius b*, *Draw it turned*, press **Calculate**.\n\n{{dtm2sim.spinning_disc.status}}\n\n{{dtm2sim.spinning_disc.table}}\n\n{{dtm2sim.spinning_disc.text}}"
           },
           {
             "id": "spinning_disc-about",
@@ -7624,7 +7989,7 @@
             "y": 0,
             "w": 3,
             "h": 12,
-            "title": "Simulator: press Start simulation",
+            "title": "Simulator: choose the values and press Calculate",
             "format": {
               "strain": {
                 "label": "Strain at the end",
@@ -7657,6 +8022,11 @@
                 "maxValue": 800,
                 "defaultValue": 400,
                 "step": 20
+              },
+              "calculate": {
+                "type": "button",
+                "label": "Calculate",
+                "action": "calculate_heat_of_plasticity"
               }
             }
           },
@@ -7706,12 +8076,12 @@
           {
             "id": "heat_of_plasticity-res",
             "type": "markdown",
-            "title": "Results (live)",
+            "title": "Results",
             "x": 6,
             "y": 7,
             "w": 3,
             "h": 5,
-            "text": "{{dtm2sim.heat_of_plasticity.status}}\n\n{{dtm2sim.heat_of_plasticity.table}}\n\n{{dtm2sim.heat_of_plasticity.text}}"
+            "text": "Choose the values and press **Calculate**.\n\n{{dtm2sim.heat_of_plasticity.status}}\n\n{{dtm2sim.heat_of_plasticity.table}}\n\n{{dtm2sim.heat_of_plasticity.text}}"
           },
           {
             "id": "heat_of_plasticity-about",
@@ -7747,7 +8117,7 @@
             "y": 0,
             "w": 3,
             "h": 12,
-            "title": "Simulator: press Start simulation",
+            "title": "Simulator: choose the values and press Calculate",
             "format": {
               "heat": {
                 "label": "Heat given to the seam",
@@ -7772,6 +8142,11 @@
                 "maxValue": 500,
                 "defaultValue": 300,
                 "step": 10
+              },
+              "calculate": {
+                "type": "button",
+                "label": "Calculate",
+                "action": "calculate_residual_stress"
               }
             }
           },
@@ -7821,12 +8196,12 @@
           {
             "id": "residual_stress-res",
             "type": "markdown",
-            "title": "Results (live)",
+            "title": "Results",
             "x": 6,
             "y": 7,
             "w": 3,
             "h": 5,
-            "text": "{{dtm2sim.residual_stress.status}}\n\n{{dtm2sim.residual_stress.table}}\n\n{{dtm2sim.residual_stress.text}}"
+            "text": "Choose the values and press **Calculate**.\n\n{{dtm2sim.residual_stress.status}}\n\n{{dtm2sim.residual_stress.table}}\n\n{{dtm2sim.residual_stress.text}}"
           },
           {
             "id": "residual_stress-about",
@@ -7862,7 +8237,7 @@
             "y": 0,
             "w": 3,
             "h": 12,
-            "title": "Simulator: press Start simulation",
+            "title": "Simulator: choose the values and press Calculate",
             "format": {
               "Th": {
                 "label": "Hot end",
@@ -7895,6 +8270,11 @@
                 "maxValue": 50000,
                 "defaultValue": 10000,
                 "step": 1000
+              },
+              "calculate": {
+                "type": "button",
+                "label": "Calculate",
+                "action": "calculate_thermal_contact"
               }
             }
           },
@@ -7936,12 +8316,12 @@
           {
             "id": "thermal_contact-res",
             "type": "markdown",
-            "title": "Results (live)",
+            "title": "Results",
             "x": 6,
             "y": 7,
             "w": 3,
             "h": 5,
-            "text": "{{dtm2sim.thermal_contact.status}}\n\n{{dtm2sim.thermal_contact.table}}\n\n{{dtm2sim.thermal_contact.text}}"
+            "text": "Choose the values and press **Calculate**.\n\n{{dtm2sim.thermal_contact.status}}\n\n{{dtm2sim.thermal_contact.table}}\n\n{{dtm2sim.thermal_contact.text}}"
           },
           {
             "id": "thermal_contact-about",
@@ -7977,7 +8357,7 @@
             "y": 0,
             "w": 3,
             "h": 12,
-            "title": "Simulator: press Start simulation",
+            "title": "Simulator: choose the values and press Calculate",
             "format": {
               "press": {
                 "label": "Pressure on the pad",
@@ -8010,6 +8390,11 @@
                 "maxValue": 20,
                 "defaultValue": 4,
                 "step": 0.5
+              },
+              "calculate": {
+                "type": "button",
+                "label": "Calculate",
+                "action": "calculate_friction_heat"
               }
             }
           },
@@ -8051,12 +8436,12 @@
           {
             "id": "friction_heat-res",
             "type": "markdown",
-            "title": "Results (live)",
+            "title": "Results",
             "x": 6,
             "y": 7,
             "w": 3,
             "h": 5,
-            "text": "{{dtm2sim.friction_heat.status}}\n\n{{dtm2sim.friction_heat.table}}\n\n{{dtm2sim.friction_heat.text}}"
+            "text": "Choose the values and press **Calculate**.\n\n{{dtm2sim.friction_heat.status}}\n\n{{dtm2sim.friction_heat.table}}\n\n{{dtm2sim.friction_heat.text}}"
           },
           {
             "id": "friction_heat-about",
@@ -8092,7 +8477,7 @@
             "y": 0,
             "w": 3,
             "h": 12,
-            "title": "Simulator: press Start simulation",
+            "title": "Simulator: choose the values and press Calculate",
             "format": {
               "N": {
                 "label": "Load N",
@@ -8135,6 +8520,11 @@
                   "Penalty"
                 ],
                 "defaultValue": "Dual multipliers"
+              },
+              "calculate": {
+                "type": "button",
+                "label": "Calculate",
+                "action": "calculate_wear"
               }
             }
           },
@@ -8210,12 +8600,12 @@
           {
             "id": "wear-res",
             "type": "markdown",
-            "title": "Results (live)",
+            "title": "Results",
             "x": 7,
             "y": 7,
             "w": 2,
             "h": 5,
-            "text": "{{dtm2sim.wear.status}}\n\n{{dtm2sim.wear.table}}\n\n{{dtm2sim.wear.text}}"
+            "text": "Choose the values and press **Calculate**.\n\n{{dtm2sim.wear.status}}\n\n{{dtm2sim.wear.table}}\n\n{{dtm2sim.wear.text}}"
           },
           {
             "id": "wear-about",
@@ -8251,7 +8641,7 @@
             "y": 0,
             "w": 3,
             "h": 12,
-            "title": "Simulator: press Start simulation",
+            "title": "Simulator: choose the values and press Calculate",
             "format": {
               "load": {
                 "type": "list",
@@ -8288,6 +8678,11 @@
                   "Together"
                 ],
                 "defaultValue": "Apart"
+              },
+              "calculate": {
+                "type": "button",
+                "label": "Calculate",
+                "action": "calculate_mixed_mesh"
               }
             }
           },
@@ -8303,12 +8698,12 @@
           {
             "id": "mixed_mesh-res",
             "type": "markdown",
-            "title": "Results (live)",
+            "title": "Results",
             "x": 3,
             "y": 7,
             "w": 6,
             "h": 5,
-            "text": "{{dtm2sim.mixed_mesh.status}}\n\n{{dtm2sim.mixed_mesh.table}}\n\n{{dtm2sim.mixed_mesh.text}}"
+            "text": "Choose the values and press **Calculate**.\n\n{{dtm2sim.mixed_mesh.status}}\n\n{{dtm2sim.mixed_mesh.table}}\n\n{{dtm2sim.mixed_mesh.text}}"
           },
           {
             "id": "mixed_mesh-about",
@@ -8344,7 +8739,7 @@
             "y": 0,
             "w": 3,
             "h": 12,
-            "title": "Simulator: press Start simulation",
+            "title": "Simulator: choose the values and press Calculate",
             "format": {
               "a1": {
                 "label": "Angle of the first bar",
@@ -8377,6 +8772,11 @@
                 "maxValue": 5,
                 "defaultValue": 3,
                 "step": 0.5
+              },
+              "calculate": {
+                "type": "button",
+                "label": "Calculate",
+                "action": "calculate_double_pendulum"
               }
             }
           },
@@ -8426,12 +8826,12 @@
           {
             "id": "double_pendulum-res",
             "type": "markdown",
-            "title": "Results (live)",
+            "title": "Results",
             "x": 6,
             "y": 7,
             "w": 3,
             "h": 5,
-            "text": "{{dtm2sim.double_pendulum.status}}\n\n{{dtm2sim.double_pendulum.table}}\n\n{{dtm2sim.double_pendulum.text}}"
+            "text": "Choose the values and press **Calculate**.\n\n{{dtm2sim.double_pendulum.status}}\n\n{{dtm2sim.double_pendulum.table}}\n\n{{dtm2sim.double_pendulum.text}}"
           },
           {
             "id": "double_pendulum-about",
@@ -8565,12 +8965,12 @@
           {
             "id": "load_cases_and_earthquake-res",
             "type": "markdown",
-            "title": "Results (live)",
+            "title": "Results",
             "x": 6,
             "y": 7,
             "w": 3,
             "h": 5,
-            "text": "{{dtm2sim.load_cases_and_earthquake.status}}\n\n{{dtm2sim.load_cases_and_earthquake.table}}\n\n{{dtm2sim.load_cases_and_earthquake.text}}"
+            "text": "*Start simulation* and move the sliders: nothing is solved.\n\n{{dtm2sim.load_cases_and_earthquake.status}}\n\n{{dtm2sim.load_cases_and_earthquake.table}}\n\n{{dtm2sim.load_cases_and_earthquake.text}}"
           },
           {
             "id": "load_cases_and_earthquake-about",
@@ -8674,12 +9074,12 @@
           {
             "id": "spectrum_and_envelope-res",
             "type": "markdown",
-            "title": "Results (live)",
+            "title": "Results",
             "x": 3,
             "y": 7,
             "w": 6,
             "h": 5,
-            "text": "{{dtm2sim.spectrum_and_envelope.status}}\n\n{{dtm2sim.spectrum_and_envelope.table}}\n\n{{dtm2sim.spectrum_and_envelope.text}}"
+            "text": "*Start simulation* and move the sliders: nothing is solved.\n\n{{dtm2sim.spectrum_and_envelope.status}}\n\n{{dtm2sim.spectrum_and_envelope.table}}\n\n{{dtm2sim.spectrum_and_envelope.text}}"
           },
           {
             "id": "spectrum_and_envelope-about",
@@ -8689,7 +9089,7 @@
             "y": 0,
             "w": 3,
             "h": 6,
-            "text": "A steel frame with a dead load G, a live load Q, wind W and an **earthquake given by its spectrum** (EN 1998-1, ground\nC). `fem.ToViewer(model, {superposition: {...}})` writes in one file the load cases, 4 vibration modes, the largest\ncoefficient of each mode and, with `envelope: true`, the envelope of the combinations.\n\n- The spectrum gives the **largest response of each mode**, and not when it happens. The modes are combined in each point\n  by a quadratic rule (CQC), so the result E **has no sign**: a combination with it has two values in each place, the\n  loads **+ E** and the loads **− E**.\n- The **envelope** has the smallest and the largest value of each point over all the combinations, with both signs of E.\n\nThe node only sends factors by name: `femResultsModalValues: {G: 1, Q: 0.3, EC8: 1}`. With a **negative factor** of the\nspectrum the 3D model shows the smallest values (− E). `{envelope: 1}` is the largest of the envelope, and `{envelope: -1}`\nthe smallest.\n\nThese values are extremes that happen at different instants in each point. The von Mises stress and the size of the\ndisplacement cannot be calculated from them, and the deformed shape is not one that the structure has at any instant.\n\n**Try:** G 1, Q 0.3 and E 1 with the diagram of Mz, and change the side.\n\n### Results at the default values\n\n| Quantity | go.fem | Target | Diff. | Reference |\n|---|---|---|---|---|\n| Largest moment of the earthquake | **123.3 kN·m** | 123.3 kN·m | ✅ -0.00 % | fem.Solve, analysis spectrum |\n| Largest moment of the envelope | **177.3 kN·m** | 177.3 kN·m | ✅ -0.00 % | the combinations one by one |\n| Moment with these factors, smallest | **-177.3 kN·m** | — |  |  |\n| Moment with these factors, largest | **123.3 kN·m** | — |  |  |\n| Base shear of the earthquake | **155.2 kN** | — |  |  |\n| Mass of the modes | **99.49 %** | — |  |  |\n\n*Node:* **Response spectrum combined with the loads, and the envelope** (`examples/85_spectrum_and_envelope.js`)."
+            "text": "A steel frame with a dead load G, a live load Q, wind W and an **earthquake given by its spectrum** (EN 1998-1, ground\nC). `fem.ToViewer(model, {superposition: {...}})` writes in one file the load cases, 4 vibration modes, the largest\ncoefficient of each mode and, with `envelope: true`, the envelope of the combinations.\n\n- The spectrum gives the **largest response of each mode**, and not when it happens. The modes are combined in each point\n  by a quadratic rule (CQC), so the result E **has no sign**: a combination with it has two values in each place, the\n  loads **+ E** and the loads **− E**.\n- The **envelope** has the smallest and the largest value of each point over all the combinations, with both signs of E.\n\nThe node only sends factors by name: `femResultsModalValues: {G: 1, Q: 0.3, EC8: 1}`. With a **negative factor** of the\nspectrum the 3D model shows the smallest values (− E). `{envelope: 1}` is the largest of the envelope, and `{envelope: -1}`\nthe smallest.\n\nThese values are extremes that happen at different instants in each point. The von Mises stress and the size of the\ndisplacement cannot be calculated from them, and the deformed shape is not one that the structure has at any instant.\n\n**Try:** G 1, Q 0.3 and E 1 with the diagram of Mz, and change the side.\n\n### Results at the default values\n\n| Quantity | go.fem | Target | Diff. | Reference |\n|---|---|---|---|---|\n| Largest moment of the earthquake | **123.3 kN·m** | 123.3 kN·m | ✅ -0.00 % | fem.Solve, analysis spectrum |\n| Largest moment of the envelope | **177.3 kN·m** | 177.3 kN·m | ✅ -0.00 % | the combinations one by one |\n| Base shear of the earthquake | **155.2 kN** | — |  |  |\n| Mass of the modes | **99.49 %** | — |  |  |\n\n*Node:* **Response spectrum combined with the loads, and the envelope** (`examples/85_spectrum_and_envelope.js`)."
           },
           {
             "id": "spectrum_and_envelope-json",
@@ -8789,12 +9189,12 @@
           {
             "id": "reduced_model-res",
             "type": "markdown",
-            "title": "Results (live)",
+            "title": "Results",
             "x": 6,
             "y": 7,
             "w": 3,
             "h": 5,
-            "text": "{{dtm2sim.reduced_model.status}}\n\n{{dtm2sim.reduced_model.table}}\n\n{{dtm2sim.reduced_model.text}}"
+            "text": "*Start simulation* and move the sliders: nothing is solved.\n\n{{dtm2sim.reduced_model.status}}\n\n{{dtm2sim.reduced_model.table}}\n\n{{dtm2sim.reduced_model.text}}"
           },
           {
             "id": "reduced_model-about",
@@ -8830,7 +9230,7 @@
             "y": 0,
             "w": 3,
             "h": 12,
-            "title": "Simulator: press Start simulation",
+            "title": "Simulator: choose the values and press Calculate",
             "format": {
               "storeys": {
                 "label": "Storeys",
@@ -8864,9 +9264,15 @@
                 "defaultValue": 30,
                 "step": 5
               },
+              "calculate": {
+                "type": "button",
+                "label": "Calculate",
+                "action": "calculate_save_to_slide"
+              },
               "save": {
                 "type": "button",
-                "label": "Save in the slide"
+                "label": "Save in the slide",
+                "action": "save_save_to_slide"
               }
             }
           },
@@ -8883,12 +9289,12 @@
           {
             "id": "save_to_slide-res",
             "type": "markdown",
-            "title": "Results (live)",
+            "title": "Results",
             "x": 3,
             "y": 7,
             "w": 6,
             "h": 5,
-            "text": "{{dtm2sim.save_to_slide.status}}\n\n{{dtm2sim.save_to_slide.table}}\n\n{{dtm2sim.save_to_slide.text}}"
+            "text": "Choose the values and press **Calculate**.\n\n{{dtm2sim.save_to_slide.status}}\n\n{{dtm2sim.save_to_slide.table}}\n\n{{dtm2sim.save_to_slide.text}}"
           },
           {
             "id": "save_to_slide-about",
@@ -8898,7 +9304,7 @@
             "y": 0,
             "w": 3,
             "h": 6,
-            "text": "The other slides only **show** what the sliders give. This one can also **save** it.\n\n### Try it\n\n1. Press *Start simulation* and change the storeys and the span. The building changes, but it is not saved.\n2. Reload the page (F5): the building of before is back.\n3. Start the simulation again, choose a design and press **Save in the slide**. *Results (live)* says that it is saved.\n4. Reload the page: now your design is there, with its results, also for the other users.\n\n### The code\n\nThis is a whole Function node, between `Listen sim2dtm` and `Publish dtm2sim`:\n\n```js\nfunction process(msg) {\n    const p = msg.payload;\n    if (p.$slide !== \"my_slide\") return null; // of another slide\n    const { fem } = Go().All();\n\n    const model = { /* nodes, elements, loads… with the values of p */ };\n\n    if (p.save === 1) { // the button was pressed\n        const files = fem.ToViewer(model); // solves it: the 3D model and its results\n        const r = fem.SaveToSlide(files, { slide: \"my_slide\" });\n        // r = {saved: true, version} or {saved: false, reason, version}\n    }\n\n    // what is seen now, saved or not\n    return { topic: msg.topic, payload: { $slide: \"my_slide\", femModelUpdate: fem.ViewerUpdate(model) } };\n}\n```\n\n`save` is a parameter of the simulator of type *button*: 1 in the message of its press, 0 in the others.\n\n### Before using it in a slide of yours\n\n- The slide needs a **3D Model** panel where an Editor has marked *The pipeline can replace this 3D model* (settings of\n  the panel, **Files**; the name of the slide is written there too). In this slide it is already marked.\n- Save when something is **decided** (a button, a new geometry), not with each message: a slide is saved up to 10 times in a\n  row and then once a minute. Otherwise `saved` is false and `reason` is `\"too soon\"`, or `\"unchanged\"` if it is the same model.\n- Nobody has to load it: the viewers that show the slide do it by themselves.\n\n### Which one to use\n\n| To… | Use | It stays |\n|---|---|---|\n| show each move of a slider | `fem.ViewerUpdate` in `femModelUpdate` | no |\n| keep a model for everyone, also a large one | `fem.SaveToSlide` | yes |\n| animate or combine results already saved, without solving | `femResultsModalValues` (slides 84 to 86) | no |\n\nThe solution and the saving must fit in the time of a function, 5 s in all.\n\n### Results at the default values\n\n| Quantity | go.fem | Target | Diff. | Reference |\n|---|---|---|---|---|\n| Vertical reaction | **557.7 kN** | 557.7 kN | ✅ -0.00 % | Σ loads (weight + live) |\n| Horizontal reaction | **60 kN** | 60 kN | ✅ -0.00 % | Σ wind |\n| Sway at the top | **1.606 mm** | — |  | h/500 = 12.8 mm |\n\n*Node:* **Save a model in a slide (fem.SaveToSlide)** (`examples/87_save_to_slide.js`)."
+            "text": "The other slides only **show** what the sliders give. This one can also **save** it.\n\n### Try it\n\n1. Change the storeys and the span and press **Calculate**. The building changes, but it is not saved.\n2. Reload the page (F5): the building of before is back.\n3. Choose a design and press **Save in the slide** (only the Editors can). *Results* says that it is saved.\n4. Reload the page: now your design is there, with its results, also for the other users.\n\n### The code\n\nThis is a whole Function node, after the Action nodes of the two buttons and before `Publish dtm2sim`:\n\n```js\nfunction process(msg) {\n    const p = msg.payload;\n    const { fem } = Go().All();\n\n    const model = { /* nodes, elements, loads… with the values of p */ };\n\n    if (p.action.name === \"save_my_slide\") { // the button that saves\n        const files = fem.ToViewer(model); // solves it: the 3D model and its results\n        const r = fem.SaveToSlide(files, { slide: \"my_slide\" });\n        // r = {saved: true, version} or {saved: false, reason, version}\n    }\n\n    // what is seen now, saved or not\n    return { topic: msg.topic, payload: { $slide: \"my_slide\", femModelUpdate: fem.ViewerUpdate(model) } };\n}\n```\n\nEach button of the simulator launches an **Action** node, with the values of the sliders. The one that saves asks for the\nrole Editor, and `payload.action` has its name.\n\n### Before using it in a slide of yours\n\n- The slide needs a **3D Model** panel where an Editor has marked *The pipeline can replace this 3D model* (settings of\n  the panel, **Files**; the name of the slide is written there too). In this slide it is already marked.\n- Save when something is **decided** (a button, a new geometry), not with each message: a slide is saved up to 10 times in a\n  row and then once a minute. Otherwise `saved` is false and `reason` is `\"too soon\"`, or `\"unchanged\"` if it is the same model.\n- Nobody has to load it: the viewers that show the slide do it by themselves.\n\n### Which one to use\n\n| To… | Use | It stays |\n|---|---|---|\n| show a calculation to who asked for it | `fem.ViewerUpdate` in `femModelUpdate` | no |\n| keep a model for everyone, also a large one | `fem.SaveToSlide` | yes |\n| animate or combine results already saved, without solving | `femResultsModalValues` (slides 84 to 86) | no |\n\nThe solution and the saving must fit in the time of a function, 5 s in all.\n\n### Results at the default values\n\n| Quantity | go.fem | Target | Diff. | Reference |\n|---|---|---|---|---|\n| Vertical reaction | **557.7 kN** | 557.7 kN | ✅ -0.00 % | Σ loads (weight + live) |\n| Horizontal reaction | **60 kN** | 60 kN | ✅ -0.00 % | Σ wind |\n| Sway at the top | **1.606 mm** | — |  | h/500 = 12.8 mm |\n\n*Node:* **Save a model in a slide (fem.SaveToSlide)** (`examples/87_save_to_slide.js`)."
           },
           {
             "id": "save_to_slide-json",
@@ -8960,6 +9366,11 @@
                   "180°"
                 ],
                 "defaultValue": "270°"
+              },
+              "calculate": {
+                "type": "button",
+                "label": "Calculate",
+                "action": "calculate_pressure_vessel"
               }
             }
           },
@@ -9009,12 +9420,12 @@
           {
             "id": "pressure_vessel-res",
             "type": "markdown",
-            "title": "Results (live)",
+            "title": "Results",
             "x": 6,
             "y": 7,
             "w": 3,
             "h": 5,
-            "text": "{{dtm2sim.pressure_vessel.status}}\n\n{{dtm2sim.pressure_vessel.table}}\n\n{{dtm2sim.pressure_vessel.text}}"
+            "text": "*Start simulation* and move *Pressure*: the results follow, and nothing is solved. With another *Wall thickness*, *Depth of the heads / radius*, *Draw it turned*, press **Calculate**.\n\n{{dtm2sim.pressure_vessel.status}}\n\n{{dtm2sim.pressure_vessel.table}}\n\n{{dtm2sim.pressure_vessel.text}}"
           },
           {
             "id": "pressure_vessel-about",
@@ -9135,12 +9546,12 @@
           {
             "id": "parametric_membrane-res",
             "type": "markdown",
-            "title": "Results (live)",
+            "title": "Results",
             "x": 6,
             "y": 7,
             "w": 3,
             "h": 5,
-            "text": "{{dtm2sim.parametric_membrane.status}}\n\n{{dtm2sim.parametric_membrane.table}}\n\n{{dtm2sim.parametric_membrane.text}}"
+            "text": "*Start simulation* and move the sliders: nothing is solved.\n\n{{dtm2sim.parametric_membrane.status}}\n\n{{dtm2sim.parametric_membrane.table}}\n\n{{dtm2sim.parametric_membrane.text}}"
           },
           {
             "id": "parametric_membrane-about",
@@ -9258,12 +9669,12 @@
           {
             "id": "moving_load-res",
             "type": "markdown",
-            "title": "Results (live)",
+            "title": "Results",
             "x": 6,
             "y": 7,
             "w": 3,
             "h": 5,
-            "text": "{{dtm2sim.moving_load.status}}\n\n{{dtm2sim.moving_load.table}}\n\n{{dtm2sim.moving_load.text}}"
+            "text": "*Start simulation* and move the sliders: nothing is solved.\n\n{{dtm2sim.moving_load.status}}\n\n{{dtm2sim.moving_load.table}}\n\n{{dtm2sim.moving_load.text}}"
           },
           {
             "id": "moving_load-about",
@@ -9273,7 +9684,7 @@
             "y": 0,
             "w": 3,
             "h": 6,
-            "text": "A continuous girder of three spans, 20 + 30 + 20 m, and a tandem of two axles of 300 kN, 1.2 m apart (the tandem\nof a lane of Eurocode 1, LM1), that crosses it. Each position of the truck is a whole analysis, but the structure is\nlinear, so they are all solved once and saved in **one file**:\n\n```js\nfem.ToViewer(model, { superposition: {\n    moving: [{ name: \"truck\", parameter: \"x_truck\", units: \"m\", values: [0, 2, 4, …, 72],\n               path: [[0, 0], [70, 0]], loads: [{ fy: -300e3 }, { offset: -1.2, fy: -300e3 }] }],\n    combinations: [{ name: \"ULS\", factors: { G: 1.35, Q: 1.35, truck: 1.35 } }],\n    envelope: { combinations: [\"ULS\"] } } })\n```\n\n- Each position is a **state** of the file, `truck_1` … `truck_37`, with the dead load G and the lane load Q.\n- `truck` is a **history** whose axis is the variable `x_truck`: which state acts at each position.\n- When you move a slider, the node **does not solve or send a model**. It sends where the truck is and the factors:\n  `femResultsParameters: {x_truck: 35}` and `femResultsModalValues: {G: 1, Q: 0, truck: 1}`. Between two positions\n  calculated (every 2 m) the viewer takes both in part.\n- The **envelope** (choose it in the FEM tab of the 3D model) is the least and the greatest moment of each section over\n  all the positions of the truck, with the factors of ULS.\n\n**Benchmark.** The moment over the first pier from the positions around the truck, as the viewer interpolates them,\nagainst `fem.Solve` with the truck exactly where the slider says. At a position of the file they are the same.\n\n**Try:** move the truck from 0 to 72 m and look at `Bending_Moment_Z` over the piers: it changes sign when the truck\npasses the next span. Then show `envelope`.\n\n### Results at the default values\n\n| Quantity | go.fem | Target | Diff. | Reference |\n|---|---|---|---|---|\n| Moment over the first pier, as the viewer shows it | **-14510 kN·m** | -14520 kN·m | ✅ 0.05 % | fem.Solve with the truck at 35 m |\n| Positions of the truck in the file | **37** | — |  |  |\n| Largest sagging moment of the truck alone over the pier | **300.4 kN·m** | — |  |  |\n| Largest hogging moment of the truck alone over the pier | **-1682 kN·m** | — |  |  |\n\n*Node:* **A truck crossing a bridge (moving load)** (`examples/90_moving_load.js`)."
+            "text": "A continuous girder of three spans, 20 + 30 + 20 m, and a tandem of two axles of 300 kN, 1.2 m apart (the tandem\nof a lane of Eurocode 1, LM1), that crosses it. Each position of the truck is a whole analysis, but the structure is\nlinear, so they are all solved once and saved in **one file**:\n\n```js\nfem.ToViewer(model, { superposition: {\n    moving: [{ name: \"truck\", parameter: \"x_truck\", units: \"m\", values: [0, 2, 4, …, 72],\n               path: [[0, 0], [70, 0]], loads: [{ fy: -300e3 }, { offset: -1.2, fy: -300e3 }] }],\n    combinations: [{ name: \"ULS\", factors: { G: 1.35, Q: 1.35, truck: 1.35 } }],\n    envelope: { combinations: [\"ULS\"] } } })\n```\n\n- Each position is a **state** of the file, `truck_1` … `truck_37`, with the dead load G and the lane load Q.\n- `truck` is a **history** whose axis is the variable `x_truck`: which state acts at each position.\n- When you move a slider, the node **does not solve or send a model**. It sends where the truck is and the factors:\n  `femResultsParameters: {x_truck: 35}` and `femResultsModalValues: {G: 1, Q: 0, truck: 1}`. Between two positions\n  calculated (every 2 m) the viewer takes both in part.\n- The **envelope** (choose it in the FEM tab of the 3D model) is the least and the greatest moment of each section over\n  all the positions of the truck, with the factors of ULS.\n\n**Benchmark.** The moment over the first pier from the positions around the truck, as the viewer interpolates them,\nagainst `fem.Solve` with the truck exactly where the slider says. At a position of the file they are the same.\n\n**Try:** move the truck from 0 to 72 m and look at `Bending_Moment_Z` over the piers: it changes sign when the truck\npasses the next span. Then show `envelope`.\n\n### Results at the default values\n\n| Quantity | go.fem | Target | Diff. | Reference |\n|---|---|---|---|---|\n| Positions of the truck in the file | **37** | — |  |  |\n| Largest sagging moment of the truck alone over the pier | **300.4 kN·m** | — |  |  |\n| Largest hogging moment of the truck alone over the pier | **-1682 kN·m** | — |  |  |\n\n*Node:* **A truck crossing a bridge (moving load)** (`examples/90_moving_load.js`)."
           },
           {
             "id": "moving_load-json",
@@ -9328,9 +9739,15 @@
                 "defaultValue": 75,
                 "step": 25
               },
+              "calculate": {
+                "type": "button",
+                "label": "Calculate",
+                "action": "calculate_server_study"
+              },
               "calc": {
                 "type": "button",
-                "label": "Calculate on the server"
+                "label": "Calculate on the server",
+                "action": "calc_server_study"
               }
             }
           },
@@ -9347,7 +9764,7 @@
           {
             "id": "server_study-res",
             "type": "markdown",
-            "title": "Results (live)",
+            "title": "Results",
             "x": 3,
             "y": 7,
             "w": 6,
@@ -9362,7 +9779,7 @@
             "y": 0,
             "w": 3,
             "h": 6,
-            "text": "The inflated hall of slide 89, now with a study of **143 analyses**: the inner pressure every 25 Pa and each wind every\n25 Pa, on a mesh **twice as fine** as the live one. Each analysis takes about 0.4 s, the study about a minute of CPU,\nand a Function node has 10 s. So the Function does not solve them: it **prepares** the job and passes it to a\n**FEM Runner** node, which sends it to `fem_runner`, the service of the platform for long calculations. With the mesh\nof a real hall it would be hours, and it would work the same.\n\n### Try it\n\n1. Press *Start simulation* and move the sliders: the hall is solved **live**, one analysis at a time, as in the other\n   slides.\n2. Press **Calculate on the server**. *Results (live)* says that the job was accepted, then how many analyses are done\n   and the CPU used. Nothing waits: you can go on moving the sliders.\n3. When it ends, the 143 analyses are saved in this slide and the open viewers load them. From then on a slider only\n   sends `femResultsParameters` and the viewer interpolates, as in slide 89, without solving.\n\nThe jobs of the twin are also listed in the **Files** tab of the 3D model settings, with a Cancel button, and their CPU\nin the **FEM usage** section of the organization.\n\n### The pipeline\n\n```\nListen sim2dtm → Function ─┬─ output 1 → Publish dtm2sim            (the live analysis)\n                           └─ output 2 → FEM Runner ─┬─ accepted ─┐\n                                                     ├─ progress ─┼→ Function \"Server status\" → Publish dtm2sim\n                                                     └─ end ──────┘\n```\n\nWhen the button is pressed, the Function returns two messages, the second one with the job:\n\n```js\nconst points = fem.Points(study); // 143 points\nreturn [live, { topic: msg.topic, payload: {\n    kind: \"parametric\", study: study,\n    points: points.map((at) => ({ parameters: at, model: hall(at, fineMesh) })) } }];\n```\n\nThe FEM Runner node has *Kind* `parametric`, *Slide* `server_study` (where the results go) and *If a job of the node is\nrunning* **Cancel it** (press the button twice and only the last one goes on). Its three outputs: the job accepted or why\nit was refused, its progress, and its end (state, CPU, time, error). The node keeps its jobs in the twin's store: a\nrestart of the pipelines does not lose them.\n\n### Before using it in a slide of yours\n\n- The platform needs `fem_runner` (`osi4iot service fem_runner on`); without it the job is refused and output 1 says so.\n- The slide needs a 3D Model panel that *the pipeline can replace* (settings of the panel, **Files**).\n- The CPU counts against the quota of the organization; a job beyond it is refused.\n\n### Results at the default values\n\n| Quantity | go.fem | Target | Diff. | Reference |\n|---|---|---|---|---|\n| Hoop force at the crown (N1) | **2.984 kN/m** | 3 kN/m | ✅ -0.54 % | p·R |\n| Rise of the crown, this analysis | **4.139 cm** | — |  |  |\n| Analyses of the study of the server | **143** | — |  |  |\n\n*Node:* **Calculate on the server (FEM Runner node)** (`examples/91_server_study.js`)."
+            "text": "The inflated hall of slide 89, now with a study of **143 analyses**: the inner pressure every 25 Pa and each wind every\n25 Pa, on a mesh **twice as fine** as that of the button *Calculate*. Each analysis takes about 0.4 s, the study about a minute of CPU,\nand a Function node has 10 s. So the Function does not solve them: it **prepares** the job and passes it to a\n**FEM Runner** node, which sends it to `fem_runner`, the service of the platform for long calculations. With the mesh\nof a real hall it would be hours, and it would work the same.\n\n### Try it\n\n1. Choose the values and press **Calculate**: one analysis, for who presses the button, as in the other slides.\n2. Press **Calculate on the server** (only the Editors can). *Results* says that the job was accepted, then how many\n   analyses are done and the CPU used. Nothing waits: you can go on.\n3. When it ends, the 143 analyses are saved in this slide and the open viewers load them. From then on press *Start\n   simulation* and move the sliders: they only send `femResultsParameters` and the viewer interpolates, as in slide 89,\n   without solving.\n\nThe jobs of the twin are also listed in the **Files** tab of the 3D model settings, with a Cancel button, and their CPU\nin the **FEM usage** section of the organization.\n\n### The pipeline\n\n```\nAction (button) → Function ─┬─ output 1 → Publish dtm2sim            (one analysis)\n                            └─ output 2 → FEM Runner ─┬─ accepted ─┐\n                                                      ├─ progress ─┼→ Function \"Server status\" → Publish dtm2sim\n                                                      └─ end ──────┘\n```\n\nWhen the button is pressed, the Function returns two messages, the second one with the job:\n\n```js\nconst points = fem.Points(study); // 143 points\nreturn [answer, { topic: msg.topic, payload: {\n    kind: \"parametric\", study: study,\n    points: points.map((at) => ({ parameters: at, model: hall(at, fineMesh) })) } }];\n```\n\nThe FEM Runner node has *Kind* `parametric`, *Slide* `server_study` (where the results go) and *If a job of the node is\nrunning* **Cancel it** (press the button twice and only the last one goes on). Its three outputs: the job accepted or why\nit was refused, its progress, and its end (state, CPU, time, error). The node keeps its jobs in the twin's store: a\nrestart of the pipelines does not lose them.\n\n### Before using it in a slide of yours\n\n- The platform needs `fem_runner` (`osi4iot service fem_runner on`); without it the job is refused and output 1 says so.\n- The slide needs a 3D Model panel that *the pipeline can replace* (settings of the panel, **Files**).\n- The CPU counts against the quota of the organization; a job beyond it is refused.\n\n### Results at the default values\n\n| Quantity | go.fem | Target | Diff. | Reference |\n|---|---|---|---|---|\n| Hoop force at the crown (N1) | **2.984 kN/m** | 3 kN/m | ✅ -0.54 % | p·R |\n| Rise of the crown, this analysis | **4.139 cm** | — |  |  |\n| Analyses of the study of the server | **143** | — |  |  |\n\n*Node:* **Calculate on the server (FEM Runner node)** (`examples/91_server_study.js`)."
           },
           {
             "id": "server_study-json",

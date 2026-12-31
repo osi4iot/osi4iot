@@ -3,6 +3,7 @@ title: Heat through a wall
 category: Heat and electricity
 shows: "thermal problem in 2D, convection on boundaries (h, Tinf), heat flux"
 benchmark: "q = (Tin − Tout)/(1/h_in + L/k + 1/h_out)"
+live: {Tin: ends, Tout: ends}
 simulator:
   L: {label: Thickness L, units: cm, min: 5, max: 50, default: 20, step: 1}
   k: {label: Conductivity k, units: W/(m·K), min: 0.03, max: 3, default: 1.5, step: 0.01}

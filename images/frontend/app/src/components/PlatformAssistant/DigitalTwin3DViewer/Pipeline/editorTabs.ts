@@ -1,5 +1,6 @@
 // The tabs of the pipeline in the editor: each with its nodes and edges (those of React Flow) and how many changes it has
 // that are not deployed. Pure functions; the state is in usePipelineTabs.ts.
+import { freeActionName } from "./actionNode";
 import { newUid } from "../../../../tools/newUid";
 import { MAIN_TAB_NAME, PipelineTabClass, StoredTab } from "./pipelineFile";
 import { edgeOutputIndex, prepareNodesForInsertion } from "./pipelineClipboard";
@@ -151,7 +152,7 @@ export const freeLinkName = (nodes: any[], name = "link 1"): string => {
     return `${base} ${n}`;
 };
 
-// A copy of a tab, with uids and names of its own. A Link in gets another name, and the Link out of the copy follow it.
+// A copy of a tab, with uids and names of its own. A Link in and an Action get another name, and the Link out of the copy follow it.
 export const duplicateTab = (p: EditorPipeline, tabUid: string): EditorPipeline => {
     const tab = p.tabs.find((t) => t.tabUid === tabUid);
     if (!tab) return p;
@@ -161,6 +162,11 @@ export const duplicateTab = (p: EditorPipeline, tabUid: string): EditorPipeline 
     const links = new Map<string, string>();
     const taken = [...all];
     for (const node of copy.nodes) {
+        if (node.type === "Action") {
+            // (two actions cannot have the same name)
+            node.data.settings.actionName = freeActionName(taken, node.data.settings.actionName);
+            taken.push(node);
+        }
         if (node.type !== "LinkIn") continue;
         const was = linkNameOf(node);
         const name = freeLinkName(taken, was);

@@ -23,6 +23,8 @@ type Message struct {
 	ReplyContext  *common.ReplyContext `json:"reply_context,omitempty"`
 	// Sender is who sent it (common.Sender): never from the payload.
 	Sender *common.Sender `json:"-"`
+	// Run is the action it is part of (nil: of none).
+	Run *common.ActionRun `json:"-"`
 }
 
 const (
@@ -322,6 +324,7 @@ func (m *Message) Clone() common.Message {
 		File:          fileCopy,
 		ReplyContext:  m.ReplyContext,
 		Sender:        m.Sender,
+		Run:           m.Run,
 	}
 }
 
@@ -347,6 +350,16 @@ func (m *Message) SetReplyContext(ctx *common.ReplyContext) {
 
 func (m *Message) GetSender() *common.Sender {
 	return m.Sender
+}
+
+// GetRun returns the action the message is part of (nil: of none)
+func (m *Message) GetRun() *common.ActionRun {
+	return m.Run
+}
+
+// SetRun makes the message part of an action
+func (m *Message) SetRun(run *common.ActionRun) {
+	m.Run = run
 }
 
 func (m *Message) SetSender(sender *common.Sender) {

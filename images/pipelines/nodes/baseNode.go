@@ -105,6 +105,8 @@ func CreateNode(
 		newNode, err = CreateDegradationNode(node, fm, p)
 	case "Approval":
 		newNode, err = CreateApprovalNode(node, fm, p)
+	case "Action":
+		newNode, err = CreateActionNode(node, fm, p)
 	case "FemRunner":
 		newNode, err = CreateFemRunnerNode(node, fm, p)
 	case "Weather":
@@ -375,8 +377,10 @@ func (n *BaseNode) handleInputWires(log *logger.Logger, processor func(common.Me
 						return
 					}
 
+					run := msg.GetRun()
 					if n.GetStatus() != common.NodeStatusRunning {
 						log.Infof("Node %s not running, discarding message on channel %s", n.NodeUid, channelIndex)
+						run.Release()
 						continue
 					}
 
@@ -386,10 +390,39 @@ func (n *BaseNode) handleInputWires(log *logger.Logger, processor func(common.Me
 						return processor(msg, log)
 					}); err != nil {
 						n.HandleError(err)
+						run.Fail(n.nodeError(err))
 					}
+					run.Release()
 				}
 			}
 		}(i, wire)
+	}
+}
+
+// nodeError is an error of the node as the list of the actions says it.
+func (n *BaseNode) nodeError(err error) string {
+	name := n.Name
+	if name == "" {
+		name = n.Type
+	}
+	return name + ": " + err.Error()
+}
+
+// put sends a message on a wire; without room for it, it is dropped. false: the node was stopped.
+func (n *BaseNode) put(wire *common.Wire, msg common.Message, outputIndex int, log *logger.Logger) bool {
+	run := msg.GetRun() // (once sent, the message is of the next node)
+	run.Hold()
+	select {
+	case wire.Channel <- msg:
+		return true
+	case <-n.Ctx.Done():
+		run.Release()
+		return false
+	default:
+		n.dropped(wire, outputIndex, log)
+		run.Fail("a message was dropped: the next node had too many waiting")
+		run.Release()
+		return true
 	}
 }
 
@@ -411,13 +444,9 @@ func (n *BaseNode) sendToOutputs(msg common.Message, log *logger.Logger) {
 				n.sendPersonal(wire, outMsg)
 				continue
 			}
-			select {
-			case wire.Channel <- outMsg:
-			case <-n.Ctx.Done():
+			if !n.put(wire, outMsg, outputIndex, log) {
 				log.Infof("Context cancelled while sending message from node %s", n.NodeUid)
 				return
-			default:
-				n.dropped(wire, outputIndex, log)
 			}
 		}
 	}

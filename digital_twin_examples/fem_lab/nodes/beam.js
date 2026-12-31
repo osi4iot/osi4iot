@@ -2,7 +2,8 @@
 // In: the values of the simulator of the slide "beam". Out: what its panels draw (dtm2sim.beam.…).
 function calculate(msg) {
     const p = msg.payload;
-    if (p.$slide !== "beam") return null; // the message is of another slide
+    // (each button of the slide launches an Action node: this one is of Save in 3D)
+    const save = !!p.action && p.action.name === "save_beam";
     const { fem } = Go().All();
     const L = p.L, b = p.b / 1000, h = p.h / 1000, E = p.E * 1e9, F = p.F * 1000, q = p.q * 1000;
 
@@ -50,7 +51,7 @@ function calculate(msg) {
 
     // 4. THE 3D MODEL, only when asked: fem.ToViewer gives the .glb and its results, and fem.SaveToSlide saves them in the slide.
     let saved = "Press *Save in 3D*";
-    if (p.save === 1) {
+    if (save) {
         try {
             const s = fem.SaveToSlide(fem.ToViewer(model), { slide: "beam" });
             saved = s.saved ? "✅ saved (version " + s.version + ")" : "⏳ " + s.reason;

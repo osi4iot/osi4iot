@@ -3,6 +3,7 @@ title: Plate with a hole (Kirsch)
 category: 2D continuum
 shows: "a mapped QU08 mesh made in the script, symmetry supports, stress concentration"
 benchmark: "Kt = 3 (Kirsch); finite width Kt = (2 + (1 − d/W)³)/(1 − d/W) (Heywood)"
+live: {s: load}
 simulator:
   a: {label: Hole radius a / half width, units: "-", min: 0.05, max: 0.5, default: 0.1, step: 0.01}
   s: {label: Applied stress σ, units: MPa, min: 10, max: 200, default: 100, step: 10}

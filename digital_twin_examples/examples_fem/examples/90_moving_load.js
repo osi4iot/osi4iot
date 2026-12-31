@@ -2,6 +2,7 @@
 title: A truck crossing a bridge (moving load)
 category: Beams and frames
 shows: "fem.ToViewer with superposition.moving: a load at 37 positions along the deck in one file; femResultsParameters moves it and femResultsModalValues gives the factors, without solving"
+precomputed: true
 benchmark: "the moment over the first pier, as the viewer interpolates it between two positions, against fem.Solve with the truck exactly there"
 simulator:
   x: {label: Position of the front axle, units: m, min: 0, max: 72, default: 35, step: 0.5}
@@ -105,29 +106,37 @@ function example(p, fem) {
         const mz = r.elements.Mz[pier - 1];
         return mz[mz.length - 1];
     };
-    const factors = { G: p.G, Q: p.Q, truck: p.T };
     return {
         model: model,
         view: view,
-        states: () => ({ femResultsModalValues: factors, femResultsParameters: { x_truck: p.x } }),
         report: () => {
             // the influence line of the file: the truck alone at each of its positions
-            const xs = values, Ms = xs.map((x) => momentAt(x, { truck: 1 }) / 1e3);
-            // what the viewer shows: the two positions around x, in part, and the other loads
-            const i = Math.max(0, Math.min(values.length - 2, Math.floor(p.x / 2))), w = Math.min(1, Math.max(0, (p.x - values[i]) / 2));
-            const still = momentAt(0, { G: p.G, Q: p.Q });
-            const shown = still + p.T * ((1 - w) * Ms[i] + w * Ms[i + 1]) * 1e3;
-            const exact = momentAt(p.x, factors);
+            const Ms = values.map((x) => digits(momentAt(x, { truck: 1 }) / 1e3, 8));
+            // and the truth at each position of the slider, between them too, to compare with it
+            const exact = [];
+            for (let x = 0; x <= length + 2; x += 0.5) exact.push(digits(momentAt(x, { truck: 1 }) / 1e3, 8));
             return {
                 rows: [
-                    { q: "Moment over the first pier, as the viewer shows it", v: shown / 1e3, unit: "kN·m", target: exact / 1e3, ref: "fem.Solve with the truck at " + p.x + " m", tol: 0.02 },
                     { q: "Positions of the truck in the file", v: values.length },
                     { q: "Largest sagging moment of the truck alone over the pier", v: Math.max(...Ms), unit: "kN·m" },
                     { q: "Largest hogging moment of the truck alone over the pier", v: Math.min(...Ms), unit: "kN·m" },
                 ],
-                text: "Sent to the 3D model: `femResultsParameters: " + JSON.stringify({ x_truck: p.x }) + "` and `femResultsModalValues: " + JSON.stringify(factors) + "`",
-                data: { xs: xs, Ms: Ms.map((m) => Number(m.toFixed(1))), xNow: [p.x], MNow: [Number((momentAt(p.x, { truck: 1 }) / 1e3).toFixed(1))] },
+                data: { xs: values, Ms: Ms, kept: { exact: exact, G: momentAt(0, { G: 1 }) / 1e3, Q: momentAt(0, { Q: 1 }) / 1e3 } },
             };
         },
+    };
+}
+
+// the sliders, without solving: where the truck is and the factors; the moment of the table, with the positions kept
+function precomputedAt(pre, p) {
+    const { xs, Ms, kept } = pre.data, factors = { G: p.G, Q: p.Q, truck: p.T };
+    // what the viewer shows: the two positions around x, in part, and the other loads
+    const i = Math.max(0, Math.min(xs.length - 2, Math.floor(p.x / 2))), w = Math.min(1, Math.max(0, (p.x - xs[i]) / 2));
+    const still = p.G * kept.G + p.Q * kept.Q, truck = kept.exact[Math.round(2 * p.x)];
+    return {
+        status: "States of the file, nothing solved. Sent: `femResultsParameters: " + JSON.stringify({ x_truck: p.x }) + "` and `femResultsModalValues: " + JSON.stringify(factors) + "`",
+        message: { femResultsModalValues: factors, femResultsParameters: { x_truck: p.x } },
+        rows: [{ q: "Moment over the first pier, as the viewer shows it", v: still + p.T * ((1 - w) * Ms[i] + w * Ms[i + 1]), unit: "kN·m", target: still + p.T * truck, ref: "fem.Solve with the truck at " + p.x + " m", tol: 0.02 }].concat(pre.rows),
+        data: { kept: undefined, xNow: [p.x], MNow: [truck] },
     };
 }

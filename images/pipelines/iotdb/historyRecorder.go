@@ -79,6 +79,14 @@ func RecordApproval(rec ApprovalRecord) {
 	record(historyRow{"iot_data.approval", ApprovalColumns, ApprovalArgs(rec)})
 }
 
+// RecordAction leaves an event of an Action node to be written.
+func RecordAction(rec ActionRecord) {
+	if rec.EventId == "" {
+		rec.EventId = NewEventId()
+	}
+	record(historyRow{"iot_data.action_run", ActionColumns, ActionArgs(rec)})
+}
+
 func record(row historyRow) {
 	historyMu.RLock()
 	r := historyRecorder
@@ -90,7 +98,7 @@ func record(row historyRow) {
 	case r.in <- row:
 	default:
 		// the queue is full (the database is slow): never block a node
-		r.log.Warnf("History of alarms and approvals: queue full, an event of %s was not recorded", row.table)
+		r.log.Warnf("History of alarms, approvals and actions: queue full, an event of %s was not recorded", row.table)
 	}
 }
 

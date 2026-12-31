@@ -40,6 +40,8 @@ type JobMessage struct {
 	// a FEM model of the digital twin (docs/modelos_fem.md), whose input only names them: the keys of its two files, the
 	// mesh and the data, which are not copied for each job
 	Model *ModelKeys `json:"model,omitempty"`
+	// prepare: the file of a FEM model to read or to mesh (then Model is the earlier one, whose data it keeps)
+	Source string `json:"source,omitempty"`
 }
 
 // ModelKeys are the files of a version of a FEM model, gzip of JSON. They are modelFiles in the folder of the job.
@@ -114,9 +116,10 @@ const (
 var (
 	jobIdPattern    = regexp.MustCompile(`^fj_[A-Za-z0-9]{8,60}$`)
 	groupUidPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
-	jobKinds        = map[string]bool{"viewer": true, "solve": true, "parametric": true, "reduced": true, "flood": true, "wind": true, cfdKind: true}
+	jobKinds        = map[string]bool{"viewer": true, "solve": true, "parametric": true, "reduced": true, "flood": true, "wind": true, cfdKind: true, prepareKind: true}
 	studyKinds      = map[string]bool{"parametric": true, "reduced": true}
-	modelKeyPattern = regexp.MustCompile(`^group_[A-Za-z0-9-]+/digitalTwin_[A-Za-z0-9-]+/fem/[A-Za-z0-9-]+/(?:mesh|versions)/[0-9a-f]+/(mesh|data)\.json\.gz$`)
+	modelKeyPattern = regexp.MustCompile(`^group_[A-Za-z0-9-]+/digitalTwin_[A-Za-z0-9-]+/fem/[A-Za-z0-9-]+/(?:mesh|versions|draft)/[0-9a-f]+/(?:old_)?(mesh|data)\.json\.gz$`)
+	sourcePattern   = regexp.MustCompile(`^group_[A-Za-z0-9-]+/digitalTwin_[A-Za-z0-9-]+/fem/[A-Za-z0-9-]+/(?:versions|draft)/[0-9a-f]+/source/[A-Za-z0-9_][A-Za-z0-9_.-]*\.(?i:json|zip|glb|step|stp|brep|xao)$`)
 	inputNames      = map[string]bool{"input.json": true, "input.json.zst": true}
 )
 
@@ -131,6 +134,9 @@ var (
 func eventSubject(groupUid, jobId string) string {
 	return "femjob.Group_" + groupUid + ".Job_" + jobId
 }
+
+// sourceName is the file of a job prepare in its folder, as its input has it (prepare.source).
+func (j *JobMessage) sourceName() string { return "source" + strings.ToLower(path.Ext(j.Source)) }
 
 // check says what is wrong with a job: it is taken out of the queue.
 func (j *JobMessage) check() error {
@@ -162,9 +168,18 @@ func (j *JobMessage) check() error {
 		// in the same organization, the files of a FEM model
 		org := strings.SplitAfterN(j.Output, "/", 3)
 		file := modelKeyPattern.FindStringSubmatch(strings.TrimPrefix(key, org[0]+org[1]))
-		if j.Kind != "viewer" && j.Kind != "solve" || file == nil || file[1]+".json.gz" != name {
+		if j.Kind != "viewer" && j.Kind != "solve" && j.Kind != prepareKind || file == nil || file[1]+".json.gz" != name {
 			return fmt.Errorf("%q is not the %s of a FEM model of the organization", key, name)
 		}
+	}
+	if j.Source != "" {
+		org := strings.SplitAfterN(j.Output, "/", 3)
+		if key, ok := strings.CutPrefix(j.Source, org[0]+org[1]); j.Kind != prepareKind || !ok || !sourcePattern.MatchString(key) {
+			return fmt.Errorf("%q is not the file of a FEM model of the organization", j.Source)
+		}
+	}
+	if j.Kind == prepareKind && j.Source == "" && j.Model == nil {
+		return errors.New("there is no file nor model to prepare")
 	}
 	if j.Cache != "" {
 		// in the same organization, a folder cfd_cache/
@@ -475,6 +490,11 @@ func (r *Runner) attempt(ctx context.Context, dir string, job JobMessage, attemp
 	for name, key := range job.Model.files() {
 		if err := r.store.Download(ctx, key, filepath.Join(dir, name)); err != nil {
 			return attemptResult{err: fmt.Errorf("the FEM model of the job could not be read: %w", err)}
+		}
+	}
+	if job.Source != "" {
+		if err := r.store.Download(ctx, job.Source, filepath.Join(dir, job.sourceName())); err != nil {
+			return attemptResult{err: fmt.Errorf("the file of the FEM model could not be read: %w", err)}
 		}
 	}
 	var up *uploader

@@ -3,6 +3,7 @@ title: 3D frame in bending and torsion
 category: Beams and frames
 shows: "FRAME3D, torsion (G·J), the local axes of the bars"
 benchmark: "δ = P·a³/3EI + P·b³/3EI + P·b²·a/GJ"
+live: {P: load}
 simulator:
   a: {label: First arm a, units: m, min: 0.5, max: 4, default: 2, step: 0.1}
   b: {label: Second arm b, units: m, min: 0.5, max: 4, default: 1.5, step: 0.1}

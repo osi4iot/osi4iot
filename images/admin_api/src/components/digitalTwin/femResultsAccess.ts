@@ -92,7 +92,7 @@ export const signingWindow = (now: number): { signingDate: Date; expiresIn: numb
 	return { signingDate: new Date(start), expiresIn: (2 * URL_WINDOW_MS) / 1000, expiresAt: new Date(start + 2 * URL_WINDOW_MS) };
 };
 
-const readJson = async <T>(key: string): Promise<T | null> => {
+export const readJson = async <T>(key: string): Promise<T | null> => {
 	try {
 		const object = await s3Client.send(new GetObjectCommand({ Bucket: process_env.S3_BUCKET_NAME, Key: key }));
 		return JSON.parse(await object.Body.transformToString()) as T;

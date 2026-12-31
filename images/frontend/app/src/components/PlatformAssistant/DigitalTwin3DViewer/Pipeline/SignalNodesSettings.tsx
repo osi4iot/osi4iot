@@ -1,5 +1,6 @@
 // Settings editors of the signal nodes (Switch, Deadband, Window, Join), shown in the Settings tab of the node
 // properties panel. Each gets the node's form data and a change handler (key, value).
+import ActionSettingsEditor from "./ActionSettings";
 import { FC, useEffect, useState } from "react";
 import styled from "styled-components";
 import { Trash2 } from "lucide-react";
@@ -3079,8 +3080,13 @@ export const SignalNodeSettings: FC<{
     topicRefs: string[];
     // the names of the Link in nodes of the pipeline
     links?: string[];
-}> = ({ type, formData, onChange, topicRefs, links = [] }) => {
-    const problems = signalProblems(type, formData);
+    // the names of the other actions of the pipeline
+    otherActions?: string[];
+}> = ({ type, formData, onChange, topicRefs, links = [], otherActions = [] }) => {
+    const problems = [...signalProblems(type, formData)];
+    if (type === "Action" && otherActions.includes(`${formData.actionName ?? ""}`.trim())) {
+        problems.push(`Another Action node of this pipeline is named ${formData.actionName}: each one needs its own name.`);
+    }
     return (
         <>
             {problems.length > 0 && (
@@ -3105,6 +3111,7 @@ export const SignalNodeSettings: FC<{
             {type === "OEE" && <OeeSettingsEditor settings={formData} onChange={onChange} />}
             {type === "Degradation" && <DegradationSettingsEditor settings={formData} onChange={onChange} topicRefs={topicRefs} />}
             {type === "Approval" && <ApprovalSettingsEditor settings={formData} onChange={onChange} />}
+            {type === "Action" && <ActionSettingsEditor settings={formData} onChange={onChange} />}
             {type === "FemRunner" && <FemRunnerSettingsEditor settings={formData} onChange={onChange} />}
             {type === "Weather" && <WeatherSettingsEditor settings={formData} onChange={onChange} />}
             {type === "SensorField" && <SensorFieldSettingsEditor settings={formData} onChange={onChange} />}
@@ -3113,7 +3120,7 @@ export const SignalNodeSettings: FC<{
                 <LinkSettingsEditor settings={formData} onChange={onChange} isIn={type === "LinkIn"} links={links} />
             )}
             <Note style={{ marginTop: 14 }}>
-                {type !== "LinkIn" && type !== "LinkOut" && type !== "Switch" && type !== "Approval" && type !== "FemRunner" && type !== "Weather" && type !== "SensorField" && type !== "Raster" && 'A message with payload.reset = true clears the node\'s state (a text: only that key\'s).'}
+                {type !== "LinkIn" && type !== "LinkOut" && type !== "Switch" && type !== "Approval" && type !== "Action" && type !== "FemRunner" && type !== "Weather" && type !== "SensorField" && type !== "Raster" && 'A message with payload.reset = true clears the node\'s state (a text: only that key\'s).'}
             </Note>
         </>
     );

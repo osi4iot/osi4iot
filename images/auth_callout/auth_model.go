@@ -41,6 +41,7 @@ var topicTypeArray = []string{
 	"state2sim",
 	"inject",
 	"approval",
+	"action",
 }
 
 type AuthEntity interface {

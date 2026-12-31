@@ -40,6 +40,35 @@ var FEM = new Proxy({}, { get: (t, k) => k === "SaveToSlide"
 	: REAL_FEM[k] });
 function Go() { return { All: () => ({ fem: FEM, kvStore: STORE }), KvStore: () => STORE }; }`
 
+// the action that each button launches (build.py): "slide/button"
+var actions = map[string]string{
+	"solvers/calc":  "solve_block_on_server",
+	"solvers/local": "solve_block_in_pipeline",
+	"solvers/clear": "clear_block_runs",
+	"shells/calc":   "solve_shells_on_server",
+	"shells/local":  "solve_shells_in_pipeline",
+	"shells/clear":  "clear_shells_runs",
+	"beam/calc":     "solve_beam",
+	"hall/calc":     "hall_study",
+	"hall/live":     "hall_forget_study",
+	"strip/calc":    "strip_reduced_model",
+	"strip/live":    "strip_forget_model",
+}
+
+// asAction gives the message of the Action node of the button that is 1 in a payload; without one, that of the sliders
+func asAction(payload map[string]any) map[string]any {
+	p := map[string]any{}
+	for k, v := range payload {
+		name := actions[fmt.Sprint(payload["$slide"])+"/"+k]
+		if name == "" {
+			p[k] = v
+		} else if v == 1 {
+			p["action"] = map[string]any{"name": name}
+		}
+	}
+	return p
+}
+
 type runtime struct{ vm *goja.Runtime }
 
 // load gives a node: its process, in its own scope, with the store and fem of the runtime. slide is the one of a node
@@ -114,7 +143,7 @@ func main() {
 		for k, v := range values {
 			p[k] = v
 		}
-		return map[string]any{"topic": "sim2dtm", "payload": p}
+		return map[string]any{"topic": "sim2dtm", "payload": asAction(p)}
 	}
 	panelOf := func(msgs []map[string]any) map[string]any {
 		if len(msgs) == 0 || msgs[0] == nil {

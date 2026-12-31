@@ -1,7 +1,8 @@
 // FRAME · nodes and bars by hand, several sections, and the internal force diagrams in 3D
 function calculate(msg) {
     const p = msg.payload;
-    if (p.$slide !== "frame") return null;
+    // (each button of the slide launches an Action node: this one is of Save in 3D)
+    const save = !!p.action && p.action.name === "save_frame";
     const { fem } = Go().All();
 
     // The nodes and the bars are numbered from 0:   1 ───── 2
@@ -54,7 +55,7 @@ function calculate(msg) {
         }
     }
     let saved = "Press *Save in 3D*";
-    if (p.save === 1) {
+    if (save) {
         try {
             const s = fem.SaveToSlide(fem.ToViewer(model), { slide: "frame" });
             saved = s.saved ? "✅ saved" : "⏳ " + s.reason;

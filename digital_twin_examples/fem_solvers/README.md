@@ -60,6 +60,8 @@ Six slides, one for each way of using `fem_runner`, the service of the platform 
 | Slide *FEM JSON*: move a slider and back before 2 s | No job: the values are those of the last one (*Only when a value used by the FEM JSON changes*); `device.seq` changes with every message, but the FEM JSON does not read it |
 | The FEM Runner node of the slide *FEM JSON*, tab *FEM JSON*: write `{{dev2pdb_9.x}}` | The editor says that `dev2pdb_9` is not a topic of the twin; deployed so, pipelines refuses the node |
 
+Each button launches an **Action** node (`solve_block_on_server`, `hall_study`…), of Editors, with its history in the node.
+
 CPU, time and memory are those of the whole job (reading the model, solving it, writing its results for the viewer),
 as the FEM Runner node gives them.
 

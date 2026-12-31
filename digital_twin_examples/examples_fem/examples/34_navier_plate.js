@@ -3,6 +3,7 @@ title: Rectangular plate (Navier)
 category: Shells and plates
 shows: "SHELL3D (DKT) plates, simply supported or clamped edges, shell moments"
 benchmark: "w = α·q·a⁴/D (Timoshenko & Woinowsky-Krieger, tables 8 and 35)"
+live: {q: load}
 simulator:
   a: {label: Side a, units: m, min: 0.5, max: 4, default: 1, step: 0.1}
   t: {label: Thickness t, units: mm, min: 5, max: 40, default: 10, step: 1}

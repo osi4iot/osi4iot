@@ -3,6 +3,7 @@ title: Deep beams (Timoshenko)
 category: Beams and frames
 shows: "shearDeformation: Timoshenko frames, shear areas from shape"
 benchmark: "P·L³/(3EI) + P·L/(G·Av), Av = 5/6·b·h"
+live: {P: load}
 simulator:
   L: {label: Span L, units: m, min: 0.5, max: 6, default: 2, step: 0.1}
   h: {label: Depth h, units: m, min: 0.1, max: 1.5, default: 0.6, step: 0.05}

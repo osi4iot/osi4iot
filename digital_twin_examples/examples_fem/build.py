@@ -12,6 +12,7 @@ function at 5 s) or if its live 3D update does not fit in a message (700 kB).
 """
 import hashlib
 import json
+import math
 import os
 import random
 import re
@@ -21,9 +22,13 @@ import subprocess
 import sys
 import tempfile
 import zipfile
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 
 import yaml
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+from pipeline_tabs import action_settings, pipeline_file, tab, used, with_actions  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 os.chdir(HERE)
@@ -32,6 +37,10 @@ TITLE = "Examples FEM"
 # A Function node has 10 s on the platform, whose server solved about 1.6 times slower than the PC where the twin is
 # built: an example (each slider at its ends too) must take at most this here. The live update is sent at each move.
 MAX_MS, MAX_UPDATE = 6000, 700 * 1024
+# the node of a View tab solves nothing: it answers in a moment, with the few results that it keeps
+MAX_VIEW_MS, MAX_VIEW_SCRIPT = 300, 400 * 1024
+# the functions of go.fem that a View tab may call
+VIEW_FEM = json.load(open(os.path.join(HERE, "..", "..", "docs", "pipeline_node_classes.json")))["functions"]["fem"]
 random.seed(20261211)
 
 
@@ -50,12 +59,15 @@ yaml.add_representer(Literal, lambda d, s: d.represent_scalar("tag:yaml.org,2002
 # The examples
 
 
+LIVE_MARK = "const LIVE = null; // the analyses of the live sliders: build.py writes them here"  # runner/main.go has it too
 PRECOMPUTED_MARK = "const PRECOMPUTED = null; // the results of a precomputed example: build.py writes them here"  # runner/main.go has it too
 
 
 def read_examples():
     out = []
-    prelude = open("prelude.js", encoding="utf-8").read()
+    prelude, live_js, view_js, precomputed_js, view_of_js, build_js, table_js = (
+        open(f, encoding="utf-8").read().strip() for f in (
+            "prelude.js", "live.js", "prelude_view.js", "prelude_precomputed.js", "prelude_view_of.js", "build_live.js", "table.js"))
     for name in sorted(os.listdir("examples")):
         if not name.endswith(".js"):
             continue
@@ -71,18 +83,87 @@ def read_examples():
                 sys.exit(f"{name}: the series {s['name']} has an unknown style or a name of more than 40 characters")
         meta["file"] = name
         code = m.group(2).strip()
-        # every node declares PRECOMPUTED and precomputedAt, which prelude.js reads, so that the editor of the platform
-        # knows them: build.py gives a precomputed example its results in place of the mark
-        stub = "" if "function precomputedAt(" in code else (
-            "// the instant of a precomputed run that the sliders choose: this example has none\n"
-            "function precomputedAt(pre, p, fem) {\n    return null;\n}\n\n")
-        meta["script"] = f'const SLIDE = "{slide}";\n{PRECOMPUTED_MARK}\n\n{code}\n\n{stub}{prelude.strip()}\n'
+        sliders_of(meta)
+        spec = meta["liveSpec"]
+        states = spec["sliders"] if spec and spec["mode"] == "loads" else None
+        shared = live_js + "\n\n" if states else (
+            "// the 3D model has no states: no slider of this example is answered in a View tab by adding up loads\n"
+            "function withStates(p, fem, sliders) {\n    return example(p, fem);\n}\n\n")
+        own = (f"const STATES = {json.dumps(states, ensure_ascii=False)}; // the sliders whose loads are states of the 3D model\n"
+               f"const BUTTONS = {json.dumps(meta['buttons'])}; // the other buttons of the slide, by their action")
+        meta["script"] = f'const SLIDE = "{slide}";\n{own}\n\n{code}\n\n{shared}{prelude}\n\n{table_js}\n'
+        # the node of the View tab: only what it uses, as nothing that solves may be in it
+        view = ((LIVE_MARK, f"{live_js}\n\n{view_js}") if spec else (PRECOMPUTED_MARK, precomputed_js) if meta.get("precomputed")
+                else ("", view_of_js) if "function viewOf(" in code else None)
+        if view:
+            meta["viewScript"] = used(f'const SLIDE = "{slide}";\n{view[0]}\n\n{code}\n\n{view[1]}\n\n{table_js}\n')
+        if spec:
+            meta["buildScript"] = f'const SLIDE = "{slide}";\n\n{code}\n\n{live_js}\n\n{build_js}\n\n{table_js}\n'
         out.append(meta)
     return out
 
 
+def action_name(key, slide):
+    return f"{key}_{slide}"
+
+
+def sliders_of(meta):
+    """What each slider does, from the header: `live` names those that a View tab answers, without solving anything,
+        load   the load of a linear structure: its results are added up
+        speed  a load with its square (a speed of rotation)
+        ends   the response is linear in it: analysed at its two ends
+        all    analysed at each position of the slider
+    The others change the structure, the mesh or the analysis: they go with the button Calculate, an action of an Operate
+    tab. liveSpec is what build_live.js takes; calculate, whether the slide has that button; buttons, its other ones."""
+    sim, live = meta.get("simulator") or {}, meta.get("live") or {}
+    for key in live:
+        assert key in sim and "options" not in sim[key] and not sim[key].get("button"), f"{meta['id']}: live {key}"
+    meta["buttons"] = {action_name(k, meta["id"]): k for k, s in sim.items() if s.get("button")}
+    others = [k for k, s in sim.items() if k not in live and not s.get("button")]
+    meta["calculate"] = not meta.get("precomputed") and (not live or bool(others))
+    meta["liveSpec"] = None
+    if not live:
+        return
+    loads = [how in ("load", "speed") for how in live.values()]
+    assert all(loads) or not any(loads), f"{meta['id']}: loads and grids together"
+    sliders = []
+    for key, how in live.items():
+        s = sim[key]
+        item = {"name": key, "label": s["label"], "units": s.get("units", "")}
+        if how in ("load", "speed"):
+            item["ref"] = s["max"] if abs(s["max"]) >= abs(s["min"]) else s["min"]
+            if how == "speed":
+                item["power"] = 2
+        elif how == "ends":
+            item["grid"] = [s["min"], s["max"]]
+        else:
+            assert how == "all", f"{meta['id']}: live {key}: {how}"
+            item["grid"] = positions(s)
+        sliders.append(item)
+    fmt = simulator_format(sim)
+    meta["liveSpec"] = {"mode": "loads" if all(loads) else "grid", "sliders": sliders, "first": meta.get("liveFirst", ""),
+                        "others": [{"name": k, "label": sim[k]["label"], "value": fmt[k]["defaultValue"]} for k in others]}
+
+
+def positions(s):
+    """The values of a slider."""
+    n = round((s["max"] - s["min"]) / s["step"])
+    return [round(s["min"] + i * s["step"], 10) for i in range(n)] + [s["max"]]
+
+
+def live_checks(meta):
+    """Where the live sliders are compared with a direct analysis: four places among those analysed, their ends and all at
+    their largest."""
+    sim, base = meta["simulator"], defaults(meta)
+    keys = [s["name"] for s in meta["liveSpec"]["sliders"]]
+    rnd = random.Random(meta["id"])
+    out = [{**base, **{k: rnd.choice(positions(sim[k])) for k in keys}} for _ in range(4)]
+    out += [{**base, k: sim[k][end]} for k in keys for end in ("min", "max")]
+    return out + [{**base, **{k: sim[k]["max"] for k in keys}}]
+
+
 def simulator_format(sim):
-    """The simulator of a slide, from the short form of the header."""
+    """The simulator of a slide, from the short form of the header (its buttons without their actions)."""
     out = {}
     for key, s in sim.items():
         if "options" in s:
@@ -128,18 +209,33 @@ def variants(meta):
 def run(examples, check=False):
     """Runs every node with its defaults (runner/): out/<slide>/…; with check, also at the ends of its simulator."""
     jobs = [{"id": e["id"], "script": e["script"], "payload": defaults(e), "precomputed": bool(e.get("precomputed")),
-             "variants": variants(e) if check and not e.get("precomputed") else [],
+             "variants": variants(e) if check else [], "allowed": VIEW_FEM, "view": e.get("viewScript", ""),
+             **({"build": e["buildScript"], "live": e["liveSpec"], "checks": live_checks(e),
+                 "tolerance": e.get("liveTolerance", 1e-6)} if e["liveSpec"] else {}),
              "scene": os.path.abspath(os.path.join("scenes", e["scene"])) if e.get("scene") else ""} for e in examples]
     out = os.path.join(HERE, "out")
     shutil.rmtree(out, ignore_errors=True)
     os.makedirs(out)
-    with open(os.path.join(out, "jobs.json"), "w") as fh:
-        json.dump(jobs, fh)
-    env = dict(os.environ, GOFLAGS="-mod=mod")
+    # (with a go.work, as while fem_go_lib is changed too, -mod=mod does not apply)
+    env = dict(os.environ) if os.environ.get("GOWORK", "off") != "off" else dict(os.environ, GOFLAGS="-mod=mod")
     if not os.path.exists("/usr/local/lib/libtokenizers.a"):
         env["CGO_LDFLAGS"] = "-L" + os.path.join(PIPELINES, "assets", "tokenizers_linux_amd64")
-    subprocess.run(["go", "run", ".", os.path.join(out, "jobs.json"), out], check=True, cwd=os.path.join(HERE, "runner"),
-                   env=env)
+    program = os.path.join(out, "runner")
+    subprocess.run(["go", "build", "-o", program, "."], check=True, cwd=os.path.join(HERE, "runner"), env=env)
+
+    def run_one(job):
+        path = os.path.join(out, job["id"] + ".job.json")
+        with open(path, "w") as fh:
+            json.dump([job], fh)
+        done = subprocess.run([program, path, out], cwd=os.path.join(HERE, "runner"), env=env, stdout=subprocess.PIPE,
+                              stderr=subprocess.STDOUT, text=True)
+        print(done.stdout, end="", flush=True)
+        return done.returncode
+    # a few at the same time (the times are measured: not as many as cores); the longest ones, precomputed, first
+    with ThreadPoolExecutor(max(1, min(4, (os.cpu_count() or 2) // 3))) as pool:
+        failed = sum(1 for code in pool.map(run_one, sorted(jobs, key=lambda j: not j["precomputed"])) if code)
+    if failed:
+        sys.exit(f"{failed} examples failed")
     problems = []
     for e in examples:
         d = os.path.join(out, e["id"])
@@ -147,10 +243,19 @@ def run(examples, check=False):
         e["live"] = live
         e["rows"] = json.load(open(os.path.join(d, "rows.json")))
         e["model"] = json.load(open(os.path.join(d, "model.json")))
-        if e.get("precomputed"):  # the node is given the results of the run made here (prelude.js: PRECOMPUTED)
+        if e.get("precomputed"):  # the node is given the results of the run made here (prelude_precomputed.js: PRECOMPUTED)
             pre = open(os.path.join(d, "precomputed.json"), encoding="utf-8").read()
-            assert e["script"].count(PRECOMPUTED_MARK) == 1, e["id"]
-            e["script"] = e["script"].replace(PRECOMPUTED_MARK, f"const PRECOMPUTED = {pre};")
+            assert e["viewScript"].count(PRECOMPUTED_MARK) == 1, e["id"]
+            e["viewScript"] = e["viewScript"].replace(PRECOMPUTED_MARK, f"const PRECOMPUTED = {pre};")
+        if e["liveSpec"]:
+            text = open(os.path.join(d, "live_data.json"), encoding="utf-8").read()
+            assert e["viewScript"].count(LIVE_MARK) == 1, e["id"]
+            e["viewScript"] = e["viewScript"].replace(LIVE_MARK, f"const LIVE = {text};")
+            v = json.load(open(os.path.join(d, "view.json")))
+            problems += [f"{e['id']}, live: {x}" for x in v["wrong"] or []]
+            e["view"] = v
+            if v["ms"] > MAX_VIEW_MS or len(e["viewScript"]) > MAX_VIEW_SCRIPT:
+                problems.append(f"{e['id']}, live: {v['ms']:.0f} ms, a node of {len(e['viewScript']) / 1024:.0f} kB")
         vpath = os.path.join(d, "variants.json")
         for v in json.load(open(vpath)) if os.path.exists(vpath) else []:
             changed = {k: x for k, x in v["payload"].items() if x != defaults(e).get(k)}
@@ -273,13 +378,33 @@ def markdown(pid, title, x, y, w, h, text):
     return {"id": pid, "type": "markdown", "title": title, "x": x, "y": y, "w": w, "h": h, "text": text}
 
 
+def how_to(e, moves):
+    """The first line of the results: what the sliders do and what the button does."""
+    def names(items):
+        return ", ".join(f"*{x['label']}*" for x in items)
+    if e.get("precomputed"):
+        return "*Start simulation* and move the sliders: nothing is solved.\n\n"
+    if not moves:
+        return "Choose the values and press **Calculate**.\n\n"
+    if not e["liveSpec"]:
+        return ""
+    text = f"*Start simulation* and move {names(e['liveSpec']['sliders'])}: the results follow, and nothing is solved."
+    if e["calculate"]:
+        text += f" With another {names(e['liveSpec']['others'])}, press **Calculate**."
+    return text + "\n\n"
+
+
 def slide_of(e):
     sid = e["id"]
+    moves = "viewScript" in e or e.get("precomputed")  # a View tab answers some slider
+    hint = how_to(e, moves)
     panels = [{"id": f"{sid}-sim", "type": "simulator", "x": 0, "y": 0, "w": 3, "h": 12,
-               "title": "Simulator: press Start simulation", "format": simulator_format(e.get("simulator") or {})},
+               "title": "Simulator: press Start simulation" if moves else "Simulator: choose the values and press Calculate",
+               "format": with_actions(simulator_format(e.get("simulator") or {}), action_name("calculate", sid) if e["calculate"] else "",
+                                      **{key: name for name, key in e["buttons"].items()})},
               {"id": f"{sid}-3d", "type": "model", "x": 3, "y": 0, "w": 6, "h": 7, "title": "3D model: mesh and results",
                **({"modelFromPipeline": True} if e.get("modelFromPipeline") else {})}]  # its node saves models (fem.SaveToSlide)
-    results = (f"{{{{dtm2sim.{sid}.status}}}}\n\n{{{{dtm2sim.{sid}.table}}}}\n\n{{{{dtm2sim.{sid}.text}}}}")
+    results = hint + (f"{{{{dtm2sim.{sid}.status}}}}\n\n{{{{dtm2sim.{sid}.table}}}}\n\n{{{{dtm2sim.{sid}.text}}}}")
     if e.get("server"):  # what the FEM Runner node tells (the Function "Server status")
         results += f"\n\n{{{{dtm2sim.{sid}.server}}}}"
     charts = e.get("charts") or []
@@ -295,9 +420,9 @@ def slide_of(e):
                                for j, s in enumerate(c["series"])],
                                "xLabel": c.get("xLabel", ""), "yLabel": c.get("yLabel", ""),
                                "legend": len(c["series"]) > 1, "rescale": True}})
-        panels.append(markdown(f"{sid}-res", "Results (live)", 3 + w * len(charts), 7, 6 - w * len(charts), 5, results))
+        panels.append(markdown(f"{sid}-res", "Results", 3 + w * len(charts), 7, 6 - w * len(charts), 5, results))
     else:
-        panels.append(markdown(f"{sid}-res", "Results (live)", 3, 7, 6, 5, results))
+        panels.append(markdown(f"{sid}-res", "Results", 3, 7, 6, 5, results))
     about = e["about"].strip()
     if e["rows"]:
         about += "\n\n### Results at the default values\n\n" + static_table(e["rows"])
@@ -333,9 +458,11 @@ The finite element package of the platform, `go.fem`, solves structural, thermal
 
 **On each slide**
 
-- **Simulator** (left): press **Start simulation** and move the sliders. The node solves the model again with each change.
-- **3D model**: the mesh and the results, which change in real time. Open its settings (**FEM**) to choose the result shown (`Disp_Y` is the vertical displacement of the 2D models and `Disp_Z` that of the 3D ones, `Von_Mises`, `Bending_Moment_Z`…), the deformation and its scale. Use the bar over the model to play animations.
-- **Results (live)**: the values the node computes. Where the example is a **benchmark**, the target value, the difference and the reference it comes from.
+- **Simulator** (left). The first line of *Results* says what each slider does:
+  - some answer **at once** (press **Start simulation**). They are mostly loads: the analyses are saved in the slide, and the viewer adds them up or interpolates between them. Each person moves its own sliders and sees its own results, at the same time as others.
+  - the others make another structure: choose the values and press **Calculate**.
+- **3D model**: the mesh and the results. Open its settings (**FEM**) to choose the result shown (`Disp_Y` is the vertical displacement of the 2D models and `Disp_Z` that of the 3D ones, `Von_Mises`, `Bending_Moment_Z`…), the deformation and its scale. Use the bar over the model to play animations.
+- **Results**: the values of the example. Where the example is a **benchmark**, the target value, the difference and the reference it comes from.
 - **About this example**: what it shows, what to try and the `go.fem` features it uses.
 - **Model JSON**: the model given to `fem.Solve` at the default values. Copy it into a Function node, or into the chat.
 
@@ -344,17 +471,16 @@ The finite element package of the platform, `go.fem`, solves structural, thermal
 **Read more:** `fem/FORMAT.md` of [fem_go_lib](https://github.com/osi4iot/fem_go_lib) (the format) and `images/pipelines/function_library/fem_guide.md` of OSI4IOT (a guide with examples)."""
     how = """## How the pipeline is made
 
-`Listen sim2dtm` → one **Function** node per example → `Publish dtm2sim`.
+It has tabs of two classes, two for each topic:
 
-Each node has the same three parts:
+- **View** (*Beams and frames*…): `Listen sim2dtm` → a **Function** per example → `Publish dtm2sim`. It answers the sliders and solves nothing: a View tab cannot. It has the few results that its table needs, of the analyses made when the twin was built.
+- **Operate** (*Calculate: beams and frames*…): an **Action** per button → a **Function** that solves the model → `Publish dtm2sim`. *Server* sends a long study to `fem_runner`, and *Assistant* is the chat.
 
-1. `const SLIDE = "…"`: it answers only the simulator of its slide.
-2. `example(p, fem)`: builds the model from the simulator's values `p` and returns `{model, view, report}`: the model, the options of the 3D view and the results to show, with their target values.
-3. The common part (`process`): `fem.Solve(model)`, `fem.ViewerUpdate(model, view)` (the 3D model in real time, without saving) and the table of results.
+A Function that solves has three parts:
 
-The 3D model of each slide was saved with the default values by `build.py`. A live update replaces it on the screen while the simulation runs.
-
-`Listen sim2llm` → **AI Agent** (`fem_solver`, `fem_results`, `blender`, skills `fem-modelling` and `blender-scenes`) → `Publish llm2sim`.
+1. `const SLIDE = "…"`: its slide.
+2. `example(p, fem)`: builds the model from the values `p` and returns `{model, view, report}`: the model, the options of the 3D view and the results to show, with their target values.
+3. The common part (`process`): `fem.Solve(model)`, `fem.ViewerUpdate(model, view)` (the 3D model, without saving it) and the table of results.
 
 ## Ask the chat
 
@@ -453,43 +579,74 @@ def pipeline_of(examples):
     slides = "\n".join(f"- {e['id']}: {e['title']} ({e['category']}). {e.get('shows', '')}"
                        + (f" Benchmark: {e['benchmark']}." if e.get("benchmark") else "") for e in examples)
     prompt = SYSTEM_PROMPT + slides + "\n"
-    publish = node("Publish dtm2sim", "Publish", 1400, 300, {"publishTo": "Topic reference", "topic": "dtm2sim"},
-                   outputs=0)
     cats = []
     for e in examples:
         if e["category"] not in cats:
             cats.append(e["category"])
-    functions, comments = [], []
-    sizes = [sum(e["category"] == cat for e in examples) for cat in cats]
-    top = [120]  # of each row of four categories: below the longest one of the row before
-    for i in range(0, len(cats), 4):
-        top.append(top[-1] + 70 * max(sizes[i:i + 4]) + 110)
-    servers = []  # the FEM Runner nodes of the examples with server: true, and the Functions that tell what they say
-    y_server = top[-1] + 160
-    for ci, cat in enumerate(cats):
-        x = 320 + 260 * (ci % 4)
-        members = [e for e in examples if e["category"] == cat]
-        y0 = top[ci // 4]
-        comments.append(node(cat, "Comment", x, y0 - 60, {"comment": cat, "commentWidth": 220}, outputs=0))
-        for i, e in enumerate(members):
-            wires = [[publish["nodeUid"]]]
-            if e.get("server"):
-                status = node("Server status: " + e["title"], "Function", 640, y_server,
-                              {"onMessageScript": Literal(server_status_script(e["id"]))}, wires=[[publish["nodeUid"]]])
-                runner = node("FEM Runner: " + e["title"], "FemRunner", 380, y_server, {
-                    "kind": "parametric", "slide": e["id"], "fem": "", "maxSeconds": 0, "onNew": "cancel",
-                    "progress": True}, wires=[[status["nodeUid"]]] * 3, outputs=3)
-                servers += [runner, status]
-                wires.append([runner["nodeUid"]])
-                y_server += 90
-            functions.append(node(e["title"], "Function", x, y0 + 70 * i, {"onMessageScript": Literal(e["script"])},
-                                  wires=wires, outputs=len(wires)))
-    listen = node("Listen sim2dtm (simulators)", "Listen", 40, 300, {"listenTo": "Topic reference", "topic": "sim2dtm"},
-                  wires=[[f["nodeUid"] for f in functions]])
-    y_agent = top[-1] + 20
-    publish_llm = node("Publish llm2sim", "Publish", 700, y_agent, {"publishTo": "Topic reference", "topic": "llm2sim"},
-                       outputs=0)
-    agent = node("FEM and Blender assistant", "AiAgent", 380, y_agent, {
+    def publish():
+        return node("Publish dtm2sim", "Publish", 640, 60, {"publishTo": "Topic reference", "topic": "dtm2sim"}, outputs=0)
+
+    def comment(text):
+        return node("About this tab", "Comment", 0, 0, {"comment": text, "commentWidth": 720}, outputs=0)
+
+    tabs = []
+    # View: the sliders, of each person
+    for cat in cats:
+        out, functions = publish(), []
+        for e in examples:
+            script = e.get("viewScript")
+            if e["category"] == cat and script:
+                functions.append(node(e["title"], "Function", 320, 100 + 70 * len(functions),
+                                      {"onMessageScript": Literal(script)}, wires=[[out["nodeUid"]]]))
+        if not functions:
+            continue
+        listen = node("Listen sim2dtm (simulators)", "Listen", 0, 100, {"listenTo": "Topic reference", "topic": "sim2dtm"},
+                      wires=[[f["nodeUid"] for f in functions]])
+        out["y"] = 100
+        about = comment(f"{cat}: the sliders. Each person moves its own and sees its own results. Every Function answers only "
+                        "the simulator of its slide ($slide) and solves nothing: it moves the 3D model of the slide among the "
+                        "analyses saved in it, and takes the values of its table from those that it keeps (LIVE).")
+        tabs.append(tab(uid(), cat, "View", [about, listen, *functions, out]))
+    # Operate: the buttons
+    for cat in cats:
+        members = [e for e in examples if e["category"] == cat and e["calculate"] and not e.get("server")]
+        if members:
+            nodes, out = [], publish()
+            out["y"] = 100
+            for e in members:
+                fn = node(e["title"], "Function", 320, 0, {"onMessageScript": Literal(e["script"])}, wires=[[out["nodeUid"]]])
+                actions = actions_of(e, node, fn)
+                nodes += [*actions, fn]
+            y = 100
+            for n in nodes:  # the actions of an example one below the other, beside its Function
+                if n["type"] == "Function":
+                    n["y"] = y - 70
+                else:
+                    n["y"], y = y, y + 70
+            about = comment(f"{cat}: the button Calculate of each slide launches its Action, whose parameters are the values of the "
+                            "sliders. The Function builds the model with them, solves it with go.fem and publishes its 3D model "
+                            "(femModelUpdate) and its table on dtm2sim, for who pressed the button.")
+            tabs.append(tab(uid(), f"Calculate: {cat[0].lower() + cat[1:]}", "Operate", [about, *nodes, out]))
+    for e in examples:
+        if e.get("server"):
+            out = publish()
+            status = node("Server status", "Function", 640, 200, {"onMessageScript": Literal(server_status_script(e["id"]))},
+                          wires=[[out["nodeUid"]]])
+            runner = node("FEM Runner", "FemRunner", 480, 200, {
+                "kind": "parametric", "slide": e["id"], "fem": "", "maxSeconds": 0, "onNew": "cancel",
+                "progress": True}, wires=[[status["nodeUid"]]] * 3, outputs=3)
+            fn = node(e["title"], "Function", 320, 100, {"onMessageScript": Literal(e["script"])},
+                      wires=[[out["nodeUid"]], [runner["nodeUid"]]], outputs=2)
+            actions = actions_of(e, node, fn)
+            for i, a in enumerate(actions):
+                a["y"] = 100 + 70 * i
+            out["x"], out["y"] = 860, 100
+            about = comment(f"The slide {e['title']}: the action calc_{e['id']} makes the job of a whole study and gives it to the FEM "
+                            "Runner node, which sends it to fem_runner; what this says goes to the slide.")
+            tabs.append(tab(uid(), "Server", "Operate", [about, *actions, fn, runner, status, out]))
+    # the chat
+    publish_llm = node("Publish llm2sim", "Publish", 640, 100, {"publishTo": "Topic reference", "topic": "llm2sim"}, outputs=0)
+    agent = node("FEM and Blender assistant", "AiAgent", 320, 100, {
         "systemPrompt": Literal(prompt),
         "llmModel": "eu.anthropic.claude-haiku-5-5",
         "llmTemperature": 0.2,
@@ -501,20 +658,35 @@ def pipeline_of(examples):
                    "platform:answer-format", "platform:blender-scenes"],
         "imageModel": "eu.anthropic.claude-haiku-5-5",
     }, wires=[[publish_llm["nodeUid"]]])
-    listen_llm = node("Listen sim2llm (chat)", "Listen", 40, y_agent, {"listenTo": "Topic reference", "topic": "sim2llm"},
+    listen_llm = node("Listen sim2llm (chat)", "Listen", 0, 100, {"listenTo": "Topic reference", "topic": "sim2llm"},
                       wires=[[agent["nodeUid"]]])
-    intro = node("Examples FEM", "Comment", 40, 40, {"comment": (
-        "Each slide has a simulator that publishes its values on sim2dtm with its slide ($slide). Every Function node "
-        "listens to them and answers only those of its slide: it builds the model, solves it with go.fem, and publishes "
-        "on dtm2sim the live 3D model (femModelUpdate) and the values of its text panels. Below: the chat assistant "
-        "(FEM and Blender)."), "commentWidth": 640}, outputs=0)
-    return {"nodes": [intro, listen, *comments, *functions, publish, listen_llm, agent, publish_llm, *servers]}
+    tabs.append(tab(uid(), "Assistant", "Operate", [comment("The assistant of the chat: FEM models and geometry in Blender."),
+                                                    listen_llm, agent, publish_llm]))
+    return pipeline_file(tabs)
+
+
+def actions_of(e, node, fn):
+    """The Action nodes of the buttons of a slide, wired to its Function: Calculate, with the values of the sliders, and those
+    that the example declares (`button`), for the Editors: one saves a model, the other spends the quota of the account."""
+    sim = e.get("simulator") or {}
+    fmt = simulator_format(sim)
+    seconds = max(1, math.ceil(e["live"]["ms"] / 1000 * 1.6))
+
+    def action(key, label, description, **settings):
+        return node(f"{label}: {e['title']}", "Action", 0, 0, action_settings(
+            action_name(key, e["id"]), description, fmt, estimatedTime=f"{seconds} s", **settings), wires=[[fn["nodeUid"]]])
+    out = [action("calculate", "Calculate", f"Calculates the example '{e['title']}' of the slide {e['id']} with the values given and shows it.")]
+    for key, s in sim.items():
+        if s.get("button"):
+            out.append(action(key, s["label"], s["does"], effects=s["effects"], minRole="Editor", confirm="agent", ifRunning="skip"))
+            out[-1]["settings"]["estimatedTime"] = s.get("time", f"{seconds} s")
+    return out
 
 
 def server_status_script(slide):
     """The Function after a FEM Runner node: what its three outputs say, in the slide's text panel (dtm2sim.<slide>.server).
-    A new job takes the last one out of the twin's store (the slide goes back to the live analysis); when the study ends
-    and admin_api has saved it in the slide, the job is written there, and the slide's Function sends parameters."""
+    A new job takes the last one out of the twin's store; when the study ends and admin_api has saved it in the slide, the job
+    is written there, and the Function of the View tab moves the 3D model among its analyses."""
     return f"""const SLIDE = "{slide}";
 const SERVER_KEY = "server_study_job";
 
@@ -536,7 +708,7 @@ function process(msg) {{
                 ". The study is in the slide: move the sliders.";
         }} else if (p.state === "done") {{
             text = "⚠️ **Done on the server, but not saved in the slide** (" + points + "CPU " + cpu(p.cpuSeconds) + ")" +
-                (p.saveError ? ": " + p.saveError : "") + ". The slide keeps the live analysis.";
+                (p.saveError ? ": " + p.saveError : "") + ". The slide keeps the model that it had.";
         }} else {{
             text = "❌ **The job " + p.state + "** (" + points + "CPU " + cpu(p.cpuSeconds) + ")" + (p.error ? ": " + p.error : "");
         }}

@@ -625,6 +625,30 @@ func TestCheckJob(t *testing.T) {
 	if kept.check() == nil {
 		t.Error("a model kept, for a study")
 	}
+	prepare := ok
+	prepare.Kind = "prepare"
+	if prepare.check() == nil {
+		t.Error("nothing to prepare")
+	}
+	prepare.Source = model + "draft/0123456789abcdef/source/plate-2.STEP"
+	prepare.Model = &ModelKeys{Mesh: mesh, Data: model + "draft/0123456789abcdef/old_data.json.gz"}
+	if err := prepare.check(); err != nil || prepare.sourceName() != "source.step" {
+		t.Fatal(err, prepare.sourceName())
+	}
+	for _, source := range []string{
+		model + "source/plate.step", model + "draft/0123456789abcdef/source/plate.exe", model + "draft/0123456789abcdef/source/../plate.step",
+		strings.Replace(prepare.Source, "org_1", "org_2", 1),
+	} {
+		j := prepare
+		j.Source = source
+		if j.check() == nil {
+			t.Errorf("the file %s: no error", source)
+		}
+	}
+	prepare.Kind = "solve"
+	if prepare.check() == nil {
+		t.Error("a file to prepare, in another kind of job")
+	}
 	for name, change := range map[string]func(*JobMessage){
 		"id":         func(j *JobMessage) { j.JobId = "x.>" },
 		"group":      func(j *JobMessage) { j.GroupUid = "a.b" },

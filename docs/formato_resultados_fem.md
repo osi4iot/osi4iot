@@ -551,7 +551,7 @@ se dobla y se torsiona, con 25 cálculos no lineales. Comprobado con dos cálcul
 desplazamiento vertical difiere como mucho un 0,11 % y el von Mises, un 0,45 %.
 
 **Ejemplo de la entrega 4:** un pórtico con peso propio, sobrecarga, nieve, temperatura, viento y un sismo en el tiempo.
-Es la diapositiva 84 de `digital_twin_examples/examples_fem`: sus controles son los factores, y el nodo solo envía
+Es la diapositiva 84 de `digital_twin_examples/examples_fem`: sus controles son los factores, y su nodo, en una pestaña View, solo envía
 `femResultsModalValues` o `femResultsHistory`, por nombre.
 
 En `go.fem` se pide con `options.superposition` de `fem.ToViewer` (`fem/FORMAT.md` de fem_go_lib, §11.0):

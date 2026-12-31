@@ -31,7 +31,7 @@ func TestReadFemModel(t *testing.T) {
 		if err := os.WriteFile(file, []byte(text), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		p, err := readFemModel(file, femModelLimits(1<<30))
+		p, err := readFemModel(t.Context(), &femmodel.Source{File: file, Limits: femModelLimits(1 << 30)})
 		if _, refused := errors.AsType[*femmodel.SourceError](err); (err == nil) != ok || !ok && !refused {
 			t.Errorf("%s: %v %v", text, p, err)
 		}

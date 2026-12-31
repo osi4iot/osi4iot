@@ -770,6 +770,7 @@ func (n *FuncNode) handleProcessedData(
 				if idx > 0 {
 					out = msg.Clone()
 				}
+				out.GetRun().Hold()
 				wire.Channel <- out
 			}
 		} else {
@@ -841,6 +842,7 @@ func sendToWires(wires []*common.Wire, msg common.Message, sent map[common.Messa
 		} else {
 			sent[msg] = true
 		}
+		out.GetRun().Hold()
 		wire.Channel <- out
 	}
 }

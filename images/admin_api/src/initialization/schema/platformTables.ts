@@ -639,6 +639,10 @@ CREATE TABLE platform.fem_model_version (
 	error        text         NOT NULL DEFAULT '',
 	attempts     integer      NOT NULL DEFAULT 0,
 	attempted    timestamptz,
+	-- of a geometry, how it is meshed; what is prepared (femModelDAL.ts: PrepareTask) and the job of fem_runner that does it
+	meshing      jsonb,
+	task         varchar(10)  NOT NULL DEFAULT 'source',
+	job_id       varchar(64)  NOT NULL DEFAULT '',
 	created_by   varchar(190) NOT NULL DEFAULT '',
 	created      timestamptz  NOT NULL DEFAULT now(),
 	updated      timestamptz  NOT NULL DEFAULT now(),

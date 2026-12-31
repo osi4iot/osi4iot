@@ -847,6 +847,8 @@ func (n *AiAgentNode) handleInputWires(log *logger.Logger, processor func(llmage
 						return
 					}
 
+					// an action ends when the agent has the question: its answer comes later, by itself
+					msg.GetRun().Release()
 					if n.GetStatus() != common.NodeStatusRunning {
 						log.Infof("Node %s not running, discarding message on channel %s", n.NodeUid, channelIndex)
 						continue

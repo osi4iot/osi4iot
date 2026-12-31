@@ -24,7 +24,7 @@ import yaml
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
-from pipeline_tabs import pipeline_file, tab  # noqa: E402
+from pipeline_tabs import button_actions, names_of, pipeline_file, tab, with_actions  # noqa: E402
 PIPELINES = os.path.normpath(os.path.join(HERE, "../../images/pipelines"))
 TITLE = "Floating wind turbine"
 CREATED = "2026-12-28T12:00:00Z"
@@ -153,7 +153,7 @@ def pipeline():
     # the finite elements, with their button
     structure_out = publish("dtm2sim", 560, 60)
     structure = function("Structure", 300, 60, "structure.js", [[structure_out]])
-    structure_tab = [simulator_of(40, 60, [structure]), structure, structure_out]
+    structure_tab = [*button_actions(node, STRUCTURE_FORMAT, structure, 40, 60, STRUCTURE_ACTIONS), structure, structure_out]
     # the devices: virtual until there are real ones
     devices = [publish(f"dev2pdb_{i}", 560, 480 + 60 * i) for i in (1, 2, 3, 4)]
     virtual = function("Virtual sensors", 300, 620, "virtual_sensors.js", [[d] for d in devices])
@@ -328,14 +328,21 @@ def motions_slide():
     ]}
 
 
+STRUCTURE_FORMAT = simulator(windSpeed=True, waveHeight=True, wavePeriod=True, direction={
+    "label": "Wind and waves from", "units": "°", "minValue": 0, "maxValue": 350, "defaultValue": 0, "step": 10},
+    calculate={"type": "button", "label": "Calculate"})
+STRUCTURE_ACTIONS = {"calculate": (
+    "calculate_structure", "Calculate the structure at its worst moment. The worst moment of the tower in half an hour of the wind and the "
+    "waves given, in a finite element model of the tower and the platform: forces, stresses and frequency; its results are saved in "
+    "the slide.", {"effects": ["changes"], "estimatedTime": "some seconds"})}
+
+
 def structure_slide():
-    direction = {"label": "Wind and waves from", "units": "°", "minValue": 0, "maxValue": 350, "defaultValue": 0, "step": 10}
     return {"id": "structure", "title": "The structure at its worst moment", "tag": "Structure", "panels": [
         {"id": "structure-3d", "type": "model", "title": "Tower and platform (finite elements)", "x": 0, "y": 0, "w": 8, "h": 12,
          "modelFromPipeline": True},
         {"id": "structure-sim", "type": "simulator", "title": "The weather", "x": 8, "y": 0, "w": 4, "h": 5,
-         "format": simulator(windSpeed=True, waveHeight=True, wavePeriod=True, direction=direction,
-                             calculate={"type": "button", "label": "Calculate"})},
+         "format": with_actions(STRUCTURE_FORMAT, **names_of(STRUCTURE_ACTIONS))},
         text("structure-text", "The structure", 8, 5, 4, 7, "{{dtm2sim.structure.text}}"),
     ]}
 

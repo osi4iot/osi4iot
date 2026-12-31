@@ -13,11 +13,15 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import zipfile
 from datetime import datetime, timezone
 
 import yaml
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+from pipeline_tabs import used  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 os.chdir(HERE)
@@ -25,7 +29,8 @@ FRONTEND = os.path.normpath(os.path.join(HERE, "..", "..", "images", "frontend",
 RENDER = os.path.normpath(os.path.join(HERE, "..", "render_formulas.ts"))
 SLIDE = "dynamics"
 MODEL_FRAME = "hakfO44bnIqkxBCA"  # frame 18, the experiment: the bar and its FEM results
-SCRIPTS = {"Lessons (simulators of the frames)": "lessons_node.js", "The bar moves (each sample)": "sample_node.js",
+SCRIPTS = {"Lessons (simulators of the frames)": "lessons_view.js", "Lessons with a button": "lessons_node.js",
+           "The bar moves (each sample)": "sample_node.js",
            "Vibration analysis (last 20 s)": "analysis_node.js"}
 
 
@@ -40,13 +45,23 @@ Loader.add_implicit_resolver("tag:yaml.org,2002:bool", re.compile(r"^(?:true|fal
 yaml.add_representer(str, lambda d, v: d.represent_scalar("tag:yaml.org,2002:str", v, style="|" if "\n" in v else None))
 
 
+def script_of(name):
+    with open(os.path.join("nodes", name), encoding="utf-8") as fh:
+        text = fh.read()
+    if name != "lessons_view.js":
+        return text
+    # the lessons of the View tab: with only the functions of the others that they use
+    with open(os.path.join("nodes", "lessons_node.js"), encoding="utf-8") as fh:
+        shared = fh.read().split("// The lessons of the buttons")[0]
+    return used(shared + "\n" + text)
+
+
 def pipeline_text():
     with open("pipeline.yml", encoding="utf-8") as fh:
         p = yaml.load(fh, Loader=Loader)
-    for n in p["nodes"]:
+    for n in [n for t in p["tabs"] for n in t["nodes"]]:
         if n["type"] == "Function":
-            with open(os.path.join("nodes", SCRIPTS[n["name"]]), encoding="utf-8") as fh:
-                n["settings"]["onMessageScript"] = fh.read()
+            n["settings"]["onMessageScript"] = script_of(SCRIPTS[n["name"]])
     text = yaml.dump(p, allow_unicode=True, sort_keys=False, width=120)
     with open("pipeline.yml", "w", encoding="utf-8") as fh:
         fh.write(text)

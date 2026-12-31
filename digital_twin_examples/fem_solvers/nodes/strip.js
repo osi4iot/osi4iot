@@ -80,14 +80,15 @@ function process(msg) {
         return [{ topic: msg.topic, payload: panel({ server: "⏳ **Calculating on the server:** " + p.state +
             (p.total ? ", " + (p.done || 0) + " of " + p.total + " analyses" : "") + ", CPU " + fmtSeconds(p.cpuSeconds || 0) }) }, null];
     }
-    if (p.$slide !== SLIDE) return null; // a message of another slide
-    if (p.live === 1) kv.SetValue(ROM_KEY, ""); // back to the live analysis
+    const pressed = (action) => !!p.action && p.action.name === action; // each button launches an Action node
+    if (p.$slide !== SLIDE && !p.action) return null; // the sliders of another slide
+    if (pressed("strip_forget_model")) kv.SetValue(ROM_KEY, ""); // back to the live analysis
     const k = Number(p.k === undefined ? 3.2 : p.k), T = Number(p.T === undefined ? 2.2 : p.T);
     const rom = readRom(kv);
     const out = panel({});
     let send = null;
     try {
-        if (p.calc === 1) {
+        if (pressed("strip_reduced_model")) {
             send = { topic: msg.topic, payload: { fem_runner_type: "reduced", cases: cases() } };
             out[SLIDE].server = "🚀 **Sent to the FEM Runner node:** " + KS.length * TS.length + " cases, type `reduced`. Below, what the server says.";
         } else if (rom) {

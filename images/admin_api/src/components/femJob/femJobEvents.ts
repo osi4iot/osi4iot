@@ -39,6 +39,7 @@ import {
 	withFemJobLock,
 } from "./femJobDAL";
 import { cancelFemJob, FEM_RUNNER_CANCEL_SUBJECT, femJobFolder, femJobVersion, isGeoJob } from "./femJobService";
+import { finishPreparation } from "../femModel/femModelPrepare";
 import { removeOldResults, runOfJob } from "../femModel/femModelRuns";
 import { kickFemDispatcher, setFemJobEndHandler, setFemJobOrphansHandler, startFemDispatcher } from "./femJobDispatcher";
 
@@ -219,7 +220,8 @@ export const FEM_JOB_NOTICE_SUBJECT = "femjob_notice";
 
 const noticeFemJobEnd = async (jobId: string): Promise<void> => {
 	const job = await getFemJobById(jobId);
-	if (!job || !job.userName || job.digitalTwinId === null || job.source === "pipeline") return;
+	// (the tab FEM Models shows the preparation of a model)
+	if (!job || !job.userName || job.digitalTwinId === null || job.source === "pipeline" || job.kind === "prepare") return;
 	const notice = {
 		jobId: job.id,
 		kind: job.kind,
@@ -299,8 +301,15 @@ export const finishFemJob = async (job: IFemJobRow): Promise<void> => {
 			);
 		}
 	});
+	if (job.kind === "prepare") {
+		try {
+			await finishPreparation(job);
+		} catch (error) {
+			logger.log("error", `What the FEM job ${job.id} prepared could not be saved: ${(error as Error).message}`);
+		}
+	}
 	await noticeFemJobEnd(job.id);
-	if (job.femModelId) {
+	if (job.femModelId && job.kind !== "prepare") {
 		try {
 			await removeOldResults(job.femModelId);
 		} catch (error) {

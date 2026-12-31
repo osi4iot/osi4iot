@@ -3,6 +3,7 @@ title: Rigid offsets
 category: Beams and frames
 shows: "offset of frame ends (rigid arms to the faces of the columns), releases at the end of an offset"
 benchmark: "beam hinged at the faces: M = q·Lc²/8 over the clear span Lc"
+live: {q: load}
 simulator:
   L: {label: Span between axes L, units: m, min: 3, max: 10, default: 6, step: 0.5}
   c: {label: Column width c, units: m, min: 0.2, max: 1.2, default: 0.6, step: 0.05}

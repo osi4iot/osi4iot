@@ -165,6 +165,8 @@ func ClearTabState(ctx context.Context, kv *nats_pkg.KVStore, orgHash, digitalTw
 // message of each person waits, in the place of its earlier one, and those of the others are not touched: nobody loses the
 // last value of its simulator.
 func (n *BaseNode) sendPersonal(wire *common.Wire, msg common.Message) {
+	// what a View tab shows is not a part of the action that is waited for
+	msg.SetRun(nil)
 	queue := &wire.Personal
 	if !queue.Put(msg.GetSender().Person(), msg, wire.Channel) {
 		return

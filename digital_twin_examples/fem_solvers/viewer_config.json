@@ -71,15 +71,18 @@
               },
               "calc": {
                 "type": "button",
-                "label": "Calculate on the server"
+                "label": "Calculate on the server",
+                "action": "solve_block_on_server"
               },
               "local": {
                 "type": "button",
-                "label": "Solve in the pipeline (small meshes)"
+                "label": "Solve in the pipeline (small meshes)",
+                "action": "solve_block_in_pipeline"
               },
               "clear": {
                 "type": "button",
-                "label": "Clear the table"
+                "label": "Clear the table",
+                "action": "clear_block_runs"
               }
             }
           },
@@ -219,15 +222,18 @@
               },
               "calc": {
                 "type": "button",
-                "label": "Calculate on the server"
+                "label": "Calculate on the server",
+                "action": "solve_shells_on_server"
               },
               "local": {
                 "type": "button",
-                "label": "Solve in the pipeline (small meshes)"
+                "label": "Solve in the pipeline (small meshes)",
+                "action": "solve_shells_in_pipeline"
               },
               "clear": {
                 "type": "button",
-                "label": "Clear the table"
+                "label": "Clear the table",
+                "action": "clear_shells_runs"
               }
             }
           },
@@ -371,7 +377,8 @@
               },
               "calc": {
                 "type": "button",
-                "label": "Calculate on the server"
+                "label": "Calculate on the server",
+                "action": "solve_beam"
               }
             }
           },
@@ -443,7 +450,7 @@
             "y": 0,
             "w": 3,
             "h": 7,
-            "text": "**Only the numbers: type `solve`.** A simply supported steel beam (S275, an IPE profile) under a uniform load.\n**Calculate on the server** sends the model to the FEM Runner node with `fem_runner_type: \"solve\"`: `fem_runner` solves it\nand its end message brings back the whole result of `fem.Solve` in `payload.result` (up to 8 MB; larger ones stay in the\njob's folder). Nothing goes to the 3D viewer.\n\nThe Function reads the deflection, the bending moments and the reactions from that result and checks them against the\nbeam theory: 5·q·L⁴/(384·E·I), q·L²/8 and q·L/2. This is what an agent, a report or a check of a design wants: the numbers\nof a model too large for a Function node, without its drawing.\n\n### The pipeline\n\n```\nListen sim2dtm → Function \"Beam (solve)\" ─┬─ output 1 → Publish dtm2sim\n       ▲                                  └─ output 2 → FEM Runner (Type solve)\n       └──────── accepted, progress, end (payload.result) ───┘\n```"
+            "text": "**Only the numbers: type `solve`.** A simply supported steel beam (S275, an IPE profile) under a uniform load.\n**Calculate on the server** sends the model to the FEM Runner node with `fem_runner_type: \"solve\"`: `fem_runner` solves it\nand its end message brings back the whole result of `fem.Solve` in `payload.result` (up to 8 MB; larger ones stay in the\njob's folder). Nothing goes to the 3D viewer.\n\nThe Function reads the deflection, the bending moments and the reactions from that result and checks them against the\nbeam theory: 5·q·L⁴/(384·E·I), q·L²/8 and q·L/2. This is what an agent, a report or a check of a design wants: the numbers\nof a model too large for a Function node, without its drawing.\n\n### The pipeline\n\n```\nAction \"solve_beam\" → Function \"Beam (solve)\" ─┬─ output 1 → Publish dtm2sim\n       ▲                                       └─ output 2 → FEM Runner (Type solve)\n       └──────── accepted, progress, end (payload.result) ────────┘\n```"
           },
           {
             "id": "beam-logs",
@@ -499,11 +506,13 @@
               },
               "calc": {
                 "type": "button",
-                "label": "Calculate on the server"
+                "label": "Calculate on the server",
+                "action": "hall_study"
               },
               "live": {
                 "type": "button",
-                "label": "Back to the live analysis"
+                "label": "Back to the live analysis",
+                "action": "hall_forget_study"
               }
             }
           },
@@ -580,11 +589,13 @@
               },
               "calc": {
                 "type": "button",
-                "label": "Calculate on the server"
+                "label": "Calculate on the server",
+                "action": "strip_reduced_model"
               },
               "live": {
                 "type": "button",
-                "label": "Back to the live analysis"
+                "label": "Back to the live analysis",
+                "action": "strip_forget_model"
               }
             }
           },

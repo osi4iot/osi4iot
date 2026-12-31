@@ -56,7 +56,8 @@ const UserChatSubjectPrefix = "user"
 // the group only (a Viewer may only publish to these copies, see
 // User.GetPermissions; pipelines checks its role before a decision, and before
 // a sim2dtm reaches an Operate tab: those of a Viewer only reach the View ones).
-var userChatTopicTypes = []string{"sim2llm", "sim2state", "approval", "sim2dtm"}
+// And "action": what someone launches (the Action nodes), which pipelines checks too.
+var userChatTopicTypes = []string{"sim2llm", "sim2state", "approval", "sim2dtm", "action"}
 
 // UserChatSubjects are the per-user copies of the chat subjects among
 // subjects (the publish permissions of the user's groups, allowed or

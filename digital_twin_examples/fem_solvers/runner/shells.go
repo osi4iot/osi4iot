@@ -23,7 +23,7 @@ func shells(r runtime, nodes, out string) {
 		for k, v := range values {
 			p[k] = v
 		}
-		return map[string]any{"topic": "sim2dtm", "payload": p}
+		return map[string]any{"topic": "sim2dtm", "payload": asAction(p)}
 	}
 	panelOf := func(msgs []map[string]any) map[string]any {
 		check(len(msgs) > 0 && msgs[0] != nil, "no message to dtm2sim")

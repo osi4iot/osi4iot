@@ -2,7 +2,6 @@
 // (fem.SdofDuhamel, fem.SdofNewmark, fem.Amplification)
 function calculate(msg) {
     const p = msg.payload;
-    if (p.$slide !== "earthquake") return null;
     const { fem } = Go().All();
 
     // the accelerogram, in g: a train of waves of frequency p.f

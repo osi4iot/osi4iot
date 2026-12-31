@@ -525,9 +525,10 @@ export const checkExistentSensorsRef = async (assetId: Id, sensorsRef: string[])
 //    meant for in its "Inject-Node" header.
 //  - "approval": the viewer's decisions on the requests of its Approval nodes, published
 //    on each user's own copy of it (auth_callout), with an "Approval-Node" header.
-export const PIPELINE_TOPIC_REFS = ["inject", "approval"];
+//  - "action": who launches its Action nodes, on each user's own copy too, and how they go, for everybody.
+export const PIPELINE_TOPIC_REFS = ["inject", "approval", "action"];
 
-const PIPELINE_TOPIC_DESCRIPTIONS: Record<string, string> = { inject: "Inject", approval: "Approval" };
+const PIPELINE_TOPIC_DESCRIPTIONS: Record<string, string> = { inject: "Inject", approval: "Approval", action: "Action" };
 
 // Topic refs of the former per-node inject topics (inject_1..inject_5).
 const isLegacyInjectTopicRef = (topicRef: string): boolean => /^inject_\d+$/.test(topicRef);

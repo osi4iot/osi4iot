@@ -5,12 +5,17 @@ import type { Id } from "../../types/id";
 export const SHARED_MAX_RUNNING_ORG = 2;
 export const SHARED_MAX_RUNNING_GROUP = 1;
 
+// The jobs whose turns are counted apart: those cfd_wind (hours of OpenFOAM), those that mesh or read a FEM model (minutes,
+// which somebody waits for) and the others
+export type JobLine = "" | "cfd" | "prepare";
+export const lineOf = (kind: unknown): JobLine => (kind === "cfd_wind" ? "cfd" : kind === "prepare" ? "prepare" : "");
+
 export interface IWaitingJob {
 	id: string;
 	orgId: Id;
 	groupId: Id;
 	pool: string;
-	cfd: boolean; // a job cfd_wind: hours of OpenFOAM
+	line: JobLine;
 	maxRunningOrg: number; // 0: that of the pool
 	maxRunningGroup: number;
 }
@@ -41,9 +46,9 @@ export const runningLimits = (job: IWaitingJob, size: IPoolSize | undefined): { 
 export const maxRunningCfd = (size: IPoolSize | undefined): number => Math.max(1, (size?.maxReplicas ?? 1) - 1);
 
 // The key of the jobs running of an organization or a group in a pool: each pool has its own replicas, so its limits
-// count only its own jobs; and those cfd_wind are counted apart from the others (an hour of OpenFOAM does not hold back
-// the flood of the same group)
-export const runningKey = (pool: string, cfd: boolean, id: Id): string => `${pool}${cfd ? ":cfd" : ""}/${id}`;
+// count only its own jobs; and those of each line are counted apart (an hour of OpenFOAM does not hold back the flood of the
+// same group, nor a long calculation the mesh of a model)
+export const runningKey = (pool: string, line: JobLine, id: Id): string => `${pool}${line ? `:${line}` : ""}/${id}`;
 
 // Which waiting jobs (in order of arrival) to send now, in the order to send them, given those running of each
 // organization and group in each pool (runningKey), and those cfd_wind of each pool. Pure: the whole decision of the
@@ -83,9 +88,9 @@ export const pickFemJobs = (
 				const size = sizes.get(candidate.pool);
 				const limits = runningLimits(candidate, size);
 				return (
-					(org.get(runningKey(candidate.pool, candidate.cfd, orgId)) ?? 0) < limits.org &&
-					(group.get(runningKey(candidate.pool, candidate.cfd, candidate.groupId)) ?? 0) < limits.group &&
-					(!candidate.cfd || (cfd.get(candidate.pool) ?? 0) < maxRunningCfd(size))
+					(org.get(runningKey(candidate.pool, candidate.line, orgId)) ?? 0) < limits.org &&
+					(group.get(runningKey(candidate.pool, candidate.line, candidate.groupId)) ?? 0) < limits.group &&
+					(candidate.line !== "cfd" || (cfd.get(candidate.pool) ?? 0) < maxRunningCfd(size))
 				);
 			});
 			if (index < 0) continue;
@@ -101,10 +106,10 @@ export const pickFemJobs = (
 		if (!best) return picked;
 		picked.push(best.job);
 		byOrg.get(best.job.orgId)?.splice(best.index, 1);
-		const orgKey = runningKey(best.job.pool, best.job.cfd, best.job.orgId);
-		const groupKey = runningKey(best.job.pool, best.job.cfd, best.job.groupId);
+		const orgKey = runningKey(best.job.pool, best.job.line, best.job.orgId);
+		const groupKey = runningKey(best.job.pool, best.job.line, best.job.groupId);
 		org.set(orgKey, (org.get(orgKey) ?? 0) + 1);
 		group.set(groupKey, (group.get(groupKey) ?? 0) + 1);
-		if (best.job.cfd) cfd.set(best.job.pool, (cfd.get(best.job.pool) ?? 0) + 1);
+		if (best.job.line === "cfd") cfd.set(best.job.pool, (cfd.get(best.job.pool) ?? 0) + 1);
 	}
 };

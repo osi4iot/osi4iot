@@ -85,7 +85,7 @@
             "y": 0,
             "w": 3,
             "h": 12,
-            "title": "Simulator: press Start simulation",
+            "title": "Simulator: choose the values and press Calculate",
             "format": {
               "E": {
                 "label": "Modulus E",
@@ -164,9 +164,15 @@
                 ],
                 "defaultValue": "no"
               },
+              "calculate": {
+                "type": "button",
+                "label": "Calculate",
+                "action": "calculate_beam"
+              },
               "save": {
                 "type": "button",
-                "label": "Save in 3D"
+                "label": "Save in 3D",
+                "action": "save_beam"
               }
             }
           },
@@ -266,7 +272,7 @@
             "w": 5,
             "h": 6,
             "title": "Results",
-            "text": "{{dtm2sim.beam.status}}\n\n| | |\n|---|---|\n| Largest deflection (`fem.Solve`) | **{{dtm2sim.beam.maxDeflection|3}} mm** |\n| Formula of the cantilever | {{dtm2sim.beam.formula}} |\n| Largest moment | {{dtm2sim.beam.maxMoment|2}} kN·m |\n| Largest stress | {{dtm2sim.beam.stress|1}} MPa |\n| Save in 3D | {{dtm2sim.beam.saved}} |\n\n- Choose *yes* in **Model with mistakes**: `fem.Validate` says which field is wrong.\n- Press **Save in 3D** (with the simulation running): one save a minute; if the model is the same, `unchanged`.\n- The load moves inside the bar **without making nodes** (`at`)."
+            "text": "{{dtm2sim.beam.status}}\n\n| | |\n|---|---|\n| Largest deflection (`fem.Solve`) | **{{dtm2sim.beam.maxDeflection|3}} mm** |\n| Formula of the cantilever | {{dtm2sim.beam.formula}} |\n| Largest moment | {{dtm2sim.beam.maxMoment|2}} kN·m |\n| Largest stress | {{dtm2sim.beam.stress|1}} MPa |\n| Save in 3D | {{dtm2sim.beam.saved}} |\n\n- Choose *yes* in **Model with mistakes**: `fem.Validate` says which field is wrong.\n- Press **Save in 3D** (only the Editors can): after 10 saves, one a minute; if the model is the same, `unchanged`.\n- The load moves inside the bar **without making nodes** (`at`)."
           }
         ]
       },
@@ -282,7 +288,7 @@
             "y": 0,
             "w": 3,
             "h": 12,
-            "title": "Simulator: press Start simulation",
+            "title": "Simulator: choose the values and press Calculate",
             "format": {
               "H": {
                 "label": "Height H",
@@ -340,10 +346,6 @@
                 "defaultValue": 100,
                 "step": 1
               },
-              "save": {
-                "type": "button",
-                "label": "Save in 3D"
-              },
               "bases": {
                 "type": "list",
                 "label": "Bases",
@@ -353,6 +355,16 @@
                   "fixed"
                 ],
                 "defaultValue": "fixed"
+              },
+              "calculate": {
+                "type": "button",
+                "label": "Calculate",
+                "action": "calculate_frame"
+              },
+              "save": {
+                "type": "button",
+                "label": "Save in 3D",
+                "action": "save_frame"
               }
             }
           },
@@ -432,7 +444,7 @@
             "y": 0,
             "w": 3,
             "h": 12,
-            "title": "Simulator: press Start simulation",
+            "title": "Simulator: choose the values and press Calculate",
             "format": {
               "E": {
                 "label": "Modulus E",
@@ -490,9 +502,15 @@
                 "defaultValue": 1,
                 "step": 1
               },
+              "calculate": {
+                "type": "button",
+                "label": "Calculate",
+                "action": "calculate_modes"
+              },
               "save": {
                 "type": "button",
-                "label": "Save in 3D"
+                "label": "Save in 3D",
+                "action": "save_modes"
               }
             }
           },
@@ -564,7 +582,7 @@
             "y": 0,
             "w": 3,
             "h": 12,
-            "title": "Simulator: press Start simulation",
+            "title": "Simulator: choose the values and press Calculate",
             "format": {
               "a": {
                 "label": "Side a",
@@ -598,10 +616,6 @@
                 "defaultValue": 10,
                 "step": 1
               },
-              "save": {
-                "type": "button",
-                "label": "Save in 3D"
-              },
               "edges": {
                 "type": "list",
                 "label": "Edges",
@@ -611,6 +625,16 @@
                   "fixed"
                 ],
                 "defaultValue": "simply supported"
+              },
+              "calculate": {
+                "type": "button",
+                "label": "Calculate",
+                "action": "calculate_plate"
+              },
+              "save": {
+                "type": "button",
+                "label": "Save in 3D",
+                "action": "save_plate"
               }
             }
           },
@@ -674,7 +698,7 @@
             "y": 0,
             "w": 3,
             "h": 12,
-            "title": "Simulator: press Start simulation",
+            "title": "Simulator: choose the values and press Calculate",
             "format": {
               "L": {
                 "label": "Length L",
@@ -724,9 +748,15 @@
                 "defaultValue": 50,
                 "step": 5
               },
+              "calculate": {
+                "type": "button",
+                "label": "Calculate",
+                "action": "calculate_solid"
+              },
               "save": {
                 "type": "button",
-                "label": "Save in 3D"
+                "label": "Save in 3D",
+                "action": "save_solid"
               }
             }
           },
@@ -838,7 +868,7 @@
             "y": 0,
             "w": 3,
             "h": 12,
-            "title": "Simulator: press Start simulation",
+            "title": "Simulator: choose the values and press Calculate",
             "format": {
               "e": {
                 "label": "Thickness e",
@@ -880,9 +910,15 @@
                 "defaultValue": 12,
                 "step": 1
               },
+              "calculate": {
+                "type": "button",
+                "label": "Calculate",
+                "action": "calculate_heat"
+              },
               "save": {
                 "type": "button",
-                "label": "Save in 3D"
+                "label": "Save in 3D",
+                "action": "save_heat"
               }
             }
           },
@@ -988,7 +1024,7 @@
             "y": 0,
             "w": 3,
             "h": 12,
-            "title": "Simulator: press Start simulation",
+            "title": "Simulator: choose the values and press Calculate",
             "format": {
               "f": {
                 "label": "Frequency of the ground",
@@ -1021,6 +1057,11 @@
                 "maxValue": 10,
                 "defaultValue": 4,
                 "step": 0.5
+              },
+              "calculate": {
+                "type": "button",
+                "label": "Calculate",
+                "action": "calculate_earthquake"
               }
             }
           },
@@ -1123,7 +1164,7 @@
             "y": 0,
             "w": 3,
             "h": 12,
-            "title": "Simulator: press Start simulation",
+            "title": "Simulator: choose the values and press Calculate",
             "format": {
               "H": {
                 "label": "Height of the columns",
@@ -1189,9 +1230,15 @@
                 "defaultValue": 30,
                 "step": 5
               },
+              "calculate": {
+                "type": "button",
+                "label": "Calculate",
+                "action": "calculate_slab"
+              },
               "save": {
                 "type": "button",
-                "label": "Save in 3D"
+                "label": "Save in 3D",
+                "action": "save_slab"
               }
             }
           },
@@ -1263,7 +1310,7 @@
             "y": 0,
             "w": 3,
             "h": 12,
-            "title": "Simulator: press Start simulation",
+            "title": "Simulator: choose the values and press Calculate",
             "format": {
               "E": {
                 "label": "Young's modulus E3",
@@ -1316,10 +1363,6 @@
                 ],
                 "defaultValue": "medium"
               },
-              "save": {
-                "type": "button",
-                "label": "Save in 3D"
-              },
               "opening": {
                 "label": "Opening of the lid",
                 "units": "m",
@@ -1327,6 +1370,16 @@
                 "maxValue": 2,
                 "defaultValue": 1,
                 "step": 0.1
+              },
+              "calculate": {
+                "type": "button",
+                "label": "Calculate",
+                "action": "calculate_tank"
+              },
+              "save": {
+                "type": "button",
+                "label": "Save in 3D",
+                "action": "save_tank"
               }
             }
           },

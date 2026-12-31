@@ -6,6 +6,7 @@ package nodes
 // and the clock that only the leader replica runs.
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -75,12 +76,8 @@ func (n *BaseNode) sendToOutput(msg common.Message, outputIndex int, log *logger
 			n.sendPersonal(wire, out)
 			continue
 		}
-		select {
-		case wire.Channel <- out:
-		case <-n.Ctx.Done():
+		if !n.put(wire, out, outputIndex, log) {
 			return
-		default:
-			n.dropped(wire, outputIndex, log)
 		}
 	}
 }
@@ -184,7 +181,7 @@ func modifyState[T any](ctx context.Context, s *signalState, kvKey string, fn fu
 		if err != nil {
 			return nil, false, err
 		}
-		return b, true, nil
+		return b, !bytes.Equal(b, raw), nil // (only read: nothing to write)
 	})
 	return err
 }

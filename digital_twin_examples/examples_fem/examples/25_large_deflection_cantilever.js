@@ -3,6 +3,7 @@ title: Large deflection of a cantilever
 category: Stability and large displacements
 shows: "geometry nonlinear frames, dead and follower loads (follower: true)"
 benchmark: "Bisshopp & Drucker / Mattiasson: the elastica of a cantilever under a tip load"
+live: {k: all}
 simulator:
   k: {label: Load P·L²/EI, units: "-", min: 0.5, max: 10, default: 2, step: 0.5}
   load: {label: Load, options: [dead (vertical), follower]}

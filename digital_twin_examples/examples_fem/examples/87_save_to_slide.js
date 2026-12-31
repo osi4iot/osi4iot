@@ -9,30 +9,29 @@ simulator:
   span: {label: Span, units: m, min: 4, max: 7, default: 5, step: 0.5}
   live: {label: Live load on the slabs, units: kN/m², min: 0, max: 10, default: 3, step: 0.5}
   wind: {label: Wind at each level, units: kN, min: 0, max: 100, default: 30, step: 5}
-  save: {label: Save in the slide, button: true}
+  save: {label: Save in the slide, button: true, effects: [changes], does: "Designs the building with the values given and saves it in the slide save_to_slide, for everyone."}
 about: |
   The other slides only **show** what the sliders give. This one can also **save** it.
 
   ### Try it
 
-  1. Press *Start simulation* and change the storeys and the span. The building changes, but it is not saved.
+  1. Change the storeys and the span and press **Calculate**. The building changes, but it is not saved.
   2. Reload the page (F5): the building of before is back.
-  3. Start the simulation again, choose a design and press **Save in the slide**. *Results (live)* says that it is saved.
+  3. Choose a design and press **Save in the slide** (only the Editors can). *Results* says that it is saved.
   4. Reload the page: now your design is there, with its results, also for the other users.
 
   ### The code
 
-  This is a whole Function node, between `Listen sim2dtm` and `Publish dtm2sim`:
+  This is a whole Function node, after the Action nodes of the two buttons and before `Publish dtm2sim`:
 
   ```js
   function process(msg) {
       const p = msg.payload;
-      if (p.$slide !== "my_slide") return null; // of another slide
       const { fem } = Go().All();
 
       const model = { /* nodes, elements, loads… with the values of p */ };
 
-      if (p.save === 1) { // the button was pressed
+      if (p.action.name === "save_my_slide") { // the button that saves
           const files = fem.ToViewer(model); // solves it: the 3D model and its results
           const r = fem.SaveToSlide(files, { slide: "my_slide" });
           // r = {saved: true, version} or {saved: false, reason, version}
@@ -43,7 +42,8 @@ about: |
   }
   ```
 
-  `save` is a parameter of the simulator of type *button*: 1 in the message of its press, 0 in the others.
+  Each button of the simulator launches an **Action** node, with the values of the sliders. The one that saves asks for the
+  role Editor, and `payload.action` has its name.
 
   ### Before using it in a slide of yours
 
@@ -57,7 +57,7 @@ about: |
 
   | To… | Use | It stays |
   |---|---|---|
-  | show each move of a slider | `fem.ViewerUpdate` in `femModelUpdate` | no |
+  | show a calculation to who asked for it | `fem.ViewerUpdate` in `femModelUpdate` | no |
   | keep a model for everyone, also a large one | `fem.SaveToSlide` | yes |
   | animate or combine results already saved, without solving | `femResultsModalValues` (slides 84 to 86) | no |
 
@@ -79,7 +79,7 @@ function example(p, fem) {
     };
     return {
         model: model,
-        view: {},
+        view: { diagrams: ["N", "My", "Mz"], fields: ["Axial_Force", "Bending_Moment_Y", "Bending_Moment_Z", "Shell_Mx'", "Shell_My'"] }, // (the results of a large model must fit in a message)
         report: (r) => ({
             rows: [
                 { q: "Vertical reaction", v: r.summary.reactions.fz / 1000, unit: "kN", target: -r.summary.applied.fz / 1000, ref: "Σ loads (weight + live)", tol: 1e-6 },
@@ -95,7 +95,7 @@ function example(p, fem) {
 function save(model, fem) {
     const begin = Date.now();
     try {
-        const files = fem.ToViewer(model); // {glb, results}
+        const files = fem.ToViewer(model); // {glb, results}: all the results
         const r = fem.SaveToSlide(files, { slide: SLIDE });
         if (r.saved) return "💾 **Saved in the slide** in " + (Date.now() - begin) + " ms (version `" + r.version + "`). Reload the page: it is still there.";
         if (r.reason === "unchanged") return "💾 **Already saved:** the slide has this same building (version `" + r.version + "`).";

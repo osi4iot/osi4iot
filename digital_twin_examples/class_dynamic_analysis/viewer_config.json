@@ -1119,6 +1119,11 @@
                 "maxValue": 3,
                 "defaultValue": 1,
                 "step": 1
+              },
+              "calculate": {
+                "type": "button",
+                "label": "Calculate",
+                "action": "calculate_duhamel"
               }
             }
           },
@@ -1225,6 +1230,11 @@
                 "maxValue": 20,
                 "defaultValue": 3,
                 "step": 1
+              },
+              "calculate": {
+                "type": "button",
+                "label": "Calculate",
+                "action": "calculate_modes"
               }
             }
           },
@@ -1329,6 +1339,11 @@
                 "maxValue": 10,
                 "defaultValue": 2,
                 "step": 0.1
+              },
+              "calculate": {
+                "type": "button",
+                "label": "Calculate",
+                "action": "calculate_rayleigh"
               }
             }
           },
@@ -1445,6 +1460,11 @@
                 "maxValue": 3,
                 "defaultValue": 1,
                 "step": 1
+              },
+              "calculate": {
+                "type": "button",
+                "label": "Calculate",
+                "action": "calculate_modal"
               }
             }
           },
@@ -1702,6 +1722,11 @@
                 "maxValue": 10,
                 "defaultValue": 1,
                 "step": 0.5
+              },
+              "calculate": {
+                "type": "button",
+                "label": "Set the bar",
+                "action": "set_bar"
               }
             }
           }

@@ -50,6 +50,7 @@ import {
     OeeNode,
     DegradationNode,
     ApprovalNode,
+    ActionNode,
     FemRunnerNode,
     WeatherNode,
     SensorFieldNode,
@@ -69,6 +70,7 @@ import { usePipelineLayout } from "./usePipelineLayout";
 import { freeLinkName } from "./editorTabs";
 import { toast } from "react-toastify";
 import { usePipelineEditing } from "./usePipelineEditing";
+import { freeActionName } from "./actionNode";
 import { uniqueToolName } from "./aiTool";
 
 // Removed the panelOpen prop from the styled component
@@ -311,6 +313,7 @@ export default function Flow({
             OEE: 0,
             Degradation: 0,
             Approval: 0,
+            Action: 0,
             FemRunner: 0,
             Weather: 0,
             SensorField: 0,
@@ -509,6 +512,8 @@ export default function Flow({
                       }
                     : nodeType === "LinkIn"
                       ? { ...settings, linkName: freeLinkName(allNodes) }
+                      : nodeType === "Action"
+                      ? { ...settings, actionName: freeActionName(allNodes) }
                       : settings;
             setNodeCounters((prevCounters) => ({
                 ...prevCounters,
@@ -577,6 +582,7 @@ export default function Flow({
             OEE: OeeNode,
             Degradation: DegradationNode,
             Approval: ApprovalNode,
+            Action: ActionNode,
             FemRunner: FemRunnerNode,
             Weather: WeatherNode,
             SensorField: SensorFieldNode,

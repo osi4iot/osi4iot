@@ -24,6 +24,7 @@ import {
     Calculator,
     Factory,
     TrendingDown,
+    Rocket,
     ServerCog,
     CloudSun,
     Grid3x3,
@@ -875,6 +876,7 @@ export const TotalizerNode = makeSignalNode(Calculator, "Totalizer", "#6f8a4e", 
 export const OeeNode = makeSignalNode(Factory, "OEE", "#6f8a4e", "#86a263");
 export const DegradationNode = makeSignalNode(TrendingDown, "Degradation", "#6f8a4e", "#86a263");
 export { ApprovalNode } from "./ApprovalNodeView";
+export const ActionNode = makeSignalNode(Rocket, "Action", "#8a6d3b", "#a3844f");
 export const FemRunnerNode = makeSignalNode(ServerCog, "FEM Runner", "#7a5a8c", "#9270a6");
 export const WeatherNode = makeSignalNode(CloudSun, "Weather", "#3f7ea6", "#5596bf");
 export const SensorFieldNode = makeSignalNode(Grid3x3, "Sensor field", "#3f7ea6", "#5596bf");

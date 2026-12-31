@@ -3,6 +3,7 @@ title: Temperature loads on frames
 category: Beams and frames
 shows: "dT (uniform change) and dTy (gradient across the depth) on frames, hy from the shape"
 benchmark: "N = −E·A·α·ΔT (restrained), tip deflection α·ΔTy·L²/(2h) (free)"
+live: {dT: load, dTy: load}
 simulator:
   dT: {label: Uniform change ΔT, units: °C, min: -40, max: 60, default: 30, step: 1}
   dTy: {label: "Gradient ΔTy = T(top) − T(bottom)", units: °C, min: -40, max: 40, default: 20, step: 1}

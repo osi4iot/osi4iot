@@ -15,6 +15,7 @@ import {
     Play,
     Plus,
     Power,
+    Rocket,
     Trash2,
     Undo2,
     Workflow,
@@ -138,6 +139,12 @@ const Bar = styled.div`
         font: inherit;
         padding: 0 6px;
     }
+    .runs {
+        margin-left: auto;
+    }
+    .runs + select {
+        margin-left: 0;
+    }
     select {
         margin-left: auto;
         height: 26px;
@@ -189,9 +196,11 @@ interface Props {
     // returns why the name is not valid, or null
     onRename: (tabUid: string, name: string) => string | null;
     onAction: (action: Exclude<TabAction, "rename">, tabUid: string) => void;
+    // shows what was launched in the pipeline
+    onActionRuns?: () => void;
 }
 
-const PipelineTabBar: FC<Props> = ({ pipeline, status, top, left, right, onShow, onAdd, onRename, onAction }) => {
+const PipelineTabBar: FC<Props> = ({ pipeline, status, top, left, right, onShow, onAdd, onRename, onAction, onActionRuns }) => {
     const { tabs, active } = pipeline;
     const [menu, setMenu] = useState<{ tabUid: string; x: number; y: number } | null>(null); // tabUid "": that of "+"
     const [renaming, setRenaming] = useState<string | null>(null);
@@ -334,6 +343,12 @@ const PipelineTabBar: FC<Props> = ({ pipeline, status, top, left, right, onShow,
             >
                 <Plus />
             </button>
+            {onActionRuns && (
+                <button type="button" className="runs" title="What was launched in this pipeline, by whom and how it ended" onClick={onActionRuns}>
+                    <Rocket />
+                    Actions
+                </button>
+            )}
             {hasBoth && (
                 <select aria-label="Tabs shown" value={filter} onChange={(e) => setFilter(e.target.value as "all" | PipelineTabClass)}>
                     <option value="all">All</option>

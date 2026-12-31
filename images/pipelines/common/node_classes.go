@@ -79,7 +79,8 @@ var ViewFunctions = map[string][]string{
 		"CfdPressureLoads", "WindPressure"},
 	// those that solve a model are not here, whatever their name: Solve, Check, ToViewer, ViewerUpdate, SectionStresses,
 	// ParametricModel and ReducedModel
-	"fem": {"Points", "ReducedCoefficients", "ViewerCoordinates", "SdofDuhamel", "SdofNewmark", "Amplification", "Validate", "Estimate"},
+	"fem": {"Points", "ReducedCoefficients", "ViewerCoordinates", "SdofDuhamel", "SdofNewmark", "Amplification", "Validate", "Estimate",
+		"Beam", "Frame", "Truss", "Rect", "Brick", "Box"},
 }
 
 // ViewFunctionAllowed says whether the scripts of a View tab may call a function of a package of the library.

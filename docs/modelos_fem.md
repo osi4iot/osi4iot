@@ -95,14 +95,20 @@ versión descargada lleva los de por defecto y se calcula tal cual con `femgo ru
 
 ### 4.2 Grupos
 
-Un grupo es un conjunto con nombre: `sets` (nodos) o `elementSets` (elementos), que `go.fem` ya tiene. Vienen de:
+Un grupo es una parte de la malla con nombre, como en GiD: sus nodos, sus elementos, y las líneas y caras que no son elementos del modelo.
+**Todo lo que se da a una parte de la estructura nombra a su grupo**, así que se encuentra y se cambia por él: propiedades y espesor,
+apoyos, muelles del terreno, masas, cargas, contactos. En `go.fem` es la clave `groups` (`FORMAT.md` §3.1); los conjuntos que ya tenía,
+`sets` (nodos) y `elementSets` (elementos), se ven en la pestaña como un grupo más. Vienen de:
 
 | Origen | Grupos |
 |---|---|
-| GiD | los grupos del proyecto |
+| GiD | todos los del proyecto, con su nombre, también los que no tienen datos |
 | Blender (`.glb`) | los objetos de la escena y sus partes |
 | Salome, CAD | los grupos de la geometría o de la malla (§7.3) |
-| JSON | `sets` y `elementSets` |
+| JSON | `groups`, `sets` y `elementSets` |
+
+En la pestaña, **Groups** enseña de cada grupo todo lo que tiene, con el material y la sección que usa y qué otros grupos los comparten, y
+deja cambiarlo, quitarlo o añadirle algo sin decir dónde.
 
 Un JSON puede asignar datos sin grupos, por coordenadas (`{"x": 0}`) o por números (`[0, 4, 7]`). Se admite y se ve, como *nodes with x = 0* o
 *3 nodes*, y se resalta igual. Al mallar de nuevo, los de coordenadas siguen valiendo; los de números no, y se avisa como de un grupo
@@ -118,9 +124,8 @@ comparan los grupos y se enseña antes de guardar:
 
 Si el archivo trae también datos (GiD), se pregunta si valen **los del archivo** o **los de la plataforma**.
 
-**Falta en `fem_go_lib`: grupos de caras.** Hoy una carga en las caras de un sólido usa `{"boundary": <nodos>}`: las caras libres con
-todos sus nodos en el conjunto. En una esquina puede tomar una cara de más, la que solo tiene nodos del borde del grupo. Se añade
-`faceSets` (elemento y número de cara), que es además como los dan GiD y Salome.
+**Caras.** Una carga en las caras de un sólido usa `{"boundary": <grupo>}`: si el grupo tiene caras, esas; si solo tiene nodos (lo que da GiD
+a las condiciones sobre nodos), las caras libres con todos sus nodos en él, que en una esquina puede ser una de más.
 
 ### 4.3 Parámetros
 
@@ -258,7 +263,7 @@ demás se borran los resultados, pero queda su fila. La pestaña dice cuánto oc
 | JSON de `go.fem` | todo | se lee | 1 |
 | GiD (`<project>.dat` + `<project>-tree.xml`, sueltos o en `.zip`) | malla, grupos y datos | lo lee `gidmodel`, en `femgo` | 1 |
 | Escena `.glb` (Blender o una diapositiva) | geometría y nombres | `fem.FromScene` la malla | 4 |
-| CAD `.step`, `.brep` | geometría | no | 4 |
+| CAD `.step`, `.brep`, `.xao` | geometría; grupos, el `.xao` | se malla con Gmsh (§7.3) | 4 |
 | Salome `.med` | malla y grupos | no | 5 |
 
 El archivo original se guarda con la versión: se puede descargar y volver a mallar con otros tamaños.
@@ -271,16 +276,14 @@ una malla que siga la superficie hace falta Gmsh.
 
 ### 7.3 Mallar un CAD
 
-**Gmsh 5**, como programa aparte: triángulos en superficies y tetraedros en sólidos (`TETRA4`, `TETRA10`), con un tamaño general, por grupo y
-refinamiento cerca de uno. Se instala en la imagen de `fem_runner`. Su licencia es GPL: se ejecuta como proceso, sin enlazarlo, igual que
-Blender y OpenFOAM, y se cita con ellos.
+**Gmsh**, como programa aparte en la imagen de `fem_runner`: triángulos en superficies y tetraedros en sólidos (`TETRA10`, `TETRA4`), con un
+tamaño general y otro por grupo, que crece con la distancia. Su licencia es GPL: se ejecuta como proceso, sin enlazarlo, igual que Blender y
+OpenFOAM.
 
-Por comprobar **antes** de programar esta entrega, con archivos reales de GiD, Salome y Blender:
-
-- **Los nombres en STEP.** Los de los sólidos suelen llegar; los de las caras (donde van apoyos y cargas) dependen de cada programa. Si no
-  llegan, las alternativas son el `.xao` de Salome, que lleva la geometría con sus grupos, o **poner nombre a las caras en la vista 3D**: solo
-  eso, no asignar datos sobre la geometría.
-- **`.med`**: si el Gmsh que se instale lo lee, la entrega 5 sale casi sola; si no, hace falta otra biblioteca.
+- **Los nombres en STEP**, comprobado con dos piezas reales: los sólidos a veces lo traen y las caras casi nunca (del 99 al 100 % no lo
+  tienen). Por eso **se da nombre a las caras en la vista 3D**. El `.xao` de Salome sí trae sus grupos, y se leen.
+- **Versión**: la 4.14 de Ubuntu (GPL, amd64 y arm64, con OpenCASCADE), unos 410 MB más de imagen. La 5.0 de pip lleva módulos AGPL y no
+  se usa. La de Ubuntu no lee `.med`: la entrega 5 necesita otra vía.
 
 ### 7.4 Quién hace el trabajo
 
@@ -291,12 +294,12 @@ admin_api es TypeScript y no sabe de FEM. El código va en `fem_go_lib` y se eje
 | Leer JSON y GiD, comprobar, estimar, dibujar | **pipelines** | siempre está desplegado y responde en segundos. Ya convierte los resultados FEM |
 | Lo mismo con modelos grandes, y mallar | **fem_runner**, tipo nuevo `prepare` | tarda y usa mucha memoria |
 
-El umbral entre ambos se decide midiendo; de partida, 200 000 elementos. En pipelines se hace de uno en uno por réplica, con la
+El umbral es la memoria de pipelines (6 kB por elemento, hasta la mitad de la que tiene); un CAD va siempre a `fem_runner`. En pipelines se hace de uno en uno por réplica, con la
 memoria limitada, para no quitársela a los flujos.
 
 **Problema de turnos.** En el pool compartido un grupo solo tiene **un** trabajo en curso (`fem_runner.md` §6.3): mallar esperaría a que
 acabase un cálculo de horas. Los `prepare` se cuentan aparte, como ya se hace con `cfd_wind`, y duran 15 min como mucho. Con una sola
-réplica ocupada tendrán que esperar igualmente; la pestaña dice detrás de qué trabajo están.
+réplica ocupada tendrán que esperar igualmente; la pestaña dice si espera o si ya se está haciendo.
 
 Sin `fem_runner` desplegado, la pestaña funciona para ver y editar modelos que no sean grandes, y *Calculate* explica qué falta.
 
@@ -417,7 +420,8 @@ de los gemelos actuales.
 | `POST /fem_model/:groupId/:digitalTwinId` | crea: nombre y origen; devuelve dónde subir el archivo | Editor |
 | `PATCH /fem_model/:groupId/:femModelId` | nombre, título y borrador | Editor |
 | `POST /fem_model_version/:groupId/:femModelId` | guarda el borrador como versión (`base`: 409 si ya no es la actual) | Editor |
-| `POST /fem_model_import/:groupId/:femModelId` | otro archivo u otros tamaños de malla | Editor |
+| `POST /fem_model_mesh/:groupId/:femModelId` | malla otra vez la geometría (`meshing`, `revision`), para el borrador | Editor |
+| `POST /fem_model_file/:groupId/:femModelId?revision=&name=&keep=` | otro archivo, con los datos de la plataforma o los del archivo | Editor |
 | `POST /fem_model_run/:groupId/:femModelId` | calcula: versión, parámetros, diapositiva | Editor |
 | `PATCH`, `DELETE /fem_model_run/:groupId/:jobId` | fija o borra una ejecución | Editor |
 | `DELETE /fem_model/:groupId/:femModelId` | borra; con ejecuciones fijadas, `?confirmDataLoss=true` | Editor |
@@ -450,7 +454,7 @@ Cada una se puede publicar y usar por sí sola.
 | **1. Ver** (programada) | Tablas, bucket, importación de JSON y GiD, pestaña con lista, vista 3D y **todos los datos en solo lectura**; duplicar, descargar, borrar | Los ejemplos de `fem_go_lib`, importados y descargados, dan los mismos resultados. Ninguna clave se queda sin mostrar. `utils/test_platform/run.sh`: una cuenta no ve los modelos de otra |
 | **2. Editar y calcular** | Borrador, formularios, versiones, *Check*, *Calculate*, historial, *Show in slide*, aviso de resultados anteriores | Un modelo calculado desde la pestaña da lo mismo que enviado por mensaje. Dos Editores a la vez no se pisan |
 | **3. Pipeline** | Parámetros (también tablas), FEM Runner con el modelo del gemelo, cálculos periódicos (§8.1), FEM Results, *Keep as FEM model* | La nave de `riverside_estate` pasa a este esquema y da las mismas cargas y tensiones |
-| **4. Mallar** | Escena `.glb`; CAD con Gmsh; importar de nuevo conservando los datos | Un depósito y una pieza maciza, mallados con dos tamaños, conservan sus datos y convergen al mismo valor |
+| **4. Mallar** (programada) | Escena `.glb`; CAD con Gmsh; importar de nuevo conservando los datos | Un depósito y una pieza maciza, mallados con dos tamaños, conservan sus datos y convergen al mismo valor |
 | **5. Más** | Salome `.med`, comparar ejecuciones, herramientas del asistente | Un caso de Salome con grupos, comparado con su solución |
 
 El orden de los programas es GiD, después Blender (escena `.glb`) y por último Salome.
@@ -493,6 +497,39 @@ El orden de los programas es GiD, después Blender (escena `.glb`) y por último
   `utils/test_platform/run.sh` y en los tests de la pestaña.
 - **Falta**: la memoria estimada se enseña, pero no se compara con la de las réplicas; el tiempo no se estima; comparar los resultados de dos
   ejecuciones es de la entrega 5.
+
+### 12.3 Grupos: cómo ha quedado
+
+- `fem_go_lib`: clave `groups`; un selector puede nombrar varios grupos (`["Walls", "Base"]`); `on` en los muelles (`k` por m o por m²) y en las
+  masas (`mPerLength`, `mPerArea`) reparte lo del grupo entre sus nodos; `thickness` en `properties`; `unilateral` por grado de libertad.
+- **GiD**: antes los muelles y las masas de una superficie llegaban repartidos en cientos de muelles de nodos sueltos, y el espesor en una
+  sección que compartían varios grupos: no se podían editar. Ahora cada condición del árbol es **un** dato con el nombre de su grupo
+  (`deposito_shells`: de 41 kB de datos a 0,5 kB). Los resultados de siete proyectos reales son los mismos (diferencia menor de 1e-10).
+- Hay que actualizar el problemtype para que lleguen también los grupos sin condiciones; con el anterior llegan los que las tienen.
+- Un grupo cuyos elementos toma en parte otro conserva sus propiedades en *<grupo> (its own)*.
+
+### 12.4 Entrega 4: cómo ha quedado
+
+- **Entradas nuevas**: `.glb`, que malla pipelines con `fem.FromScene`, y `.step`, `.brep` y `.xao`, que malla `fem_runner` con Gmsh. La
+  primera malla sale con un tamaño automático; el STEP dice sus unidades y en los otros se eligen.
+- **Pestaña *Mesh***: la receta (`femmodel.Meshing`) con formularios. De un CAD, elemento, tamaño general, elementos por círculo y tamaño de
+  cada grupo; al hacer clic en las caras del dibujo se les da nombre, a ellas o a su sólido, y ese nombre es un **grupo**, como los de GiD.
+  De una escena, qué es cada objeto, su espesor y su tamaño. Lo demás (zonas refinadas, materiales), como JSON.
+- ***Mesh again* e *Import again*** hacen el borrador. Los datos se conservan por el nombre de su grupo; los que mallador y archivo dieron
+  y nadie cambió pasan a los nuevos. Un grupo que ya no está sale en *Data*, con los datos que lo nombran, para darlos a otro. Los que
+  nombraban nodos por su número no se pueden conservar: quedan como un grupo que falta. Al traer un proyecto de GiD o un JSON se puede
+  elegir también *Those of the file*.
+- **Las caras se encuentran en un archivo corregido** por dónde están en la caja de la geometría y su área: su número cambia de uno a otro. Si
+  la pieza cambia mucho de proporciones, alguna puede no encontrarse, y se avisa como grupo que falta.
+- Mientras se malla no se editan los datos. Si falla, el borrador conserva la malla y los datos de antes.
+- **`prepare`**: tipo de trabajo de `fem_runner`, de 15 minutos como mucho, con sus turnos aparte. No se puede enviar por `POST /fem_job`,
+  no cuenta como cálculo del modelo y en *Tasks* sale como *preparation of a FEM model*. pipelines le pasa lo que no le cabe en memoria.
+- Un `TETRA10` mayor que la curva que tiene al lado se dobla y no se puede calcular: se le ponen los bordes rectos y un aviso dice cuántos hay
+  y cómo evitarlo (menos tamaño ahí, o más elementos por círculo). Los STEP se mallan en mm.
+- **Tablas**: `meshing`, `task` y `job_id` en `fem_model_version`. El archivo de un borrador va en `draft/<revision>/source/`. Las mallas que
+  no usa ninguna versión se borran al guardar o descartar.
+- Comprobado en `fem_go_lib` con dos tamaños, conservando los datos: un depósito (4010 y 16 576 elementos), 3,142e-6 y 3,182e-6 m; una placa con
+  agujero (unos 1570 y 4300 `TETRA10`), 1,1693e-6 y 1,1725e-6 m.
 
 La 1 resuelve lo principal, ver qué se calcula, y no toca nada de lo que ya funciona. La prueba de los nombres en STEP (§7.3) conviene
 hacerla durante la 1 o la 2: si sale mal, cambia la entrega 4.

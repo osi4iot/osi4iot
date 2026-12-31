@@ -1,6 +1,8 @@
 // Signal nodes (Switch, Deadband, Window, Join): default settings, number of outputs and the checks that
 // pipelines does when deploying (nodes/*Logic.go), so that the editor shows the problems before.
 
+import { ACTION_DEFAULT_SETTINGS, actionProblems } from "./actionNode";
+
 export const SIGNAL_NODE_TYPES = [
     "Switch",
     "Deadband",
@@ -17,6 +19,7 @@ export const SIGNAL_NODE_TYPES = [
     "OEE",
     "Degradation",
     "Approval",
+    "Action",
     "FemRunner",
     "Weather",
     "SensorField",
@@ -1725,6 +1728,7 @@ export const SIGNAL_DEFAULT_SETTINGS: Record<SignalNodeType, Record<string, unkn
         slide: "",
         set: "sensors",
     },
+    Action: ACTION_DEFAULT_SETTINGS,
     Approval: {
         channel: "viewer",
         title: "Approval request",
@@ -1863,6 +1867,8 @@ export const signalProblems = (type: SignalNodeType, settings: Record<string, an
             return degradationProblems(settings);
         case "Approval":
             return approvalProblems(settings);
+        case "Action":
+            return actionProblems(settings);
         case "FemRunner":
             return femRunnerProblems(settings);
         case "Weather":

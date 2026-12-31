@@ -1,6 +1,6 @@
 // ===== Riverside estate: a flood scenario =====
-// The simulator of the slide "site" sends here its values (sim2dtm): the peak discharge of the ravine, how long the
-// flood lasts, the rain over the estate and the hours to simulate. "Simulate the flood" sends the FEM Runner node of
+// The Action of the button "Simulate the flood" sends here the values of its simulator: the peak discharge of the ravine, how long the
+// flood lasts, the rain over the estate and the hours to simulate. This node sends the FEM Runner node of
 // type flood a triangular hydrograph where the ravine enters the terrain (output 2), with the warehouse as a probe;
 // the texts go to dtm2sim (output 1).
 //
@@ -33,8 +33,6 @@ function inlet(geo, kv) {
 
 function process(msg) {
     const p = msg.payload || {};
-    // the simulator of another slide, or its sliders (the node "Flood scenario" of the View tab says what they are)
-    if (p.$slide !== SLIDE || p.simulate !== 1) return null;
     const peak = Number(p.peak === undefined ? 400 : p.peak);
     const hours = Number(p.duration === undefined ? 6 : p.duration);
     const rain = Number(p.rain === undefined ? 30 : p.rain);

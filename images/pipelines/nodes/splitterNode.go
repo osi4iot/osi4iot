@@ -110,13 +110,9 @@ func (n *SplitterNode) processMessage(msg common.Message, log *logger.Logger) er
 		if idx > 0 {
 			out = msg.Clone() // each wire its own copy
 		}
-		select {
-		case wire.Channel <- out:
-		case <-n.Ctx.Done():
+		if !n.put(wire, out, outputIndex, log) {
 			log.Infof("Context cancelled while sending message from SplitterNode %s", n.NodeUid)
 			return nil
-		default:
-			n.dropped(wire, outputIndex, log)
 		}
 	}
 

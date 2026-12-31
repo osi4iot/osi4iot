@@ -3,6 +3,7 @@ title: Thick cylinder under pressure (Lamé)
 category: 2D continuum
 shows: "plane strain, a polar QU08 mesh, pressure on a named boundary set"
 benchmark: "Lamé: σθ(a) = p·(a² + b²)/(b² − a²), u(a) in plane strain"
+live: {p: load}
 simulator:
   a: {label: Inner radius a, units: m, min: 0.05, max: 0.8, default: 0.2, step: 0.01}
   b: {label: Outer radius b, units: m, min: 0.1, max: 1.5, default: 0.4, step: 0.01}

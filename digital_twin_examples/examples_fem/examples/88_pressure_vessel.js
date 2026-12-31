@@ -3,6 +3,7 @@ title: "A pressure vessel (solid of revolution)"
 category: 2D continuum
 shows: "planeType axisymmetric: a whole vessel from its section, pressure on a curved wall, principal stresses, the solid drawn whole or cut (revolve)"
 benchmark: "Lamé: thick cylinder, σθ(a) = p·(a² + b²)/(b² − a²); thick sphere, σ(a) = p·(b³ + 2a³)/(2(b³ − a³))"
+live: {p: load}
 simulator:
   p: {label: Pressure, units: MPa, min: 1, max: 40, default: 15, step: 1}
   t: {label: Wall thickness, units: mm, min: 20, max: 100, default: 50, step: 5}

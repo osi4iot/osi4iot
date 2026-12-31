@@ -6,10 +6,14 @@ import json
 import os
 import random
 import string
+import sys
 import zipfile
 from datetime import datetime, timezone
 
 import yaml
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+from pipeline_tabs import action_settings, pipeline_file, tab, with_actions  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 os.chdir(HERE)
@@ -112,8 +116,6 @@ function bowl(cx, cy, piMin, k, m) {
 
 function process(msg) {
     const p = msg.payload;
-    // the cantilever of frame 12 (t, h, L, E, q) has its own node
-    if (p.h !== undefined && p.E !== undefined) return null;
     const EA = Math.max(1, num(p.EA, 2000));
     const L = Math.max(0.01, num(p.L, 1));
     const P = Math.max(0, num(p.P, 10));
@@ -200,12 +202,21 @@ _own = random.Random("mensula")  # the seed of its node id (kept: the same node 
 cantilever = {"name": "Cantilever in plane stress (TR03)", "nodeUid": "".join(_own.choice(string.ascii_letters + string.digits) for _ in range(20)),
               "type": "Function", "x": 300, "y": 220, "numOutputs": 1, "debug": "off",
               "settings": {"onMessageScript": Literal(CANTILEVER_JS)}, "wires": [[{"nodeEndUid": pub["nodeUid"]}]]}
-listen["wires"][0].append({"nodeEndUid": cantilever["nodeUid"]})
-nodes.insert(3, cantilever)
+# View: the bars, a formula that follows the sliders of each person. Operate: the cantilever, calculated with a button
+cantilever["y"] = 160
+to_page = node("Publish dtm2sim (cantilever)", "Publish", 640, 160, {"publishTo": "Topic reference", "topic": "dtm2sim"}, outputs=0)
+cantilever["wires"] = [[{"nodeEndUid": to_page["nodeUid"]}]]
+calculate = node("Calculate the cantilever", "Action", 40, 160, action_settings(
+    "calculate_cantilever", "Calculates the cantilever in plane stress of frame 12 with the values given and shows it.", FORMAT_3),
+    [[cantilever["nodeUid"]]])
+FORMAT_3 = with_actions(FORMAT_3, "calculate_cantilever")
 pipeline_text = (
-    "# Principle of minimum total potential energy (OSI4IOT) — 2026-11-24\n"
-    "# Listen sim2dtm (the Simulator of each frame) -> Bar solution | Cantilever in plane stress -> Publish dtm2sim (back to that frame).\n"
-    + yaml.dump({"nodes": nodes}, allow_unicode=True, sort_keys=False, width=110)
+    "# Principle of minimum total potential energy (OSI4IOT) — 2026-12-31\n"
+    "# View: Listen sim2dtm (the Simulator of each frame) -> Bar solution -> Publish dtm2sim (back to that frame).\n"
+    "# Operate: Calculate (the button of frame 12) -> Cantilever in plane stress -> Publish dtm2sim.\n"
+    + yaml.dump(pipeline_file([tab(uid(), "Bars", "View", nodes),
+                               tab(uid(), "Cantilever", "Operate", [calculate, cantilever, to_page])]),
+                allow_unicode=True, sort_keys=False, width=110)
 )
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -582,7 +593,7 @@ text(X + 60, Y + 24, "A fixed cantilever in plane stress · 3-node triangles", 4
 text(X + 62, Y + 82, "δ = {{dtm2sim.cantilever.deflection|3}} mm  (beam: {{dtm2sim.cantilever.beamT|3}} mm, {{dtm2sim.cantilever.error|1}} %)   ·   "
      "Π* = {{dtm2sim.cantilever.Pi|2}} J   ·   |u*| = {{dtm2sim.cantilever.U|2}} mm   ·   σvm max = {{dtm2sim.cantilever.vonMises|1}} MPa",
      24, f, BLUE, width=1480)
-text(X + 62, Y + 118, "{{dtm2sim.cantilever.elements}} triangles · {{dtm2sim.cantilever.dof}} DOF · Start simulation and move the parameters",
+text(X + 62, Y + 118, "{{dtm2sim.cantilever.elements}} triangles · {{dtm2sim.cantilever.dof}} DOF · Choose the values and press Calculate",
      22, f, MUTED, width=1100)
 panel_el("m-3d", X + 60, Y + 160, 900, 400, f)
 panel_el("m-energy", X + 60, Y + 580, 900, 290, f)
@@ -715,7 +726,7 @@ for pid, kr_value, x in (("ex2-contours-kr", 2, 37), ("ex2-contours-0", 0, 42)):
                     **({} if kr_value else {"contours": True, "contourLevels": 12})}}, F9))
 
 panels += [
-    {"id": "m-simulator", "type": "simulator", "title": "Cantilever: t, h, L, E, q", "x": 37, "y": 8, "w": 11, "h": 14,
+    {"id": "m-simulator", "type": "simulator", "title": "Cantilever: press Calculate", "x": 37, "y": 8, "w": 11, "h": 14,
      "format": FORMAT_3, "frame": F12},
     {"id": "m-3d", "type": "model", "title": "Cantilever · plane stress (TR03)", "x": 1, "y": 34, "w": 22, "h": 14, "frame": F12},
     data_chart("m-energy", "Π along the solution: u = s·u*/|u*|", 24, 34, 12, 14, {
@@ -745,8 +756,8 @@ with zipfile.ZipFile(pkg, "w", zipfile.ZIP_DEFLATED) as z:
     z.writestr("viewer_config.json", json.dumps(config, ensure_ascii=False, indent=2))
 
 # The initial 3D model of frame 12, as fem.SaveToSlide saves it (fem_<version>.glb and .json): made by fem_viewer
-# (go run, with the platform's go.fem) with the default values of its simulator. Its live updates (fem.ViewerUpdate)
-# replace it while the simulation runs.
+# (go run, with the platform's go.fem) with the default values of its simulator. What its button calculates (fem.ViewerUpdate)
+# replaces it for who pressed it.
 def cantilever_model():
     import hashlib
     import subprocess

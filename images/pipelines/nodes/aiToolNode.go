@@ -62,6 +62,11 @@ type AiToolParameter struct {
 	Description string
 	Required    bool
 	Enum        []string // string: the allowed values (none: any)
+	// numbers, of the parameters of an Action node (actionLogic.go)
+	Unit    string
+	Min     *float64
+	Max     *float64
+	Default any // of any type: the value when it does not come
 }
 
 type AiToolNode struct {
@@ -124,28 +129,43 @@ func parseAiToolSettings(settings map[string]any) (string, string, []AiToolParam
 		description = description[:aiToolMaxDescription]
 	}
 
-	var parameters []AiToolParameter
 	rawList, _ := settings["parameters"].([]any)
+	parameters, err := parseParameters(rawList, aiToolUserNameField, aiToolToolNameField)
+	if err != nil {
+		return "", "", nil, 0, fmt.Errorf("tool %s: %w", toolName, err)
+	}
+
+	timeout := aiToolDefaultTimeout
+	if seconds, ok := toFloat(settings["timeoutSeconds"]); ok && seconds > 0 {
+		timeout = time.Duration(math.Min(seconds, aiToolMaxTimeout.Seconds()) * float64(time.Second))
+	}
+	return toolName, description, parameters, timeout, nil
+}
+
+// parseParameters reads the parameters of an AI Tool or an Action node: [{name, type, items, description, required, enum,
+// unit, min, max, default}].
+func parseParameters(rawList []any, reserved ...string) ([]AiToolParameter, error) {
+	var parameters []AiToolParameter
 	if len(rawList) > aiToolMaxParameters {
-		return "", "", nil, 0, fmt.Errorf("tool %s: at most %d parameters", toolName, aiToolMaxParameters)
+		return nil, fmt.Errorf("at most %d parameters", aiToolMaxParameters)
 	}
 	seen := map[string]bool{}
 	for i, raw := range rawList {
 		item, ok := raw.(map[string]any)
 		if !ok {
-			return "", "", nil, 0, fmt.Errorf("tool %s: parameter %d is not an object", toolName, i+1)
+			return nil, fmt.Errorf("parameter %d is not an object", i+1)
 		}
 		param := AiToolParameter{}
 		param.Name, _ = item["name"].(string)
 		param.Name = strings.TrimSpace(param.Name)
 		if !aiToolNamePattern.MatchString(param.Name) || len(param.Name) > aiToolMaxNameLength {
-			return "", "", nil, 0, fmt.Errorf("tool %s: invalid parameter name %q", toolName, param.Name)
+			return nil, fmt.Errorf("invalid parameter name %q", param.Name)
 		}
-		if param.Name == aiToolUserNameField || param.Name == aiToolToolNameField {
-			return "", "", nil, 0, fmt.Errorf("tool %s: the parameter name %q is reserved", toolName, param.Name)
+		if slices.Contains(reserved, param.Name) {
+			return nil, fmt.Errorf("the parameter name %q is reserved", param.Name)
 		}
 		if seen[param.Name] {
-			return "", "", nil, 0, fmt.Errorf("tool %s: the parameter %q is repeated", toolName, param.Name)
+			return nil, fmt.Errorf("the parameter %q is repeated", param.Name)
 		}
 		seen[param.Name] = true
 		param.Type, _ = item["type"].(string)
@@ -153,7 +173,7 @@ func parseAiToolSettings(settings map[string]any) (string, string, []AiToolParam
 			param.Type = "string"
 		}
 		if !aiToolParameterTypes[param.Type] {
-			return "", "", nil, 0, fmt.Errorf("tool %s: parameter %s has an unknown type %q", toolName, param.Name, param.Type)
+			return nil, fmt.Errorf("parameter %s has an unknown type %q", param.Name, param.Type)
 		}
 		if param.Type == "array" {
 			param.Items, _ = item["items"].(string)
@@ -161,7 +181,7 @@ func parseAiToolSettings(settings map[string]any) (string, string, []AiToolParam
 				param.Items = "string"
 			}
 			if param.Items == "array" || !aiToolParameterTypes[param.Items] {
-				return "", "", nil, 0, fmt.Errorf("tool %s: parameter %s has an unknown element type %q", toolName, param.Name, param.Items)
+				return nil, fmt.Errorf("parameter %s has an unknown element type %q", param.Name, param.Items)
 			}
 		}
 		param.Description, _ = item["description"].(string)
@@ -170,14 +190,53 @@ func parseAiToolSettings(settings map[string]any) (string, string, []AiToolParam
 		if param.Type == "string" {
 			param.Enum = parseAiToolEnum(item["enum"])
 		}
+		if err := param.readLimits(item); err != nil {
+			return nil, fmt.Errorf("parameter %s: %w", param.Name, err)
+		}
 		parameters = append(parameters, param)
 	}
+	return parameters, nil
+}
 
-	timeout := aiToolDefaultTimeout
-	if seconds, ok := toFloat(settings["timeoutSeconds"]); ok && seconds > 0 {
-		timeout = time.Duration(math.Min(seconds, aiToolMaxTimeout.Seconds()) * float64(time.Second))
+// readLimits reads the unit, the limits and the default of a parameter.
+func (p *AiToolParameter) readLimits(item map[string]any) error {
+	unit, _ := item["unit"].(string)
+	p.Unit = strings.TrimSpace(unit)
+	limit := func(name string) *float64 {
+		if f, ok := toNumber(item[name]); ok {
+			return &f
+		}
+		return nil
 	}
-	return toolName, description, parameters, timeout, nil
+	if p.Type == "number" || p.Type == "integer" || p.Items == "number" || p.Items == "integer" {
+		p.Min, p.Max = limit("min"), limit("max")
+	}
+	if p.Min != nil && p.Max != nil && *p.Min > *p.Max {
+		return fmt.Errorf("its minimum, %v, is more than its maximum, %v", *p.Min, *p.Max)
+	}
+	raw, ok := item["default"]
+	if !ok || raw == nil || raw == "" {
+		return nil
+	}
+	value, err := convertAiToolValue(raw, p.Type, p.Items)
+	if err == nil {
+		err = p.check(value)
+	}
+	if err != nil {
+		return fmt.Errorf("its default: %w", err)
+	}
+	p.Default = value
+	return nil
+}
+
+// check says what is wrong with a value of its type.
+func (p AiToolParameter) check(value any) error {
+	if len(p.Enum) > 0 {
+		if s, _ := value.(string); !containsString(p.Enum, s) {
+			return fmt.Errorf("must be one of: %s", strings.Join(p.Enum, ", "))
+		}
+	}
+	return checkLimits(p, value)
 }
 
 // parseAiToolEnum takes the allowed values as a list or as a comma separated text
@@ -275,8 +334,13 @@ func (n *AiToolNode) ValidateArguments(raw string) (map[string]any, error) {
 			return nil, fmt.Errorf("the arguments must be a JSON object: %v", err)
 		}
 	}
-	declared := make(map[string]AiToolParameter, len(n.Parameters))
-	for _, p := range n.Parameters {
+	return checkArguments(n.Parameters, args)
+}
+
+// checkArguments converts the values to the types of the parameters, or says what is wrong with them.
+func checkArguments(parameters []AiToolParameter, args map[string]any) (map[string]any, error) {
+	declared := make(map[string]AiToolParameter, len(parameters))
+	for _, p := range parameters {
 		declared[p.Name] = p
 	}
 	var problems []string
@@ -295,15 +359,13 @@ func (n *AiToolNode) ValidateArguments(raw string) (map[string]any, error) {
 			problems = append(problems, fmt.Sprintf("%s: %v", name, err))
 			continue
 		}
-		if len(param.Enum) > 0 {
-			if s, _ := converted.(string); !containsString(param.Enum, s) {
-				problems = append(problems, fmt.Sprintf("%s must be one of: %s", name, strings.Join(param.Enum, ", ")))
-				continue
-			}
+		if err := param.check(converted); err != nil {
+			problems = append(problems, fmt.Sprintf("%s: %v", name, err))
+			continue
 		}
 		out[name] = converted
 	}
-	for _, p := range n.Parameters {
+	for _, p := range parameters {
 		if _, ok := out[p.Name]; p.Required && !ok {
 			problems = append(problems, fmt.Sprintf("the parameter %q is required", p.Name))
 		}
@@ -345,7 +407,11 @@ func convertAiToolValue(value any, typ, items string) (any, error) {
 			}
 			f = parsed
 		default:
-			return nil, fmt.Errorf("expected a number")
+			number, ok := toNumber(value) // (as a script gives it)
+			if !ok {
+				return nil, fmt.Errorf("expected a number")
+			}
+			f = number
 		}
 		if typ == "integer" {
 			if f != math.Trunc(f) {

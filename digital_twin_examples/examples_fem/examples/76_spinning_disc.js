@@ -3,6 +3,7 @@ title: "Centrifugal stresses in a spinning disc (body of revolution)"
 category: 2D continuum
 shows: "planeType axisymmetric, the centrifugal load spin, hoop stresses, the section drawn turned around its axis (revolve)"
 benchmark: "σθ(a) = ρω²/4·((3 + ν)·b² + (1 − ν)·a²) at the edge of the hole (Timoshenko)"
+live: {rpm: speed}
 simulator:
   rpm: {label: Speed, units: rpm, min: 500, max: 8000, default: 3000, step: 100}
   a: {label: Radius of the hole a, units: m, min: 0.02, max: 0.2, default: 0.1, step: 0.01}

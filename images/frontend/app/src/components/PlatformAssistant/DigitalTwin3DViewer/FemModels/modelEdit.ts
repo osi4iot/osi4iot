@@ -1,6 +1,8 @@
 // The changes that an Editor makes in the data of a FEM model: values at a path ("loads[2].fx"), with their units, data added
 // or taken away, and what is different between two versions. The data are never changed in place.
+import type { FemModelSummary } from "./femModelsApi";
 import { Json, isScalar, unitOf } from "./modelData";
+import { ModelGroup, TARGETS, groupsOf } from "./modelGroups";
 
 export type Data = Record<string, unknown>;
 type Step = string | number;
@@ -83,7 +85,11 @@ const UNITS: Record<string, Record<string, number>> = {
     "m³": { "m³": 1, "cm³": 1e-6, "mm³": 1e-9, l: 1e-3 },
     "m⁴": { "m⁴": 1, "cm⁴": 1e-8, "mm⁴": 1e-12 },
     "kg/m³": { "kg/m³": 1, "t/m³": 1e3, "g/cm³": 1e3 },
-    "N/m³": { "N/m³": 1, "kN/m³": 1e3 },
+    "N/m³": { "N/m³": 1, "kN/m³": 1e3, "MN/m³": 1e6 },
+    "N/m²": { "N/m²": 1, "kN/m²": 1e3, "MN/m²": 1e6 },
+    "N·m/rad": { "N·m/rad": 1, "kN·m/rad": 1e3, "MN·m/rad": 1e6 },
+    "kg/m": { "kg/m": 1, "t/m": 1e3 },
+    "kg/m²": { "kg/m²": 1, "t/m²": 1e3 },
     "N/m": { "N/m": 1, "kN/m": 1e3, "MN/m": 1e6, "N/mm": 1e3 },
     rad: { rad: 1, "°": Math.PI / 180, deg: Math.PI / 180 },
     kg: { kg: 1, t: 1e3 },
@@ -134,9 +140,39 @@ export const readValue = (text: string, before: Json, unit: string): { value: Js
 // ------------------------------------------------------------------ what a datum may be
 
 export interface Names {
-    sets: string[]; // of nodes
-    groups: string[]; // of elements
+    sets: string[]; // with nodes
+    groups: string[]; // with elements
+    // those that are surfaces or solids, and not bars, and those with lines or surfaces
+    surfaces?: string[];
+    spread?: string[];
 }
+
+export const namesOf = (s: FemModelSummary): Names => {
+    const all = groupsOf(s);
+    const named = (keep: (g: ModelGroup) => unknown) => all.filter(keep).map((g) => g.name);
+    return {
+        sets: named((g) => g.nodes || g.lines || g.faces),
+        groups: named((g) => g.elements),
+        surfaces: named((g) => (g.measure?.area || g.measure?.volume) && !g.measure.length),
+        spread: named((g) => g.lines || g.faces || g.measure?.length || g.measure?.area || g.nodes),
+    };
+};
+
+// The unit of the value at a path. Some depend on what they act on: a load on bars is per metre, and on shells per m²
+export const unitIn = (data: unknown, path: string, names?: Names): string => {
+    const unit = unitOf(path);
+    const [, item, rest] = /^((?:springs|loads)\[\d+\])\.(.+)$/.exec(path) ?? [];
+    const on = item ? valueAt(data, item) : undefined;
+    if (!on || typeof on !== "object" || Array.isArray(on)) return unit;
+    if (item.startsWith("springs") && rest.startsWith("k.")) {
+        if (rest === "k.n" || rest === "k.t") return "N/m³";
+        const turns = /^k\.r/.test(rest);
+        if ("on" in on) return on.per === "area" ? (turns ? "" : "N/m³") : on.per === "length" ? (turns ? "" : "N/m²") : "";
+        return "nodes" in on ? unit : "";
+    }
+    if (/^q[xyz]$/.test(rest) && ("boundary" in on || (typeof on.elements === "string" && names?.surfaces?.includes(on.elements)))) return "Pa";
+    return unit;
+};
 
 export interface Choices {
     options: string[];
@@ -169,6 +205,10 @@ export const choicesOf = (data: Data, path: string, names: Names): Choices | nul
     if (last === "section") return one(keysOf(data.sections));
     if (last === "elements") return one(["all", ...names.groups]);
     if (last === "nodes" || last === "boundary") return one(["all", ...names.sets]);
+    if (last === "on") return one(names.spread ?? []);
+    if (last === "per") return one(["length", "area"]);
+    if (last === "only") return one(["tension", "compression"]);
+    if (last === "unilateral" || (root === "springs" && steps[steps.length - 2] === "unilateral")) return one(["+", "-"]);
     if (last === "case") return one(casesOf(data), true);
     if (last === "function") return one(keysOf(data.functions));
     if (last === "fix") return one(FIXES);
@@ -191,11 +231,27 @@ export const choicesOf = (data: Data, path: string, names: Names): Choices | nul
     return null;
 };
 
+// What a support holds, as degrees of freedom to mark; null when it is written another way (a roller, displacements given)
+export const dofsOf = (dim: number): string[] => (dim === 2 ? ["ux", "uy", "rz"] : ["ux", "uy", "uz", "rx", "ry", "rz"]);
+export const heldBy = (fix: Json, dim: number): string[] | null => {
+    const all = dofsOf(dim);
+    if (fix === "fixed") return all;
+    if (fix === "pinned") return all.filter((d) => d[0] === "u");
+    return Array.isArray(fix) && fix.every((d) => typeof d === "string" && all.includes(d)) ? (fix as string[]) : null;
+};
+export const holding = (dofs: string[], dim: number): Json => {
+    const held = dofsOf(dim).filter((d) => dofs.includes(d));
+    if (held.length === dofsOf(dim).length) return "fixed";
+    return held.join() === (heldBy("pinned", dim) as string[]).join() ? "pinned" : held;
+};
+
 // The data that an object may take besides those it has, with their first value
 const OPTIONAL: { of: RegExp; keys: Record<string, Json> }[] = [
     { of: /^materials\.[^[]+$/, keys: { E: 2.1e11, nu: 0.3, G: 8e10, rho: 7850, alpha: 1.2e-5, fy: 2.75e8, k: 50, c: 460, sigma: 1e7 } },
     { of: /^sections\.[^[]+$/, keys: { t: 0.01, A: 0.01, Iy: 1e-5, Iz: 1e-5, J: 1e-5, hy: 0.1, hz: 0.1, Avy: 0.005, Avz: 0.005, Zy: 1e-4, Zz: 1e-4 } },
     { of: /^supports\[\d+\]\.fix$/, keys: { ux: 0, uy: 0, uz: 0, rx: 0, ry: 0, rz: 0 } },
+    { of: /^springs\[\d+\]$/, keys: { angle: 0, unilateral: { uz: "+" } } },
+    { of: /^supports\[\d+\]$/, keys: { angle: 0, unilateral: "+" } },
     { of: /^springs\[\d+\]\.k$/, keys: { ux: 1e6, uy: 1e6, uz: 1e6, rx: 1e6, ry: 1e6, rz: 1e6 } },
     { of: /^loads\[\d+\]$/, keys: { fx: 0, fy: 0, fz: 0, mx: 0, my: 0, mz: 0, qx: 0, qy: 0, qz: 0, p: 0, case: "Case 1", follower: true, fixed: true } },
     { of: /^loadCases\.[^[]+$/, keys: { label: "Name", type: "variable", group: "wind", gamma: 1.5, gammaInf: 1, psi0: 0.7, psi1: 0.5, psi2: 0.3 } },
@@ -206,7 +262,7 @@ const OPTIONAL: { of: RegExp; keys: Record<string, Json> }[] = [
             shearDeformation: true, mass: "consistent", frameDivisions: 4, dt: 0.01, steps: 100, combination: "",
         },
     },
-    { of: /^properties\[\d+\]$/, keys: { section: "", orientation: [0, 0, 1], offset: [0, 0, 0], prestress: 0, divisions: 4 } },
+    { of: /^properties\[\d+\]$/, keys: { section: "", thickness: 0.01, orientation: [0, 0, 1], offset: [0, 0, 0], prestress: 0, divisions: 4 } },
     { of: /^output$/, keys: { every: 10, fields: "last", absoluteAcceleration: true } },
 ];
 
@@ -309,8 +365,11 @@ export const addKinds = (data: Data, names: Names, dim: number): AddKind[] => {
                 { key: "elements", label: "Elements", options: elements },
                 { key: "material", label: "Material", options: keysOf(data.materials) },
                 { key: "section", label: "Section", options: ["", ...keysOf(data.sections)] },
+                { key: "thickness", label: "Thickness, if it has no section", number: true, unit: "m", first: "" },
             ],
             make: (d, v) => {
+                const thickness = v.thickness ? number(v.thickness, "m") : 0;
+                if (typeof thickness === "string") return thickness;
                 // a model with one material and one section need not say which: the others do not lose theirs
                 const [materials, sections] = [keysOf(d.materials), keysOf(d.sections)];
                 const whole =
@@ -318,7 +377,7 @@ export const addKinds = (data: Data, names: Names, dim: number): AddKind[] => {
                         ? d
                         : addTo(d, "properties", { elements: "all", material: materials[0], ...(sections.length === 1 ? { section: sections[0] } : {}) });
                 if (!v.material) return "The model has no material to assign";
-                return addTo(whole, "properties", { elements: v.elements, material: v.material, ...(v.section ? { section: v.section } : {}) });
+                return addTo(whole, "properties", { elements: v.elements, material: v.material, ...(v.section ? { section: v.section } : {}), ...(thickness ? { thickness } : {}) });
             },
         },
         {
@@ -341,6 +400,34 @@ export const addKinds = (data: Data, names: Names, dim: number): AddKind[] => {
             make: (d, v) => {
                 const k = number(v.k, "N/m");
                 return typeof k === "string" ? k : addTo(d, "springs", { nodes: v.nodes, k: { [`u${v.axis}`]: k } });
+            },
+        },
+        {
+            title: "Elastic ground",
+            section: "Supports",
+            fields: [
+                { key: "on", label: "Under", options: names.spread ?? [] },
+                { key: "per", label: "Stiffness by", options: ["area", "length"] },
+                { key: "axis", label: "Direction", options: axes, first: axes[dim - 1] },
+                { key: "k", label: "Stiffness (N/m³ by area, N/m² by length)", number: true, unit: "N/m³", first: "5e7" },
+            ],
+            make: (d, v) => {
+                const k = number(v.k, v.per === "area" ? "N/m³" : "N/m²");
+                return typeof k === "string" ? k : addTo(d, "springs", { on: v.on, per: v.per, k: { [`u${v.axis}`]: k } });
+            },
+        },
+        {
+            title: "Added mass",
+            section: "Loads",
+            fields: [
+                { key: "on", label: "On", options: names.spread ?? [] },
+                { key: "per", label: "Mass by", options: ["area", "length"] },
+                { key: "m", label: "Mass (kg/m² by area, kg/m by length)", number: true, unit: "kg/m²", first: "100" },
+            ],
+            make: (d, v) => {
+                const [key, unit] = v.per === "area" ? ["mPerArea", "kg/m²"] : ["mPerLength", "kg/m"];
+                const m = number(v.m, unit);
+                return typeof m === "string" ? m : addTo(d, "masses", { on: v.on, [key]: m });
             },
         },
         {
@@ -421,8 +508,17 @@ export const addKinds = (data: Data, names: Names, dim: number): AddKind[] => {
         },
     ];
     const structural = data.problem === "structural" || data.problem === "thermomechanical";
-    return structural ? kinds : kinds.filter((k) => ["Materials", "Sections", "Assignment to the elements"].includes(k.section));
+    const all = structural ? kinds : kinds.filter((k) => ["Materials", "Sections", "Assignment to the elements"].includes(k.section));
+    return all.filter((k) => k.fields.every((f) => f.key !== "on" || f.options!.length > 0));
 };
+
+// Those that act on a group, which is not asked
+export const addKindsOf = (data: Data, names: Names, dim: number, group: string): AddKind[] =>
+    addKinds(data, names, dim).flatMap((kind) => {
+        const target = kind.fields.find((f) => (TARGETS as readonly string[]).includes(f.key));
+        if (!target?.options?.includes(group)) return [];
+        return [{ ...kind, fields: kind.fields.filter((f) => f !== target), make: (d, v) => kind.make(d, { ...v, [target.key]: group }) }];
+    });
 
 // ------------------------------------------------------------------ differences
 
@@ -471,4 +567,4 @@ export const differencesOf = (before: Json | Data, after: Json | Data, path = ""
 };
 
 // the unit of a difference, that of its value
-export const unitOfDifference = (d: Difference): string => ([d.before, d.after].some((v) => typeof v === "number") ? unitOf(d.path) : "");
+export const unitOfDifference = (d: Difference, after?: unknown): string => ([d.before, d.after].some((v) => typeof v === "number") ? unitIn(after, d.path) : "");

@@ -955,13 +955,9 @@ func (n *TriggerNode) sendToSpecificOutput(msg common.Message, outputIndex int, 
 			n.sendPersonal(wire, out)
 			continue
 		}
-		select {
-		case wire.Channel <- out:
-		case <-n.Ctx.Done():
+		if !n.put(wire, out, outputIndex, log) {
 			log.Infof("Context cancelled while sending message from node %s", n.NodeUid)
 			return
-		default:
-			n.dropped(wire, outputIndex, log)
 		}
 	}
 }

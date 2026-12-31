@@ -25,11 +25,11 @@ The formulas are drawn by `../render_formulas.ts`, as the platform's *Insert for
 > open its digital twin from there.
 
 1. In the digital twin: **Viewer data › Load files…** and choose `viewer_data.zip`. The Canvas, the panels, the four
-   initial 3D models, the simulator format and the pipeline (Listen → Plates | Wall → Publish) are loaded.
+   initial 3D models, the simulator format and the pipeline (an Action per simulator → Plates | Wall → Publish) are loaded.
 2. Deploy the pipeline if the platform asks for it.
 3. Go through the frames with ◀ ▶ (or PageUp / PageDown).
-4. In frames 9, 10, 11 and 13 press **Start simulation** in their simulator and move the parameters: the 3D, the
-   charts and the result texts are updated with each change.
+4. In frames 9, 10, 11 and 13 choose the values in their simulator and press **Calculate**: the 3D, the charts and
+   the result texts are updated for who pressed it.
 
 ## The frames
 
@@ -66,8 +66,8 @@ The formulas are drawn by `../render_formulas.ts`, as the platform's *Insert for
   prevented (case b). That is why furnaces have expansion joints.
 - The node keeps the history of the row at mid-height (the temperature of its nodes and σy of the triangles that touch
   them, at the 97 instants), without asking for the whole fields of the wall. That history depends only on T_h, e and
-  hᵢ and the node caches it: moving the instant t only remakes the live 3D (`fem.ViewerUpdate`, which simulates the
-  48 h again). Moving T_h, e or hᵢ costs two analyses.
+  hᵢ and the node caches it: changing the instant t only remakes the 3D (`fem.ViewerUpdate`, which simulates the
+  48 h again). Changing T_h, e or hᵢ costs two analyses.
 - go.fem has no load of initial stresses σ⁰: σ⁰ is explained in the theory (frames 2 to 5) and the simulators use
   thermal strains.
 

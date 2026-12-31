@@ -19,17 +19,23 @@ import {
     isRunning,
     listFemModels,
     listFemModelVersions,
+    meshFemModel,
     MODEL_NAME,
     modelNameOf,
     readFemModel,
     renameFemModel,
+    replaceFemModelFile,
+    SOURCE_FILES,
     sourceOf,
 } from "./femModelsApi";
 import FemModelData, { sizeText } from "./FemModelData";
+import FemModelMesh, { MeshState } from "./FemModelMesh";
 import FemModelRuns, { ModelSlide } from "./FemModelRuns";
 import FemModelScene from "./FemModelScene";
 import FemModelVersions from "./FemModelVersions";
 import type { Data } from "./modelEdit";
+import { highlightFaces, Meshing, meshingKind, missingGroups } from "./modelMesh";
+import MissingGroups from "./MissingGroups";
 import { Button, Form, Panel, PanelTitle, Scroll } from "./parts";
 import { useModelDraft } from "./useModelDraft";
 import { ColourBy, colourOf, countOf, describeElement, highlightOf, unpackView } from "./modelView";
@@ -256,7 +262,7 @@ const STATES = {
     invalid: { text: "With errors", colour: "#f6bd16" },
     failed: { text: "Not read", colour: c.danger },
 };
-const ORIGINS: Record<string, string> = { gid: "GiD", json: "JSON" };
+const ORIGINS: Record<string, string> = { gid: "GiD", json: "JSON", cad: "CAD", scene: "3D scene" };
 
 export const modelLine = ({ version: { summary: s, origin } }: FemModel): string =>
     [ORIGINS[origin] ?? origin, s.problem, s.analysis, s.elements ? `${s.elements.toLocaleString("en")} elements` : "", sizeText(s.box, s.dim)].filter(Boolean).join(" · ");
@@ -340,7 +346,7 @@ const TaskForm: FC<{ task: Task; taken: string[]; run: (names: { name: string; t
     );
 };
 
-const TABS = { data: "Data", versions: "Versions", runs: "Calculations" };
+const TABS = { data: "Data", mesh: "Mesh", versions: "Versions", runs: "Calculations" };
 const PREPARED = ["ready", "invalid"];
 
 interface ModelPageProps {
@@ -364,6 +370,7 @@ const ModelPage: FC<ModelPageProps> = ({ groupId, digitalTwinId, model, canEdit,
     const hasDraft = canEdit && (model.draft !== null || draft.data !== null);
     const shown = asked === null || (asked === 0 && !hasDraft) ? (hasDraft ? 0 : last) : asked;
     const revision = shown === 0 ? (model.draft?.revision ?? "") : "";
+    const revisionNow = model.draft?.revision ?? "";
     const drawnAlready = shown !== 0 || (model.draft !== null && PREPARED.includes(model.draft.state));
     const content = useQuery({
         // (a version does not change, nor a revision of the draft, but for its drawing, which comes later)
@@ -394,7 +401,9 @@ const ModelPage: FC<ModelPageProps> = ({ groupId, digitalTwinId, model, canEdit,
     });
     const info = shown === 0 ? model.draft : shown === last ? model.version : versions.data?.find((v) => v.version === shown);
     const summary = info?.summary.nodes ? info.summary : model.version.summary;
-    const editable = canEdit && data !== null && !draft.conflict && (shown === 0 || (shown === last && !hasDraft));
+    const meshTask = shown === 0 && (model.draft?.task === "mesh" || model.draft?.task === "file");
+    const meshing = meshTask && model.draft?.state === "preparing";
+    const editable = canEdit && !meshing && data !== null && !draft.conflict && (shown === 0 || (shown === last && !hasDraft));
     const { change: changeDraft } = draft;
     const onChange = (next: Data) => {
         if (!data) return;
@@ -422,7 +431,7 @@ const ModelPage: FC<ModelPageProps> = ({ groupId, digitalTwinId, model, canEdit,
         changeDraft(data, { data, base: shown, revision: "" });
     };
     const waiting = draft.sending || (draft.data !== null && draft.error === "" && model.draft === null);
-    const draftState = draft.conflict ? "" : waiting ? "Saving…" : model.draft?.state === "preparing" ? "Checking…" : STATES[model.draft?.state ?? "draft"].text;
+    const draftState = draft.conflict ? "" : waiting ? "Saving…" : meshing ? "Making the mesh…" : model.draft?.state === "preparing" ? "Checking…" : STATES[model.draft?.state ?? "draft"].text;
     const [colourBy, setColourBy] = useState<ColourBy>("group");
     const [options, setOptions] = useState({ edges: true, symbols: true, solid: true, loadCase: null as string | null });
     const [highlighted, setHighlighted] = useState<string | null>(null);
@@ -430,7 +439,28 @@ const ModelPage: FC<ModelPageProps> = ({ groupId, digitalTwinId, model, canEdit,
     const [fitRequest, setFitRequest] = useState(0);
     const coloured = useMemo(() => (drawing && drawnContent ? colourOf(drawing, drawnContent.data, colourBy) : null), [drawing, drawnContent, colourBy]);
     const highlight = useMemo(() => (drawing && highlighted ? highlightOf(drawing, drawing.selections[highlighted]) : null), [drawing, highlighted]);
-    const onPick = useCallback((element: number | null) => setPicked(element), []);
+    // with the tab Mesh, the faces of the geometry that are clicked are chosen, to give them a name
+    const [faces, setFaces] = useState<number[]>([]);
+    const choosesFaces = tab === "mesh" && editable && (drawing?.triangleFaces.length ?? 0) > 0;
+    const faceMarks = useMemo(() => (drawing && choosesFaces ? highlightFaces(drawing, faces) : null), [drawing, choosesFaces, faces]);
+    const onPick = useCallback(
+        (element: number | null, triangle?: number) => {
+            setPicked(element);
+            const face = choosesFaces && triangle !== undefined ? drawing?.triangleFaces[triangle] : 0;
+            if (face) setFaces((old) => (old.includes(face) ? old.filter((f) => f !== face) : [...old, face]));
+        },
+        [choosesFaces, drawing],
+    );
+    const [progress, setProgress] = useState<number | null>(null);
+    const missing = useMemo(() => (data && editable ? missingGroups(data, summary, info?.problems ?? []) : []), [data, editable, summary, info]);
+    // the geometry is meshed again, or comes from another file, for the draft; the changes of here have arrived before
+    const makeMesh = async (what: () => Promise<FemModel>) => {
+        const made = await what().finally(() => setProgress(null));
+        draft.reset();
+        setFaces([]);
+        setAsked(null);
+        await onModel(made);
+    };
 
     if (!drawing && (content.isError || before.isError)) return <Message>{femJobError(content.error ?? before.error)}</Message>;
     if (!drawing || !coloured || !drawnContent) return <Message>Reading the model…</Message>;
@@ -478,7 +508,7 @@ const ModelPage: FC<ModelPageProps> = ({ groupId, digitalTwinId, model, canEdit,
                 </Tools>
                 {shown === 0 && content.data?.view !== drawnContent.view && <Tools role="status">The drawing does not have the last changes yet.</Tools>}
                 <div style={{ position: "relative", flex: 1, minHeight: 0 }}>
-                    <FemModelScene drawing={drawing} coloured={coloured} highlight={highlight} options={options} fitRequest={fitRequest} onPick={onPick} />
+                    <FemModelScene drawing={drawing} coloured={coloured} highlight={faceMarks ?? highlight} options={options} fitRequest={fitRequest} onPick={onPick} />
                     {coloured.legend.length > 0 && (
                         <Legend aria-label="Colours">
                             {coloured.legend.map((l) => (
@@ -557,7 +587,7 @@ const ModelPage: FC<ModelPageProps> = ({ groupId, digitalTwinId, model, canEdit,
                             )}
                         </>
                     )}
-                    {model.draft?.state === "failed" && shown === 0 && <p className="error">It could not be checked: {model.draft.error}</p>}
+                    {model.draft?.state === "failed" && shown === 0 && <p className="error">{meshTask ? "The mesh could not be made" : "It could not be checked"}: {model.draft.error}</p>}
                     {draft.conflict && (
                         <>
                             <p className="error" role="alert">
@@ -619,6 +649,26 @@ const ModelPage: FC<ModelPageProps> = ({ groupId, digitalTwinId, model, canEdit,
                     )}
                 </DraftBar>
                 <Scroll>
+                    {tab === "data" && data && missing.length > 0 && <MissingGroups missing={missing} summary={summary} onReassign={(change) => onChange(change(data))} />}
+                    {tab === "mesh" && (
+                        <FemModelMesh
+                            key={`${shown} ${info?.sourceName} ${meshing}`}
+                            sourceName={info?.sourceName ?? ""}
+                            meshing={info?.meshing ?? null}
+                            geometry={drawing.geometry}
+                            kept={shown === 0 ? summary.kept : undefined}
+                            state={meshing && model.draft ? <MeshState job={model.draft.job} /> : null}
+                            faces={choosesFaces ? faces : []}
+                            onFaces={setFaces}
+                            progress={progress}
+                            onMesh={editable && !waiting && draft.error === "" ? (recipe) => makeMesh(() => meshFemModel(groupId, model.id, recipe, revisionNow, auth)) : undefined}
+                            onFile={
+                                editable && !waiting && draft.error === ""
+                                    ? (file, keep) => makeMesh(() => replaceFemModelFile(groupId, model.id, file, keep, revisionNow, auth, setProgress))
+                                    : undefined
+                            }
+                        />
+                    )}
                     {tab === "data" &&
                         (data ? (
                             <FemModelData
@@ -750,7 +800,7 @@ const FemModelsView: FC<FemModelsViewProps> = ({ groupId, digitalTwinId, canEdit
                         multiple
                         hidden
                         aria-label="Files of the FEM model"
-                        accept=".json,.zip,.dat,.xml"
+                        accept={SOURCE_FILES}
                         onChange={(e) => {
                             const files = [...(e.target.files ?? [])];
                             e.target.value = "";
@@ -821,13 +871,27 @@ const FemModelsView: FC<FemModelsViewProps> = ({ groupId, digitalTwinId, canEdit
                     onModel={onModel}
                 />
             )}
-            {selected?.version.state === "failed" && <Message>The model could not be read: {selected.version.error}</Message>}
-            {selected && isPending(selected) && <Message>{selected.version.state === "uploading" ? "Its file has not arrived yet." : "The model is being prepared…"}</Message>}
+            {selected?.version.state === "failed" && (
+                <Message>
+                    <p>The model could not be read: {selected.version.error}</p>
+                    {canEdit && meshingKind(selected.version.sourceName) && (
+                        <div style={{ textAlign: "left" }}>
+                            <FemModelMesh
+                                key={selected.id}
+                                sourceName={selected.version.sourceName}
+                                meshing={selected.version.meshing ?? null}
+                                onMesh={async (recipe: Meshing) => onModel(await meshFemModel(groupId, selected.id, recipe, "", auth))}
+                            />
+                        </div>
+                    )}
+                </Message>
+            )}
+            {selected && isPending(selected) && <Message>{selected.version.state === "uploading" ? "Its file has not arrived yet." : <MeshState job={selected.version.job} />}</Message>}
             {!selected && !list.isError && (
                 <Message>
                     {list.isPending
                         ? "Reading the FEM models…"
-                        : `This digital twin has no FEM models. ${canEdit ? "Import the two files that the femgo problemtype of GiD writes (<project>.dat and <project>-tree.xml), or a .json with a model." : ""}`}
+                        : `This digital twin has no FEM models. ${canEdit ? "Import the two files that the femgo problemtype of GiD writes (<project>.dat and <project>-tree.xml), a .json with a model, a CAD file (.step, .brep, .xao) or a 3D scene (.glb), which are meshed here." : ""}`}
                 </Message>
             )}
         </Page>

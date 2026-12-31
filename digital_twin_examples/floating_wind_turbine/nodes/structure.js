@@ -109,7 +109,7 @@ function loadsAt(g, r, q) {
 
 function process(msg) {
     const p = msg.payload || {};
-    if (p.$slide !== "structure" || p.calculate !== 1) return null;
+    // (launched by the Action of the button Calculate)
     const { fem } = Go().All();
     const c = { wind: p.windSpeed, windDir: p.direction, hs: Math.max(p.waveHeight, 0.05), tp: p.wavePeriod, waveDir: p.direction };
     const r = pack(respond(c));

@@ -29,6 +29,8 @@ export interface ParameterRow {
   maxValue: string;
   defaultValue: string;
   step: string;
+  // a button: the action of the pipeline that it launches ("": it sends a message)
+  action: string;
 }
 
 let nextKey = 1;
@@ -48,6 +50,7 @@ export const rowsOf = (
     maxValue: String(p.maxValue ?? 1),
     defaultValue: String(p.defaultValue ?? (isButtonParameter(p) ? 0 : "")),
     step: String(p.step ?? 0.1),
+    action: p.action ?? "",
   }));
 
 // the options of a list as written: one per line, without the empty ones
@@ -73,6 +76,7 @@ export const newRow = (rows: ParameterRow[]): ParameterRow => {
     maxValue: "1",
     defaultValue: "0",
     step: "0.1",
+    action: "",
   };
 };
 
@@ -137,7 +141,7 @@ export const formatOf = (
   Object.fromEntries(
     rows.map((r) => [
       r.name.trim(),
-      r.type === "button" ? { type: "button", label: r.label.trim() } : r.type === "list" ? {
+      r.type === "button" ? { type: "button", label: r.label.trim(), ...(r.action ? { action: r.action } : {}) } : r.type === "list" ? {
         type: "list",
         label: r.label.trim(),
         units: r.units.trim(),
@@ -310,12 +314,15 @@ export interface SimulatorFormatEditorProps {
     format: Record<string, SimulationParameter>,
   ) => Promise<boolean>;
   onCancel: () => void;
+  // the names of the actions of the pipeline, that a button can launch
+  actions?: string[];
 }
 
 const SimulatorFormatEditor: FC<SimulatorFormatEditorProps> = ({
   format,
   onSave,
   onCancel,
+  actions = [],
 }) => {
   const [rows, setRows] = useState<ParameterRow[]>(() => rowsOf(format));
   const [saving, setSaving] = useState(false);
@@ -405,7 +412,24 @@ const SimulatorFormatEditor: FC<SimulatorFormatEditorProps> = ({
                 <option value="button">Button</option>
               </select>
             </Field>
-            {r.type === "button" ? null : r.type === "list" ? (
+            {r.type === "button" ? (
+              <Field className="wide">
+                When it is pressed
+                <select
+                  value={r.action}
+                  aria-label={`What ${r.name || "the button"} does`}
+                  onChange={(e) => set(r.key, "action", e.target.value)}
+                >
+                  <option value="">Sends a message with it at 1 (sim2dtm)</option>
+                  {(r.action && !actions.includes(r.action) ? [...actions, r.action] : actions).map((name) => (
+                    <option key={name} value={name}>
+                      Launches the action {name}
+                      {actions.includes(name) ? "" : " (not in the pipeline)"}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            ) : r.type === "list" ? (
               <>
                 <Field className="wide">
                   Options (one per line)

@@ -2,6 +2,7 @@
 title: Load cases and an earthquake, added up in the viewer
 category: Dynamics
 shows: "fem.ToViewer with superposition: load cases, vibration modes and the history of an earthquake in one file; femResultsModalValues and femResultsHistory by name"
+precomputed: true
 benchmark: "each combination against fem.Solve of all its loads together; the earthquake against the direct transient (Newmark)"
 simulator:
   G: {label: Factor of G (dead load), min: 0, max: 1.5, default: 1, step: 0.05}
@@ -110,18 +111,6 @@ function example(p, fem) {
     return {
         model: model,
         view: view,
-        // the message: the factors of the states, by name
-        states: () => {
-            const h = saved().results.metadata.histories[0], names = saved().results.metadata.states.map((s) => s.name);
-            if (!p.E) return { femResultsModalValues: factors };
-            return {
-                femResultsHistory: {
-                    name: "earthquake", axis: "time", units: "s", duration: 12, loop: true,
-                    states: h.states.map((id) => names[id - 1]), values: h.values,
-                    coefficients: h.coefficients.map((q) => q.map((x) => Number((p.E * x).toPrecision(6)))), base: factors,
-                },
-            };
-        },
         report: (r) => {
             const x = saved(), meta = x.results.metadata, quake = x.dynamics.earthquake;
             // the largest moment of the static part, adding up the states of the file in the strip of Mz
@@ -137,16 +126,55 @@ function example(p, fem) {
             const together = fem.Solve({ ...frame, loads: loads.map((l) => { const f = factors[l.case], o = {}; for (const k in l) if (k !== "case") o[k] = k === "gravity" ? l[k].map((v) => v * f) : k === "elements" ? l[k] : l[k] * f; return o; }) });
             const M = Math.max(...together.elements.Mz.map((m) => Math.max(...m.map(Math.abs))));
             const direct = fem.Solve({ ...frame, masses: masses, functions: functions, analysis: { type: "transient", dt: 0.005, steps: 2400, damping: damping, base: base }, output: { every: 4, history: [{ nodes: corner, fields: ["ux"] }] } });
-            const u0 = together.nodes.ux[corner], um = quake.history[0].values.map((v) => v[0]), ud = direct.history[0].values.map((v) => v[0]);
+            const h = meta.histories[0], names = meta.states.map((s) => s.name), strips = {}, drift = {};
+            for (const s of meta.states) if (s.name in factors) {
+                strips[s.name] = strip["Bending_Moment_Z__" + s.id].array.map((v) => digits(v, 7));
+                const alone = loads.filter((l) => l.case === s.name).map((l) => { const o = {}; for (const k in l) if (k !== "case") o[k] = l[k]; return o; });
+                drift[s.name] = 1e3 * fem.Solve({ ...frame, loads: alone }).nodes.ux[corner];
+            }
+            const um = quake.history[0].values.map((v) => v[0]), ud = direct.history[0].values.map((v) => v[0]);
             const peak = (list) => Math.max(...list.map(Math.abs));
             const rows = loose([{ q: "Largest moment without the earthquake", v: Msum / 1e3, unit: "kN·m", target: M / 1e3, ref: "fem.Solve of the loads together", tol: 1e-4 }]);
             if (p.E) rows.push({ q: "Peak drift of the roof, earthquake alone", v: (p.E * peak(um)) * 1e3, unit: "mm", target: (p.E * peak(ud)) * 1e3, ref: "direct transient (Newmark)", tol: 0.02 });
             rows.push({ q: "First frequency", v: quake.modes[0].f, unit: "Hz" }, { q: "States in the file", v: meta.states.length }, { q: "Instants of the earthquake", v: meta.histories[0].values.length });
             return {
                 rows: rows,
-                text: "States: " + meta.states.map((s) => "**" + s.name + "** " + (s.label || "")).join(" · ") + "\n\nSent to the 3D model: " + (p.E ? "`femResultsHistory`, " + meta.histories[0].states.length + " coefficients in each instant" : "`femResultsModalValues`: `" + JSON.stringify(factors) + "`"),
-                data: { t: quake.time, u: um.map((v) => (u0 + p.E * v) * 1e3), ud: ud.map((v) => (u0 + p.E * v) * 1e3) },
+                text: "States: " + meta.states.map((s) => "**" + s.name + "** " + (s.label || "")).join(" · "),
+                // what the node keeps, to answer the sliders without solving (precomputedAt)
+                data: {
+                    kept: {
+                        history: { states: h.states.map((id) => names[id - 1]), values: h.values, coefficients: h.coefficients },
+                        moments: strips, drift: drift, t: quake.time, u: um.map((v) => digits(v * 1e3, 5)), ud: ud.map((v) => digits(v * 1e3, 5)),
+                    },
+                },
             };
         },
+    };
+}
+
+// the sliders, without solving: the factors by name, and the values added up here with what was kept of the states
+function precomputedAt(pre, p) {
+    const { history, moments, drift, t, u, ud } = pre.data.kept;
+    const factors = { G: p.G, Q: p.Q, S: p.S, T: p.T, W: p.W }, names = Object.keys(factors);
+    let M = 0;
+    for (let i = 0; i < moments.G.length; i++) M = Math.max(M, Math.abs(names.reduce((sum, k) => sum + factors[k] * moments[k][i], 0)));
+    const u0 = names.reduce((sum, k) => sum + factors[k] * drift[k], 0), at = (list) => list.map((v) => digits(u0 + p.E * v, 5));
+    const curves = { t: t, u: at(u), ud: at(ud) };
+    return {
+        status: "States of the file added up, nothing solved. Sent: " + (p.E ? "`femResultsHistory`, " + history.states.length + " coefficients in each instant" : "`femResultsModalValues`: `" + JSON.stringify(factors) + "`"),
+        message: p.E
+            ? {
+                femResultsHistory: {
+                    name: "earthquake", axis: "time", units: "s", duration: 12, loop: true,
+                    states: history.states, values: history.values,
+                    coefficients: history.coefficients.map((q) => q.map((x) => digits(p.E * x, 6))), base: factors,
+                },
+            }
+            : { femResultsModalValues: factors },
+        rows: [
+            { q: "Now: largest moment without the earthquake", v: M / 1e3, unit: "kN·m" },
+            { q: "Now: largest drift of the roof", v: Math.max(...curves.u.map(Math.abs)), unit: "mm" },
+        ].concat(pre.rows.map((r) => Object.assign({}, r, r.target === undefined ? {} : { q: "At the first values: " + r.q.charAt(0).toLowerCase() + r.q.slice(1) }))),
+        data: Object.assign({ kept: undefined }, curves), // (what is kept stays in the node)
     };
 }

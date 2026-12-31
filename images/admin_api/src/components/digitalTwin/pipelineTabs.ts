@@ -128,8 +128,18 @@ export const pipelineTabsProblem = (tabs: IPipelineTab[]): string | null => {
 
 	// the wires stay in their tab: Link nodes join the tabs
 	const linkIns = new Map<string, IPipelineTab>();
+	const actions = new Map<string, IPipelineTab>();
 	for (const tab of tabs) {
 		for (const node of tab.nodes) {
+			// a button launches an action by its name
+			if (node.type === "Action") {
+				const action = settingsOf(node).actionName;
+				if (typeof action === "string" && action.trim() !== "") {
+					const other = actions.get(action.trim());
+					if (other) return `Two Action nodes are named "${action.trim()}" (tabs "${other.name}" and "${tab.name}")`;
+					actions.set(action.trim(), tab);
+				}
+			}
 			for (const wire of (node.wires ?? []).flat()) {
 				const end = tabOfNode.get(wire.nodeEndUid);
 				if (end && end !== tab) {

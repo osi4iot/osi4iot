@@ -3,6 +3,7 @@ title: Tension-only bracing
 category: Trusses and bars
 shows: "one-way trusses (only: tension), the active set, the unilateral result"
 benchmark: "the working diagonal carries H·√2; the other one is slack"
+live: {H: all}
 simulator:
   H: {label: Lateral load H (sign = direction), units: kN, min: -50, max: 50, default: 10, step: 1}
 about: |

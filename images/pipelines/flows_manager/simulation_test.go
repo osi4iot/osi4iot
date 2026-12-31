@@ -89,7 +89,7 @@ func simulationPipeline(t *testing.T, tabs string) (*Pipeline, *nats.Conn, *nats
 	p.Fm.Nats, p.Fm.FunctionsTimeout = nc, 5000
 	p.Fm.DigitalTwins.Store(testTwin, &common.DigitalTwin{Id: testTwin, Pipeline: p, KvStore: kv})
 	p.Fm.Groups.Store("g1", &common.Group{Id: "g1", GroupUID: simGroup})
-	for _, ref := range []string{"sim2dtm", "dtm2sim", "inject"} {
+	for _, ref := range []string{"sim2dtm", "dtm2sim", "inject", "action"} {
 		p.Fm.DigitalTwinTopicsRef.Store(makeDigitalTwinTopicRefKey(testTwin, ref), &common.Topic{TopicType: ref, GroupUid: simGroup, TopicUid: ref})
 	}
 	groupRoles.Store("g1/viewer", groupRoleEntry{role: "Viewer", at: time.Now()})

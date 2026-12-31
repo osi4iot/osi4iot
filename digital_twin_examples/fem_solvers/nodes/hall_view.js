@@ -7,7 +7,7 @@ const SERVER_KEY = "hall_job"; // the job whose study is in the slide, "" if non
 
 function process(msg) {
     const p = msg.payload || {};
-    if (p.$slide !== SLIDE || p.calc === 1 || p.live === 1) return null; // another slide, or a button
+    if (p.$slide !== SLIDE) return null; // another slide
     const job = Go().KvStore().GetStringValue(SERVER_KEY) || "";
     const panel = (view, more) => {
         const out = Object.assign({ $slide: SLIDE }, more);

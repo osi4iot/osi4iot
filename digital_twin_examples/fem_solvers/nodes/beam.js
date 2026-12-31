@@ -112,9 +112,10 @@ function process(msg) {
         panel.server = "⏳ **Calculating on the server:** " + p.state + ", CPU " + fmtSeconds(p.cpuSeconds || 0);
         return [{ topic: msg.topic, payload: out }, null];
     }
-    if (p.$slide !== SLIDE) return null; // a message of another slide
+    const pressed = (action) => !!p.action && p.action.name === action; // each button launches an Action node
+    if (p.$slide !== SLIDE && !p.action) return null; // the sliders of another slide
     const beam = { L: Number(p.L || 8), profile: p.profile || "IPE 300", q: Number(p.q === undefined ? 10 : p.q) };
-    if (p.calc === 1) {
+    if (pressed("solve_beam")) {
         kv.SetValue(NEXT_KEY, JSON.stringify(beam));
         panel.server = "🚀 **Sent to the FEM Runner node:** " + beam.profile + ", L = " + beam.L + " m, q = " + beam.q + " kN/m, type `solve`.";
         return [{ topic: msg.topic, payload: out }, { topic: msg.topic, payload: { fem_runner_type: "solve", model: beamModel(beam.L, beam.profile, beam.q) } }];

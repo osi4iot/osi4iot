@@ -3,6 +3,7 @@ title: A restrained plate heated
 category: Heat and electricity
 shows: "temperature changes at the nodes of the 2D continuum (dT), plane stress and plane strain"
 benchmark: "σ = −E·α·ΔT/(1 − ν) (plane stress, held on all its sides)"
+live: {dT: load}
 simulator:
   dT: {label: Temperature change ΔT, units: °C, min: -50, max: 100, default: 40, step: 5}
   nu: {label: Poisson's ratio ν, units: "-", min: 0, max: 0.45, default: 0.3, step: 0.05}

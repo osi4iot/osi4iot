@@ -54,7 +54,8 @@ export const VIEW_FUNCTIONS: Record<string, string[]> = {
     kvStore: ["GetNumberValue", "GetStringValue", "GetBooleanValue", "GetArrayValue", "GetObjectValue", "ExistsKey", "ListKeys"],
     http: ["Get"],
     geo: ["Grid", "Around", "Cells", "Sample", "Interpolate", "Contours", "ToUTM", "FromUTM", "ReadFromSlide", "CfdPressureLoads", "WindPressure"],
-    fem: ["Points", "ReducedCoefficients", "ViewerCoordinates", "SdofDuhamel", "SdofNewmark", "Amplification", "Validate", "Estimate"],
+    fem: ["Points", "ReducedCoefficients", "ViewerCoordinates", "SdofDuhamel", "SdofNewmark", "Amplification", "Validate", "Estimate",
+        "Beam", "Frame", "Truss", "Rect", "Brick", "Box"],
 };
 
 export const viewFunctionAllowed = (pkg: string, fn: string): boolean => {

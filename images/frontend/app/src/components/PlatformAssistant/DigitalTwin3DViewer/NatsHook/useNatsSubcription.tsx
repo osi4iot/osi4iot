@@ -1,4 +1,4 @@
-import { femModelUpdateOf } from "../Objects/femUpdate";
+import { createSavedModelWait, femModelUpdateOf, SAVED_MODEL } from "../Objects/femUpdate";
 import type { FemMix } from "../Objects/femContent";
 import { femMixOfMessage, withFemMix } from "../Objects/femPlay";
 import { sanitizeAnimationCommand, sendAnimationCommand } from "../Utils/viewerCommands";
@@ -26,6 +26,9 @@ import { createSimulationFilter, ownSimulation } from "../Workspace/ownSimulatio
 import { announceGeoSet, newGeoSetOf } from "../Workspace/map/geoSets";
 
 const sc = StringCodec();
+
+// what the 3D model takes to be the saved one again: FEM_UPDATE_MS of DigitalTwin3DViewer, and its rendering
+const SAVED_MODEL_MS = 250;
 
 const useNatsSubscription = (
     natsClient: NatsConnection | null,
@@ -63,8 +66,8 @@ const useNatsSubscription = (
     replayRef?: { current: ((scope: string) => void) | null },
     // the pipeline saved a new 3D model in a slide (dtm2sim)
     onNewSlideModel?: (model: NewSlideModel, update: any) => void,
-    // the pipeline sends the FEM model as it is now (dtm2sim, femModelUpdate)
-    onFemModelUpdate?: (update: any) => void,
+    // the pipeline sends the FEM model as it is now (dtm2sim, femModelUpdate); true: the one shown is going to be another
+    onFemModelUpdate?: (update: any) => boolean,
     // ...or a history of the coefficients of its states (dtm2sim, femResultsHistory); null: other coefficients came, which
     // end the one played
     onFemHistory?: (history: any) => void,
@@ -154,12 +157,28 @@ const useNatsSubscription = (
         onFemHistory,
         onFemParameters,
     };
+    // (the first render's functions serve: they only read what live and stateRef have now)
+    const savedModel = useRef<ReturnType<typeof createSavedModelWait<IMessage>> | null>(null);
+    savedModel.current ??= createSavedModelWait<IMessage>(
+        () => live.current.onFemModelUpdate?.(SAVED_MODEL) ?? false,
+        (message) => applyValues(message),
+        SAVED_MODEL_MS,
+    );
+    useEffect(() => () => savedModel.current?.drop(), []);
     // a message applied to the model and the rest of the page (as everything is now: live, stateRef)
     const apply = (receivedMessage: IMessage) => {
+        const update = receivedMessage.isDtm2sim && typeof receivedMessage.message === "string" ? femModelUpdateOf(receivedMessage.message) : null;
+        if (update === SAVED_MODEL) {
+            if (savedModel.current?.hold(receivedMessage)) return;
+        } else if (update) {
+            savedModel.current?.drop();
+            live.current.onFemModelUpdate?.(update);
+        }
+        applyValues(receivedMessage);
+    };
+    const applyValues = (receivedMessage: IMessage) => {
         const s = stateRef.current;
         const l = live.current;
-        const update = receivedMessage.isDtm2sim && typeof receivedMessage.message === "string" ? femModelUpdateOf(receivedMessage.message) : null;
-        if (update) l.onFemModelUpdate?.(update);
         updateObjectsState(
             receivedMessage,
             l.natsSubjectsData,

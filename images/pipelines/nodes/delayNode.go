@@ -63,7 +63,10 @@ func (n *DelayNode) Start(ctx context.Context, log *logger.Logger, needReinitial
 }
 
 func (n *DelayNode) processMessage(message common.Message, log *logger.Logger) error {
+	run := message.GetRun()
+	run.Hold()
 	go func(msg common.Message, mylog *logger.Logger) {
+		defer run.Release()
 		defer common.Survive(mylog, "node "+n.Type+" "+n.NodeUid)
 		timer := time.NewTimer(n.Duration)
 		defer timer.Stop()

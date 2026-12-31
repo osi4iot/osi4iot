@@ -194,7 +194,8 @@ de su **número máximo** de réplicas (6.6), no de las que haya en ese momento:
 cuenta llega con las cuentas (`arquitectura_cuentas.md`).
 
 Los trabajos `cfd_wind` (horas de OpenFOAM, `docs/cfd_viento.md` §18) se cuentan aparte de los demás en esos límites, y un
-pool con dos réplicas o más nunca les da la última.
+pool con dos réplicas o más nunca les da la última. Los `prepare`, que mallan o leen un modelo de la pestaña FEM Models (15 minutos
+como mucho, `docs/modelos_fem.md` §7.4), también se cuentan aparte: no esperan a que acabe un cálculo del mismo grupo.
 
 ### 6.4 Pools exclusivos
 
@@ -592,7 +593,7 @@ Panel de consumo (6.2):
 
 Ejemplo (examples_fem, diapositiva 91 `server_study`):
 
-- El pabellón del 89 en vivo, y un botón que envía un estudio de 143 análisis de membrana (malla el doble de fina,
+- El pabellón del 89 en vivo, y un botón (la acción `calc_server_study`) que envía un estudio de 143 análisis de membrana (malla el doble de fina,
   unos 0,4 s cada uno: un minuto de CPU, 17 MB de entrada) a un nodo FEM Runner (`parametric`, la diapositiva, cancela
   el anterior, progreso). Sus tres salidas van a un Function «Server status» que lo cuenta en el panel de resultados
   (`dtm2sim.server_study.server`) y, al terminar bien, apunta el trabajo en el KV del gemelo: desde entonces los

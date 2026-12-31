@@ -62,7 +62,7 @@ class FemModelRunController implements IController {
 
 	private runOf = async (req: IRequestWithUserAndGroup, res: Response): Promise<IFemJobRow> => {
 		const job = JOB_ID.test(req.params.jobId) ? await getFemJob(req.group.id, req.params.jobId) : null;
-		if (!job?.femModelId || job.results === "hidden") throw new HttpException(req, res, 404, "The run was not found");
+		if (!job?.femModelId || job.kind === "prepare" || job.results === "hidden") throw new HttpException(req, res, 404, "The run was not found");
 		return job;
 	};
 

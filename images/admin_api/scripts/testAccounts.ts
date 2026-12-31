@@ -224,6 +224,17 @@ const pipelineTabs = async (a: Account, b: Account): Promise<void> => {
 		&& ["s1", "s2", "s3"].every((uid) => refusedInView.text.includes(`\\"${uid}\\"`)) && !refusedInView.text.includes(`\\"s4\\"`), refusedInView);
 	await must("a View tab takes what shows", save({ tabs: [tab("maps", "View", [link("l2", "LinkIn"), node("s5", "Listen", { listenTo: "Topic reference", topic: "sim2dtm" }), publish("s4", "dtm2sim")])] }));
 	await wrong("nor becomes one a tab with what it may not have", { tabs: [tab("forecast", "View", [link("l1", "LinkOut"), node("s6", "FemRunner", { kind: "solve" })])] }, /FemRunner/);
+	const action = (uid: string, actionName: string) => node(uid, "Action", { actionName });
+	await wrong("nor an Action node", { tabs: [tab("maps", "View", [action("a1", "calculate")])] }, /Action/);
+	await wrong("two actions do not have the same name", { tabs: [tab("forecast", "Operate", [link("l1", "LinkOut"), action("a1", "calculate"), action("a2", "calculate")])] }, /Two Action nodes/);
+	const runs = `/pipeline_action_run/${a.group.id}/${twin.id}`;
+	check("what was launched is a list", Array.isArray((await json(a.token, runs)).runs));
+	const launched = await call(a.token, "POST", `${runs}/calculate`, { values: { x: 1 } });
+	check("an action that no pipeline has is not launched", launched.status === 409, launched);
+	await refused("another account does not read what was launched", call(b.token, "GET", runs));
+	await refused("nor launches it", call(b.token, "POST", `${runs}/calculate`));
+	const topics = await one("SELECT count(*)::int AS n FROM platform.digital_twin_topic WHERE digital_twin_id = $1 AND topic_ref = 'action'", [twin.id]);
+	check("the digital twin has its topic of actions", topics.n === 1, topics);
 	check("nothing of what was refused is saved", (await read()).length === 3);
 	await must("a tab is deleted", save({ tabs: [], deletedTabs: ["maps"] }));
 	check("and only it", (await read()).map((t) => t.tabUid).join() === "forecast,motions");
@@ -361,7 +372,35 @@ const femModels = async (root: string, a: Account, b: Account): Promise<void> =>
 		await refused("a change on the draft that was saved", change(second.revision));
 		const again = JSON.parse((await must("another draft", change(""))).text).draft;
 		await refused("it is left by who has not seen it", call(one.token, "DELETE", `/fem_model_draft/${of}?revision=${second.revision}`));
-		await must("it is left", call(one.token, "DELETE", `/fem_model_draft/${of}?revision=${again.revision}`));
+
+		// its mesh, made again from other files; the data are those that it has
+		const mesh = (meshing: unknown, revision: string, token = one.token) => call(token, "POST", `/fem_model_mesh/${of}`, { meshing, revision });
+		const otherFile = async (name: string, revision: string, token = one.token) => {
+			const form = new FormData();
+			form.append("file", new Blob([bytes]), name);
+			const answer = await fetch(`${api}/fem_model_file/${of}?revision=${revision}&name=${encodeURIComponent(name)}`, { method: "POST", headers: { Authorization: `Bearer ${token}` }, body: form });
+			return { status: answer.status, text: await answer.text() };
+		};
+		await refused("the mesh of a JSON is made again", mesh({ scene: {} }, again.revision));
+		await refused("a Viewer brings another file", otherFile("yard.glb", again.revision, viewer));
+		await refused("another file over a draft that changed", otherFile("yard.glb", second.revision));
+		await refused("a file of another kind", otherFile("yard.exe", again.revision));
+		const scene = JSON.parse((await must("a scene for the model", otherFile("yard.glb", again.revision))).text).draft;
+		check("its mesh is being made", scene?.state === "preparing" && scene.task === "mesh" && scene.sourceName === "yard.glb" && scene.meshHash === hash && scene.base === 2, scene);
+		await refused("its data change meanwhile", change(scene.revision));
+		await refused("a scene as a CAD file", mesh({ cad: {} }, scene.revision));
+		await refused("a Viewer makes its mesh", mesh({ scene: {} }, scene.revision, viewer));
+		const finer = JSON.parse((await must("with other sizes", mesh({ scene: { shellSize: 0.2 } }, scene.revision))).text).draft;
+		const taken = JSON.parse((await must("pipelines takes it", call(root, "POST", `/fem_model_claim/${of}/0`))).text);
+		check("with its file, how it is meshed and the model of now", taken.source.endsWith(`draft/${finer.revision}/source/yard.glb`) && taken.meshing.scene.shellSize === 0.2 && taken.mesh.includes(hash) && taken.data.includes(finer.revision) && taken.keepFile === false, taken);
+		await must("it is too large for pipelines", call(root, "POST", `/fem_model_prepared/${of}/0`, { state: "failed", error: "too large", tooLarge: true, revision: finer.revision }));
+		const large = (await json(one.token, `/fem_model/${of}`)).draft;
+		check("without fem_runner it says so, and keeps its mesh", large.state === "failed" && large.error.includes("fem_runner") && large.meshHash === hash, large);
+		const cad = JSON.parse((await must("a CAD file", otherFile("plate.step", large.revision))).text).draft;
+		check("is for fem_runner", cad.state === "failed" && cad.error.includes("fem_runner") && cad.sourceName === "plate.step", cad);
+		const kept = JSON.parse((await must("its data change after that", change(cad.revision))).text).draft;
+		check("over the file of its mesh", kept.sourceName === "beam.json" && kept.task === "data" && kept.meshHash === hash, kept);
+		await must("it is left", call(one.token, "DELETE", `/fem_model_draft/${of}?revision=${kept.revision}`));
 
 		// its runs (fem_runner is not here)
 		const calculate = (version: number, slide = "", token = one.token) => call(token, "POST", `/fem_model_run/${of}`, { version, slide });

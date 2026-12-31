@@ -3,6 +3,7 @@ title: A cantilever rolled into a circle
 category: Stability and large displacements
 shows: "geometry nonlinear frames (co-rotational), large rotations, load steps"
 benchmark: "tip at (EI/M)·sin θ, (EI/M)·(1 − cos θ), θ = M·L/EI"
+live: {f: all}
 simulator:
   f: {label: "M / (2π·EI/L)", units: "-", min: 0.05, max: 1, default: 0.5, step: 0.05}
   steps: {label: Load steps, units: "-", min: 4, max: 40, default: 20, step: 1}

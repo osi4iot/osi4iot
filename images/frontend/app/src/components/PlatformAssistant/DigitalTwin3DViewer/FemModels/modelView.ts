@@ -1,6 +1,8 @@
 // The drawing of a FEM model that has not been calculated (fem.ModelView of fem_go_lib): its lists of numbers unpacked, and
 // what of it is coloured or highlighted.
 
+import type { Geometry } from "./modelMesh";
+
 export interface ViewSelection {
     nodes?: number[];
     elements?: number[];
@@ -27,6 +29,9 @@ export interface ModelView {
     edges?: string;
     lines?: string;
     lineElements?: string;
+    // the geometry that was meshed, and the number of its face that each triangle is on (0: none)
+    geometry?: Geometry;
+    triangleFaces?: string;
     selections: Record<string, ViewSelection>;
     symbols: ViewSymbols[];
 }
@@ -41,6 +46,8 @@ export interface Drawing {
     edges: Uint32Array;
     lines: Uint32Array;
     lineElements: Uint32Array;
+    geometry: Geometry | undefined;
+    triangleFaces: Uint32Array;
     selections: Record<string, ViewSelection>;
     symbols: { kind: ViewSymbols["kind"]; case: string; points: Float32Array; triangles: Uint32Array; labels: string[]; labelOf: Uint32Array }[];
 }
@@ -68,6 +75,8 @@ export const unpackView = (v: ModelView): Drawing => {
         edges: uints(v.edges),
         lines: uints(v.lines),
         lineElements: uints(v.lineElements),
+        geometry: v.geometry,
+        triangleFaces: uints(v.triangleFaces),
         selections: v.selections ?? {},
         symbols: (v.symbols ?? []).map((s) => {
             const labelOf = uints(s.labelOf);
@@ -112,6 +121,9 @@ const QUALITY = [
     { from: 0.8, label: "0.8 to 1: good", color: "#3fa66b" },
 ];
 
+// the name of a group, or of a set of elements, by its path in the drawing
+const groupAt = (path: string): string | undefined => /^(?:groups|elementSets)\.([^]+)$/.exec(path)?.[1];
+
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
 // The part of each element (its material, its section or its group) and the parts there are
@@ -125,8 +137,8 @@ const partsOf = (d: Drawing, data: Record<string, unknown>, by: ColourBy): { nam
     if (by === "group") {
         // the smallest one that has it: a group with everything hides nothing
         Object.entries(d.selections)
-            .filter(([path, s]) => path.startsWith("elementSets.") && s.elements)
-            .map(([path, s]) => ({ name: path.slice("elementSets.".length), runs: s.elements! }))
+            .filter(([path, s]) => groupAt(path) && s.elements)
+            .map(([path, s]) => ({ name: groupAt(path)!, runs: s.elements! }))
             .sort((a, b) => countOf(a.runs) - countOf(b.runs))
             .forEach(({ name, runs }) => rules.push({ runs, part: part(name) }));
     } else {
@@ -134,7 +146,8 @@ const partsOf = (d: Drawing, data: Record<string, unknown>, by: ColourBy): { nam
         const properties = Array.isArray(data.properties) ? data.properties : [];
         // the later ones go over the earlier ones
         properties.forEach((p, i) => {
-            const name = isObject(p) ? p[by] : undefined;
+            const own = by === "section" && isObject(p) && typeof p.thickness === "number" ? `${p.thickness} m thick` : undefined;
+            const name = own ?? (isObject(p) ? p[by] : undefined);
             const runs = d.selections[`properties[${i}]`]?.elements;
             if (typeof name === "string" && runs) rules.unshift({ runs, part: part(name) });
         });
@@ -160,8 +173,8 @@ export const describeElement = (d: Drawing, data: Record<string, unknown>, eleme
         if (of(element) >= 0) out.push(`${by}: ${names[of(element)]}`);
     }
     const groups = Object.entries(d.selections)
-        .filter(([path, s]) => path.startsWith("elementSets.") && inRuns(s.elements, element))
-        .map(([path]) => path.slice("elementSets.".length));
+        .filter(([path, s]) => groupAt(path) && inRuns(s.elements, element))
+        .map(([path]) => groupAt(path)!);
     if (groups.length > 0) out.push(`groups: ${groups.join(", ")}`);
     return out;
 };

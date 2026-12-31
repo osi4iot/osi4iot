@@ -5,6 +5,7 @@ import { type Id, isId } from "../../types/id";
 import timescaledb_pool from "../../config/timescaledb_config";
 import { logger } from "../../config/winston";
 import { FEM_RUNNER_USAGE_RETENTION_DAYS } from "../../components/femJob/femJobDAL";
+import { ACTION_RETENTION_DAYS } from "../../components/pipelineAction/pipelineActionDAL";
 import { LLM_USAGE_RETENTION_DAYS } from "../../components/llmUsage/llmUsageDAL";
 
 export const HISTORY_RETENTION_DAYS = 730;
@@ -56,6 +57,7 @@ export const ensureHistoryRetention = async (): Promise<void> => {
 	await ensureRetentionPolicy("iot_data.asset_state_history", HISTORY_RETENTION_DAYS);
 	await ensureRetentionPolicy("iot_data.alarm", HISTORY_RETENTION_DAYS);
 	await ensureRetentionPolicy("iot_data.approval", HISTORY_RETENTION_DAYS);
+	await ensureRetentionPolicy("iot_data.action_run", ACTION_RETENTION_DAYS);
 	await ensureRetentionPolicy("iot_data.llm_usage", LLM_USAGE_RETENTION_DAYS);
 	await ensureRetentionPolicy("iot_data.fem_runner_usage", FEM_RUNNER_USAGE_RETENTION_DAYS);
 };
@@ -156,7 +158,7 @@ export const EVENT_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4
 // The history of a group goes with it (deleted group), and that of all the groups of a deleted organization.
 // A failure is logged and does not stop the deletion (the rows would go anyway with the retention).
 const deleteHistoryWhere = async (column: "group_id" | "org_id", id: Id, what: string): Promise<void> => {
-	for (const table of ["iot_data.alarm", "iot_data.approval"]) {
+	for (const table of ["iot_data.alarm", "iot_data.approval", "iot_data.action_run"]) {
 		try {
 			await timescaledb_pool.query(`DELETE FROM ${table} WHERE ${column} = $1`, [id]);
 		} catch (error) {

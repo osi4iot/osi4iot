@@ -7,6 +7,7 @@ import { femJobError } from "../Workspace/femJobsApi";
 import type { ApiAuth } from "../Workspace/viewerLayoutApi";
 import { FemModel, FemModelVersion, listFemModelVersions, readFemModel } from "./femModelsApi";
 import { Json, inlineText, itemSummary } from "./modelData";
+import { groupsAt } from "./modelGroups";
 import { Data, Difference, differencesOf, unitOfDifference } from "./modelEdit";
 import { Button } from "./parts";
 
@@ -63,15 +64,18 @@ const Changes = styled.ul`
 const SHOWN = 200;
 const said = (v: Json | undefined, unit: string): string => (v === undefined ? "" : `${inlineText(v) ?? itemSummary(v)}${unit && ` ${unit}`}`);
 
-export const DifferenceList: FC<{ differences: Difference[] }> = ({ differences }) => {
+export const DifferenceList: FC<{ differences: Difference[]; before?: unknown; after?: unknown }> = ({ differences, before, after }) => {
     if (differences.length === 0) return <p>The data are the same.</p>;
     return (
         <Changes aria-label="Changes">
             {differences.slice(0, SHOWN).map((d, i) => {
-                const unit = unitOfDifference(d);
+                const at = d.after === undefined ? before : after;
+                const unit = unitOfDifference(d, at);
+                const group = groupsAt(at, d.path);
                 return (
                     <li key={i}>
                         <code>{d.path}</code>
+                        {group && <span> of {group} </span>}
                         {d.before !== undefined && <del>{said(d.before, unit)}</del>}
                         {d.before !== undefined && d.after !== undefined && " → "}
                         {d.after !== undefined && <ins>{said(d.after, unit)}</ins>}
@@ -96,7 +100,7 @@ const DifferenceOf: FC<{ groupId: Id; modelId: string; before: number; after: nu
     const differences = useMemo(() => (old.data && later ? differencesOf(old.data.data, later) : null), [old.data, later]);
     const error = old.error ?? made.error;
     if (error) return <p role="alert">{femJobError(error)}</p>;
-    return differences ? <DifferenceList differences={differences} /> : <p role="status">Comparing…</p>;
+    return differences ? <DifferenceList differences={differences} before={old.data?.data} after={later} /> : <p role="status">Comparing…</p>;
 };
 
 interface FemModelVersionsProps {

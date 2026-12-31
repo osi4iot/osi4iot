@@ -3,6 +3,7 @@ title: A Wheatstone bridge (electrical)
 category: Heat and electricity
 shows: "the electrical problem: bars with conductivity σ, prescribed voltages, currents"
 benchmark: "the current in the bridge by nodal analysis; 0 when R1/R2 = R3/R4"
+live: {V: ends}
 simulator:
   V: {label: Supply voltage, units: V, min: 1, max: 24, default: 10, step: 1}
   R4: {label: Resistance R4, units: Ω, min: 50, max: 200, default: 120, step: 5}

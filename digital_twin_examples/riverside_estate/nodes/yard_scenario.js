@@ -1,6 +1,6 @@
 // ===== Riverside estate: the yard under the wind of OpenFOAM =====
-// The simulator of the slide "yard" sends here its values (sim2dtm): a wind at 10 m (speed, where it comes from and a
-// gust factor) and the button "Load the yard". The 3D scene of the slide has two steel tanks and a canopy on four
+// The Action of the button "Load the yard" sends here the values of its simulator: a wind at 10 m (speed, where it comes from and a
+// gust factor). The 3D scene of the slide has two steel tanks and a canopy on four
 // columns; the FEM Runner node of type cfd_wind places that scene east of the warehouse (cfdScenes) and keeps the
 // pressures on the tanks and the canopy (cfdLoadBuildings = scene:yard). This node idealises the scene as a structure
 // (fem.FromScene: the tanks shells on their skin, the canopy a shell, the columns bars; fixed where they stand on the
@@ -20,8 +20,6 @@ const OPTIONS = {
 
 function process(msg) {
     const p = msg.payload || {};
-    // the simulator of another slide, or its sliders (the node "Wind scenarios" of the View tab says what they are)
-    if (p.$slide !== SLIDE || p.load !== 1) return null;
     const speed = Number(p.speed === undefined ? 25 : p.speed);
     const direction = Number(p.direction === undefined ? 270 : p.direction);
     const gust = Number(p.gust === undefined ? 1.5 : p.gust);

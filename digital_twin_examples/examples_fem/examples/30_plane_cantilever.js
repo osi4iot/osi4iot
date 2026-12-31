@@ -3,6 +3,7 @@ title: "2D elements: a cantilever in plane stress"
 category: 2D continuum
 shows: "TR03, TR06, QU04, QU08, QU09 in plane stress; locking of the linear elements in bending"
 benchmark: "Timoshenko beam: P·L³/(3EI) + P·L/(κ·G·A), κ = 5/6"
+live: {P: load}
 simulator:
   type: {label: Element, options: [QU08, QU09, TR06, QU04, TR03]}
   nx: {label: Elements along the length, units: "-", min: 2, max: 40, default: 16, step: 2}
@@ -36,7 +37,7 @@ function example(p, fem) {
         report: (r) => ({
             rows: [
                 { q: "Tip deflection", v: -r.summary.max.uy.value * 1000, unit: "mm", target: target * 1000, ref: "Timoshenko beam", tol: 0.03 },
-                { q: "Largest σxx", v: r.summary.max.sxx.value / 1e6, unit: "MPa", ref: "M·(h/2)/I = " + (((P * L * h) / 2 / I) / 1e6).toFixed(1) },
+                { q: "Largest σxx", v: Math.abs(r.summary.max.sxx.value) / 1e6, unit: "MPa", ref: "M·(h/2)/I = " + (((P * L * h) / 2 / I) / 1e6).toFixed(1) },
                 { q: "Nodes", v: model.nodes.length },
             ],
         }),

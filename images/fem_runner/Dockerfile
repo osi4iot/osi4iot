@@ -3,7 +3,8 @@
 # and AMGCL (the iterative solver), which calculates each job in a process of its own.
 #
 #  - It runs on the image of OpenFOAM of OpenCFD, for the jobs cfd_wind, the wind around buildings (docs/cfd_viento.md):
-#    OpenFOAM is GPL and runs as processes of its own, femgo does not link it.
+#    OpenFOAM is GPL and runs as processes of its own, femgo does not link it. So is Gmsh, which meshes the CAD files
+#    of the FEM models (jobs prepare, docs/modelos_fem.md).
 #  - Everything is compiled on the machine's own architecture for the target one: the replica with CGO_ENABLED=0, and
 #    femgo, with OpenBLAS, MUMPS and the libraries of the compilers inside, by a cross compiler.
 #  - femgo is compiled in the module fem_go_lib (go mod download, checked by sum.golang.org), with its go.mod: in the
@@ -23,7 +24,7 @@ RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache
 
 # the source of fem_go_lib, in /fem_go_lib
 FROM --platform=$BUILDPLATFORM golang:1.26-bookworm AS library
-ARG FEM_GO_LIB_VERSION=v0.53.0
+ARG FEM_GO_LIB_VERSION=v0.54.0
 RUN set -e; go mod download github.com/osi4iot/fem_go_lib@$FEM_GO_LIB_VERSION; \
     cp -r /go/pkg/mod/github.com/osi4iot/fem_go_lib@$FEM_GO_LIB_VERSION /fem_go_lib; chmod -R u+w /fem_go_lib
 
@@ -59,7 +60,7 @@ RUN set -e; t=$(cat /target); CC=$t-gcc FC=$t-gfortran AR=$t-ar RANLIB=$t-ranlib
 COPY --from=runner-builder /usr/local/go /usr/local/go
 COPY --from=library /fem_go_lib /fem_go_lib
 WORKDIR /fem_go_lib
-ARG FEM_GO_LIB_VERSION=v0.53.0
+ARG FEM_GO_LIB_VERSION=v0.54.0
 RUN --mount=type=cache,target=/root/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build set -e; \
     t=$(cat /target); q=; [ -f /static/lib/libquadmath.a ] && q=-lquadmath; \
     CGO_ENABLED=1 GOOS=linux GOARCH=$TARGETARCH CC=$t-gcc CXX=$t-g++ CGO_CFLAGS="-O2 -I/static/include" CGO_LDFLAGS="-L/static/lib" \
@@ -71,6 +72,8 @@ RUN --mount=type=cache,target=/root/go/pkg/mod --mount=type=cache,target=/root/.
     mkdir /check; cp gid/solvers/check_*.json /check/; $t-objdump -p /out/femgo | grep NEEDED
 
 FROM opencfd/openfoam-run:2606 AS runtime
+# Gmsh (https://gmsh.info), for the CAD files of the jobs prepare: that of Ubuntu, GPL, which femgo runs as a process of its own
+RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends gmsh >/dev/null && rm -rf /var/lib/apt/lists/*
 RUN test -s /etc/ssl/certs/ca-certificates.crt \
     && useradd --system --uid 10001 --home-dir /nonexistent --shell /usr/sbin/nologin femrunner
 COPY --from=femgo-builder /out/femgo /usr/local/bin/femgo
@@ -80,7 +83,8 @@ COPY --from=runner-builder /out/fem_runner /usr/local/bin/fem_runner
 RUN --mount=type=bind,from=femgo-builder,source=/check,target=/check --mount=type=tmpfs,target=/tmp set -e; femgo version; \
     for s in mumps iterative; do OPENBLAS_VERBOSE=2 femgo run -force -o /tmp/$s /check/check_$s.json >/tmp/log 2>&1 || { cat /tmp/log; exit 1; }; \
         cat /tmp/log; [ $s = iterative ] || { grep -q 'with the matrices; .*threads' /tmp/log && ! grep -q 'only in the BLAS' /tmp/log; }; done; \
-    openfoam simpleFoam -help >/dev/null; echo "OpenFOAM ready"
+    openfoam simpleFoam -help >/dev/null; echo "OpenFOAM ready"; \
+    mkdir /tmp/gmsh && cd /tmp/gmsh && printf 'SetFactory("OpenCASCADE");\nBox(1) = {0, 0, 0, 1, 1, 1};\n' >box.geo && gmsh box.geo -3 -format msh2 -o box.msh >/dev/null && test -s box.msh && echo "Gmsh ready"
 USER femrunner
 ENV FEM_RUNNER_CONFIG=/run/secrets/fem_runner_config.yml
 # the threads of OpenMP (MUMPS and the iterative solver) sleep as soon as a loop ends: they spin some 3 ms first, and on a

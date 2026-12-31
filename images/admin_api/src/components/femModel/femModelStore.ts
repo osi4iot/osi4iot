@@ -3,7 +3,8 @@
 //   fem/<modelId>/versions/<n>/source/<file>     what was uploaded
 //   fem/<modelId>/versions/<n>/data.json.gz      the model without its mesh: materials, supports, loads…
 //   fem/<modelId>/versions/<n>/view.json.gz      its drawing (fem.ModelView of fem_go_lib)
-//   fem/<modelId>/draft/<revision>/…             data.json.gz and view.json.gz of the draft (version 0)
+//   fem/<modelId>/draft/<revision>/…             data.json.gz and view.json.gz of the draft (version 0), and source/<file> when
+//                                                it comes from another file
 //   fem/<modelId>/mesh/<hash>/mesh.json.gz       its nodes, elements and groups
 //
 // pipelines writes them (flows_manager/fem_model.go) but for the first one and the data of a draft, which come from the
@@ -23,6 +24,10 @@ type Twin = { orgId: Id; groupId: Id; id?: Id };
 export const femModelFolder = (twin: Twin, modelId: Id): string => `${twinKeyBase(twin)}/fem/${modelId}`;
 export const sourceKey = (twin: Twin, modelId: Id, version: number, fileName: string): string =>
 	`${femModelFolder(twin, modelId)}/versions/${version}/source/${fileName}`;
+
+// the file of a version: that of a draft with another file is in its folder
+export const sourceOfVersion = (twin: Twin, modelId: Id, v: { version: number; revision: string; sourceVersion: number; sourceName: string }): string =>
+	v.sourceVersion === 0 ? `${versionFolder(twin, modelId, { ...v, version: 0 })}/source/${v.sourceName}` : sourceKey(twin, modelId, v.sourceVersion, v.sourceName);
 
 export const meshKey = (twin: Twin, modelId: Id, meshHash: string): string => `${femModelFolder(twin, modelId)}/mesh/${meshHash}/mesh.json.gz`;
 export const draftFolder = (twin: Twin, modelId: Id): string => `${femModelFolder(twin, modelId)}/draft`;

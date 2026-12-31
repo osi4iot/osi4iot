@@ -107,13 +107,20 @@ type Message interface {
 	IsRequest() bool
 	GetSender() *Sender
 	SetSender(sender *Sender)
+	GetRun() *ActionRun
+	SetRun(run *ActionRun)
 }
 
 // InheritSender gives out the sender of in, when out (a message a node
-// made from in) has none.
+// made from in) has none, and the action that in is part of.
 func InheritSender(in, out Message) {
-	if in == nil || out == nil || out.GetSender() != nil {
+	if in == nil || out == nil {
 		return
 	}
-	out.SetSender(in.GetSender())
+	if out.GetRun() == nil {
+		out.SetRun(in.GetRun())
+	}
+	if out.GetSender() == nil {
+		out.SetSender(in.GetSender())
+	}
 }

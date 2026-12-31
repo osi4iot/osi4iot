@@ -92,9 +92,10 @@ function runsPanel(list) {
 
 function process(msg) {
     let p = msg.payload || {};
-    if (p.$slide !== SLIDE) return null; // a message of another slide
+    if (p.$slide !== SLIDE && !p.action) return null; // the sliders of another slide
     const { fem } = Go().All();
     const kv = Go().KvStore();
+    const pressed = (action) => !!p.action && p.action.name === action; // each button launches an Action node
     if (p.$refresh) {
         try {
             p = Object.assign(JSON.parse(kv.GetStringValue(LAST_KEY) || "{}"), { $slide: SLIDE });
@@ -112,7 +113,7 @@ function process(msg) {
     let job = null;
     let panel = {};
     try {
-        if (p.clear === 1) kv.SetValue(RUNS_KEY, "[]");
+        if (pressed("clear_block_runs")) kv.SetValue(RUNS_KEY, "[]");
         // the size: its nodes and equations (those of the bottom face are fixed) and, up to ESTIMATE_MAX equations, the
         // profile and operations as the skyline would factorise it (fem.Estimate numbers the mesh: some 9 s with
         // 1.4 M equations, too long for a Function; this pipeline has neither MUMPS nor the iterative solver: they would not validate here)
@@ -138,11 +139,11 @@ function process(msg) {
                 MUMPS_MIN_WORK.toExponential(0) + " operations)" : "") +
             ". The server checks that it fits in the memory of its replica (80 % of its container) before solving it.";
         const run = { n: n, elemType: elemType, shape: shape, equations: equations, asked: asked, solver: solver };
-        if (p.calc === 1) {
+        if (pressed("solve_block_on_server")) {
             kv.SetValue(NEXT_KEY, JSON.stringify(Object.assign({ where: "server" }, run)));
             job = { fem_runner_type: "viewer", model: blockModel(n, elemType, asked, shape) };
             panel.server = "🚀 **Sent to the FEM Runner node:** " + elemType + " " + shape + " n=" + n + ", " + solver + ". Below, what the server says.";
-        } else if (p.local === 1) {
+        } else if (pressed("solve_block_in_pipeline")) {
             if (!e || e.operations > LOCAL_MAX_WORK) {
                 panel.server = "⚠️ **Too large for the pipeline** (" + (e ? e.operations.toExponential(1) + " operations, at most " +
                     LOCAL_MAX_WORK.toExponential(0) : fmtCount(equations) + " equations") + " in the 10 s of a Function): calculate it on the server.";

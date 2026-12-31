@@ -21,7 +21,8 @@ function cachedBy(key, compute) {
 
 function calculate(msg) {
     const p = msg.payload;
-    if (p.$slide !== "slab") return null;
+    // (each button of the slide launches an Action node: this one is of Save in 3D)
+    const save = !!p.action && p.action.name === "save_slab";
     const { fem } = Go().All();
 
     // The slab: a rectangle of shells at the height H (fem.Rect gives its nodes, triangles and edges), in cells of 0.5 m
@@ -113,7 +114,7 @@ function calculate(msg) {
     for (let i = 0; i < mesh.nodes.length; i++) sway = Math.max(sway, Math.abs(r.nodes.ux[i]));
 
     let saved = "Press *Save in 3D*";
-    if (p.save === 1) {
+    if (save) {
         try {
             const s = fem.SaveToSlide(fem.ToViewer(model(k), options), { slide: "slab" });
             saved = s.saved ? "✅ saved" : "⏳ " + s.reason;

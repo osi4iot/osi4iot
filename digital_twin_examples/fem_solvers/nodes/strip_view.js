@@ -7,7 +7,7 @@ const ROM_KEY = "strip_rom"; // the rom of the reduced model in the slide, "" if
 
 function process(msg) {
     const p = msg.payload || {};
-    if (p.$slide !== SLIDE || p.calc === 1 || p.live === 1) return null; // another slide, or a button
+    if (p.$slide !== SLIDE) return null; // another slide
     const { fem, kvStore } = Go().All();
     const kept = kvStore.GetStringValue(ROM_KEY);
     const panel = (view, more) => {

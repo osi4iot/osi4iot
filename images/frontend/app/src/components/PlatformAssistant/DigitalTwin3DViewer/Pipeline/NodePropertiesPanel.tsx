@@ -1833,7 +1833,10 @@ const NodePropertiesPanel: React.FC<NodePropertiesPanelProps> = ({
                 <SignalNodeSettings type={nodeType} formData={formData} onChange={handleInputChange} topicRefs={signalTopicRefs()} links={pipelineNodes
                         .filter((node) => node.type === "LinkIn")
                         .map((node) => `${node.data?.settings?.linkName ?? ""}`.trim())
-                        .filter((link) => link !== "")} />
+                        .filter((link) => link !== "")}
+                    otherActions={pipelineNodes
+                        .filter((node) => node.type === "Action" && node.id !== selectedNode.id)
+                        .map((node) => `${node.data?.settings?.actionName ?? ""}`.trim())} />
             );
         }
 

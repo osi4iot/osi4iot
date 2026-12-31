@@ -229,6 +229,9 @@ type Manager interface {
 	// alarms and requests of a group from the viewer: an Editor or an Admin
 	// of the group (README, "Permissions"). Cached for a minute.
 	CanOperateGroup(ctx context.Context, groupId string, login string) (bool, error)
+	// GetGroupRole is the role of a platform user in a group: Admin, Editor,
+	// Viewer or "" (not a member). Cached for a minute.
+	GetGroupRole(ctx context.Context, groupId string, login string) (string, error)
 }
 
 func SchemasAreEqual(a, b map[string]any) bool {

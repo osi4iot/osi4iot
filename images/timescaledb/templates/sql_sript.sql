@@ -358,6 +358,58 @@ SELECT add_retention_policy(
 );
 
 -- =============================================================================
+-- IOT DATA — action_run hypertable (what is launched in the digital twins)
+--
+-- One row per event of an Action node: "started" and its end ("done" or
+-- "failed", with error and seconds), joined by run_id; "queued", "skipped"
+-- (it was already running) and "refused" (by the role or the parameters).
+-- Written by pipelines, never updated; read by admin_api (the Actions list
+-- of the Pipeline panel). Kept 90 days.
+-- =============================================================================
+
+CREATE TABLE IF NOT EXISTS iot_data.action_run (
+    time                     TIMESTAMPTZ   NOT NULL,
+    event_id                 UUID          NOT NULL,
+    account_id               UUID          NOT NULL,
+    org_id                   UUID          NOT NULL,
+    group_id                 UUID          NOT NULL,
+    group_uid                VARCHAR(42)   NOT NULL DEFAULT '',
+    asset_id                 UUID,
+    asset_uid                VARCHAR(42)   NOT NULL DEFAULT '',
+    asset_description        VARCHAR(190)  NOT NULL DEFAULT '',
+    digital_twin_id          UUID,
+    digital_twin_uid         VARCHAR(40)   NOT NULL DEFAULT '',
+    digital_twin_description VARCHAR(190)  NOT NULL DEFAULT '',
+    node_uid                 VARCHAR(40)   NOT NULL,
+    node_name                VARCHAR(190)  NOT NULL DEFAULT '',
+    run_id                   VARCHAR(40)   NOT NULL DEFAULT '',
+    action                   VARCHAR(60)   NOT NULL,
+    event                    VARCHAR(20)   NOT NULL,
+    launched_by              VARCHAR(190)  NOT NULL DEFAULT '',
+    via                      VARCHAR(20)   NOT NULL DEFAULT '',
+    approved_by              VARCHAR(190)  NOT NULL DEFAULT '',
+    parameters               JSONB,
+    error                    TEXT          NOT NULL DEFAULT '',
+    started_at               TIMESTAMPTZ,
+    seconds                  DOUBLE PRECISION
+);
+
+SELECT create_hypertable(
+    'iot_data.action_run', 'time',
+    chunk_time_interval => INTERVAL '7 days',
+    if_not_exists       => TRUE
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_action_run_event_id ON iot_data.action_run (event_id, time);
+CREATE INDEX IF NOT EXISTS idx_action_run_twin_time ON iot_data.action_run (digital_twin_id, time DESC);
+
+SELECT add_retention_policy(
+    'iot_data.action_run',
+    drop_after    => INTERVAL '90 days',
+    if_not_exists => TRUE
+);
+
+-- =============================================================================
 -- IOT DATA — fem_runner_usage hypertable (FEM and CFD jobs of the organizations)
 --
 -- One row per job of fem_runner when it ends, by admin_api

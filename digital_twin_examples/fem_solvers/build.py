@@ -22,7 +22,7 @@ import yaml
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
-from pipeline_tabs import pipeline_file, tab  # noqa: E402
+from pipeline_tabs import button_actions, names_of, pipeline_file, tab, with_actions  # noqa: E402
 PIPELINES = os.path.normpath(os.path.join(HERE, "../../images/pipelines"))
 TITLE = "FEM solvers"
 SLIDE = "solvers"
@@ -50,6 +50,36 @@ def node_script(name, slide=None):
         assert text.count(mark) == 1, name
         text = text.replace(mark, f'const SLIDE = "{slide}";')
     return text
+
+
+# the buttons of the simulators: the action that each one launches (its name, what it does and its settings)
+BLOCK_ACTIONS = {
+    "calc": ("solve_block_on_server", "Solve the block on the server. fem_runner solves the mesh and solver given and saves its results in "
+             "the slide; the run is added to the table.", {"effects": ["costly", "changes"], "estimatedTime": "from seconds to minutes"}),
+    "local": ("solve_block_in_pipeline", "Solve the block in the pipeline. Only for small meshes, by the skyline; its results are saved in "
+              "the slide and the run is added to the table.", {"effects": ["changes"], "estimatedTime": "up to 10 s"}),
+    "clear": ("clear_block_runs", "Clear the table of the block. Its runs are forgotten.", {"effects": ["changes"]}),
+}
+SHELL_ACTIONS = {
+    "calc": ("solve_shells_on_server", "Solve the roof of shells on the server. fem_runner solves the mesh and solver given and saves its results in "
+             "the slide; the run is added to the table.", {"effects": ["costly", "changes"], "estimatedTime": "from seconds to minutes"}),
+    "local": ("solve_shells_in_pipeline", "Solve the roof of shells in the pipeline. Only for small meshes, by the skyline; its results are saved in "
+              "the slide and the run is added to the table.", {"effects": ["changes"], "estimatedTime": "up to 10 s"}),
+    "clear": ("clear_shells_runs", "Clear the table of the roof of shells. Its runs are forgotten.", {"effects": ["changes"]}),
+}
+SERVER = {"effects": ["costly", "changes"], "estimatedTime": "about a minute"}
+BEAM_ACTIONS = {"calc": ("solve_beam", "Solve the beam on the server. fem_runner solves it and gives back its deflection, moments and "
+                         "reactions, checked against the beam theory.", {"effects": ["costly"], "estimatedTime": "some seconds"})}
+HALL_ACTIONS = {
+    "calc": ("hall_study", "Calculate the study of the hall. fem_runner does 143 analyses of the inflated hall (pressure and winds) and "
+             "saves the study in the slide, whose sliders then interpolate. The values of the sliders are not used.", SERVER),
+    "live": ("hall_forget_study", "Forget the study of the hall. The sliders of the Editors solve it live again.", {"effects": ["changes"]}),
+}
+STRIP_ACTIONS = {
+    "calc": ("strip_reduced_model", "Calculate the reduced model of the strip. fem_runner does 25 nonlinear analyses and saves the reduced "
+             "model in the slide, whose sliders then follow it. The values of the sliders are not used.", SERVER),
+    "live": ("strip_forget_model", "Forget the reduced model of the strip. The sliders of the Editors solve it live again.", {"effects": ["changes"]}),
+}
 
 
 def run_nodes(out):
@@ -140,7 +170,7 @@ def shells_slide():
     s = SHELLS
     panels = [
         {"id": f"{s}-sim", "type": "simulator", "x": 0, "y": 0, "w": 3, "h": 12, "title": "Simulator: press Start simulation",
-         "format": SHELL_SIMULATOR},
+         "format": with_actions(SHELL_SIMULATOR, **names_of(SHELL_ACTIONS))},
         {"id": f"{s}-3d", "type": "model", "x": 3, "y": 0, "w": 6, "h": 7, "title": "3D model: the last mesh solved",
          "modelFromPipeline": True},
         {"id": f"{s}-res", "type": "markdown", "title": "This mesh and the server", "x": 3, "y": 7, "w": 3, "h": 5,
@@ -167,7 +197,7 @@ def slide():
     s = SLIDE
     panels = [
         {"id": f"{s}-sim", "type": "simulator", "x": 0, "y": 0, "w": 3, "h": 12, "title": "Simulator: press Start simulation",
-         "format": SIMULATOR},
+         "format": with_actions(SIMULATOR, **names_of(BLOCK_ACTIONS))},
         {"id": f"{s}-3d", "type": "model", "x": 3, "y": 0, "w": 6, "h": 7, "title": "3D model: the last mesh solved",
          "modelFromPipeline": True},
         {"id": f"{s}-res", "type": "markdown", "title": "This mesh and the server", "x": 3, "y": 7, "w": 3, "h": 5,
@@ -212,9 +242,9 @@ of a model too large for a Function node, without its drawing.
 ### The pipeline
 
 ```
-Listen sim2dtm → Function "Beam (solve)" ─┬─ output 1 → Publish dtm2sim
-       ▲                                  └─ output 2 → FEM Runner (Type solve)
-       └──────── accepted, progress, end (payload.result) ───┘
+Action "solve_beam" → Function "Beam (solve)" ─┬─ output 1 → Publish dtm2sim
+       ▲                                       └─ output 2 → FEM Runner (Type solve)
+       └──────── accepted, progress, end (payload.result) ────────┘
 ```"""
 
 HALL_SIMULATOR = {
@@ -301,7 +331,7 @@ def beam_slide():
     s = "beam"
     panels = [
         {"id": f"{s}-sim", "type": "simulator", "x": 0, "y": 0, "w": 3, "h": 12, "title": "Simulator: press Start simulation",
-         "format": BEAM_SIMULATOR},
+         "format": with_actions(BEAM_SIMULATOR, **names_of(BEAM_ACTIONS))},
         {"id": f"{s}-res", "type": "markdown", "title": "The result of fem.Solve, from the server", "x": 3, "y": 0, "w": 6, "h": 5,
          "text": f"{{{{dtm2sim.{s}.server}}}}\n\n{{{{dtm2sim.{s}.result}}}}"},
         {"id": f"{s}-w", "type": "dataChart", "x": 3, "y": 5, "w": 3, "h": 7, "title": "Deflection",
@@ -398,6 +428,7 @@ def pipeline():
     intro = node(TITLE, "Comment", 40, 40, {"comment": (
         "The simulator publishes its values on sim2dtm; each slide has its Function, which ignores the messages of the "
         "others. The View tabs have the sliders of what the server left in the slides: each person moves its own. "
+        "Each button launches its Action node, with the values of the sliders. "
         "'Solver benchmark' tells the size of the mesh and, with the button, sends it to the FEM Runner node "
         "(its second output), which has fem_runner solve it and save its results in the slide. 'Server status' tells "
         "what the node says and adds each run to the table (the twin's store, key solver_runs). Below, the slide of the "
@@ -407,9 +438,14 @@ def pipeline():
     return pipeline_file([
         tab(uid(), "Hall (parametric)", "View", view("Hall (interpolated)", "hall_view.js")),
         tab(uid(), "Strip (reduced)", "View", view("Strip (its reduced model)", "strip_view.js")),
-        tab(uid(), "Solver benchmark", "Operate", [intro, listen(40, 160, bench, shells), bench, runner, status, publish, shells,
+        tab(uid(), "Solver benchmark", "Operate", [intro, listen(40, 160, bench, shells),
+                                                   *button_actions(node, SIMULATOR, bench, 40, 240, BLOCK_ACTIONS),
+                                                   *button_actions(node, SHELL_SIMULATOR, shells, 40, 480, SHELL_ACTIONS), bench, runner, status, publish, shells,
                                                    shells_runner, shells_status]),
-        tab(uid(), "FEM Runner", "Operate", [listen(40, 880, beam, hall, strip, gauge), beam, beam_runner, hall, hall_runner,
+        tab(uid(), "FEM Runner", "Operate", [listen(40, 880, beam, hall, strip, gauge),
+                                             *button_actions(node, BEAM_SIMULATOR, beam, 40, 960, BEAM_ACTIONS),
+                                             *button_actions(node, HALL_SIMULATOR, hall, 40, 1240, HALL_ACTIONS),
+                                             *button_actions(node, STRIP_SIMULATOR, strip, 40, 1600, STRIP_ACTIONS), beam, beam_runner, hall, hall_runner,
                                              strip, strip_runner, gauge, cant_runner, cant_status, publish_types]),
     ])
 
@@ -432,9 +468,9 @@ def main():
         "source": {"description": TITLE},
         "layout": {"version": 2, "time": {"from": "now-15m", "to": "now", "refresh": "5s"}, "simulatorPlaced": True,
                    "slides": [slide(), shells_slide(), beam_slide(),
-                              model_slide("hall", "A parametric study: parametric", "Parametric", HALL_SIMULATOR,
+                              model_slide("hall", "A parametric study: parametric", "Parametric", with_actions(HALL_SIMULATOR, **names_of(HALL_ACTIONS)),
                                           HALL_ABOUT, ["view", "server"]),
-                              model_slide("strip", "A reduced order model: reduced", "Reduced", STRIP_SIMULATOR,
+                              model_slide("strip", "A reduced order model: reduced", "Reduced", with_actions(STRIP_SIMULATOR, **names_of(STRIP_ACTIONS)),
                                           STRIP_ABOUT, ["view", "server", "rom"]),
                               model_slide("cantilever", "The model written in the node: FEM JSON", "FEM JSON",
                                           CANTILEVER_SIMULATOR, cantilever_about(cantilever_template()),

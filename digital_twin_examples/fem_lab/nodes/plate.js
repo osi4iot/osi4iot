@@ -1,7 +1,8 @@
 // PLATE · SHELL3D shell elements (Felippa + DKT), pressure, and Navier's exact solution to compare
 function calculate(msg) {
     const p = msg.payload;
-    if (p.$slide !== "plate") return null;
+    // (each button of the slide launches an Action node: this one is of Save in 3D)
+    const save = !!p.action && p.action.name === "save_plate";
     const { fem } = Go().All();
     const n = Math.round(p.n);
     const t = p.t / 1000;
@@ -25,7 +26,7 @@ function calculate(msg) {
     }
     line.sort((u, v) => u[0] - v[0]);
     let saved = "Press *Save in 3D*";
-    if (p.save === 1) {
+    if (save) {
         try {
             const s = fem.SaveToSlide(fem.ToViewer(model), { slide: "plate" });
             saved = s.saved ? "✅ saved" : "⏳ " + s.reason;

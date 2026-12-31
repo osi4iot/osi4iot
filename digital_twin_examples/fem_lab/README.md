@@ -17,8 +17,9 @@ and saves in 3D the structures you describe.
 
 ## A 15-minute tour
 
-In each slide with a simulator, press **Start simulation** and move the sliders. The options (supports, edges, bases)
-are drop-down lists, and *Save in 3D* is a button, which only works with the simulation running.
+In each slide with a simulator, choose the values and press **Calculate**: the result is for who pressed it, so a whole class
+can work at once, Viewers too. The options (supports, edges, bases) are drop-down lists. *Save in 3D* saves the model in
+the slide, for everyone, and only the Editors can. In the table, "move" a slider means to change it and press *Calculate*.
 
 | # | Slide | Do this | What must happen |
 |---|---|---|---|
@@ -26,15 +27,15 @@ are drop-down lists, and *Save in 3D* is a button, which only works with the sim
 | 2 | Beam | *Model with mistakes*: yes | The list of `fem.Validate`: which field is wrong |
 | 3 | Beam | Change the depth and press the button *Save in 3D* | "✅ saved", and the 3D panel loads the new model by itself |
 | 4 | Beam | Press *Save in 3D* many times in a row, moving a slider in between | After 10 saves in a row, `too soon`; `unchanged` if the model is the same |
-| 5 | Frame | Choose `Bending_Moment_Z` in the settings of the 3D panel and move the wind W one way and the other | The bars become lines, and the diagram and its legend change **in real time**, without saving |
+| 5 | Frame | Choose `Bending_Moment_Z` in the settings of the 3D panel and move the wind W one way and the other | The bars become lines, and the diagram and its legend change with each calculation, without saving |
 | 5b | Beam | Choose `Bending_Moment_Z` and double F; then, in FEM, move *Log diagram scale* and *Bar size in diagrams* | The strip doubles its height. With *Save sizes in the slide* (Editors) the sizes stay for everybody |
 | 6 | Modes | Turn the deformation on in the 3D panel; *Show* = 2 and move the phase | The model moves with mode 2, saving nothing |
 | 7 | Modes | *Show* = 0 and move the instant | The 3D follows the impact. f₁ = 2.11 Hz |
-| 7b | Modes | Stop the simulation; with *Deformation* on, press ▶ on the bar over the 3D panel | The impact plays by itself, in 6 s and in a loop; the bar changes the instant and the speed |
+| 7b | Modes | With *Deformation* on, press ▶ on the bar over the 3D panel | The impact plays by itself, in 6 s and in a loop; the bar changes the instant and the speed |
 | 8 | Plate | Elements per side from 24 to 4 | The error grows |
 | 8b | Solid | The initial values; then *Elements in the depth* from 1 to 6 | With 4, the deflection is 21 % smaller than the beam's; with 6, 11 %: the 4-node tetrahedron is stiff in bending (the convergence curve). In 3D, `Stress_Sx`: tension at the top, compression at the bottom |
 | 9 | Heat | Conductivity and hours | The flux matches U·ΔT |
-| 9b | Heat | Stop the simulation, choose `Temperature` and press ▶ on the bar of the 3D panel | The wall goes from 20 °C to its steady state, hour by hour (31 instants); the colours keep the scale of the whole animation |
+| 9b | Heat | Choose `Temperature` and press ▶ on the bar of the 3D panel | The wall goes from 20 °C to its steady state, hour by hour (31 instants); the colours keep the scale of the whole animation |
 | 10 | Earthquake | Frequency of the ground towards 3.56 Hz | Resonance; frame and 1 DOF almost equal |
 | 10b | Slab | Move *Foundation* from 4 to 10 with the wind at 20 kN | The moment at the foot of the columns goes from almost 0 to that of the fixed case (the curve); in 3D, `Bending_Moment_Y` in the columns and `Shell_Top_Von_Mises` in the slab |
 | 10c | Water tank | The initial values; then lower *Subgrade modulus K* from 50 to 5 | Weight of the water = reaction of the ground (580.8 kN); the settlement goes from 0.96 to 7.5 mm (almost 8 times and not 10: the bottom bends too). In 3D, `Shell_My'` in the walls |
@@ -46,7 +47,8 @@ are drop-down lists, and *Save in 3D* is a button, which only works with the sim
 
 Open a Function node (or its copy in `nodes/`). They all follow the same steps:
 
-1. **It only answers its slide:** `if (p.$slide !== "beam") return null`.
+1. **It is launched by the buttons of its slide**, each one an Action node: `p.action.name` is `calculate_beam` or `save_beam`,
+   and `p` has the values of the sliders.
 2. **The model is an object:** a mesh + `problem`, `materials`, `sections`, `supports` and `loads`.
 3. **`fem.Solve(model)`**, and from its result it takes what it needs.
 4. **It returns a message** with a key (`beam`, `frame`…) that the panels read: `dtm2sim.beam.maxDeflection`.

@@ -477,7 +477,8 @@
               },
               "calculate": {
                 "type": "button",
-                "label": "Calculate"
+                "label": "Calculate",
+                "action": "calculate_structure"
               }
             }
           },

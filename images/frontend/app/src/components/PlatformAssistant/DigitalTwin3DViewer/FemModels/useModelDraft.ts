@@ -34,6 +34,8 @@ export interface ModelDraft {
     retry: () => void;
     keepMine: () => void;
     loadTheirs: () => void;
+    // what was changed here is in the draft that admin_api has now: that one is shown
+    reset: () => void;
     discard: () => Promise<void>;
     saveVersion: (note: string) => Promise<void>;
 }
@@ -79,7 +81,7 @@ export const useModelDraft = (groupId: Id, model: FemModel, auth: ApiAuth, onMod
             while (latest.current && latest.current !== sent.current) {
                 const pending: Pending = latest.current;
                 const { groupId, model, auth, onModel } = now.current;
-                const check = checkAsked.current || (model.version.summary.elements ?? 0) <= CHECKED_AT_ONCE;
+                const check = checkAsked.current || ((model.draft ?? model.version).summary.elements ?? 0) <= CHECKED_AT_ONCE;
                 checkAsked.current = false;
                 const saved = await saveFemModelDraft(groupId, model.id, { ...pending, revision: revision.current, check }, auth);
                 sent.current = pending;
@@ -130,6 +132,7 @@ export const useModelDraft = (groupId: Id, model: FemModel, auth: ApiAuth, onMod
 
     return {
         data,
+        reset: drop,
         sending,
         conflict,
         error,

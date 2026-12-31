@@ -78,6 +78,9 @@ const (
 	// each direction
 	cfdKind   = "cfd_wind"
 	lesMethod = "les"
+	// the FEM models of the digital twins read or meshed here (docs/modelos_fem.md), with Gmsh the CAD files
+	prepareKind       = "prepare"
+	prepareMaxSeconds = 900
 )
 
 func loadConfig(path string) (*Config, error) {
@@ -212,6 +215,8 @@ func (c *Config) maxSecondsOf(kind, method string) int {
 		return c.MaxSecondsLES
 	case kind == cfdKind:
 		return c.MaxSecondsCFD
+	case kind == prepareKind:
+		return min(prepareMaxSeconds, c.MaxSeconds)
 	}
 	return c.MaxSeconds
 }

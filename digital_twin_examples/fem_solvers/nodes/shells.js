@@ -95,9 +95,10 @@ function runsPanel(list) {
 
 function process(msg) {
     let p = msg.payload || {};
-    if (p.$slide !== SLIDE) return null; // a message of another slide
+    if (p.$slide !== SLIDE && !p.action) return null; // the sliders of another slide
     const { fem } = Go().All();
     const kv = Go().KvStore();
+    const pressed = (action) => !!p.action && p.action.name === action; // each button launches an Action node
     if (p.$refresh) {
         try {
             p = Object.assign(JSON.parse(kv.GetStringValue(LAST_KEY) || "{}"), { $slide: SLIDE });
@@ -113,7 +114,7 @@ function process(msg) {
     let job = null;
     const panel = {};
     try {
-        if (p.clear === 1) kv.SetValue(RUNS_KEY, "[]");
+        if (pressed("clear_shells_runs")) kv.SetValue(RUNS_KEY, "[]");
         if (n > MAX_N) {
             out[SLIDE] = Object.assign({ size: "⚠️ **SHELL3D, n = " + n + ":** " + fmtCount(2 * n * n) + " triangles. This twin makes meshes up to n = " + MAX_N +
                 " (the time of a Function): choose a smaller n." }, runsPanel(runs()));
@@ -128,12 +129,12 @@ function process(msg) {
             e.operations.toExponential(2) + " operations of a factorisation by the skyline. On the server, **" + solver + "** factorises it" +
             (asked === "auto" ? " (auto: MUMPS from " + MUMPS_MIN_WORK.toExponential(0) + " operations)" : "") + ".";
         const run = { n: n, elemType: "SHELL3D", shape: "vault", equations: e.equations, asked: asked, solver: solver };
-        if (p.calc === 1) {
+        if (pressed("solve_shells_on_server")) {
             kv.SetValue(NEXT_KEY, JSON.stringify(Object.assign({ where: "server" }, run)));
             model.analysis.solver = asked;
             job = { fem_runner_type: "viewer", model: model };
             panel.server = "🚀 **Sent to the FEM Runner node:** n = " + n + ", " + solver + ". Below, what the server says.";
-        } else if (p.local === 1) {
+        } else if (pressed("solve_shells_in_pipeline")) {
             if (e.operations > LOCAL_MAX_WORK) {
                 panel.server = "⚠️ **Too large for the pipeline** (" + e.operations.toExponential(1) + " operations, at most " +
                     LOCAL_MAX_WORK.toExponential(0) + " in the 10 s of a Function): calculate it on the server.";

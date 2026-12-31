@@ -28,8 +28,9 @@ frame, and the surface, the charts and the results are calculated again as the p
    > open its digital twin from there.
 
 2. In the Viewer: **Viewer data › Load files…** with `viewer_data.zip`, and load everything. The pipeline last.
-3. Present the slide (full screen if you like). In frames 6, 8 and 12, press **Start simulation** in the panel of
-   parameters and move the sliders.
+3. Present the slide (full screen if you like). In frames 6 and 8, press **Start simulation** in the panel of
+   parameters and move the sliders. In frame 12, choose the values and press **Calculate**. Each student has its own values
+   and results.
 
 ## Formulas
 
@@ -113,7 +114,7 @@ and kr = 2 kN/mm.
       square, from 12 to 100) is split into 4 triangles with a node at its centre. It is symmetric and each node of the
       boundary touches the same triangles, so the stresses averaged at the nodes come out smooth (with alternating
       diagonals, σx waved near the clamp).
-    - A live 3D model (`fem.ViewerUpdate`): the deformed shape and the results (choose *Von_Mises* or *Stress_Sx* in
+    - A button **Calculate** and its 3D model (`fem.ViewerUpdate`): the deformed shape and the results (choose *Von_Mises* or *Stress_Sx* in
       the panel).
     - At the top: the deflection at the tip against beam theory (bending + Timoshenko shear; with this mesh the TR03
       gives −1 % to −5 %), Π*, |u*| and the largest von Mises stress.
@@ -122,8 +123,8 @@ and kr = 2 kN/mm.
       the nodal displacements, so it depends on the mesh.
 13. **Conclusions**.
 
-Each simulator sends its values with the scope of its frame (`"$slide": "energy:<frame>"`). The node *Bar solution*
-answers in `dtm2sim` with the same scope (it does not answer the cantilever, which carries h and E; and the node of the
-cantilever, `nodes/cantilever.js`, only answers it), so the answer of example 1 does not reach the panels of example 2
+The pipeline has two tabs. *Bars* (View): the simulators of examples 1 and 2 send their values with the scope of their frame
+(`"$slide": "energy:<frame>"`) and the node *Bar solution*, a formula, answers in `dtm2sim` with the same scope. *Cantilever*
+(Operate): the button launches the Action `calculate_cantilever`, and `nodes/cantilever.js` solves it. So the answer of example 1 does not reach the panels of example 2
 nor the other way round. The formulas of the surfaces take EA, L, P, q and kr from that answer; before the first
 answer they use the default values.

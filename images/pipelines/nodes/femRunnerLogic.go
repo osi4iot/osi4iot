@@ -272,7 +272,8 @@ type femRunnerJob struct {
 	Topic     string         `json:"topic"`
 	State     map[string]any `json:"state,omitempty"`
 	Submitted string         `json:"submitted"`
-	Mesh      *cfdMeshJob    `json:"mesh,omitempty"` // a job of the mesh of a wind around buildings
+	Mesh      *cfdMeshJob    `json:"mesh,omitempty"`   // a job of the mesh of a wind around buildings
+	Action    *actionRef     `json:"action,omitempty"` // the action that sent it: it lasts until the job ends
 }
 
 func (j *femRunnerJob) submittedAt() time.Time {
