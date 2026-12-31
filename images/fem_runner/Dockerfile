@@ -23,7 +23,7 @@ RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache
 
 # the source of fem_go_lib, in /fem_go_lib
 FROM --platform=$BUILDPLATFORM golang:1.26-bookworm AS library
-ARG FEM_GO_LIB_VERSION=v0.51.0
+ARG FEM_GO_LIB_VERSION=v0.52.0
 RUN set -e; go mod download github.com/osi4iot/fem_go_lib@$FEM_GO_LIB_VERSION; \
     cp -r /go/pkg/mod/github.com/osi4iot/fem_go_lib@$FEM_GO_LIB_VERSION /fem_go_lib; chmod -R u+w /fem_go_lib
 
@@ -59,7 +59,7 @@ RUN set -e; t=$(cat /target); CC=$t-gcc FC=$t-gfortran AR=$t-ar RANLIB=$t-ranlib
 COPY --from=runner-builder /usr/local/go /usr/local/go
 COPY --from=library /fem_go_lib /fem_go_lib
 WORKDIR /fem_go_lib
-ARG FEM_GO_LIB_VERSION=v0.51.0
+ARG FEM_GO_LIB_VERSION=v0.52.0
 RUN --mount=type=cache,target=/root/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build set -e; \
     t=$(cat /target); q=; [ -f /static/lib/libquadmath.a ] && q=-lquadmath; \
     CGO_ENABLED=1 GOOS=linux GOARCH=$TARGETARCH CC=$t-gcc CXX=$t-g++ CGO_CFLAGS="-O2 -I/static/include" CGO_LDFLAGS="-L/static/lib" \
