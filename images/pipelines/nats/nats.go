@@ -546,6 +546,41 @@ func (kvs *KVStore) DeleteEntries(ctx context.Context, prefix string) error {
 	return nil
 }
 
+// DeleteOlder removes the keys that nobody wrote for a time: ages has that of each prefix, and the keys with none of them
+// stay.
+func (kvs *KVStore) DeleteOlder(ctx context.Context, ages map[string]time.Duration) error {
+	keys, err := kvs.ListKeys(ctx, "")
+	if err != nil {
+		return err
+	}
+	for _, key := range keys {
+		var age time.Duration
+		for prefix, limit := range ages {
+			if strings.HasPrefix(key, prefix) {
+				age = limit
+			}
+		}
+		if age == 0 {
+			continue
+		}
+		entry, err := kvs.natsKv.Get(ctx, key)
+		if errors.Is(err, jetstream.ErrKeyNotFound) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if time.Since(entry.Created()) < age {
+			continue
+		}
+		// (not if somebody writes it meanwhile)
+		if err := kvs.natsKv.Delete(ctx, key, jetstream.LastRevision(entry.Revision())); err != nil && !isRevisionConflict(err) {
+			return err
+		}
+	}
+	return nil
+}
+
 // KeyExists checks if a key exists in the store
 func (kvs *KVStore) KeyExists(ctx context.Context, key string) (bool, error) {
 	_, err := kvs.natsKv.Get(ctx, key)

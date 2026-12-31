@@ -91,7 +91,7 @@ func (n *BatchNode) Start(ctx context.Context, log *logger.Logger, needReinitial
 
 	log.Infof("Starting BatchNode with UID: %s", n.NodeUid)
 
-	err := n.InitializeBatchData(ctx, log)
+	err := n.InitializeBatchData(ctx, n.getBatchNodeKvStoreKey(""), log)
 	if err != nil {
 		errMsg := fmt.Sprintf("BatchNode %s: Failed to initialize batch data: %v", n.NodeUid, err)
 		log.Errorf(errMsg)
@@ -132,7 +132,9 @@ func (n *BatchNode) Stop(log *logger.Logger) {
 }
 
 func (n *BatchNode) processMessage(msg common.Message, log *logger.Logger) error {
-	batchData, err := n.AddMessageToBatchData(msg.GetPayload(), log)
+	// in a View tab, the batch of each person that simulates
+	kvKey := n.getBatchNodeKvStoreKey(n.personOf(msg))
+	batchData, err := n.AddMessageToBatchData(kvKey, msg.GetPayload(), log)
 	if err != nil {
 		log.Errorf("BatchNode %s: Failed to add message to batch data: %v", n.NodeUid, err)
 		return err
@@ -143,8 +145,9 @@ func (n *BatchNode) processMessage(msg common.Message, log *logger.Logger) error
 			message := message.NewMessageFromPayload(map[string]any{
 				"batch": batchData.Messages,
 			})
+			common.InheritSender(msg, message)
 			// Reset batch data
-			n.InitializeBatchData(n.Ctx, log)
+			n.InitializeBatchData(n.Ctx, kvKey, log)
 			n.sendToOutputs(message, log)
 		}
 	}
@@ -152,17 +155,19 @@ func (n *BatchNode) processMessage(msg common.Message, log *logger.Logger) error
 	return nil
 }
 
-func (n *BatchNode) getBatchNodeKvStoreKey() string {
+func (n *BatchNode) getBatchNodeKvStoreKey(person string) string {
+	if person != "" {
+		return n.personKey(person, "batch_"+n.NodeUid)
+	}
 	return fmt.Sprintf("org_%s.dt_%s.kvstore.batch_%s", n.GetOrgHash(), n.GetDigitalTwinUid(), n.NodeUid)
 }
 
-func (n *BatchNode) InitializeBatchData(ctx context.Context, log *logger.Logger) error {
+func (n *BatchNode) InitializeBatchData(ctx context.Context, kvKey string, log *logger.Logger) error {
 	kvStore, err := n.GetDigitalTwinKvStore(n.GetDigitalTwinId())
 	if err != nil {
 		return err
 	}
 
-	kvKey := n.getBatchNodeKvStoreKey()
 	batchData := &BatchData{
 		InitialTime: time.Time{},
 		Messages:    []map[string]any{},
@@ -175,13 +180,12 @@ func (n *BatchNode) InitializeBatchData(ctx context.Context, log *logger.Logger)
 	return nil
 }
 
-func (n *BatchNode) GetBatchData(log *logger.Logger) (*BatchData, error) {
+func (n *BatchNode) GetBatchData(kvKey string, log *logger.Logger) (*BatchData, error) {
 	kvStore, err := n.GetDigitalTwinKvStore(n.GetDigitalTwinId())
 	if err != nil {
 		return nil, err
 	}
 
-	kvKey := n.getBatchNodeKvStoreKey()
 	batchDataEntry, err := kvStore.GetObjectValue(n.Ctx, kvKey)
 	if err != nil {
 		if err.Error() == fmt.Sprintf("key %s not found", kvKey) {
@@ -227,14 +231,13 @@ func (n *BatchNode) GetBatchData(log *logger.Logger) (*BatchData, error) {
 	}, nil
 }
 
-func (n *BatchNode) AddMessageToBatchData(message map[string]any, log *logger.Logger) (*BatchData, error) {
+func (n *BatchNode) AddMessageToBatchData(kvKey string, message map[string]any, log *logger.Logger) (*BatchData, error) {
 	kvStore, err := n.GetDigitalTwinKvStore(n.GetDigitalTwinId())
 	if err != nil {
 		return nil, err
 	}
-	kvKey := n.getBatchNodeKvStoreKey()
 
-	batchData, err := n.GetBatchData(log)
+	batchData, err := n.GetBatchData(kvKey, log)
 	if err != nil {
 		return nil, err
 	}
@@ -332,27 +335,40 @@ func (n *BatchNode) runTimeIntervalCheck(ctx context.Context, interval time.Dura
 	for {
 		select {
 		case <-ticker.C:
-			batchData, err := n.GetBatchData(n.Fm.Log())
-			if err != nil {
-				n.Fm.Log().Errorf("BatchNode %s: Failed to get batch data: %v", n.NodeUid, err)
-				continue
-			}
-
-			if len(batchData.Messages) > 0 && !batchData.InitialTime.IsZero() {
-				elapsed := time.Since(batchData.InitialTime)
-				if elapsed >= time.Duration(n.BatchInterval)*time.Second {
-					message := message.NewMessageFromPayload(map[string]any{
-						"batch": batchData.Messages,
-					})
-
-					// Reset batch data
-					n.InitializeBatchData(ctx, n.Fm.Log())
-					n.sendToOutputs(message, n.Fm.Log())
+			keys := []string{n.getBatchNodeKvStoreKey("")}
+			if n.inViewTab() {
+				if kvStore, err := n.GetDigitalTwinKvStore(n.GetDigitalTwinId()); err == nil {
+					personal, err := n.personKeys(ctx, kvStore, "batch_"+n.NodeUid)
+					if err != nil {
+						n.Fm.Log().Errorf("BatchNode %s: Failed to list the batches of who simulates: %v", n.NodeUid, err)
+					}
+					keys = append(keys, personal...)
 				}
+			}
+			for _, kvKey := range keys {
+				n.closeDueBatch(ctx, kvKey)
 			}
 		case <-ctx.Done():
 			n.Fm.Log().Infof("BatchNode %s: Time interval check stopped", n.NodeUid)
 			return
 		}
 	}
+}
+
+// closeDueBatch sends a batch whose interval has passed.
+func (n *BatchNode) closeDueBatch(ctx context.Context, kvKey string) {
+	batchData, err := n.GetBatchData(kvKey, n.Fm.Log())
+	if err != nil {
+		n.Fm.Log().Errorf("BatchNode %s: Failed to get batch data: %v", n.NodeUid, err)
+		return
+	}
+	if len(batchData.Messages) == 0 || batchData.InitialTime.IsZero() ||
+		time.Since(batchData.InitialTime) < time.Duration(n.BatchInterval)*time.Second {
+		return
+	}
+	message := n.fromClock(kvKey, "", map[string]any{"batch": batchData.Messages})
+
+	// Reset batch data
+	n.InitializeBatchData(ctx, kvKey, n.Fm.Log())
+	n.sendToOutputs(message, n.Fm.Log())
 }

@@ -28,9 +28,21 @@ Until there are any, the node *Virtual sensors* writes every 10 s what they woul
 their topic; what they publish goes the same way (database, alarms, fatigue), and with a real `dev2pdb_1` the platform moves
 with the weather measured.
 
+## Its pipeline
+
+| Tab | Class | What it has |
+|---|---|---|
+| *Motions* | View | The scene, live, and the simulators of **Turbine** and **Motions**: any role moves them, each person sees its own |
+| *Weather* | Operate | The forecast, the response of the platform, the map and the warnings of AEMET |
+| *Structure* | Operate | The finite elements, with their button (Editors) |
+| *Acquisition* | Operate | The virtual sensors, the devices and the database |
+| *Fatigue and alarms* | Operate | What watches the readings, which come by links |
+| *Assistant* | Operate | The chat |
+
 ## Its files
 
-- `nodes/`: the Function nodes. `common.js` is the model of the turbine and the platform, which `build.py` puts before each.
+- `nodes/`: the Function nodes. `common.js` is the model of the turbine and the platform, which `build.py` puts before each, and `moves.js`
+  what the two nodes that move the scene share.
 - `scenes/turbine.glb`: the 3D scene, in metres. `build_scene.py` makes it from the Blender model of the turbine (not in the
   repository) and is needed only to change it.
 - `runner/`: takes the nodes through a session with the go.fem of the pipelines and stops on what is wrong. It checks the own

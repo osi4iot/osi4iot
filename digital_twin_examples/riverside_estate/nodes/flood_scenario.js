@@ -33,7 +33,8 @@ function inlet(geo, kv) {
 
 function process(msg) {
     const p = msg.payload || {};
-    if (p.$slide !== SLIDE) return null; // the simulator of another slide
+    // the simulator of another slide, or its sliders (the node "Flood scenario" of the View tab says what they are)
+    if (p.$slide !== SLIDE || p.simulate !== 1) return null;
     const peak = Number(p.peak === undefined ? 400 : p.peak);
     const hours = Number(p.duration === undefined ? 6 : p.duration);
     const rain = Number(p.rain === undefined ? 30 : p.rain);
@@ -41,11 +42,6 @@ function process(msg) {
     const out = {};
     const panel = {};
     out[SLIDE] = panel;
-    if (p.simulate !== 1) {
-        panel.flood = "🌊 **Scenario:** a peak of " + peak + " m³/s in the ravine, " + hours + " h of flood and " + rain +
-            " mm/h of rain over the estate. Press **Simulate the flood**.";
-        return [{ topic: msg.topic, payload: out }, null];
-    }
     const { geo } = Go().All();
     const kv = Go().KvStore();
     const entry = inlet(geo, kv);

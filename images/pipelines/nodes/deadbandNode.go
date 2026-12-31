@@ -42,7 +42,7 @@ func (n *DeadbandNode) processMessage(msg common.Message, log *logger.Logger) er
 	partition := partitionKey(topic, payload, n.cfg.KeyPath)
 
 	pass := false
-	err := modifyState(n.Ctx, n.state, n.state.key(partition), func(current *deadbandState) (*deadbandState, error) {
+	err := modifyState(n.Ctx, n.state, n.state.keyFor(msg, partition), func(current *deadbandState) (*deadbandState, error) {
 		var next *deadbandState
 		pass, next = n.cfg.decide(current, topic, payload, at)
 		return next, nil

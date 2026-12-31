@@ -3,8 +3,8 @@
 // of its length and twists, a nonlinear analysis. The sliders are solved live here, one analysis at a time;
 // "Calculate on the server" sends 25 analyses (5 loads × 5 torques) to the FEM Runner node (output 2), which has
 // fem_runner make of them a reduced model: the few fields that, added up, give all of them, saved in the slide. Its end
-// message brings the rom (payload.result), kept in the twin's store; from then on a slider only sends the coefficients
-// of those fields, fem.ReducedCoefficients(rom, {k, T}), and the viewer adds them up, without solving.
+// message brings the rom (payload.result), kept in the twin's store; from then on the sliders are of the node "Strip (its
+// reduced model)" of the View tab (strip_view.js), which anybody may move, each one for itself, without solving.
 // The outputs of the FEM Runner node come back here: accepted (payload.accepted), progress and end (payload.attempts).
 const SLIDE = "strip";
 const ROM_KEY = "strip_rom"; // the rom of the reduced model in the slide, "" if none
@@ -91,17 +91,14 @@ function process(msg) {
             send = { topic: msg.topic, payload: { fem_runner_type: "reduced", cases: cases() } };
             out[SLIDE].server = "🚀 **Sent to the FEM Runner node:** " + KS.length * TS.length + " cases, type `reduced`. Below, what the server says.";
         } else if (rom) {
-            const begin = Date.now();
-            out.femResultsModalValues = fem.ReducedCoefficients(rom, { k: k, T: T });
-            out[SLIDE].server = "📦 **The reduced model of the server:** the coefficients of its " + rom.states.length + " fields in " +
-                (Date.now() - begin) + " ms, without solving.";
-            out[SLIDE].rom = romText(rom);
+            return null; // the reduced model of the server is in the slide: the View tab answers
         } else {
             const begin = Date.now();
             const model = strip(k, T);
             out.femModelUpdate = fem.ViewerUpdate(model);
             out[SLIDE].server = "👁️ **Live analysis**, here in the pipeline (" + (Date.now() - begin) + " ms). Press **Calculate on the server** for the reduced model.";
             out[SLIDE].rom = "_No reduced model yet._";
+            out[SLIDE].view = "";
         }
     } catch (err) {
         out[SLIDE].server = "❌ " + ((err && err.message) || String(err));

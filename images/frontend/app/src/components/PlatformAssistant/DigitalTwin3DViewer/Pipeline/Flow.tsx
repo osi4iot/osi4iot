@@ -62,6 +62,7 @@ import {
     CommentNode,
 } from "./Nodes";
 import NodePalette from "./NodePalette";
+import { editorNodeProblem, nodeViewProblem, settingsInView } from "./pipelineNodeClasses";
 import FlowScrollbars, { topLeftViewport } from "./FlowScrollbars";
 import NodePropertiesPanel from "./NodePropertiesPanel";
 import { usePipelineLayout } from "./usePipelineLayout";
@@ -145,6 +146,8 @@ export default function Flow({
     memoryKey,
     // the height of the bar of the tabs
     topInset = 0,
+    // what a View tab may have is limited (pipelineNodeClasses.ts)
+    isViewTab = false,
 }) {
     const reactFlowWrapper = useRef(null);
     const rootRef = useRef(null);
@@ -201,9 +204,16 @@ export default function Flow({
             if ((types.has("TelegramListen") || types.has("TelegramSend")) && !orgSelected?.telegramEnabled) {
                 return "Telegram integration is not enabled for this organization.";
             }
+            if (isViewTab) {
+                const wrong = newNodes.flatMap((node) => {
+                    const why = editorNodeProblem(node);
+                    return why === null ? [] : [`"${node.data?.label ?? node.type}": ${why}`];
+                });
+                if (wrong.length > 0) return `A View tab cannot have ${wrong.join("; ")}.`;
+            }
             return null;
         },
-        [orgSelected, groupSelected],
+        [orgSelected, groupSelected, isViewTab],
     );
 
     const closePanelNow = useCallback(() => {
@@ -444,7 +454,12 @@ export default function Flow({
             const data = event.dataTransfer.getData("application/reactflow");
             if (!data) return;
 
-            const { nodeType, label, numOutputs, debug, settings } = JSON.parse(data);
+            const { nodeType, label, numOutputs, debug, settings: paletteSettings } = JSON.parse(data);
+            const settings = isViewTab ? settingsInView(nodeType, paletteSettings ?? {}) : paletteSettings;
+            if (isViewTab && !settings) {
+                toast.error(`${label}: ${nodeViewProblem(nodeType, {})}.`);
+                return;
+            }
 
             if (nodeType === "MlModel") {
                 if (mlModelsTable.length === 0) {
@@ -524,7 +539,7 @@ export default function Flow({
             handlePipelineUiChanged(true);
         },
         // eslint-disable-next-line react-hooks/exhaustive-deps
-        [screenToFlowPosition, natsClient, natsSubjectsData, nodeCounters, takeSnapshot, allNodes],
+        [screenToFlowPosition, natsClient, natsSubjectsData, nodeCounters, takeSnapshot, allNodes, isViewTab],
     );
 
     const nodeTypes = useMemo(
@@ -589,7 +604,7 @@ export default function Flow({
                 "--viewer-bar-offset": `${barOffset + topInset}px`,
             }}
         >
-            <NodePalette collapsed={paletteCollapsed} onToggle={togglePalette} />
+            <NodePalette collapsed={paletteCollapsed} onToggle={togglePalette} isViewTab={isViewTab} />
 
             <NodePropertiesPanel
                 isOpen={isPanelOpen}
@@ -602,6 +617,7 @@ export default function Flow({
                 natsSubjectsData={natsSubjectsData}
                 assetS3Folders={assetS3Folders}
                 pipelineNodes={allNodes}
+                isViewTab={isViewTab}
                 memoryKey={memoryKey}
             />
 

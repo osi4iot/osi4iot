@@ -70,7 +70,5 @@ function process(msg) {
         panel.cfd = "🚀 **Sent:** the " + times.length + " hours of the last forecast.";
         return [{ topic: msg.topic, payload: out }, { topic: msg.topic, payload: { cfd: { times: times, probes: [DOOR] } } }];
     }
-    panel.cfd = "💨 **Scenario:** " + speed + " m/s at 10 m from the " + compass(direction) + " (" + direction +
-        "°). Press **Calculate this wind**, or **Calculate the forecast** for the next hours.";
-    return [{ topic: msg.topic, payload: out }, null];
+    return null; // its sliders: the node "Wind scenarios" of the View tab says what they are
 }

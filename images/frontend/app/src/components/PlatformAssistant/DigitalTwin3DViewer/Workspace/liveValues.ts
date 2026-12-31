@@ -9,6 +9,8 @@ import { type NatsConnection } from "@nats-io/nats-core";
 import { StringCodec } from "../../../../tools/natsCodec";
 import type { INatsSubjectData } from "../Main/Model";
 import { mqttTopicToNatsSubject } from "../NatsHook/tools";
+import { natsUserInboxSubject } from "../../../../tools/natsInbox";
+import { createSimulationFilter, ownSimulation } from "./ownSimulation";
 
 // The field of a message (sim2dtm, dtm2sim…) that names the slide of the Viewer it belongs to: its simulator sent it,
 // or it answers one that did. Such a message goes to the panels of that slide; one without it, to every slide.
@@ -35,11 +37,17 @@ export interface LiveValueStore {
     // carry messages of different kinds), the plain ones first
     fields: (topicRef: string) => string[];
     subscribe: (topicRef: string, listener: LiveListener) => () => void;
-    publish: (topicRef: string, payload: unknown, receivedAt?: number) => void;
+    // own: of the simulation of this person, that nobody else sees (ownSimulation.ts); hidden: of the one that everybody
+    // sees, while this page shows its own
+    publish: (topicRef: string, payload: unknown, receivedAt?: number, from?: "own" | "hidden") => void;
+    // the simulation of this person ended: the values are again those that everybody sees
+    endOwn: () => void;
 }
 
 export const createLiveValueStore = (): LiveValueStore => {
     const latest = new Map<string, LiveMessage>();
+    // what everybody sees of the topics and scopes with own values: what was there before them, and what came since
+    const common = new Map<string, LiveMessage | undefined>();
     const listeners = new Map<string, Set<LiveListener>>();
     const seen = new Map<string, Set<string>>();
     return {
@@ -52,7 +60,7 @@ export const createLiveValueStore = (): LiveValueStore => {
                 listeners.get(topicRef)?.delete(listener);
             };
         },
-        publish: (topicRef, received, receivedAt = Date.now()) => {
+        publish: (topicRef, received, receivedAt = Date.now(), from) => {
             // a FEM model (Objects/femUpdate.ts) is for the 3D model: it is large, and no panel shows it
             let payload = received;
             if (isPlainObject(received) && "femModelUpdate" in received) {
@@ -62,6 +70,11 @@ export const createLiveValueStore = (): LiveValueStore => {
             // a message of a slide: kept apart, for the panels of that slide (scopedToSlide)
             const slide = slideOf(payload);
             const key = slide ? slideKey(topicRef, slide) : topicRef;
+            if (from && !common.has(key)) common.set(key, latest.get(key));
+            if (from !== "own" && common.has(key)) {
+                common.set(key, { payload: mergeLatest(common.get(key)?.payload, payload), receivedAt });
+            }
+            if (from === "hidden") return;
             // the last value of each field: a message that does not carry a field (a topic can carry messages of
             // different kinds) leaves its previous value
             const message = { payload: mergeLatest(latest.get(key)?.payload, payload), receivedAt };
@@ -72,6 +85,15 @@ export const createLiveValueStore = (): LiveValueStore => {
             const known = seen.get(topicRef)!;
             if (known.size < 500) fieldPaths(payload).forEach((path) => known.add(path));
             listeners.get(key)?.forEach((listener) => listener(event));
+        },
+        endOwn: () => {
+            const keys = Array.from(common.entries());
+            common.clear();
+            for (const [key, message] of keys) {
+                if (message) latest.set(key, message);
+                else latest.delete(key);
+                listeners.get(key)?.forEach((listener) => listener(message ?? { payload: {}, receivedAt: Date.now() }));
+            }
         },
     };
 };
@@ -104,6 +126,7 @@ export const scopedToSlide = (store: LiveValueStore, slideId: string | null): Li
             return () => offs.forEach((off) => off());
         },
         publish: store.publish,
+        endOwn: store.endOwn,
     };
 };
 
@@ -282,6 +305,7 @@ export const useLiveValues = (
     natsSubjectsData: INatsSubjectData[],
     topicRefs: string[],
     store: LiveValueStore,
+    userName = "",
 ) => {
     const allowed = new Set(liveTopicRefs(natsSubjectsData));
     const key = topicRefs
@@ -293,22 +317,39 @@ export const useLiveValues = (
         .join("|");
     useEffect(() => {
         if (!natsClient || !key) return;
-        const subscriptions = key.split("|").map((pair) => {
-            const [ref, subject] = pair.split("=");
+        const topics = key.split("|").map((pair) => pair.split("="));
+        const listen = (ref: string, subject: string, fromInbox: boolean) => {
+            const filter = createSimulationFilter();
             const sub = natsClient.subscribe(subject);
             (async () => {
                 for await (const msg of sub) {
                     const contentType = msg.headers?.get("Content-Type") ?? "";
                     if (contentType && !contentType.includes("json")) continue;
                     try {
-                        store.publish(ref, JSON.parse(sc.decode(msg.data)));
+                        const payload = JSON.parse(sc.decode(msg.data));
+                        const what = filter(ref, fromInbox, msg.headers, payload);
+                        if (what === "drop") continue;
+                        store.publish(ref, payload, Date.now(), what === "common" ? "hidden" : fromInbox ? "own" : undefined);
                     } catch {
                         // not JSON: nothing to show
                     }
                 }
             })().catch(() => undefined);
             return sub;
+        };
+        const subscriptions = topics.map(([ref, subject]) => listen(ref, subject, false));
+        // the answers to what this person simulates for itself
+        if (userName) {
+            for (const [ref, subject] of topics) if (ref === "dtm2sim") subscriptions.push(listen(ref, natsUserInboxSubject(userName, subject), true));
+        }
+        const offSent = ownSimulation.onSent((natsSubject, text) => {
+            const topic = topics.find(([, subject]) => subject === mqttTopicToNatsSubject(natsSubject));
+            if (topic) store.publish(topic[0], JSON.parse(text), Date.now(), "own");
         });
-        return () => subscriptions.forEach((sub) => sub.unsubscribe());
-    }, [natsClient, key, store]);
+        return () => {
+            offSent();
+            subscriptions.forEach((sub) => sub.unsubscribe());
+        };
+    }, [natsClient, key, store, userName]);
+    useEffect(() => ownSimulation.onEnd(() => store.endOwn()), [store]);
 };

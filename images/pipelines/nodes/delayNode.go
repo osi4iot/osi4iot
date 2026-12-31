@@ -77,6 +77,7 @@ func (n *DelayNode) processMessage(message common.Message, log *logger.Logger) e
 				mylog.Infof("DelayNode %s stopped during delay, discarding message", n.NodeUid)
 				return
 			}
+			msg.SetSender(msg.GetSender().Later())
 			n.sendToOutputs(msg, mylog)
 			return
 		}

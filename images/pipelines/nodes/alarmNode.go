@@ -373,7 +373,7 @@ func (n *AlarmNode) updateSummary(kvKey, entryKey string, entry alarmRegistryEnt
 
 // reset clears the alarms of one key or all, and their status entries.
 func (n *AlarmNode) reset(key string, all bool, log *logger.Logger) error {
-	if err := n.state.reset(n.Ctx, all, key); err != nil {
+	if err := n.state.reset(n.Ctx, nil, all, key); err != nil {
 		return fmt.Errorf("reset failed: %w", err)
 	}
 	clear := func(kvKey, prefix string, changed func(string, string)) {

@@ -9,6 +9,7 @@
     "dev": "cross-env NODE_ENV=development ts-node-dev --poll --respawn --transpile-only ./src/index.ts",
     "start": "cross-env NODE_ENV=production node ./build/index.js",
     "lint": "eslint -c .eslintrc.js --ext .ts ./src",
+    "check:classes": "ts-node --transpile-only ./scripts/checkNodeClasses.ts",
     "check:skills": "ts-node --transpile-only ./scripts/checkBuiltinSkills.ts",
     "test:schema": "ts-node --transpile-only ./scripts/testSchema.ts",
     "test:accounts": "ts-node --transpile-only ./scripts/testAccounts.ts",

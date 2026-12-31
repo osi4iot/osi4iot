@@ -1,11 +1,19 @@
 package function_library
 
 import (
+	"github.com/dop251/goja"
+
 	"pipelines/common"
 	"pipelines/logger"
 )
 
-func GetJSFunctions(node common.Node, fm common.Manager, log *logger.Logger) []common.JSFunction {
+// GetJSFunctions are the globals of the scripts of a node. viewTab: the name of its tab, if it is of class View, whose
+// scripts have a library with limits (view_tab.go); "" in an Operate tab.
+func GetJSFunctions(vm *goja.Runtime, node common.Node, fm common.Manager, log *logger.Logger, viewTab string) []common.JSFunction {
+	if viewTab != "" {
+		library := viewLibrary(vm, newGolang(node, fm, log), viewTab)
+		return []common.JSFunction{{Name: "Go", Func: func() *goja.Object { return library }}}
+	}
 	return []common.JSFunction{
 		{
 			Name: "Go",
@@ -40,6 +48,10 @@ func (g *Golang) Time() *Time {
 
 func (g *Golang) KvStore() *KvStore {
 	return NewKvStore(g.node, g.fm, g.log)
+}
+
+func (g *Golang) TabStore() *TabStore {
+	return NewTabStore(g.node, g.fm, g.log)
 }
 
 func (g *Golang) Http() *Http {
@@ -79,6 +91,7 @@ func (g *Golang) All() map[string]interface{} {
 	log := newLogger(g.node)
 	time := NewTime(g.node)
 	kvStore := NewKvStore(g.node, g.fm, g.log)
+	tabStore := NewTabStore(g.node, g.fm, g.log)
 	image := NewImage(g.node)
 	http := NewHttp(g.node, g.fm, g.log)
 	dsp := NewDsp(g.node, g.log)
@@ -87,17 +100,18 @@ func (g *Golang) All() map[string]interface{} {
 	color := NewColor(g.node)
 	geo := NewGeo(g.node, g.fm)
 	instanceMap := map[string]interface{}{
-		"log":     log,
-		"utils":   utils,
-		"time":    time,
-		"kvStore": kvStore,
-		"image":   image,
-		"http":    http,
-		"dsp":     dsp,
-		"yolo":    yolo,
-		"fem":     fem,
-		"color":   color,
-		"geo":     geo,
+		"log":      log,
+		"utils":    utils,
+		"time":     time,
+		"kvStore":  kvStore,
+		"tabStore": tabStore,
+		"image":    image,
+		"http":     http,
+		"dsp":      dsp,
+		"yolo":     yolo,
+		"fem":      fem,
+		"color":    color,
+		"geo":      geo,
 	}
 	return instanceMap
 }

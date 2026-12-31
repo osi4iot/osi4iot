@@ -26,5 +26,9 @@ folders of the group that make the course, and the students open them from the *
 its asset and its digital twin at once (Group admin › Assets management › *New asset* › *From file*). `python3 build_assets.py`
 makes them again: run it after rebuilding a `viewer_data.zip`. That of `taxi_fleet` also makes its six taxis, in the folders Electric and Hybrid.
 
+**Their pipelines have tabs** (docs/pestanas_pipeline.md): View, what is shown, whose simulators any role moves, each person its
+own; Operate, what calculates, stores or watches. `pipeline_tabs.py` writes them for `floating_wind_turbine`,
+`riverside_estate` and `fem_solvers`; the others are one Operate tab.
+
 `render_formulas.ts` draws LaTeX formulas as the platform's *Insert formula* does; the class builds use it.
 Build outputs (`out/`, `backups/`) are not kept in git.

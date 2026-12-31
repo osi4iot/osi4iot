@@ -38,6 +38,19 @@ The chat (an AI Agent node with the MCP servers `geo_data`, `asset_state`, `sens
 answers from the geo sets: "will the warehouse flood?", "when is the strongest wind?", "how much of the estate is under
 more than half a metre of water?".
 
+## Tabs of the pipeline
+
+| Tab | Class | What it has |
+|---|---|---|
+| *Wind scenario*, *Flood scenario* | View | What the sliders say, to who moves them: any role |
+| *Forecast* | Operate | The terrain, the forecast, the local wind and the warehouse under it, with their alarms |
+| *Wind (CFD)* | Operate | The wind around the buildings with OpenFOAM, and the alarm of the door |
+| *Flood* | Operate | The flood, its report and its alarm |
+| *Warehouse and yard* | Operate | The structures under the pressures of OpenFOAM |
+| *Assistant* | Operate | The chat |
+
+The buttons that calculate are of the Operate tabs: only Editors reach them.
+
 ## Files
 
 - `nodes/*.js`: the Function nodes.

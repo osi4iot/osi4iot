@@ -8,6 +8,7 @@ import (
 	"pipelines/logger"
 	"pipelines/utils"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/nats-io/nats.go"
@@ -139,7 +140,8 @@ func (n *PublishNode) processMessage(msg common.Message, log *logger.Logger) err
 		// The answer to a user of the web chat (the AI agent's, on
 		// llm2sim) is only for that user: it goes to the user's inbox,
 		// where no one else can read it (utils.UserInboxSubject).
-		if sender := msg.GetSender(); sender.IsPlatformUser() && utils.IsUserPrivateTopic(subject) {
+		// So does the answer to who moves the simulator for itself.
+		if sender := msg.GetSender(); sender.IsPlatformUser() && (utils.IsUserPrivateTopic(subject) || isSimulation(sender, subject)) {
 			subject = utils.UserInboxSubject(sender.User, subject)
 		}
 	}
@@ -148,6 +150,13 @@ func (n *PublishNode) processMessage(msg common.Message, log *logger.Logger) err
 	header := nats.Header{}
 	header.Set("Content-Type", msg.GetContentType())
 	header.Set("Json-Structure", msg.GetJsonStructure())
+	if sender := msg.GetSender(); sender.Person() != "" {
+		// for its browser: whose answer it is, and to which message
+		header.Set(utils.SimWindowHeader, sender.Window)
+		if sender.Seq > 0 {
+			header.Set(utils.SimSeqHeader, strconv.FormatInt(sender.Seq, 10))
+		}
+	}
 
 	var data []byte
 	var err error

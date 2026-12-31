@@ -1,8 +1,9 @@
 // The tabs of the pipeline in the editor: each with its nodes and edges (those of React Flow) and how many changes it has
 // that are not deployed. Pure functions; the state is in usePipelineTabs.ts.
 import { newUid } from "../../../../tools/newUid";
-import { prepareNodesForInsertion } from "./pipelineClipboard";
 import { MAIN_TAB_NAME, PipelineTabClass, StoredTab } from "./pipelineFile";
+import { edgeOutputIndex, prepareNodesForInsertion } from "./pipelineClipboard";
+import { editorNodeProblem } from "./pipelineNodeClasses";
 
 export const MAX_TABS = 30; // (as admin_api: pipelineTabs.ts)
 export const MAX_TAB_NAME = 60;
@@ -171,6 +172,91 @@ export const duplicateTab = (p: EditorPipeline, tabUid: string): EditorPipeline 
         if (node.type === "LinkOut" && links.has(linkNameOf(node))) node.data.settings.linkName = links.get(linkNameOf(node));
     }
     return addTab(p, { ...newTab(freeTabName(p.tabs, tab.name), tab.class), enabled: tab.enabled, nodes: copy.nodes, edges: copy.edges }, tabUid);
+};
+
+// ── the class of a tab ───────────────────────────────────────
+
+export interface ViewProblem {
+    node: any;
+    why: string;
+}
+
+// What keeps a tab from being of class View: the nodes that it may not have, and the links to Operate tabs
+export const viewProblems = (p: EditorPipeline, tabUid: string): ViewProblem[] => {
+    const tab = p.tabs.find((t) => t.tabUid === tabUid);
+    const operate = new Set(
+        p.tabs.filter((t) => t.tabUid !== tabUid && t.class === "Operate").flatMap((t) => t.nodes.filter((n) => n.type === "LinkIn").map(linkNameOf)),
+    );
+    return (tab?.nodes ?? []).flatMap((node) => {
+        const why =
+            node.type === "LinkOut" && operate.has(linkNameOf(node))
+                ? "it leads to an Operate tab, and a View tab cannot start what changes the state"
+                : editorNodeProblem(node);
+        return why === null ? [] : [{ node, why }];
+    });
+};
+
+// Those nodes and all that lead to them: once they are moved, what is left only receives from them
+export const withSources = (tab: EditorTab, nodeIds: string[]): Set<string> => {
+    const ids = new Set(nodeIds);
+    for (const id of ids) {
+        for (const edge of tab.edges) if (edge.target === id) ids.add(edge.source); // (a Set goes on with what is added)
+    }
+    return ids;
+};
+
+const linkNode = (type: "LinkIn" | "LinkOut", linkName: string, position: { x: number; y: number }) => {
+    const id = newUid();
+    const label = `${type === "LinkIn" ? "From" : "To"} ${linkName}`;
+    return { id, type, position, data: { label, nodeUid: id, numOutputs: type === "LinkIn" ? 1 : 0, settings: { linkName } } };
+};
+const wire = (source: string, output: number, target: string) => ({ id: `${source}-${output}-${target}`, source, target, sourceHandle: `${source}-${output}` });
+
+// Makes a tab of class View: the nodes that do not fit, with those that lead to them, go to an Operate tab (a new one, or
+// that of toUid), and a pair of Link nodes takes the place of each output that goes on in the View tab
+export const changeToView = (p: EditorPipeline, tabUid: string, toUid?: string): EditorPipeline => {
+    const tab = p.tabs.find((t) => t.tabUid === tabUid);
+    if (!tab) return p;
+    const problems = viewProblems(p, tabUid);
+    if (problems.length === 0) return editTab(p, tabUid, { class: "View" });
+    const ids = withSources(tab, problems.map(({ node }) => node.id));
+    const moved = tab.nodes.filter((node) => ids.has(node.id));
+    const movedEdges = tab.edges.filter((edge) => ids.has(edge.source) && ids.has(edge.target));
+    let nodes = tab.nodes.filter((node) => !ids.has(node.id));
+    let edges = tab.edges.filter((edge) => !ids.has(edge.source) && !ids.has(edge.target));
+    const taken = [...allNodesOf(p)];
+    const links = new Map<string, any>();
+    for (const edge of tab.edges) {
+        if (!ids.has(edge.source) || ids.has(edge.target)) continue;
+        const output = edgeOutputIndex(edge);
+        const key = `${edge.source}-${output}`;
+        let linkIn = links.get(key);
+        if (!linkIn) {
+            const source = tab.nodes.find((node) => node.id === edge.source);
+            const { x, y } = source.position;
+            const linkName = freeLinkName(taken, `${source.data?.label ?? source.type}`.slice(0, 50));
+            const linkOut = linkNode("LinkOut", linkName, { x: x + 220, y: y + 60 * output });
+            linkIn = linkNode("LinkIn", linkName, { x, y: y + 60 * output });
+            links.set(key, linkIn);
+            taken.push(linkIn);
+            moved.push(linkOut);
+            movedEdges.push(wire(edge.source, output, linkOut.id));
+            nodes = [...nodes, linkIn];
+        }
+        edges = [...edges, wire(linkIn.id, 0, edge.target)];
+    }
+    let next = editTab(p, tabUid, { class: "View" });
+    next = updateTab(next, tabUid, (t) => ({ ...t, nodes, edges }));
+    const to = p.tabs.find((t) => t.tabUid === toUid && t.class === "Operate" && t.tabUid !== tabUid);
+    if (!to) {
+        next = addTab(next, { ...newTab(freeTabName(p.tabs, `${tab.name.slice(0, MAX_TAB_NAME - 14)} (operate)`), "Operate"), enabled: tab.enabled, nodes: moved, edges: movedEdges }, tabUid);
+        return { ...next, active: tabUid };
+    }
+    // below what the other tab has
+    const bottom = Math.max(...to.nodes.map((node) => node.position.y), -60);
+    const top = Math.min(...moved.map((node) => node.position.y));
+    const placed = moved.map((node) => ({ ...node, selected: false, position: { ...node.position, y: node.position.y - top + bottom + 120 } }));
+    return updateTab(next, to.tabUid, (t) => ({ ...t, nodes: [...t.nodes, ...placed], edges: [...t.edges, ...movedEdges], changes: t.changes + 1 }));
 };
 
 // The tabs of a file beside those there are: their uids and names are changed where they are taken. An empty pipeline is

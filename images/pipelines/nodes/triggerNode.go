@@ -7,8 +7,10 @@ import (
 	"pipelines/common"
 	"pipelines/logger"
 	"pipelines/message"
+	nats_pkg "pipelines/nats"
 	"pipelines/utils"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 )
@@ -56,6 +58,8 @@ type TriggerState struct {
 	DelayMs         int            `json:"delay_ms"`
 	IsWaitingReset  bool           `json:"is_waiting_reset"`
 	SecondMsgSent   bool           `json:"second_msg_sent"`
+	// of who simulates in a View tab: its last message (a state without them for personStateExpires is forgotten)
+	LastMessageTime time.Time `json:"last_message_time"`
 }
 
 func CreateTriggerNode(node common.NodeData, fm common.Manager, p common.Pipeline) (*TriggerNode, error) {
@@ -269,10 +273,11 @@ func (n *TriggerNode) Stop(log *logger.Logger) {
 	}
 	n.localTimerMutex.Unlock()
 
-	// Delete all trigger states from KV store
-	err := n.deleteAllStreamStates()
-	if err != nil {
-		log.Errorf("TriggerNode %s: Failed to delete all trigger states: %v", n.NodeUid, err)
+	// Delete all trigger states from KV store (a node that never started has none)
+	if n.Ctx != nil {
+		if err := n.deleteAllStreamStates(); err != nil {
+			log.Errorf("TriggerNode %s: Failed to delete all trigger states: %v", n.NodeUid, err)
+		}
 	}
 
 	n.wg.Wait()
@@ -362,7 +367,7 @@ func (n *TriggerNode) checkAllResendEveryTriggers(ctx context.Context, log *logg
 		return
 	}
 
-	keys, err := kvStore.ListKeys(ctx, n.getTriggerKvStorePrefix())
+	keys, err := n.stateKeys(ctx, kvStore)
 	if err != nil {
 		return
 	}
@@ -391,6 +396,12 @@ func (n *TriggerNode) checkResendEveryTrigger(state *TriggerState, now time.Time
 	if state == nil {
 		return
 	}
+	if person, _ := splitPersonStream(state.StreamKey); person != "" && now.Sub(state.LastMessageTime) > personStateExpires {
+		if err := n.deleteTriggerState(state.StreamKey); err != nil {
+			log.Errorf("TriggerNode %s: Failed to forget the state of who does not simulate any more: %v", n.NodeUid, err)
+		}
+		return
+	}
 
 	interval := n.ResendInterval
 	if state.DelayMs > 0 {
@@ -398,13 +409,12 @@ func (n *TriggerNode) checkResendEveryTrigger(state *TriggerState, now time.Time
 	}
 
 	if time.Since(state.LastSentTime) >= time.Duration(interval)*time.Millisecond {
-		msg := message.NewMessage(state.OriginalTopic, state.OriginalPayload, nil, "", nil)
-		n.sendToOutputs(msg, log)
-
+		// kept before it is sent: what follows may answer with a reset, which this must not undo
 		state.LastSentTime = now
 		if err := n.saveTriggerState(state.StreamKey, state); err != nil {
 			log.Errorf("TriggerNode %s: Failed to update last sent time: %v", n.NodeUid, err)
 		}
+		n.sendToOutputs(streamMessage(state), log)
 	}
 }
 
@@ -415,7 +425,7 @@ func (n *TriggerNode) recoverPendingTimers(ctx context.Context, log *logger.Logg
 		return
 	}
 
-	keys, err := kvStore.ListKeys(ctx, n.getTriggerKvStorePrefix())
+	keys, err := n.stateKeys(ctx, kvStore)
 	if err != nil {
 		log.Errorf("TriggerNode %s: Failed to list keys for recovery: %v", n.NodeUid, err)
 		return
@@ -438,7 +448,7 @@ func (n *TriggerNode) recoverPendingTimers(ctx context.Context, log *logger.Logg
 			log.Infof("TriggerNode %s: Timer already expired for stream %s, sending now",
 				n.NodeUid, state.StreamKey)
 
-			msg := message.NewMessage(state.OriginalTopic, state.OriginalPayload, nil, "", nil)
+			msg := streamMessage(state)
 			n.sendSecondMessage(msg, log)
 
 			if err := n.deleteTriggerState(state.StreamKey); err != nil {
@@ -552,6 +562,7 @@ func (n *TriggerNode) handleResendEveryMode(msg common.Message, streamKey string
 	if state != nil {
 		state.OriginalPayload = utils.DeepCopyPayload(msg.GetPayload())
 		state.LatestPayload = utils.DeepCopyPayload(msg.GetPayload())
+		state.LastMessageTime = time.Now()
 
 		if n.OverrideDelay && resendInterval != n.ResendInterval {
 			state.DelayMs = resendInterval
@@ -575,6 +586,7 @@ func (n *TriggerNode) handleResendEveryMode(msg common.Message, streamKey string
 		LatestPayload:   utils.DeepCopyPayload(msg.GetPayload()),
 		StartTime:       time.Now(),
 		LastSentTime:    time.Now(),
+		LastMessageTime: time.Now(),
 		DelayMs:         resendInterval,
 		IsWaitingReset:  false,
 	}
@@ -592,6 +604,13 @@ func (n *TriggerNode) handleWaitToBeResetMode(msg common.Message, streamKey stri
 	}
 
 	if state != nil && state.IsWaitingReset {
+		if n.personOf(msg) != "" && time.Since(state.LastMessageTime) > personStateExpires/10 {
+			// (written again, so that it is not forgotten while its messages arrive)
+			state.LastMessageTime = time.Now()
+			if err := n.saveTriggerState(streamKey, state); err != nil {
+				log.Errorf("TriggerNode %s: Failed to save trigger state: %v", n.NodeUid, err)
+			}
+		}
 		log.Infof("TriggerNode %s: Ignoring message, waiting for reset on stream %s", n.NodeUid, streamKey)
 		return
 	}
@@ -607,6 +626,7 @@ func (n *TriggerNode) handleWaitToBeResetMode(msg common.Message, streamKey stri
 		LatestPayload:   utils.DeepCopyPayload(msg.GetPayload()),
 		StartTime:       time.Now(),
 		IsWaitingReset:  true,
+		LastMessageTime: time.Now(),
 	}
 
 	if err := n.saveTriggerState(streamKey, newState); err != nil {
@@ -649,7 +669,7 @@ func (n *TriggerNode) startLocalTimer(streamKey string, state *TriggerState, log
 				return
 			}
 
-			msg := message.NewMessage(currentState.OriginalTopic, currentState.OriginalPayload, nil, "", nil)
+			msg := streamMessage(currentState)
 			n.sendSecondMessage(msg, log)
 
 			currentState.SecondMsgSent = true
@@ -680,7 +700,41 @@ func (n *TriggerNode) getTriggerKvStorePrefix() string {
 	return fmt.Sprintf("org_%s.dt_%s.trigger_%s", n.GetOrgHash(), n.GetDigitalTwinUid(), n.NodeUid)
 }
 
+// stateKeys are the keys of the states of the node, those of each person that simulates too
+func (n *TriggerNode) stateKeys(ctx context.Context, kvStore *nats_pkg.KVStore) ([]string, error) {
+	keys, err := kvStore.ListKeys(ctx, n.getTriggerKvStorePrefix())
+	if err != nil {
+		return nil, err
+	}
+	personal, err := n.personKeys(ctx, kvStore, "trigger_"+n.NodeUid)
+	return append(keys, personal...), err
+}
+
+// The stream of who simulates in a View tab is its own: "person:<person>:<stream>"
+const personStream = "person:"
+
+func splitPersonStream(streamKey string) (person, stream string) {
+	rest, ok := strings.CutPrefix(streamKey, personStream)
+	if !ok {
+		return "", streamKey
+	}
+	person, stream, _ = strings.Cut(rest, ":")
+	return person, stream
+}
+
+// streamMessage is a message that the node sends from a state it kept, for who it is
+func streamMessage(state *TriggerState) common.Message {
+	msg := message.NewMessage(state.OriginalTopic, state.OriginalPayload, nil, "", nil)
+	if person, _ := splitPersonStream(state.StreamKey); person != "" {
+		msg.SetSender(common.SenderOfPerson(person))
+	}
+	return msg
+}
+
 func (n *TriggerNode) getTriggerKvStoreKey(streamKey string) string {
+	if person, stream := splitPersonStream(streamKey); person != "" {
+		return n.personKey(person, "trigger_"+n.NodeUid) + "." + stream
+	}
 	return fmt.Sprintf("%s.%s", n.getTriggerKvStorePrefix(), streamKey)
 }
 
@@ -746,6 +800,12 @@ func (n *TriggerNode) getTriggerStateByKey(kvKey string) (*TriggerState, error) 
 		state.IsWaitingReset = isWaitingReset
 	}
 
+	if text, ok := stateData["last_message_time"].(string); ok {
+		if at, err := time.Parse(time.RFC3339, text); err == nil {
+			state.LastMessageTime = at
+		}
+	}
+
 	if secondMsgSent, ok := stateData["second_msg_sent"].(bool); ok {
 		state.SecondMsgSent = secondMsgSent
 	}
@@ -780,8 +840,7 @@ func (n *TriggerNode) deleteAllStreamStates() error {
 		return err
 	}
 
-	prefix := n.getTriggerKvStorePrefix()
-	keys, err := kvStore.ListKeys(n.Ctx, prefix)
+	keys, err := n.stateKeys(n.Ctx, kvStore)
 	if err != nil {
 		return err
 	}
@@ -815,6 +874,20 @@ func (n *TriggerNode) sendSecondMessage(msg common.Message, log *logger.Logger) 
 }
 
 func (n *TriggerNode) buildMessage(
+	originalMsg common.Message,
+	msgType string,
+	customPayload map[string]any,
+	isFirst bool,
+	streamKey string,
+) common.Message {
+	out := n.newMessage(originalMsg, msgType, customPayload, isFirst, streamKey)
+	if out != nil {
+		common.InheritSender(originalMsg, out)
+	}
+	return out
+}
+
+func (n *TriggerNode) newMessage(
 	originalMsg common.Message,
 	msgType string,
 	customPayload map[string]any,
@@ -878,6 +951,10 @@ func (n *TriggerNode) sendToSpecificOutput(msg common.Message, outputIndex int, 
 		if idx > 0 {
 			out = msg.Clone() // each wire its own copy
 		}
+		if n.personOf(out) != "" {
+			n.sendPersonal(wire, out)
+			continue
+		}
 		select {
 		case wire.Channel <- out:
 		case <-n.Ctx.Done():
@@ -930,6 +1007,14 @@ func (n *TriggerNode) resetTrigger(msg common.Message, log *logger.Logger) error
 
 // Helper methods
 func (n *TriggerNode) getStreamKey(msg common.Message) string {
+	stream := n.getStream(msg)
+	if person := n.personOf(msg); person != "" {
+		return personStream + person + ":" + stream
+	}
+	return stream
+}
+
+func (n *TriggerNode) getStream(msg common.Message) string {
 	if n.HandleMessagesBy == "stream_name" {
 		if value, exists := msg.GetFieldFromPayload("stream"); exists {
 			if streamValue, ok := value.(string); ok {

@@ -8,6 +8,7 @@
 import type { Diagnostic } from "@codemirror/lint";
 import type { EditorView }  from "@codemirror/view";
 import { workerBridge }     from "../worker/WorkerBridge";
+import { viewScriptProblems } from "../../pipelineNodeClasses";
 
 /**
  * Async lint source for CodeMirror.
@@ -32,4 +33,11 @@ export async function lintSource(view: EditorView): Promise<Diagnostic[]> {
         severity: d.severity,
         message:  d.message,
     }));
+}
+
+/** The same in a View tab, where some functions of the library are not allowed */
+export async function viewTabLintSource(view: EditorView): Promise<Diagnostic[]> {
+    const problems = viewScriptProblems(view.state.doc.toString()).map((p): Diagnostic => ({ ...p, severity: "error" }));
+    const others = await lintSource(view).catch((): Diagnostic[] => []);
+    return [...problems, ...others].sort((a, b) => a.from - b.from);
 }

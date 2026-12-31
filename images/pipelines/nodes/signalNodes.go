@@ -71,6 +71,10 @@ func (n *BaseNode) sendToOutput(msg common.Message, outputIndex int, log *logger
 		if idx > 0 {
 			out = msg.Clone()
 		}
+		if n.personOf(out) != "" {
+			n.sendPersonal(wire, out)
+			continue
+		}
 		select {
 		case wire.Channel <- out:
 		case <-n.Ctx.Done():
@@ -84,6 +88,8 @@ func (n *BaseNode) sendToOutput(msg common.Message, outputIndex int, log *logger
 // emitMessage is a message a node creates from the one that made it emit
 // (nil from the clock): it keeps its topic, state, reply address and
 // sender, so that it can end a flow of an AI Tool.
+//
+// From the clock, fromClock gives it the person whose state it is.
 func emitMessage(from common.Message, topic string, payload map[string]any) common.Message {
 	if from == nil {
 		return message.NewMessage(topic, payload, map[string]any{}, "", nil)
@@ -94,17 +100,30 @@ func emitMessage(from common.Message, topic string, payload map[string]any) comm
 	return out
 }
 
+// fromClock is emitMessage for what the clock emits: kvKey is the state it comes from, that of a person or the common one.
+func (n *BaseNode) fromClock(kvKey, topic string, payload map[string]any) common.Message {
+	out := emitMessage(nil, topic, payload)
+	if person := n.personOfKey(kvKey); person != "" {
+		out.SetSender(common.SenderOfPerson(person))
+	}
+	return out
+}
+
 // ---- state in the KV ----
 
 type signalState struct {
 	node   *BaseNode
 	prefix string
+	// the name of the state among those of each person (viewTab.go)
+	name string
 }
 
 func newSignalState(n *BaseNode) *signalState {
+	name := strings.ToLower(n.Type) + "_" + n.NodeUid
 	return &signalState{
 		node:   n,
-		prefix: fmt.Sprintf("org_%s.dt_%s.kvstore.%s_%s", n.GetOrgHash(), n.GetDigitalTwinUid(), strings.ToLower(n.Type), n.NodeUid),
+		prefix: fmt.Sprintf("org_%s.dt_%s.kvstore.%s", n.GetOrgHash(), n.GetDigitalTwinUid(), name),
+		name:   name,
 	}
 }
 
@@ -113,9 +132,20 @@ func (s *signalState) key(partition string) string {
 	return s.prefix + "." + kvKeySegment(partition)
 }
 
+// keyFor is the KV key of the state of a partition key that a message changes: in a View tab, that of who simulates.
+func (s *signalState) keyFor(msg common.Message, partition string) string {
+	if person := s.node.personOf(msg); person != "" {
+		return s.node.personKey(person, s.name) + "." + kvKeySegment(partition)
+	}
+	return s.key(partition)
+}
+
 // partition is the partition key of a KV key.
 func (s *signalState) partition(kvKey string) string {
 	segment := strings.TrimPrefix(kvKey, s.prefix+".")
+	if person := s.node.personOfKey(kvKey); person != "" {
+		segment = strings.TrimPrefix(kvKey, s.node.personKey(person, s.name)+".")
+	}
 	if segment == "_" {
 		return ""
 	}
@@ -159,25 +189,34 @@ func modifyState[T any](ctx context.Context, s *signalState, kvKey string, fn fu
 	return err
 }
 
-// keys lists the KV keys of the node's states.
+// keys lists the KV keys of the node's states, those of each person too.
 func (s *signalState) keys(ctx context.Context) ([]string, error) {
 	kv, err := s.node.GetDigitalTwinKvStore(s.node.GetDigitalTwinId())
 	if err != nil {
 		return nil, err
 	}
-	return kv.ListKeys(ctx, s.prefix+".")
+	keys, err := kv.ListKeys(ctx, s.prefix+".")
+	if err != nil {
+		return nil, err
+	}
+	personal, err := s.node.personKeys(ctx, kv, s.name)
+	return append(keys, personal...), err
 }
 
-// reset deletes the state of one partition key, or all of them.
-func (s *signalState) reset(ctx context.Context, all bool, partition string) error {
+// reset deletes the state of one partition key, or all of them; those of who simulates, if it is who asks.
+func (s *signalState) reset(ctx context.Context, msg common.Message, all bool, partition string) error {
 	kv, err := s.node.GetDigitalTwinKvStore(s.node.GetDigitalTwinId())
 	if err != nil {
 		return err
 	}
 	if !all {
-		return ignoreNotFound(kv.DeleteEntry(ctx, s.key(partition)))
+		return ignoreNotFound(kv.DeleteEntry(ctx, s.keyFor(msg, partition)))
 	}
-	keys, err := kv.ListKeys(ctx, s.prefix+".")
+	prefix := s.prefix + "."
+	if person := s.node.personOf(msg); person != "" {
+		prefix = s.node.personKey(person, s.name) + "."
+	}
+	keys, err := kv.ListKeys(ctx, prefix)
 	if err != nil {
 		return err
 	}
@@ -203,9 +242,12 @@ func (s *signalState) handleReset(msg common.Message, log *logger.Logger) bool {
 	if !reset {
 		return false
 	}
-	if err := s.reset(s.node.Ctx, partition == "", partition); err != nil {
+	if err := s.reset(s.node.Ctx, msg, partition == "", partition); err != nil {
 		s.node.HandleError(fmt.Errorf("reset failed: %w", err))
 		return true
+	}
+	if s.node.personOf(msg) != "" {
+		return true // (its own state: not for the logs of the digital twin)
 	}
 	if partition == "" {
 		s.node.HandleInfo("State reset")

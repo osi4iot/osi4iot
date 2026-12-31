@@ -525,7 +525,7 @@
             "y": 8,
             "w": 6,
             "h": 4,
-            "text": "{{dtm2sim.hall.server}}"
+            "text": "{{dtm2sim.hall.view}}\n\n{{dtm2sim.hall.server}}"
           },
           {
             "id": "hall-about",
@@ -535,7 +535,7 @@
             "y": 0,
             "w": 3,
             "h": 7,
-            "text": "**A parametric study: type `parametric`.** An inflated hall, half a cylinder of 10 m radius closed by two\nquarter spheres, a membrane of fabric under its inner pressure and the wind: each state is a nonlinear analysis that\ndoes not add up with the others.\n\n1. **Start simulation** and move the sliders: each move is solved **live**, in the Function node.\n2. **Calculate on the server** sends the study, `{fem_runner_type: \"parametric\", study, points}`: 143 analyses (the\n   pressure every 25 Pa, and each wind every 25 Pa) on a mesh twice as fine, made with `fem.Points(study)`. The panel tells\n   how many are done.\n3. When it ends, the study is in the slide: a slider then only sends `femResultsParameters: {p_int, w_front, w_side}` and\n   the viewer interpolates between the analyses, without solving. **Back to the live analysis** forgets it.\n\nThe FEM Runner node has *Type* `parametric`, *Slide* `hall` (where the results go) and a new message **cancels** the\nprevious job."
+            "text": "**A parametric study: type `parametric`.** An inflated hall, half a cylinder of 10 m radius closed by two\nquarter spheres, a membrane of fabric under its inner pressure and the wind: each state is a nonlinear analysis that\ndoes not add up with the others.\n\n1. **Start simulation** and move the sliders: each move is solved **live**, in the Function node.\n2. **Calculate on the server** sends the study, `{fem_runner_type: \"parametric\", study, points}`: 143 analyses (the\n   pressure every 25 Pa, and each wind every 25 Pa) on a mesh twice as fine, made with `fem.Points(study)`. The panel tells\n   how many are done.\n3. When it ends, the study is in the slide: a slider then only sends `femResultsParameters: {p_int, w_front, w_side}` and\n   the viewer interpolates between the analyses, without solving. **Back to the live analysis** forgets it.\n\nThe live analysis and the buttons are for Editors (tab *FEM Runner*, Operate). With the study in the slide anybody moves the\nsliders, Viewers too, each person its own (tab *Hall (parametric)*, View).\n\nThe FEM Runner node has *Type* `parametric`, *Slide* `hall` (where the results go) and a new message **cancels** the\nprevious job."
           },
           {
             "id": "hall-logs",
@@ -606,7 +606,7 @@
             "y": 8,
             "w": 6,
             "h": 4,
-            "text": "{{dtm2sim.strip.server}}\n\n{{dtm2sim.strip.rom}}"
+            "text": "{{dtm2sim.strip.view}}\n\n{{dtm2sim.strip.server}}\n\n{{dtm2sim.strip.rom}}"
           },
           {
             "id": "strip-about",
@@ -616,7 +616,7 @@
             "y": 0,
             "w": 3,
             "h": 7,
-            "text": "**A reduced order model: type `reduced`.** An aluminium strip of 500 × 50 × 2 mm, held at one end, with a load\nand a torque at the other. It bends by up to 70 % of its length and twists: a nonlinear analysis, whose results of the\nload and of the torque do not add up.\n\n1. **Start simulation** and move the sliders: each move is solved **live**, in the Function node (about 0.4 s).\n2. **Calculate on the server** sends 25 cases (5 loads × 5 torques), `{fem_runner_type: \"reduced\", cases}`. `fem_runner`\n   solves them and keeps the few fields that, added up, give all of them (proper orthogonal decomposition), saved in\n   the slide. Its end message brings the `rom` in `payload.result`; the Function keeps it in the twin's store.\n3. From then on a slider only sends the coefficients of those fields, `fem.ReducedCoefficients(rom, {k, T})`, as\n   `femResultsModalValues`, and the viewer adds them up: nothing is solved, and the message has some 200 bytes.\n\nThe table tells how good it is: the error of the fields kept, and that of the interpolation, leaving out each case in\nturn. Try k = 2 with T = 0, the elastica, whose deflection is 0.4935·L."
+            "text": "**A reduced order model: type `reduced`.** An aluminium strip of 500 × 50 × 2 mm, held at one end, with a load\nand a torque at the other. It bends by up to 70 % of its length and twists: a nonlinear analysis, whose results of the\nload and of the torque do not add up.\n\n1. **Start simulation** and move the sliders: each move is solved **live**, in the Function node (about 0.4 s).\n2. **Calculate on the server** sends 25 cases (5 loads × 5 torques), `{fem_runner_type: \"reduced\", cases}`. `fem_runner`\n   solves them and keeps the few fields that, added up, give all of them (proper orthogonal decomposition), saved in\n   the slide. Its end message brings the `rom` in `payload.result`; the Function keeps it in the twin's store.\n3. From then on a slider only sends the coefficients of those fields, `fem.ReducedCoefficients(rom, {k, T})`, as\n   `femResultsModalValues`, and the viewer adds them up: nothing is solved, and the message has some 200 bytes.\n\nThe live analysis and the buttons are for Editors (tab *FEM Runner*, Operate). With the reduced model in the slide anybody\nmoves the sliders, Viewers too, each person its own (tab *Strip (reduced)*, View).\n\nThe table tells how good it is: the error of the fields kept, and that of the interpolation, leaving out each case in\nturn. Try k = 2 with T = 0, the elastica, whose deflection is 0.4935·L."
           },
           {
             "id": "strip-logs",

@@ -40,8 +40,9 @@ func check(ok bool, format string, a ...any) {
 	}
 }
 
-const shared = `var KV = {}, SAVED = null, ASKED = [], ONLINE = true;
+const shared = `var KV = {}, TAB = {}, SAVED = null, ASKED = [], ONLINE = true;
 var STORE = { GetStringValue: (k) => (k in KV ? KV[k] : ""), SetValue: (k, v) => { KV[k] = v; }, DeleteEntry: (k) => { delete KV[k]; } };
+var TAB_STORE = { GetStringValue: (k) => (k in TAB ? TAB[k] : ""), SetValue: (k, v) => { TAB[k] = v; } };
 var FEM = new Proxy({}, { get: (t, k) => k === "SaveToSlide"
 	? (x, o) => { SAVED = { export: x, options: o }; return { saved: true, version: "local" }; }
 	: REAL_FEM[k] });
@@ -58,7 +59,7 @@ var HTTP = { GetWithProviderKey: (provider, url) => {
 	return { hourly: { time: time, wind_speed_80m: h.map((i) => 9 + 4 * wave(i)), wind_speed_120m: h.map((i) => 9.8 + 4 * wave(i)), wind_direction_80m: h.map((i) => (350 + i) % 360) } };
 } };
 function Go() { return { All: () => ({ fem: FEM, kvStore: STORE, http: HTTP, log: { Warnf: () => {}, Infof: () => {} },
-	utils: { GetTopicFromMessage: (m) => "Topic_" + m.topic } }), KvStore: () => STORE }; }`
+	utils: { GetTopicFromMessage: (m) => "Topic_" + m.topic } }), KvStore: () => STORE, TabStore: () => TAB_STORE }; }`
 
 type runtime struct {
 	vm     *goja.Runtime
@@ -71,7 +72,13 @@ func (r runtime) load(name string) goja.Callable {
 	if err != nil {
 		fail("%v", err)
 	}
-	v, err := r.vm.RunString("(function () {\n" + r.common + string(src) + "\nreturn process;\n})()")
+	common := r.common
+	if strings.HasPrefix(name, "motion") { // as build.py does
+		moves, err := os.ReadFile(filepath.Join(r.dir, "moves.js"))
+		check(err == nil, "%v", err)
+		common += string(moves)
+	}
+	v, err := r.vm.RunString("(function () {\n" + common + string(src) + "\nreturn process;\n})()")
 	if err != nil {
 		fail("%s: %v", name, err)
 	}
@@ -175,7 +182,10 @@ func main() {
 
 	o = r.call("motion", motion, "t", map[string]any{})
 	p = payloadOf(o, 0)
-	check(len(o) == 2 && o[1] == nil, "nobody simulates yet")
+	check(len(o) == 1 && p["eventTriggerTopicType"] == nil, "the live motion is for everybody")
+	simulated := r.load("motion_simulated.js")
+	o = r.call("motion of the simulator", simulated, "t", map[string]any{})
+	check(payloadOf(o, 1)["reset"] == true && payloadOf(o, 0)["customAnimation"] == nil, "nobody simulates yet")
 	for _, name := range []string{"Main_column", "Tower", "Column_1", "Column_2", "Column_3", "Braces", "Mooring", "Nacelle",
 		"Gauge_1", "Gauge_2", "Gauge_3", "Gauge_4", "Motion_unit", "Anemometer"} {
 		q, _ := get(p, "customAnimation", name, "quaternion").([]any)
@@ -190,10 +200,14 @@ func main() {
 	fmt.Println("  a message of the motion:", len(data), "bytes")
 
 	// the simulator: a wind from the north that pushes to the south (z of the scene), the nacelle to the north
-	r.call("scenario", r.load("scenario.js"), "t", map[string]any{"$slide": "turbine", "windSpeed": 11.4, "windDirection": 0.0,
+	o = r.call("scenario", r.load("scenario.js"), "t", map[string]any{"$slide": "turbine", "windSpeed": 11.4, "windDirection": 0.0,
 		"waveHeight": 0.0, "wavePeriod": 9.0, "waveDirection": 0.0})
-	p = payloadOf(r.call("motion", motion, "t", map[string]any{}), 1)
-	check(p["eventTriggerTopicType"] == "sim2dtm", "the simulated motion")
+	check(num(payloadOf(o, 0), "at") > 0, "the node Again and again gets nothing")
+	check(vm.Get("KV").ToObject(vm).Get("owt_scenario") == nil, "a View tab does not write in the store of the twin")
+	o = r.call("motion of the simulator", simulated, "t", map[string]any{})
+	p = payloadOf(o, 0)
+	check(p["eventTriggerTopicType"] == "sim2dtm" && len(o) == 2 && o[1] == nil, "the simulated motion")
+	fmt.Println(get(p, "turbine", "simulated"))
 	pos := get(p, "customAnimation", "Tower", "position").([]any)
 	near("drift to the south at the rated wind (m)", pos[2].(float64), 11.1, 2)
 	near("and to the east", pos[0].(float64), 0, 0.01)

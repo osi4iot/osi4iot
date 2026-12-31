@@ -73,6 +73,5 @@ function process(msg) {
         return [{ topic: msg.topic, payload: out }, { topic: msg.topic, payload: { model: skin(),
             windLoad: { speed: speed, direction: direction, evolution: { seconds: 10, frames: 60 } } } }];
     }
-    panel.state = "💨 **Scenario:** " + wind + ". Press **Load the warehouse**, or **Play the pressures** after a transient calculation.";
-    return [{ topic: msg.topic, payload: out }, null];
+    return null; // its sliders: the node "Wind scenarios" of the View tab says what they are
 }

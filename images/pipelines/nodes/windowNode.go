@@ -48,7 +48,7 @@ func (n *WindowNode) processMessage(msg common.Message, log *logger.Logger) erro
 	partition := partitionKey(topic, payload, n.cfg.KeyPath)
 
 	var outcome windowOutcome
-	err := modifyState(n.Ctx, n.state, n.state.key(partition), func(current *windowState) (*windowState, error) {
+	err := modifyState(n.Ctx, n.state, n.state.keyFor(msg, partition), func(current *windowState) (*windowState, error) {
 		outcome = n.cfg.add(current, topic, payload, at)
 		return outcome.Next, nil
 	})
@@ -59,7 +59,7 @@ func (n *WindowNode) processMessage(msg common.Message, log *logger.Logger) erro
 		n.warn.warn(&n.BaseNode, "Message not used: "+outcome.Ignored)
 	}
 	if outcome.Emit != nil {
-		n.emit(msg, topic, partition, outcome.Emit, log)
+		n.emit(partition, emitMessage(msg, topic, outcome.Emit), log)
 	}
 	return nil
 }
@@ -87,17 +87,18 @@ func (n *WindowNode) closeDueWindows(now time.Time, log *logger.Logger) {
 			if outcome.Next != nil {
 				topic = outcome.Next.Topic
 			}
-			n.emit(nil, topic, n.state.partition(kvKey), outcome.Emit, log)
+			n.emit(n.state.partition(kvKey), n.fromClock(kvKey, topic, outcome.Emit), log)
 		}
 	}
 }
 
-func (n *WindowNode) emit(from common.Message, topic, partition string, payload map[string]any, log *logger.Logger) {
+func (n *WindowNode) emit(partition string, out common.Message, log *logger.Logger) {
+	payload := out.GetPayload()
 	if truncated, _ := payload["truncated"].(bool); truncated {
 		n.warn.warn(&n.BaseNode, fmt.Sprintf("Window of %q has more than %d samples: only the latest are used", partition, n.cfg.MaxSamples))
 	}
 	if n.cfg.KeyPath != "" {
 		payload["key"] = partition
 	}
-	n.sendToOutputs(emitMessage(from, topic, payload), log)
+	n.sendToOutputs(out, log)
 }

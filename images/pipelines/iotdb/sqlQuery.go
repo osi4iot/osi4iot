@@ -37,9 +37,10 @@ type SQLTemplate struct {
 
 const DefaultQueryTimeout = 10 * time.Second
 
-// Parser seguro de templates SQL
-func ParseAndExecuteSQL(ctx context.Context, dbPool *pgxpool.Pool, sqlTemplate SQLTemplate) (pgx.Rows, error) {
-	ctx, cancel :=  context.WithTimeout(ctx, DefaultQueryTimeout)
+// ReadRows runs the query of a Read node, in a read-only transaction: what its text does is not trusted (a SELECT may
+// call a function that writes, or have a WITH that deletes).
+func ReadRows(ctx context.Context, dbPool *pgxpool.Pool, sqlTemplate SQLTemplate) ([]map[string]any, error) {
+	ctx, cancel := context.WithTimeout(ctx, DefaultQueryTimeout)
 	defer cancel()
 
 	query := sqlTemplate.Query
@@ -63,15 +64,37 @@ func ParseAndExecuteSQL(ctx context.Context, dbPool *pgxpool.Pool, sqlTemplate S
 		return nil, fmt.Errorf("error parsing topic functions: %w", err)
 	}
 
-	rows, err := dbPool.Query(ctx, query, args...)
+	result, err := queryReadOnly(ctx, dbPool, query, args)
+	if errors.Is(err, context.DeadlineExceeded) {
+		return nil, fmt.Errorf("query timeout exceeded: %w", err)
+	}
+	return result, err
+}
+
+func queryReadOnly(ctx context.Context, dbPool *pgxpool.Pool, query string, args []any) ([]map[string]any, error) {
+	tx, err := dbPool.BeginTx(ctx, pgx.TxOptions{AccessMode: pgx.ReadOnly})
 	if err != nil {
-		if errors.Is(err, context.DeadlineExceeded) {
-			return nil, fmt.Errorf("query timeout exceeded: %w", err)
-		}
 		return nil, err
 	}
-
-	return rows, nil
+	defer tx.Rollback(context.WithoutCancel(ctx))
+	rows, err := tx.Query(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var result []map[string]any
+	for rows.Next() {
+		values, err := rows.Values()
+		if err != nil {
+			return nil, fmt.Errorf("reading a row: %w", err)
+		}
+		row := make(map[string]any, len(values))
+		for i, field := range rows.FieldDescriptions() {
+			row[string(field.Name)] = values[i]
+		}
+		result = append(result, row)
+	}
+	return result, rows.Err()
 }
 
 func ValidateAndResolveQuery(query string, tableName string) (string, error) {

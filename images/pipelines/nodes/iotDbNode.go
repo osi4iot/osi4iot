@@ -247,25 +247,10 @@ func (n *IoTDbNode) processReadQuery(msg common.Message, params IotDbParams, log
 		Variables: params.Variables,
 	}
 
-	rows, err := iotdb.ParseAndExecuteSQL(n.Ctx, n.Fm.GetDbReadPool(), sqlTemplate)
+	sqlResults, err := iotdb.ReadRows(n.Ctx, n.Fm.GetDbReadPool(), sqlTemplate)
 	if err != nil {
 		log.Errorf("Error executing read query in IoTDbNode %s: %v", n.NodeUid, err)
 		return fmt.Errorf("error executing read query: %w", err)
-	}
-	defer rows.Close()
-
-	var sqlResults []map[string]any
-	for rows.Next() {
-		values, err := rows.Values()
-		if err != nil {
-			log.Errorf("Error reading row values in IoTDbNode %s: %v", n.NodeUid, err)
-			continue
-		}
-		rowMap := make(map[string]any, len(rows.FieldDescriptions()))
-		for i, field := range rows.FieldDescriptions() {
-			rowMap[string(field.Name)] = values[i]
-		}
-		sqlResults = append(sqlResults, rowMap)
 	}
 
 	payload := msg.GetPayload()
@@ -303,6 +288,9 @@ func (n *IoTDbNode) CreateAndSendRow(msg common.Message, params IotDbParams, log
 		if _, excluded := internalPayloadKeys[k]; !excluded {
 			filtered[k] = v
 		}
+	}
+	if msg.GetSender().Person() != "" {
+		delete(filtered, "userName") // (of the simulator: Listen adds it)
 	}
 
 	// a field with a dot in its name ("v.1") can never be named by the measurements of a sensor: warn once

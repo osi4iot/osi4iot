@@ -60,6 +60,7 @@ func CreateNode(
 	case "AiTool":
 		newNode, err = CreateAiToolNode(node, fm, p)
 	case "MlModel":
+		node.Settings = cpuInViewTab(node)
 		newNode, err = CreateMlmNode(node, fm, p)
 	case "Publish":
 		newNode, err = CreatePublishNode(node, fm, p)
@@ -94,6 +95,7 @@ func CreateNode(
 	case "Anomaly":
 		newNode, err = CreateAnomalyNode(node, fm, p)
 	case "PoseEstimation":
+		node.Settings = cpuInViewTab(node)
 		newNode, err = CreatePoseEstimationNode(node, fm, p)
 	case "Totalizer":
 		newNode, err = CreateTotalizerNode(node, fm, p)
@@ -404,6 +406,10 @@ func (n *BaseNode) sendToOutputs(msg common.Message, log *logger.Logger) {
 				outMsg = msg.Clone()
 			} else {
 				outMsg = msg
+			}
+			if n.personOf(outMsg) != "" {
+				n.sendPersonal(wire, outMsg)
+				continue
 			}
 			select {
 			case wire.Channel <- outMsg:

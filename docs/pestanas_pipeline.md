@@ -1,7 +1,7 @@
 # Pestañas del pipeline, roles y agente de IA
 
-> **Estado: aprobado, 2026-12-31.** Programada la entrega P1 (§12): las pestañas, los nodos Link y el despliegue por pestaña; las reglas de cada
-> clase son de la P2. Las pestañas son de clase **View** u **Operate** y puede haber varias de cada clase. Las
+> **Estado: aprobado, 2026-12-31.** Programadas las entregas P1 (las pestañas, los nodos Link y el despliegue por pestaña) y P2 (las reglas de
+> cada clase y la simulación de cada persona) (§12). Las pestañas son de clase **View** u **Operate** y puede haber varias de cada clase. Las
 > decisiones del usuario están en §13.
 
 ## 1. El problema
@@ -85,14 +85,18 @@ no permitida lanza un error que nombra la función y la pestaña. El editor, ade
 
 | Función | En View |
 |---|---|
-| `fem.ViewerUpdate`, `ParametricModel`, `ReducedModel`, `Points`, `ReducedCoefficients`; `geo` sin guardar; `dsp`, `color`, `image`, `time` | ✓ |
-| `fem.Solve`, `fem.FromScene` | – (calculan o generan un modelo) |
+| `fem.Points`, `ReducedCoefficients`, `ViewerCoordinates`, `Validate`, `Estimate`; `geo` sin guardar; `dsp`, `color`, `image`, `time` | ✓ |
+| `fem.Solve`, `ViewerUpdate`, `ToViewer`, `ParametricModel`, `ReducedModel`, `SectionStresses`, `Check`; `FromScene`, `FromSopy` y los generadores de malla | – (calculan o generan un modelo) |
 | `fem.SdofDuhamel`, `SdofNewmark`, `Amplification`: fórmulas de un grado de libertad | ✓ |
 | `fem.SaveToSlide`, `geo.SaveToSlide`, `RemoveFromSlide` | – (escriben en S3) |
 | `geo.ReadFromSlide`, lecturas de `kvStore` | ✓ |
 | Escrituras de `kvStore` (`SetValue`, `DeleteEntry`, `DeleteAllEntries`, `DeleteScriptEntries`) | – |
 | `http.Get` | ✓ |
 | `http.Post`, `Patch`, `Delete` y las `…WithJwt`; `GetWithProviderKey` (gasta la cuota de la cuenta) | – |
+
+La primera versión de esta tabla permitía `ViewerUpdate`, `ParametricModel` y `ReducedModel`. Al programarla se vio que las tres resuelven el modelo por
+dentro, así que con ellas la regla de §13.1 no valdría nada: son de Operate. En View se **evalúa** un estudio o un reducido ya calculado
+(`femResultsParameters`, `ReducedCoefficients`). La lista exacta de funciones está en `docs/pipeline_node_classes.json`.
 
 **`tabStore`, la memoria de la pestaña.** Un flujo de visualización a veces necesita recordar algo entre mensajes (el último valor de un slider,
 una ventana de muestras). Si se prohíbe sin más, muchos simuladores acabarían en Operate por un detalle. Se añade `tabStore`, con las mismas
@@ -207,7 +211,21 @@ acción. La comprobación está en pipelines, que conoce el rol del usuario.
 - El simulador envía como mucho 5 mensajes por segundo. Con 20 personas moviendo a la vez son 100 por segundo.
 - Si llegan más de los que da tiempo a tratar, se trata **el último de cada persona** y se descartan los suyos intermedios, nunca los de otra.
   Hoy, con el buffer lleno, se descartaría el de cualquiera.
-- Se mide en P2 con 50 personas simuladas. Objetivo: menos de 200 ms entre mover y ver, sin perder el último valor de nadie.
+- Medido en P2 con 50 personas a la vez y 25 mensajes cada una, en un ordenador y sin la red ni el navegador. Con un script ligero (como `ReducedCoefficients`):
+  todos contestados, mediana 0,4 ms y peor caso 4 ms. Con uno de 10 ms por mensaje: se saltan valores intermedios, mediana 0,22 s, peor caso 0,5 s. En
+  ninguno se pierde el último valor de nadie. El objetivo (menos de 200 ms) se cumple con scripts ligeros, no con 50 personas y 10 ms de script.
+
+**Cómo quedó programado** (P2):
+
+- Las cabeceras `Sim-Window` y `Sim-Seq` llevan la ventana y el número de orden. El navegador descarta una respuesta más vieja que la última mostrada, solo
+  si es de la misma diapositiva y con los mismos campos: así el resultado de un cálculo largo no se pierde por haber movido después un slider.
+- Batch, Join, Window, Deadband y Trigger recuerdan por persona solo en las pestañas View. La `tabStore` es de cada persona en las dos clases.
+- *Reinitialize* borra la `tabStore` y el estado de esos nodos, no las historias acumuladas (Totalizer, Rainflow, Degradation, OEE, Machine state,
+  Anomaly, Alarm).
+- Con *Only me*, el Editor que pulsa un botón de una pestaña Operate recibe él solo la respuesta directa. Los avisos de `SaveToSlide` y los mensajes de un
+  FEM Runner siguen llegando a todos.
+- *Change class* a View se lleva a otra pestaña los nodos que no caben **y todos los que llevan a ellos**, porque un enlace de View a Operate no se permite.
+- Un Viewer solo puede pulsar *Start* si alguna pestaña View en marcha escucha `sim2dtm`.
 
 ## 7. Despliegue por pestaña
 
@@ -319,9 +337,9 @@ lanzar y con qué confirmación. En `docs/modelos_fem.md`: leer modelos y ejecuc
 
 | Gemelo | View | Operate |
 |---|---|---|
-| `floating_wind_turbine` | *Motions* (simulador y olas) | *Weather*, *Structure* (guarda el modelo), *Acquisition* (sensores virtuales, base de datos), *Fatigue and alarms*, *Assistant* |
-| `riverside_estate` | *Wind scenario*, *Flood scenario* | *Forecast*, *Wind (CFD)*, *Flood*, *Warehouse and yard*, *Assistant* |
-| `fem_solvers` | *Hall (parametric)*, *Strip (reduced)* | *Solver benchmark*, *FEM Runner*, un flujo por acción |
+| `floating_wind_turbine` | *Motions* (la escena en vivo y los simuladores del tiempo y de las olas) | *Weather*, *Structure* (guarda el modelo), *Acquisition* (sensores virtuales, base de datos), *Fatigue and alarms*, *Assistant* |
+| `riverside_estate` | *Wind scenario*, *Flood scenario* (lo que dicen los sliders; los botones que calculan son de Operate) | *Forecast*, *Wind (CFD)*, *Flood*, *Warehouse and yard*, *Assistant* |
+| `fem_solvers` | *Hall (parametric)*, *Strip (reduced)* | *Solver benchmark*, *FEM Runner* (un flujo por acción desde P3) |
 | `examples_fem` | Los paramétricos, reducidos y precalculados (§11.1) | Los que calculan, en una pestaña por tema, *Server* y *Assistant* |
 
 Es también la prueba del diseño. En `fem_lab`, 8 de sus 9 Functions guardan el modelo en la diapositiva (`SaveToSlide`), así que va casi entero a
@@ -355,7 +373,7 @@ También hay que revisar los demás gemelos que calculan al mover un slider: `fe
 | # | Contenido | Comprobaciones |
 |---|---|---|
 | **P1. Pestañas** (hecha) | Tabla, API, archivo v2, barra de pestañas, Link, despliegue por pestaña, `revision` | Desplegar una pestaña no pierde ningún mensaje de otra. Los pipelines de ejemplo antiguos se importan y funcionan igual. `utils/test_platform/run.sh` |
-| **P2. Clases y simulación por persona** | Reglas de nodos y de funciones, `tabStore`, *Change class* y mover nodos; simuladores privados para cualquier rol (§6.1), *Only me / Everyone*; los ejemplos repartidos en pestañas, con los que calculan en Operate tal como están | Un nodo y cada función prohibidos se rechazan en las tres partes; la prueba común de §4.3. Dos Viewers en la misma diapositiva ven cada uno lo suyo; un Viewer no llega a una pestaña Operate, tampoco publicando a mano. Prueba con 50 personas |
+| **P2. Clases y simulación por persona** (hecha) | Reglas de nodos y de funciones, `tabStore`, *Change class* y mover nodos; simuladores privados para cualquier rol (§6.1), *Only me / Everyone*; los ejemplos repartidos en pestañas, con los que calculan en Operate tal como están | Un nodo y cada función prohibidos se rechazan en las tres partes; la prueba común de §4.3. Dos Viewers en la misma diapositiva ven cada uno lo suyo; un Viewer no llega a una pestaña Operate, tampoco publicando a mano. Prueba con 50 personas |
 | **P3. Acciones** | Nodo Action, botones, topic `action`, registro; `examples_fem` reconstruido (§11.1) | Un Viewer no lanza una acción de Editor, tampoco publicando a mano. Cada ejemplo cumple su tolerancia por su camino nuevo |
 | **P4. Agente** | Herramientas de leer, lanzar con tarjeta de confirmación y proponer pestañas | Con un Viewer, ninguna herramienta cambia nada. Un documento con órdenes escondidas no lanza ninguna acción |
 | **P5. Roles** | Roles del grupo, permisos por tag, pestaña y acción | Cada nivel, en las cuatro partes que lo hacen cumplir |

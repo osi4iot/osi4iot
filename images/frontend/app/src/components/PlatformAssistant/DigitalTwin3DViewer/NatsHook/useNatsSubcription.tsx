@@ -22,6 +22,7 @@ import { natsInboxPrefix, natsUserInboxSubject, USER_PRIVATE_TOPIC_REFS } from "
 import { sendCameraCommand } from "../Utils/cameraControl";
 import { scopeReaches } from "../Workspace/liveValues";
 import { type NewSlideModel, newSlideModelOf } from "../Workspace/pipelineModel";
+import { createSimulationFilter, ownSimulation } from "../Workspace/ownSimulation";
 import { announceGeoSet, newGeoSetOf } from "../Workspace/map/geoSets";
 
 const sc = StringCodec();
@@ -191,6 +192,8 @@ const useNatsSubscription = (
         );
     };
     const missed = useRef(createMissedMessages());
+    // the last answers that everybody sees (dtm2sim), for when this person ends its own simulation
+    const common = useRef(createMissedMessages());
 
     // the subjects listened to: subscribed again when they change (the twin's topics read after the connection)
     const subjectsKey = JSON.stringify([
@@ -212,6 +215,14 @@ const useNatsSubscription = (
         }
         const subscriptions = subjects.map((subject) => natsClient.subscribe(subject));
         const abortController = new AbortController();
+        const filterSimulation = createSimulationFilter();
+        const refOf = (subject: string) =>
+            live.current.natsSubjectsData.find((d) => d.natsSubject && matches(mqttTopicToNatsSubject(d.natsSubject), subject))?.topicRef ?? "";
+        const offSent = ownSimulation.onSent((natsSubject, text) => {
+            if (isOtherSlide(text, modelSlideRef?.current)) return;
+            // (once this render ends: with the first message, the page does not know yet that it simulates)
+            window.setTimeout(() => apply({ topic: mqttTopicToNatsSubject(natsSubject), message: text, isDtm2sim: false }));
+        });
 
         for (const sub of subscriptions) {
             (async () => {
@@ -221,12 +232,15 @@ const useNatsSubscription = (
                     let subject = mqttTopicToNatsSubject(msg.subject);
                     if (!subjects.some((pattern) => matches(pattern, subject))) continue;
                     // lo que llega al buzón del usuario se trata como del tópico (llm2sim, state2sim)
-                    if (inboxPrefix && subject.startsWith(inboxPrefix)) subject = subject.slice(inboxPrefix.length);
+                    const fromInbox = inboxPrefix !== "" && subject.startsWith(inboxPrefix);
+                    if (fromInbox) subject = subject.slice(inboxPrefix.length);
 
                     // Check Content-Type header to decide how to process the payload
                     const contentType = msg.headers?.get("Content-Type") ?? "";
 
                     if (contentType.startsWith("image/")) {
+                        // (not those of another window of this user that simulates)
+                        if (fromInbox && filterSimulation(refOf(subject), true, msg.headers, null) !== "show") continue;
                         // Binary image payload — pass bytes and mime type directly,
                         // no JSON parsing needed
                         // the topic it came on, for the Image panels that show only one topic
@@ -255,6 +269,13 @@ const useNatsSubscription = (
                         continue;
                     }
                     receivedMessage.isDtm2sim = live.current.natsSubjectsData.some((d) => d.topicRef === "dtm2sim" && d.natsSubject && matches(mqttTopicToNatsSubject(d.natsSubject), subject));
+                    if (typeof receivedMessage.message === "string") {
+                        const shown = filterSimulation(refOf(subject), fromInbox, msg.headers, parsed(receivedMessage.message));
+                        if (receivedMessage.isDtm2sim && !fromInbox) {
+                            common.current.keep(messageScope(receivedMessage.message) ?? "", receivedMessage);
+                        }
+                        if (shown !== "show") continue;
+                    }
                     if (typeof receivedMessage.message === "string" && isOtherSlide(receivedMessage.message, modelSlideRef?.current)) {
                         // kept for its model, until it is shown again (what moves a model: not the chat, nor the logs)
                         const ref = live.current.natsSubjectsData.find((d) => d.natsSubject && matches(mqttTopicToNatsSubject(d.natsSubject), subject))?.topicRef;
@@ -268,6 +289,7 @@ const useNatsSubscription = (
 
         return () => {
             abortController.abort();
+            offSent();
             for (const sub of subscriptions) {
                 sub.unsubscribe();
             }
@@ -275,6 +297,20 @@ const useNatsSubscription = (
 
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [natsClient, subjectsKey]);
+
+    // the simulation of this person ended: the model takes again what everybody sees (once the initial state of its objects
+    // is set, as when any simulation stops)
+    useEffect(
+        () =>
+            ownSimulation.onEnd(() =>
+                window.setTimeout(() => {
+                    const scope = modelSlideRef?.current;
+                    common.current.of(scope ?? "").forEach((message, i) => window.setTimeout(() => apply(message), 60 * i));
+                }, 100),
+            ),
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [],
+    );
 
     // the messages the model of a scope missed while it was not shown (the last one of each topic), given to it once
     // it is shown again; one after the other, so that each one sees the state the previous one left
@@ -292,6 +328,14 @@ const useNatsSubscription = (
         };
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [replayRef]);
+};
+
+const parsed = (text: string): unknown => {
+    try {
+        return JSON.parse(text);
+    } catch {
+        return null;
+    }
 };
 
 const updateObjectsState = (
@@ -933,5 +977,8 @@ export const createMissedMessages = () => {
             }
             return out;
         },
+        // those that reach a scope, and those of none (""): they stay
+        of: (scope: string): IMessage[] =>
+            Array.from(byScope.entries()).flatMap(([key, topics]) => (key === "" || scopeReaches(key, scope) ? Array.from(topics.values()) : [])),
     };
 };

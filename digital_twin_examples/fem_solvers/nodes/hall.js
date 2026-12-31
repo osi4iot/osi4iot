@@ -2,8 +2,8 @@
 // An inflated hall (half a cylinder closed by two quarter spheres, a membrane of fabric) under its inner pressure and
 // the wind, a nonlinear analysis each. The sliders are solved live here, one analysis at a time; "Calculate on the
 // server" sends the whole study, 143 analyses on a mesh twice as fine, to the FEM Runner node (output 2), which has
-// fem_runner solve them and save them in the slide. From then on a slider only sends femResultsParameters and the viewer
-// interpolates between the analyses, without solving.
+// fem_runner solve them and save them in the slide. From then on the sliders are of the node "Hall (interpolated)" of the
+// View tab (hall_view.js), which anybody may move, each one for itself: the viewer interpolates, without solving.
 // The outputs of the FEM Runner node come back here: accepted (payload.accepted), progress and end (payload.attempts).
 const SLIDE = "hall";
 const SERVER_KEY = "hall_job"; // the job whose study is in the slide, "" if none
@@ -148,16 +148,11 @@ function process(msg) {
             send = { topic: msg.topic, payload: { fem_runner_type: "parametric", study: STUDY, points: points.map((pt) => ({ parameters: pt, model: hall(pt, fine) })) } };
             out[SLIDE].server = "🚀 **Sent to the FEM Runner node:** " + points.length + " analyses, type `parametric`. Below, what the server says.";
         } else if (job) {
-            // the study of the server is in the slide: the viewer interpolates between its analyses
-            const sent = {};
-            sent.p_int = at.p_int;
-            if (at.w_front) sent.w_front = at.w_front;
-            if (at.w_side) sent.w_side = at.w_side;
-            out.femResultsParameters = sent;
-            out[SLIDE].server = "📦 The study of the server (job `" + job + "`) is in the slide: the viewer interpolates between its analyses.";
+            return null; // the study of the server is in the slide: the View tab answers
         } else {
             const mesh = hallMesh(1);
             out.femModelUpdate = fem.ViewerUpdate(hall(at, mesh));
+            out[SLIDE].view = "";
             out[SLIDE].server = "👁️ **Live analysis**, here in the pipeline. Press **Calculate on the server** for the whole study.";
         }
     } catch (err) {

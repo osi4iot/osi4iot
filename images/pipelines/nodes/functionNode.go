@@ -359,7 +359,17 @@ func (n *FuncNode) initVMPool() {
 // the message that the VM processes runs out of time, or the node stops.
 type scriptNode struct {
 	*FuncNode
-	run atomic.Pointer[context.Context]
+	run    atomic.Pointer[context.Context]
+	person atomic.Pointer[string]
+}
+
+// GetPerson is who sent the message that the VM processes, if it simulates for itself: its tabStore is its own, in both
+// classes of tab.
+func (s *scriptNode) GetPerson() string {
+	if person := s.person.Load(); person != nil {
+		return *person
+	}
+	return ""
 }
 
 func (s *scriptNode) GetRunContext() context.Context {
@@ -371,7 +381,7 @@ func (s *scriptNode) GetRunContext() context.Context {
 
 // startRun gives the scripts of a VM the time of the function; the function
 // returned ends it.
-func (n *FuncNode) startRun(vm *goja.Runtime, timeout time.Duration) func() {
+func (n *FuncNode) startRun(vm *goja.Runtime, sender *common.Sender, timeout time.Duration) func() {
 	entry, ok := n.scripts.Load(vm)
 	if !ok {
 		return func() {}
@@ -383,8 +393,11 @@ func (n *FuncNode) startRun(vm *goja.Runtime, timeout time.Duration) func() {
 	}
 	ctx, cancel := context.WithTimeout(parent, timeout)
 	script.run.Store(&ctx)
+	person := sender.Person()
+	script.person.Store(&person)
 	return func() {
 		script.run.Store(nil)
+		script.person.Store(nil)
 		cancel()
 	}
 }
@@ -409,7 +422,13 @@ func (n *FuncNode) setupJSGlobals(vm *goja.Runtime, log *logger.Logger) {
 	// each VM runs one message at a time: its scripts have the context of that one
 	script := &scriptNode{FuncNode: n}
 	n.scripts.Store(vm, script)
-	jsFunctions := fl.GetJSFunctions(script, n.Fm, log)
+	viewTab := ""
+	if data := n.tabData(); data != nil && data.TabClass == common.PipelineTabView {
+		if viewTab = data.TabName; viewTab == "" {
+			viewTab = "View"
+		}
+	}
+	jsFunctions := fl.GetJSFunctions(vm, script, n.Fm, log, viewTab)
 	for _, jsFunc := range jsFunctions {
 		vm.Set(jsFunc.Name, jsFunc.Func)
 	}
@@ -461,7 +480,7 @@ func (n *FuncNode) processGojaFunc(message common.Message, log *logger.Logger) (
 	})
 	defer n.returnVM(vm)
 	defer timer.Stop()
-	defer n.startRun(vm, time.Duration(n.Fm.GetFunctionsTimeout())*time.Millisecond)()
+	defer n.startRun(vm, message.GetSender(), time.Duration(n.Fm.GetFunctionsTimeout())*time.Millisecond)()
 
 	processFunc, ok := goja.AssertFunction(vm.Get("process"))
 	if !ok {

@@ -6,7 +6,7 @@ import { indentWithTab } from "@codemirror/commands";
 import { linter, lintGutter } from "@codemirror/lint";
 
 import { hoverProvider } from "./providers/HoverProvider";
-import { lintSource } from "./providers/LintProvider";
+import { lintSource, viewTabLintSource } from "./providers/LintProvider";
 import { workerBridge } from "./worker/WorkerBridge";
 import { completionProvider } from "./providers/CompletionProvider";
 import { ReIndentCommand } from "../types";
@@ -21,10 +21,11 @@ export interface EditorOptions {
     hoverTime?: number; // ms before hover tooltip appears (default: 180)
     lintDelay?: number; // ms debounce before re-running diagnostics (default: 500)
     showLintGutter?: boolean; // show error icons in the left gutter (default: true)
+    isViewTab?: boolean; // the functions of the library that a View tab does not allow are errors
 }
 
 export function buildEditorExtensions(options: EditorOptions = {}) {
-    const { hoverTime = 180, lintDelay = 500, showLintGutter = true } = options;
+    const { hoverTime = 180, lintDelay = 500, showLintGutter = true, isViewTab = false } = options;
 
     return [
         javascript({ typescript: true }),
@@ -35,7 +36,7 @@ export function buildEditorExtensions(options: EditorOptions = {}) {
         }),
 
         // Type-error diagnostics
-        linter(lintSource, { delay: lintDelay }),
+        linter(isViewTab ? viewTabLintSource : lintSource, { delay: lintDelay }),
         ...(showLintGutter ? [lintGutter()] : []),
 
         // Formatting

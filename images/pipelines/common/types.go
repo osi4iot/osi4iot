@@ -305,7 +305,8 @@ type NodeData struct {
 	NumOutputs int            `json:"numOutputs"`
 	Debug      string         `json:"debug"`
 	TabUid     string         `json:"tabUid"`   // the tab of the pipeline it is in
-	TabClass   string         `json:"tabClass"` // and its class, View or Operate
+	TabClass   string         `json:"tabClass"` // its class, View or Operate
+	TabName    string         `json:"tabName"`  // and its name
 }
 
 type Wire struct {
@@ -319,6 +320,8 @@ type Wire struct {
 	Cancel     context.CancelFunc
 	BufferSize int
 	Channel    chan Message
+	// the last message of each person that simulates, while the channel is full (View tabs)
+	Personal PersonalQueue
 }
 
 type WireData struct {

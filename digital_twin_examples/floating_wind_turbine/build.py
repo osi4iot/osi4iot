@@ -16,12 +16,15 @@ import os
 import random
 import string
 import subprocess
+import sys
 import tempfile
 import zipfile
 
 import yaml
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(HERE))
+from pipeline_tabs import pipeline_file, tab  # noqa: E402
 PIPELINES = os.path.normpath(os.path.join(HERE, "../../images/pipelines"))
 TITLE = "Floating wind turbine"
 CREATED = "2026-12-28T12:00:00Z"
@@ -48,7 +51,8 @@ def read(*path):
 
 def node_script(name, common=True):
     """A Function node: its script, after the model of the platform (nodes/common.js)."""
-    return Literal((read("nodes", "common.js") + "\n" if common else "") + read("nodes", name))
+    moves = read("nodes", "moves.js") if name in ("motion.js", "motion_simulated.js") else ""
+    return Literal((read("nodes", "common.js") + "\n" if common else "") + moves + read("nodes", name))
 
 
 def run_nodes(out):
@@ -125,23 +129,35 @@ def pipeline():
     def function(name, x, y, script, wires, common=True):
         return node(name, "Function", x, y, {"onMessageScript": node_script(script, common)}, wires=wires, outputs=len(wires))
 
+    def simulator_of(x, y, targets):
+        return node("Listen sim2dtm (simulators)", "Listen", x, y, {"listenTo": "Topic reference", "topic": "sim2dtm"}, wires=[targets])
+
+    # View: the scene, live and with the weather of each one's simulator, and the slide motions
+    show = publish("dtm2sim", 1000, 160)
+    motion = function("Motion", 300, 60, "motion.js", [[show]])
+    simulated = function("Motion of the simulator", 760, 200, "motion_simulated.js", [[show], []])
+    again = node("Again and again", "Trigger", 540, 200, {
+        "sendMode": "resend_every", "resendInterval": 0.25, "firstMessageType": "first_message", "handleMessagesBy": "all",
+        "resetTriggerOption": "msg.payload.reset", "overrideDelay": False}, wires=[[simulated]])
+    simulated["wires"][1].append({"nodeEndUid": again["nodeUid"]})
+    scenario = function("Scenario", 300, 200, "scenario.js", [[again]])
+    seakeeping = function("Waves and motions", 300, 320, "seakeeping.js", [[show]])
+    motions_tab = [inject("Four times a second", 60, 0.25, motion), motion, simulator_of(40, 260, [scenario, seakeeping]),
+                   scenario, again, simulated, seakeeping, show]
+    # the weather and the response of the platform
     to_viewer = publish("dtm2sim", 800, 200)
-    # the weather, the response of the platform and its motion
     storm = alarm("Storm in the forecast", 800, 60, "payload.hsMax", 4, 6, 0.3, 0, "m",
                   "The highest significant wave of the next 48 h (Open-Meteo)")
     weather = function("Weather and response", 300, 60, "weather.js", [[to_viewer], [storm]])
-    motion = function("Motion", 300, 160, "motion.js", [[to_viewer], [to_viewer]])
-    clocks = [inject("Every minute", 60, 60, weather), inject("Four times a second", 160, 0.25, motion)]
-    # the simulators
-    scenario = function("Scenario", 300, 260, "scenario.js", [[]])
-    seakeeping = function("Waves and motions", 300, 340, "seakeeping.js", [[to_viewer]])
-    structure = function("Structure", 300, 420, "structure.js", [[to_viewer]])
-    listen_sim = node("Listen sim2dtm (simulators)", "Listen", 40, 340, {"listenTo": "Topic reference", "topic": "sim2dtm"},
-                      wires=[[scenario, seakeeping, structure]])
+    clock = inject("Every minute", 60, 60, weather)
+    # the finite elements, with their button
+    structure_out = publish("dtm2sim", 560, 60)
+    structure = function("Structure", 300, 60, "structure.js", [[structure_out]])
+    structure_tab = [simulator_of(40, 60, [structure]), structure, structure_out]
     # the devices: virtual until there are real ones
     devices = [publish(f"dev2pdb_{i}", 560, 480 + 60 * i) for i in (1, 2, 3, 4)]
     virtual = function("Virtual sensors", 300, 620, "virtual_sensors.js", [[d] for d in devices])
-    clocks.append(inject("Every 10 s", 620, 10, virtual))
+    ten = inject("Every 10 s", 620, 10, virtual)
     # the readings: to the database, to the alarms and to the fatigue
     database = node("Readings to the database", "IoTDb", 560, 800, {"paramOptions": "query_from_payload",
                                                                     "queryMode": "query_from_payload"}, wires=[[]])
@@ -152,12 +168,19 @@ def pipeline():
         alarm("Height of the waves", 560, 1040, "payload.waveHeight", 4, 6, 0.2, 60, "m", "Significant wave height"),
         alarm("Stress at the foot of the tower", 560, 1100, "payload.towerStress", 180, 260, 10, 0, "MPa", "The greatest of the four gauges; the steel yields at 355 MPa"),
     ]
-    fatigue = function("Fatigue", 800, 1160, "fatigue.js", [[to_viewer]])
+    fatigue_out = publish("dtm2sim", 1040, 1160)
+    fatigue = function("Fatigue", 800, 1160, "fatigue.js", [[fatigue_out]])
     rainflow = node("Cycles of stress", "Rainflow", 560, 1160, {
         "field": "payload.stress", "scale": 1, "gate": 1, "binWidth": 5, "units": "MPa", "keyPath": "", "curveSource": "dnv",
         "dnvCategory": "D", "dnvEnvironment": "air", "scf": 1, "thickness": 27, "tRef": 25, "cutoff": 0, "dff": 1,
         "summaryEveryMinutes": 10, "designLifeYears": 20, "timePath": ""}, wires=[[fatigue]])
-    readings = function("Readings", 300, 860, "readings.js", [[database], *[[a] for a in alarms], [rainflow]])
+    # each alarm and the fatigue are in their own tab: a link takes them their readings
+    links_out, links_in = [], []
+    for i, target in enumerate([*alarms, rainflow]):
+        link = {"linkName": target["name"]}
+        links_out.append(node(f"To {target['name']}", "LinkOut", 560, 860 + 60 * i, link, outputs=0))
+        links_in.append(node(target["name"], "LinkIn", 300, target["y"], link, wires=[[target]]))
+    readings = function("Readings", 300, 860, "readings.js", [[database], *[[link] for link in links_out]])
     listen_devices = node("Listen the devices", "Listen", 40, 860, {"listenTo": "Topic reference", "topic": "all_dev2pdb"},
                           wires=[[readings]])
     # the wind of the map
@@ -181,8 +204,14 @@ def pipeline():
         "imageModel": "eu.anthropic.claude-haiku-5-5"}, wires=[[to_chat]])
     listen_chat = node("Listen sim2llm (chat)", "Listen", 40, 1340, {"listenTo": "Topic reference", "topic": "sim2llm"},
                        wires=[[agent]])
-    return {"nodes": [*clocks, weather, storm, motion, listen_sim, scenario, seakeeping, structure, to_viewer, virtual, *devices,
-                      listen_devices, readings, database, *alarms, rainflow, fatigue, forecast, aemet, warnings, listen_chat, agent, to_chat]}
+    return pipeline_file([
+        tab(uid(), "Motions", "View", motions_tab),
+        tab(uid(), "Weather", "Operate", [clock, weather, storm, to_viewer, forecast, aemet, warnings]),
+        tab(uid(), "Structure", "Operate", structure_tab),
+        tab(uid(), "Acquisition", "Operate", [ten, virtual, *devices, listen_devices, readings, database, *links_out]),
+        tab(uid(), "Fatigue and alarms", "Operate", [*links_in, *alarms, rainflow, fatigue, fatigue_out]),
+        tab(uid(), "Assistant", "Operate", [listen_chat, agent, to_chat]),
+    ])
 
 
 # ----- the picture of the slide motions, in metres: x along the wind, the still water at y = 0 -----
@@ -262,7 +291,7 @@ def text(id_, title, x, y, w, h, content):
 def turbine_slide():
     return {"id": "turbine", "title": "The turbine, live", "tag": "Turbine", "panels": [
         {"id": "turbine-3d", "type": "model", "title": "Floating wind turbine", "x": 0, "y": 0, "w": 8, "h": 12},
-        text("turbine-now", "Now", 8, 0, 4, 5, "{{dtm2sim.turbine.table}}"),
+        text("turbine-now", "Now", 8, 0, 4, 5, "{{dtm2sim.turbine.table}}\n\n{{dtm2sim.turbine.simulated}}"),
         {"id": "turbine-sim", "type": "simulator", "title": "Another weather", "x": 8, "y": 5, "w": 4, "h": 4,
          "format": simulator(windSpeed=True, windDirection=True, waveHeight=True, wavePeriod=True, waveDirection=True)},
         time_chart("turbine-lean", "Lean (°) and heave (m), live", 8, 9, 4, 3,

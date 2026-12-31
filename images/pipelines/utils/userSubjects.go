@@ -93,10 +93,29 @@ func UserOfChatSubject(msgSubject, subject string) (string, bool) {
 }
 
 // HasUserChatCopy says whether the topic subject has per-user copies:
-// the sim2llm and sim2state topics.
+// the sim2llm and sim2state topics, and sim2dtm, where each user moves the
+// simulator of the Viewer for itself (docs/pestanas_pipeline.md §6.1).
 func HasUserChatCopy(subject string) bool {
-	return strings.HasPrefix(subject, "sim2llm.") || strings.HasPrefix(subject, "sim2state.")
+	return strings.HasPrefix(subject, "sim2llm.") || strings.HasPrefix(subject, "sim2state.") || IsSimulatorTopic(subject)
 }
+
+// IsSimulatorTopic says whether it is the topic of the simulator of the Viewer.
+func IsSimulatorTopic(subject string) bool {
+	return strings.HasPrefix(subject, "sim2dtm.")
+}
+
+// IsSimulationAnswer says whether the topic takes the answers to the simulator: to the inbox of who simulates for itself,
+// and to everybody those to nobody in particular.
+func IsSimulationAnswer(subject string) bool {
+	return strings.HasPrefix(subject, "dtm2sim.")
+}
+
+// The headers of a message of who simulates for itself, given back in its answers: its window, at random (the same user may
+// simulate in two), and the number of the message in it.
+const (
+	SimWindowHeader = "Sim-Window"
+	SimSeqHeader    = "Sim-Seq"
+)
 
 // UserInboxSubject is where a user, and only that user, gets a message
 // meant for it about a topic subject: in the user's NATS inbox

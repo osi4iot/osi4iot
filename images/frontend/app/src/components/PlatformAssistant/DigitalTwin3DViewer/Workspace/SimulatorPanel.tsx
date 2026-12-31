@@ -6,7 +6,7 @@
 // (DigitalTwin3DViewer).
 import { FC, ReactNode, useEffect, useRef, useState } from "react";
 import styled, { keyframes } from "styled-components";
-import { Check, MousePointerClick, Play, RefreshCw, RotateCcw, Square } from "lucide-react";
+import { Check, MousePointerClick, Play, RefreshCw, RotateCcw, Square, User, Users } from "lucide-react";
 import { scrollbarStyle } from "../../../Tools/FormTools";
 import { SelectField, SliderField, focusRing, panelColors as c } from "../AssistantPanel/controls";
 
@@ -136,6 +136,48 @@ const Button = styled.button<{ $primary?: boolean; $danger?: boolean }>`
     }
 `;
 
+const Who = styled.div`
+    display: inline-flex;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 8px;
+    overflow: hidden;
+
+    button {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        height: 30px;
+        padding: 0 9px;
+        border: none;
+        background-color: transparent;
+        color: ${c.textMuted};
+        font:
+            500 12px Roboto,
+            "Helvetica Neue",
+            Arial,
+            sans-serif;
+        cursor: pointer;
+        ${focusRing}
+    }
+    button[aria-pressed="true"] {
+        background-color: ${c.hover};
+        color: ${c.text};
+    }
+    svg {
+        width: 13px;
+        height: 13px;
+    }
+`;
+
+const Blocked = styled.p`
+    flex: none;
+    margin: 0;
+    padding: 8px 14px;
+    font-size: 12px;
+    color: ${c.textMuted};
+    border-top: 1px solid ${c.divider};
+`;
+
 const IconOnly = styled(Button)`
     width: 32px;
     padding: 0;
@@ -205,6 +247,11 @@ export interface SimulatorPanelProps {
     // start or stop the simulation (locks or unlocks the reading of the sensors)
     onToggleSimulation: () => void;
     onGetLastMeasurements: () => void;
+    // who sees the results: only who simulates ("Only me") or everybody. onSharedChange: the group's editors, who choose
+    shared?: boolean;
+    onSharedChange?: (shared: boolean) => void;
+    // why this person cannot simulate
+    blocked?: string;
     // the group's editors and administrators: the format is written or loaded with the icons of the panel's bar
     canEdit?: boolean;
 }
@@ -223,6 +270,9 @@ const SimulatorPanel: FC<SimulatorPanelProps> = ({
     onPress,
     onToggleSimulation,
     onGetLastMeasurements,
+    shared = false,
+    onSharedChange,
+    blocked,
     canEdit = false,
 }) => {
     const names = Object.keys(format ?? {});
@@ -233,7 +283,9 @@ const SimulatorPanel: FC<SimulatorPanelProps> = ({
         <Wrap data-testid="simulator-panel">
             {names.length > 0 && (
                 <Status role="status" $live={simulating}>
-                    {simulating ? "Sending simulated values to the digital twin" : "Showing the sensors' measurements"}
+                    {simulating
+                        ? `Sending simulated values to the digital twin · ${shared ? "everyone sees" : "only you see"} the results`
+                        : "Showing the sensors' measurements"}
                 </Status>
             )}
             <Body>
@@ -290,12 +342,14 @@ const SimulatorPanel: FC<SimulatorPanelProps> = ({
                     );
                 })}
             </Body>
+            {names.length > 0 && blocked && !simulating && <Blocked>{blocked}</Blocked>}
             {names.length > 0 && (
                 <Footer>
                     <Button
                         type="button"
                         $primary={!simulating}
                         $danger={simulating}
+                        disabled={!!blocked && !simulating}
                         onClick={onToggleSimulation}
                         title={
                             simulating
@@ -306,6 +360,18 @@ const SimulatorPanel: FC<SimulatorPanelProps> = ({
                         {simulating ? <Square aria-hidden="true" /> : <Play aria-hidden="true" />}
                         {simulating ? "Stop simulation" : "Start simulation"}
                     </Button>
+                    {onSharedChange && (
+                        <Who role="group" aria-label="Who sees the results of the simulation">
+                            <button type="button" aria-pressed={!shared} title="Each person simulates by itself and sees its own results" onClick={() => onSharedChange(false)}>
+                                <User aria-hidden="true" />
+                                Only me
+                            </button>
+                            <button type="button" aria-pressed={shared} title="You move the simulator and everybody who looks at the slide sees it" onClick={() => onSharedChange(true)}>
+                                <Users aria-hidden="true" />
+                                Everyone
+                            </button>
+                        </Who>
+                    )}
                     <Spacer />
                     <IconOnly
                         type="button"

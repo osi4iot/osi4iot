@@ -38,7 +38,7 @@ var SAVED = null;
 var FEM = new Proxy({}, { get: (t, k) => k === "SaveToSlide"
 	? (x, o) => { SAVED = { export: x, options: o }; return { saved: true, version: "local" }; }
 	: REAL_FEM[k] });
-function Go() { return { All: () => ({ fem: FEM }), KvStore: () => STORE }; }`
+function Go() { return { All: () => ({ fem: FEM, kvStore: STORE }), KvStore: () => STORE }; }`
 
 type runtime struct{ vm *goja.Runtime }
 

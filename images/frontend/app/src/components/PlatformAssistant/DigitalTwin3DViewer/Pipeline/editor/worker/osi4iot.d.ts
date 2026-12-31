@@ -469,6 +469,41 @@ interface Http {
     DeleteWithJwt(url: string, token: string): any;
 }
 
+/** The memory of the scripts of this tab of the pipeline: no other tab reads it. While somebody moves the simulator for itself
+ * ("Only me"), it is that of each person: what one keeps, another does not see. At most 1 MB for each; forgotten after 7 days without
+ * use. The scripts of a View tab may write here, and not in kvStore. */
+interface TabStore {
+    /** Get string value */
+    GetStringValue(key: string): string;
+
+    /** Get number value */
+    GetNumberValue(key: string): number;
+
+    /** Get boolean value */
+    GetBooleanValue(key: string): boolean;
+
+    /** Get object value */
+    GetObjectValue(key: string): any;
+
+    /** Get array value */
+    GetArrayValue(key: string): any[];
+
+    /** Set a value. It throws an error if the tab would keep more than 1 MB */
+    SetValue(key: string, value: any): void;
+
+    /** Delete a value */
+    DeleteEntry(key: string): void;
+
+    /** Delete the values of the tab; those of the person, while it simulates */
+    DeleteAllEntries(): void;
+
+    /** Check key exists */
+    ExistsKey(key: string): boolean;
+
+    /** List the keys */
+    ListKeys(): string[];
+}
+
 /** KvStore instance */
 interface KvStore {
     /** Get string value */
@@ -2826,6 +2861,7 @@ interface GoAllResult {
     image: ImagePackage;
     http: Http;
     kvStore: KvStore;
+    tabStore: TabStore;
     log: Logger;
     time: TimePackage;
     utils: Utils;
@@ -2851,6 +2887,9 @@ interface GoRoot {
 
     /** Instance to give access to kvstore package */
     KvStore(): KvStore;
+
+    /** Instance to give access to the tabStore package: the memory of this tab */
+    TabStore(): TabStore;
 
     /** Instance to give access to log package */
     Logger(): Logger;

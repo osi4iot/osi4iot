@@ -146,6 +146,9 @@ func (n *WeatherNode) key(ctx context.Context, provider string, required bool) (
 	if err != nil {
 		return "", err
 	}
+	if key != "" && n.inViewTab() {
+		return "", fmt.Errorf("the organization has a key of %s, whose quota is that of its account: a View tab does not use it. Put the node in an Operate tab, and send its result to this one with Link nodes", provider)
+	}
 	if key == "" && required {
 		return "", fmt.Errorf("the organization has no key of %s: the administrator of its account writes it in Account admin › Providers and lets the organization use it", provider)
 	}

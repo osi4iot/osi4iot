@@ -1,0 +1,100 @@
+{
+  "about": "What the tabs of class View of a pipeline may have (docs/pestanas_pipeline.md §4). It is written in admin_api (pipelineNodeClasses.ts), pipelines (common/node_classes.go, function_library/view_tab.go) and the frontend (pipelineNodeClasses.ts); a test of each compares its own with this file. A node type, or a function, that is not here is only for Operate tabs.",
+  "nodes": {
+    "Listen": {},
+    "Inject": {},
+    "Trigger": {},
+    "Delay": {},
+    "Splitter": {},
+    "Batch": {},
+    "Switch": {},
+    "Join": {},
+    "Window": {},
+    "Deadband": {},
+    "Comment": {},
+    "Function": {},
+    "Raster": {},
+    "SensorField": {},
+    "LinkIn": {},
+    "LinkOut": {},
+    "AiTool": {},
+    "MlModel": { "not": { "executionProvider": ["cuda", "tensorrt"] }, "why": "it asks for the GPU" },
+    "PoseEstimation": { "not": { "executionProvider": ["cuda", "tensorrt"] }, "why": "it asks for the GPU" },
+    "Weather": {
+      "only": [{ "source": ["", "open-meteo", "ecmwf-opendata", "glofas"] }],
+      "why": "its source needs a key, whose quota is that of the account"
+    },
+    "Publish": {
+      "only": [{ "publishTo": ["Reply"] }, { "publishTo": ["Topic reference"], "topic": ["dtm2sim"] }],
+      "why": "it publishes to something else than dtm2sim, or the Reply of an AI Tool"
+    },
+    "IoTDb": { "only": [{ "queryMode": ["static_query"], "action": ["Read"] }], "why": "its action is not Read" },
+    "S3Storage": { "only": [{ "queryMode": ["static_query"], "action": ["Read"] }], "why": "its action is not Read" },
+    "AssetState": {
+      "only": [{ "action": ["Get state of current asset", "Get states of assets in current group"] }],
+      "why": "its action is not one of Get"
+    }
+  },
+  "functions": {
+    "log": "*",
+    "utils": "*",
+    "time": "*",
+    "image": "*",
+    "color": "*",
+    "dsp": "*",
+    "yolo": "*",
+    "tabStore": "*",
+    "kvStore": ["GetNumberValue", "GetStringValue", "GetBooleanValue", "GetArrayValue", "GetObjectValue", "ExistsKey", "ListKeys"],
+    "http": ["Get"],
+    "geo": [
+      "Grid", "Around", "Cells", "Sample", "Interpolate", "Contours", "ToUTM", "FromUTM", "ReadFromSlide",
+      "CfdPressureLoads", "WindPressure"
+    ],
+    "fem": [
+      "Points", "ReducedCoefficients", "ViewerCoordinates", "SdofDuhamel", "SdofNewmark", "Amplification", "Validate", "Estimate"
+    ]
+  },
+  "cases": [
+    { "type": "Listen", "settings": { "listenTo": "Topic reference", "topic": "sim2dtm" }, "view": true },
+    { "type": "Function", "settings": {}, "view": true },
+    { "type": "Publish", "settings": { "publishTo": "Topic reference", "topic": "dtm2sim" }, "view": true },
+    { "type": "Publish", "settings": { "publishTo": "Reply" }, "view": true },
+    { "type": "Publish", "settings": { "publishTo": "Topic reference", "topic": "dtm2pdb_1" }, "view": false },
+    { "type": "Publish", "settings": { "publishTo": "Generic nats", "topic": "dtm2sim" }, "view": false },
+    { "type": "Publish", "settings": {}, "view": false },
+    { "type": "IoTDb", "settings": { "queryMode": "static_query", "action": "Read" }, "view": true },
+    { "type": "IoTDb", "settings": { "queryMode": "static_query", "action": "Insert" }, "view": false },
+    { "type": "IoTDb", "settings": { "queryMode": "query_from_payload", "action": "Read" }, "view": false },
+    { "type": "S3Storage", "settings": { "queryMode": "static_query", "action": "Read" }, "view": true },
+    { "type": "S3Storage", "settings": { "queryMode": "query_from_payload" }, "view": false },
+    { "type": "AssetState", "settings": { "action": "Get state of current asset" }, "view": true },
+    { "type": "AssetState", "settings": { "action": "Set or update state of current asset" }, "view": false },
+    { "type": "AssetState", "settings": { "action": "Update geolocation of current asset" }, "view": false },
+    { "type": "Weather", "settings": {}, "view": true },
+    { "type": "Weather", "settings": { "source": "ecmwf-opendata" }, "view": true },
+    { "type": "Weather", "settings": { "source": "era5" }, "view": false },
+    { "type": "Weather", "settings": { "source": "aemet-warnings" }, "view": false },
+    { "type": "MlModel", "settings": {}, "view": true },
+    { "type": "MlModel", "settings": { "executionProvider": "CUDA" }, "view": false },
+    { "type": "PoseEstimation", "settings": { "executionProvider": "cpu" }, "view": true },
+    { "type": "Watchdog", "settings": {}, "view": false },
+    { "type": "MachineState", "settings": {}, "view": false },
+    { "type": "Rainflow", "settings": {}, "view": false },
+    { "type": "Vibration", "settings": {}, "view": false },
+    { "type": "Anomaly", "settings": {}, "view": false },
+    { "type": "Totalizer", "settings": {}, "view": false },
+    { "type": "OEE", "settings": {}, "view": false },
+    { "type": "Degradation", "settings": {}, "view": false },
+    { "type": "Alarm", "settings": {}, "view": false },
+    { "type": "Approval", "settings": {}, "view": false },
+    { "type": "Email", "settings": {}, "view": false },
+    { "type": "TelegramListen", "settings": {}, "view": false },
+    { "type": "TelegramSend", "settings": {}, "view": false },
+    { "type": "FemRunner", "settings": {}, "view": false },
+    { "type": "AiAgent", "settings": {}, "view": false },
+    { "type": "Transcriptor", "settings": {}, "view": false },
+    { "type": "Translator", "settings": {}, "view": false },
+    { "type": "Text2Speech", "settings": {}, "view": false },
+    { "type": "A type of tomorrow", "settings": {}, "view": false }
+  ]
+}

@@ -38,6 +38,7 @@ type Pipeline struct {
 	statusPublisherWg      sync.WaitGroup
 	tabStatus              map[string]common.PipelineStatus // by the uid of the tab, of the enabled ones
 	electing               bool                             // the leader elector runs (its Start is not to be called twice)
+	stopForgetting         context.CancelFunc               // ends forgetOldState
 }
 
 type PipelineCreationError struct {

@@ -1,7 +1,9 @@
 package common
 
 import (
+	"encoding/base64"
 	"image"
+	"strings"
 	"time"
 )
 
@@ -29,6 +31,13 @@ type Sender struct {
 	User   string
 	Source string    // SenderSourceNats or SenderSourceTelegram
 	At     time.Time // when the message arrived; zero: unknown
+
+	// Simulation: it moves the simulator of the Viewer for itself ("Only me"), and what it gets is only for it
+	// (docs/pestanas_pipeline.md §6.1). Window is that of its browser, at random: the same user may simulate in two. It
+	// gives no permission. Seq is the number of its message in the window; 0 for what a node sends later on (Delay…).
+	Simulation bool
+	Window     string
+	Seq        int64
 }
 
 const (
@@ -40,6 +49,39 @@ const (
 // NATS (the web chat), whose answers go to its own inbox.
 func (s *Sender) IsPlatformUser() bool {
 	return s != nil && s.Source == SenderSourceNats && s.User != ""
+}
+
+// Person is who simulates, a user in a window of its browser, as part of a KV key; "" for any other sender. What a View
+// tab remembers of a person is kept apart with it.
+func (s *Sender) Person() string {
+	if s == nil || !s.Simulation || s.User == "" {
+		return ""
+	}
+	return base64.RawURLEncoding.EncodeToString([]byte(s.User + "\x00" + s.Window))
+}
+
+// SenderOfPerson is the sender of a Person key (nil if it is none).
+func SenderOfPerson(person string) *Sender {
+	raw, err := base64.RawURLEncoding.DecodeString(person)
+	if err != nil {
+		return nil
+	}
+	user, window, ok := strings.Cut(string(raw), "\x00")
+	if !ok || user == "" {
+		return nil
+	}
+	return &Sender{User: user, Source: SenderSourceNats, At: time.Now(), Simulation: true, Window: window}
+}
+
+// Later is the sender for what a node sends apart from the message it got, after a while: not an answer that a newer one
+// makes old.
+func (s *Sender) Later() *Sender {
+	if s == nil || s.Seq == 0 {
+		return s
+	}
+	later := *s
+	later.Seq = 0
+	return &later
 }
 
 type Message interface {

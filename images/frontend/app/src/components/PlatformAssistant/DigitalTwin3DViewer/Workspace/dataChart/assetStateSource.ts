@@ -36,6 +36,7 @@ export const useWithAssetState = (store: LiveValueStore, view: AssetStateView | 
                 };
             },
             publish: store.publish,
+            endOwn: store.endOwn,
         }),
         [store],
     );
@@ -48,4 +49,5 @@ export const withAssetStateOf = (live: LiveValueStore, withState: LiveValueStore
     fields: (ref) => (ref === ASSET_STATE_SOURCE ? withState.fields(ref) : live.fields(ref)),
     subscribe: (ref, listener) => (ref === ASSET_STATE_SOURCE ? withState.subscribe(ref, listener) : live.subscribe(ref, listener)),
     publish: live.publish,
+    endOwn: live.endOwn,
 });

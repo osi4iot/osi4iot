@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/dop251/goja"
 	"github.com/nats-io/nats.go"
@@ -29,6 +30,7 @@ type memoryEntry struct {
 
 func (e memoryEntry) Value() []byte  { return e.value }
 func (memoryEntry) Revision() uint64 { return 1 }
+func (memoryEntry) Created() time.Time { return time.Now() }
 
 type memoryKeys chan string
 
@@ -46,6 +48,10 @@ func (m memoryKV) Get(_ context.Context, key string) (jetstream.KeyValueEntry, e
 func (m memoryKV) Put(_ context.Context, key string, v []byte) (uint64, error) {
 	m.values[key] = v
 	return 1, nil
+}
+
+func (m memoryKV) Create(ctx context.Context, key string, v []byte, _ ...jetstream.KVCreateOpt) (uint64, error) {
+	return m.Put(ctx, key, v)
 }
 
 func (m memoryKV) Update(ctx context.Context, key string, v []byte, _ uint64) (uint64, error) {

@@ -43,6 +43,7 @@ import VoiceShortcutsWindow from "../ChatAssitant/VoiceShortcutsWindow";
 import PipelineLogs, { PIPELINE_LOGS_WIDTH, PipelineLog, clampLogsWidth } from "../Pipeline/PipelineLogs";
 import { levelOf } from "../Pipeline/pipelineLogsModel";
 import SimulatorPanel from "../Workspace/SimulatorPanel";
+import { ownSimulation } from "../Workspace/ownSimulation";
 import SimulatorFormatEditor from "../Workspace/SimulatorFormatEditor";
 import EmptyModelPanel, { FEM_FILES, ServerFemJob } from "../Workspace/EmptyModelPanel";
 import { FEM_JOB_ACTIVE, FemJob, FemJobInput, cancelFemJobsOfTwin, femJobError, femJobInputOfFile, femJobSummary, getFemJob, submitFemJob } from "../Workspace/femJobsApi";
@@ -127,8 +128,9 @@ import {
 import Flow from "../Pipeline/Flow";
 import PipelineTabBar, { TAB_BAR_HEIGHT, TabAction } from "../Pipeline/PipelineTabBar";
 import { usePipelineTabs } from "../Pipeline/usePipelineTabs";
-import { addTab, discardChanges, duplicateTab, editTab, freeTabName, moveTab, newTab, removeTab, tabNameProblem } from "../Pipeline/editorTabs";
-import { storedTabs } from "../Pipeline/pipelineFile";
+import { addTab, discardChanges, changeToView, duplicateTab, editTab, freeTabName, moveTab, newTab, removeTab, tabNameProblem, viewProblems } from "../Pipeline/editorTabs";
+import ViewTabDialog from "../Pipeline/ViewTabDialog";
+import { simulatorHasViewTab, storedTabs } from "../Pipeline/pipelineFile";
 import { PALETTE_WIDTH, PALETTE_WIDTH_KEY } from "../Pipeline/usePipelineLayout";
 import { ReactFlowProvider } from "@xyflow/react";
 import { toast } from "react-toastify";
@@ -1760,7 +1762,29 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
         },
         [setOpts],
     );
+    // Each person simulates for itself, and sees its own results; an editor can choose that everybody sees it. A Viewer
+    // reaches only the View tabs of the pipeline
+    const [simulationShared, setSimulationShared] = useState(false);
+    const isShared = simulationShared && canSaveLayout;
+    const canSimulate = canSaveLayout || simulatorHasViewTab(digitalTwinSelected?.pipelineFileData);
+    const simulatesForItself = state.digitalTwinSimulatorSendData && !isShared;
+    // (before useSimulatorValues, which sends the first message)
+    useLayoutEffect(() => {
+        if (!simulatesForItself) return;
+        ownSimulation.start();
+        return () => ownSimulation.stop();
+    }, [simulatesForItself, dtUid]);
+    const changeSimulationShared = (shared: boolean) => {
+        setSimulationShared(shared);
+        setLastNatsMessageSent(""); // (the values go again, now to the others)
+    };
     const sendSimulatorMessage = (message: string) => {
+        if (!isShared) {
+            if (natsClient && promptUserName && digitalTwinModelNatsTopic) {
+                ownSimulation.send(natsClient, promptUserName, digitalTwinModelNatsTopic.natsSubject, message);
+            }
+            return;
+        }
         const h = headers();
         h.set("Content-Type", "application/json");
         h.set("Json-Structure", "object");
@@ -1774,7 +1798,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
         setValues: setSimulatorValues,
         initial: state.initialDigitalTwinSimulatorState,
         initialFormatKey: initialSimulatorFormatKey,
-        send: natsClient && digitalTwinModelNatsTopic && state.digitalTwinSimulatorSendData ? sendSimulatorMessage : null,
+        send: natsClient && digitalTwinModelNatsTopic && canSimulate && state.digitalTwinSimulatorSendData ? sendSimulatorMessage : null,
         lastSent: lastNatsMessageSent,
         setLastSent: setLastNatsMessageSent,
         stop: handlers.handleStopSimulator,
@@ -2869,7 +2893,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
             subscribe: (listener) => onViewerImageChange((g, dt, fileName) => g === groupId && dt === id && listener(fileName)),
         };
     }, [digitalTwinSelected, layoutAuth]);
-    useLiveValues(natsClient, digitalTwinGltfData?.natsSubjectsData ?? [], shownLiveTopics, liveStore);
+    useLiveValues(natsClient, digitalTwinGltfData?.natsSubjectsData ?? [], shownLiveTopics, liveStore, promptUserName);
 
     const changeCurrentSlide = (slide: WorkspaceSlide) => setDraftLayout(replaceSlide(draftLayout ?? shownLayout, slide));
     const slideCanvas = currentSlide.canvas;
@@ -3158,6 +3182,8 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
     );
 
     const paletteWidth = useUiStore((ui) => (ui.values[PALETTE_WIDTH_KEY] as number | undefined) ?? PALETTE_WIDTH);
+    // the tab that is being changed to View and has nodes that a View tab may not have
+    const [tabToView, setTabToView] = useState<string | null>(null);
     const handlePipelineTab = (action: Exclude<TabAction, "rename">, tabUid: string) => {
         const tab = pipeline.tabs.find((t) => t.tabUid === tabUid);
         if (!tab) return;
@@ -3168,7 +3194,9 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
             case "right":
                 return setPipeline((p) => moveTab(p, tabUid, action === "left" ? -1 : 1));
             case "class":
-                return setPipeline((p) => editTab(p, tabUid, { class: tab.class === "View" ? "Operate" : "View" }));
+                if (tab.class === "View") return setPipeline((p) => editTab(p, tabUid, { class: "Operate" }));
+                if (viewProblems(pipeline, tabUid).length > 0) return setTabToView(tabUid);
+                return setPipeline((p) => editTab(p, tabUid, { class: "View" }));
             case "enabled":
                 return setPipeline((p) => editTab(p, tabUid, { enabled: !tab.enabled }));
             case "start":
@@ -3764,6 +3792,9 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                                 onPress={pressSimulatorButton}
                                 onToggleSimulation={handlers.handleLockReadMeasurementsButtonClick}
                                 onGetLastMeasurements={handlers.handleGetLastMeasurementsButton}
+                                shared={isShared}
+                                onSharedChange={canSaveLayout ? changeSimulationShared : undefined}
+                                blocked={canSimulate ? undefined : "Only the editors of the group can move this simulator: no View tab of the pipeline listens to it."}
                                 canEdit={canSaveLayout}
                             />
                             )
@@ -3952,6 +3983,17 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                         onRename={handleRenamePipelineTab}
                         onAction={handlePipelineTab}
                     />
+                    {tabToView && (
+                        <ViewTabDialog
+                            pipeline={pipeline}
+                            tabUid={tabToView}
+                            onClose={() => setTabToView(null)}
+                            onMove={(toUid) => {
+                                setPipeline((p) => changeToView(p, tabToView, toUid || undefined));
+                                setTabToView(null);
+                            }}
+                        />
+                    )}
                     <ReactFlowProvider key={activeTab.tabUid}>
                         <Flow
                             natsClient={natsClient}
@@ -3970,6 +4012,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                             history={pipelineTabs.history}
                             memoryKey={pipelineTabKey(dtUid, activeTab.tabUid)}
                             topInset={TAB_BAR_HEIGHT}
+                            isViewTab={activeTab.class === "View"}
                             importPipelineRef={pipelineImportRef}
                             focusNodeRef={flowFocusRef}
                         />

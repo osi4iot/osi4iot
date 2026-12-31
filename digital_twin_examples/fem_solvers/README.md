@@ -63,6 +63,14 @@ Six slides, one for each way of using `fem_runner`, the service of the platform 
 CPU, time and memory are those of the whole job (reading the model, solving it, writing its results for the viewer),
 as the FEM Runner node gives them.
 
+## Tabs of the pipeline
+
+| Tab | Class | What it has |
+|---|---|---|
+| *Hall (parametric)*, *Strip (reduced)* | View | The sliders over what the server calculated: any role, each person its own |
+| *Solver benchmark* | Operate | The block and the shells, with their FEM Runner nodes |
+| *FEM Runner* | Operate | A slide for each other type of the node: their buttons and the live analyses, for Editors |
+
 ## How it is made
 
 - `nodes/benchmark.js` — the Function of the slide: the model (`"mesh": {"brick": …}` with `analysis.solver`), its size,
@@ -75,6 +83,9 @@ as the FEM Runner node gives them.
   the model live (except the beam), the job of their second output (`fem_runner_type` `solve`, `parametric` with
   `fem.Points`, `reduced` with its cases), and what their FEM Runner node says, which comes back to them: the result of
   `fem.Solve`, the end of the study, the `rom` kept in the twin's store.
+- `nodes/hall_view.js`, `nodes/strip_view.js` — the sliders of those two slides once the server left its study or its reduced
+  model in them: they read the twin's store and send only parameters or coefficients. They are in **View** tabs, so a Viewer
+  moves them too, and each person sees its own.
 - `nodes/gauge.js` and `nodes/cantilever.fem.json` — the slide *FEM JSON*: the Function that plays a load cell, and the
   model of the FEM Runner node (*Model*: FEM JSON in the node; *Minimum interval* 2 s; *Only when a value changes*).
 - `build.py` — runs the nodes through a whole session with the platform's go.fem (`runner/`; the server's part, `fem.Solve` of the beam and

@@ -3,6 +3,7 @@ import YAML from "yaml";
 import {
     EditorPipeline,
     addTab,
+    changeToView,
     deployed,
     deploymentOf,
     discardChanges,
@@ -16,6 +17,7 @@ import {
     removeTab,
     tabNameProblem,
     updateTab,
+    viewProblems,
     withStored,
 } from "./editorTabs";
 import { StoredTab, hasTabs, pipelineFileText, storedNodes, storedTabs, tabsOfFile } from "./pipelineFile";
@@ -146,5 +148,53 @@ describe("the pipeline as text", () => {
     it("does not count the nodes of a disabled tab among those that run", () => {
         const data = JSON.stringify({ version: 2, tabs: [stored("a", 1), stored("b", 1, undefined, { enabled: false })] });
         expect(storedNodes(data).map((n) => n.nodeUid)).toEqual(["a-n"]);
+    });
+});
+
+describe("changing a tab to View", () => {
+    // l -> f -> publish, and f -> insert -> after (what follows the forbidden node)
+    const edge = (source: string, target: string, output = 0) => ({ id: `${source}-${output}-${target}`, source, target, sourceHandle: `${source}-${output}` });
+    const nodes = [
+        node("l", "Listen", { topic: "sim2dtm" }),
+        node("f", "Function"),
+        node("publish", "Publish", { publishTo: "Topic reference", topic: "dtm2sim" }),
+        node("insert", "IoTDb", { queryMode: "static_query", action: "Insert" }),
+        node("c", "Comment"),
+    ];
+    const start = () => {
+        const p = withStored(null, [stored("a", 1, nodes), stored("b", 1, [node("x", "Email")])], toEditor);
+        return updateTab(p, "a", (tab) => ({ ...tab, edges: [edge("l", "f"), edge("f", "publish"), edge("f", "insert")] }));
+    };
+
+    it("needs nothing else when all of it fits", () => {
+        const p = changeToView(updateTab(start(), "a", (tab) => ({ ...tab, nodes: tab.nodes.filter((n) => n.id !== "insert"), edges: [] })), "a");
+        expect(p.tabs.map((t) => t.class)).toEqual(["View", "Operate"]);
+    });
+
+    it("moves what does not fit, with what leads to it, and joins the tabs with Link nodes", () => {
+        expect(viewProblems(start(), "a").map((v) => v.node.id)).toEqual(["insert"]);
+        const p = changeToView(start(), "a");
+        const [view, operate] = p.tabs;
+        expect([view.class, operate.class, operate.name, p.active]).toEqual(["View", "Operate", "a (operate)", "a"]);
+        const linkIn = view.nodes.find((n) => n.type === "LinkIn");
+        const linkOut = operate.nodes.find((n) => n.type === "LinkOut");
+        expect(view.nodes.map((n) => n.id).sort()).toEqual(["c", linkIn.id, "publish"].sort());
+        expect(view.edges).toEqual([edge(linkIn.id, "publish")]);
+        expect(operate.nodes.map((n) => n.id)).toEqual(["l", "f", "insert", linkOut.id]);
+        expect(operate.edges).toEqual([edge("l", "f"), edge("f", "insert"), edge("f", linkOut.id)]);
+        expect(linkIn.data.settings).toEqual(linkOut.data.settings);
+        expect(viewProblems(p, "a")).toEqual([]);
+    });
+
+    it("moves them to an Operate tab that there is", () => {
+        const p = changeToView(start(), "a", "b");
+        expect(p.tabs).toHaveLength(2);
+        expect(p.tabs[1].nodes.map((n) => n.type)).toEqual(["Email", "Listen", "Function", "IoTDb", "LinkOut"]);
+        expect(p.tabs.map((t) => t.changes > 0)).toEqual([true, true]);
+    });
+
+    it("does not leave a link to an Operate tab", () => {
+        const p = withStored(null, [stored("a", 1, [node("o", "LinkOut", { linkName: "go" })]), stored("b", 1, [node("i", "LinkIn", { linkName: "go" })])], toEditor);
+        expect(viewProblems(p, "a").map((v) => v.node.id)).toEqual(["o"]);
     });
 });

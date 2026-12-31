@@ -26,12 +26,15 @@ func TestUserChatSubjects(t *testing.T) {
 		"sim2state.Group_g1.Topic_t1",
 		"approval.Group_g1.*",
 		"approvals.Group_g1.*",
+		"sim2dtm.Group_g1.*",
+		"dtm2sim.Group_g1.*",
 	})
 	want := []string{
 		"user.rafael_2epacheco.sim2llm.Group_g1.*",
 		"user.rafael_2epacheco.sim2state.Group_g1.*",
 		"user.rafael_2epacheco.sim2state.Group_g1.Topic_t1",
 		"user.rafael_2epacheco.approval.Group_g1.*",
+		"user.rafael_2epacheco.sim2dtm.Group_g1.*",
 	}
 	if len(got) != len(want) {
 		t.Fatalf("got %v, want %v", got, want)

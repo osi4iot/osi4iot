@@ -132,6 +132,8 @@ interface NodePropertiesPanelProps {
     assetS3Folders: IAssetS3Folder[];
     // the nodes of the pipeline (the AI Tool nodes an AI Agent may call)
     pipelineNodes?: { id: string; type?: string; data?: any }[];
+    // the scripts of a View tab may not call every function of the library
+    isViewTab?: boolean;
     // where what is written and not applied is kept (viewerMemoryStore.ts): of the tab shown
     memoryKey: string;
 }
@@ -152,6 +154,7 @@ const NodePropertiesPanel: React.FC<NodePropertiesPanelProps> = ({
     natsSubjectsData,
     assetS3Folders,
     pipelineNodes = [],
+    isViewTab = false,
     memoryKey,
 }) => {
     const [isClosing, setIsClosing] = useState(false);
@@ -431,8 +434,9 @@ const NodePropertiesPanel: React.FC<NodePropertiesPanelProps> = ({
             buildEditorExtensions({
                 lintDelay: 500, // ms de debounce (default 500)
                 showLintGutter: true, // iconos de error en el gutter izquierdo (default true)
+                isViewTab,
             }),
-        [],
+        [isViewTab],
     );
 
     useEffect(() => {

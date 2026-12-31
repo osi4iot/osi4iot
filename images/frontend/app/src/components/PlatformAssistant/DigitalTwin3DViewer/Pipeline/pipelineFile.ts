@@ -48,6 +48,15 @@ export const storedNodes = (pipelineFileData: string | null | undefined): any[] 
         .filter((tab) => tab.enabled)
         .flatMap((tab) => tab.nodes);
 
+// Whether some View tab listens to the simulator: a Viewer reaches no others
+export const simulatorHasViewTab = (pipelineFileData: string | null | undefined): boolean =>
+    storedTabs(pipelineFileData).some(
+        (tab) =>
+            tab.class === "View" &&
+            tab.enabled &&
+            tab.nodes.some((node) => node.type === "Listen" && (settingsObject(node.settings) as any)?.topic === "sim2dtm"),
+    );
+
 const settingsObject = (settings: unknown): unknown => {
     if (typeof settings !== "string") return settings;
     try {

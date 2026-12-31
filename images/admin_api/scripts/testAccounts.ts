@@ -217,6 +217,13 @@ const pipelineTabs = async (a: Account, b: Account): Promise<void> => {
 	await wrong("two tabs do not have the same node", { tabs: [tab("maps", "View", [node("l1")])] }, /Two nodes have the uid/);
 	await wrong("nor the same name", { tabs: [tab("more", "View", [], { name: "FORECAST" })] }, /Two tabs are named/);
 	check("nor another class", (await save({ tabs: [tab("more", "Other", [])] })).status >= 400);
+	// what a View tab may have (docs/pipeline_node_classes.json): the answer names each node that it may not
+	const publish = (uid: string, topic: string) => node(uid, "Publish", { publishTo: "Topic reference", topic });
+	const refusedInView = await save({ tabs: [tab("maps", "View", [node("s1", "Alarm"), publish("s2", "dev2pdb_1"), node("s3", "FemRunner", { kind: "solve" }), publish("s4", "dtm2sim")])] });
+	check("a View tab does not take what changes something or calculates", refusedInView.status === 400
+		&& ["s1", "s2", "s3"].every((uid) => refusedInView.text.includes(`\\"${uid}\\"`)) && !refusedInView.text.includes(`\\"s4\\"`), refusedInView);
+	await must("a View tab takes what shows", save({ tabs: [tab("maps", "View", [link("l2", "LinkIn"), node("s5", "Listen", { listenTo: "Topic reference", topic: "sim2dtm" }), publish("s4", "dtm2sim")])] }));
+	await wrong("nor becomes one a tab with what it may not have", { tabs: [tab("forecast", "View", [link("l1", "LinkOut"), node("s6", "FemRunner", { kind: "solve" })])] }, /FemRunner/);
 	check("nothing of what was refused is saved", (await read()).length === 3);
 	await must("a tab is deleted", save({ tabs: [], deletedTabs: ["maps"] }));
 	check("and only it", (await read()).map((t) => t.tabUid).join() === "forecast,motions");

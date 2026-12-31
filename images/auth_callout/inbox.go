@@ -45,14 +45,18 @@ func UserSubjectToken(username string) string {
 // that user may publish to: pipelines takes the user from the subject, so
 // nobody can ask as someone else. The answers go to the user's inbox
 // (UserInboxPrefix), where only that user can subscribe.
+//
+// The same goes for the simulators of the Viewer (sim2dtm): each user moves
+// them for itself, and sees its own results (docs/pestanas_pipeline.md §6.1).
 const UserChatSubjectPrefix = "user"
 
 // userChatTopicTypes are the topics with a per-user copy. "approval" too:
 // the decisions on the requests of the Approval nodes and the presses of the
 // alarm buttons, which pipelines takes from the editors and administrators of
 // the group only (a Viewer may only publish to these copies, see
-// User.GetPermissions; pipelines checks its role before a decision).
-var userChatTopicTypes = []string{"sim2llm", "sim2state", "approval"}
+// User.GetPermissions; pipelines checks its role before a decision, and before
+// a sim2dtm reaches an Operate tab: those of a Viewer only reach the View ones).
+var userChatTopicTypes = []string{"sim2llm", "sim2state", "approval", "sim2dtm"}
 
 // UserChatSubjects are the per-user copies of the chat subjects among
 // subjects (the publish permissions of the user's groups, allowed or

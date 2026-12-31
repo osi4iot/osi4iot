@@ -36,7 +36,7 @@
             "y": 0,
             "w": 4,
             "h": 5,
-            "text": "{{dtm2sim.turbine.table}}"
+            "text": "{{dtm2sim.turbine.table}}\n\n{{dtm2sim.turbine.simulated}}"
           },
           {
             "id": "turbine-sim",

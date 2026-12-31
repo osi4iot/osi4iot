@@ -21,6 +21,8 @@ from datetime import datetime, timezone
 import yaml
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(HERE))
+from pipeline_tabs import pipeline_file, tab  # noqa: E402
 PIPELINES = os.path.normpath(os.path.join(HERE, "../../images/pipelines"))
 TITLE = "FEM solvers"
 SLIDE = "solvers"
@@ -234,6 +236,9 @@ does not add up with the others.
 3. When it ends, the study is in the slide: a slider then only sends `femResultsParameters: {p_int, w_front, w_side}` and
    the viewer interpolates between the analyses, without solving. **Back to the live analysis** forgets it.
 
+The live analysis and the buttons are for Editors (tab *FEM Runner*, Operate). With the study in the slide anybody moves the
+sliders, Viewers too, each person its own (tab *Hall (parametric)*, View).
+
 The FEM Runner node has *Type* `parametric`, *Slide* `hall` (where the results go) and a new message **cancels** the
 previous job."""
 
@@ -254,6 +259,9 @@ load and of the torque do not add up.
    the slide. Its end message brings the `rom` in `payload.result`; the Function keeps it in the twin's store.
 3. From then on a slider only sends the coefficients of those fields, `fem.ReducedCoefficients(rom, {k, T})`, as
    `femResultsModalValues`, and the viewer adds them up: nothing is solved, and the message has some 200 bytes.
+
+The live analysis and the buttons are for Editors (tab *FEM Runner*, Operate). With the reduced model in the slide anybody
+moves the sliders, Viewers too, each person its own (tab *Strip (reduced)*, View).
 
 The table tells how good it is: the error of the fields kept, and that of the interpolation, leaving out each case in
 turn. Try k = 2 with T = 0, the elastica, whose deflection is 0.4935·L."""
@@ -353,13 +361,14 @@ def pipeline():
         "kind": "viewer", "slide": SHELLS, "fem": "", "maxSeconds": 0, "onNew": "queue", "progress": True},
         wires=[[shells_status["nodeUid"]]] * 3, outputs=3)
     shells["wires"] = [[{"nodeEndUid": publish["nodeUid"]}], [{"nodeEndUid": shells_runner["nodeUid"]}]]
+    publish_types = node("Publish dtm2sim", "Publish", 1000, 880, {"publishTo": "Topic reference", "topic": "dtm2sim"}, outputs=0)
     # the other types: the Function of the slide gets back the messages of its FEM Runner node
     def typed(name, script, y, runner_name, settings):
         fn = node(name, "Function", 320, y, {"onMessageScript": Literal(node_script(script))}, outputs=2)
         fr = node(runner_name, "FemRunner", 480, y + 160, dict({"fem": "", "maxSeconds": 0, "onNew": "cancel", "progress": True,
                                                                "modelSource": "message"}, **settings),
                   wires=[[fn["nodeUid"]]] * 3, outputs=3)
-        fn["wires"] = [[{"nodeEndUid": publish["nodeUid"]}], [{"nodeEndUid": fr["nodeUid"]}]]
+        fn["wires"] = [[{"nodeEndUid": publish_types["nodeUid"]}], [{"nodeEndUid": fr["nodeUid"]}]]
         return fn, fr
     beam, beam_runner = typed("Beam (solve)", "beam.js", 880, "FEM Runner: solve", {"kind": "solve", "slide": ""})
     hall, hall_runner = typed("Hall (parametric)", "hall.js", 1240, "FEM Runner: parametric", {"kind": "parametric", "slide": "hall"})
@@ -371,25 +380,38 @@ def pipeline():
                  outputs=2)
     cant_status = node("Server status (cantilever)", "Function", 720, 2120, {
         "onMessageScript": Literal(node_script("server_status.js", "cantilever"))},
-        wires=[[publish["nodeUid"]]], outputs=1)
+        wires=[[publish_types["nodeUid"]]], outputs=1)
     cant_runner = node("FEM Runner: FEM JSON", "FemRunner", 480, 2120, {
         "kind": "viewer", "slide": "cantilever", "fem": "", "maxSeconds": 0, "onNew": "cancel", "progress": False,
         "modelSource": "node", "femJson": Literal(template), "minInterval": 2, "onlyOnChange": True},
         wires=[[cant_status["nodeUid"]]] * 3, outputs=3)
-    gauge["wires"] = [[{"nodeEndUid": publish["nodeUid"]}], [{"nodeEndUid": cant_runner["nodeUid"]}]]
-    listen = node("Listen sim2dtm (simulator)", "Listen", 40, 160, {"listenTo": "Topic reference", "topic": "sim2dtm"},
-                  wires=[[bench["nodeUid"], shells["nodeUid"], beam["nodeUid"], hall["nodeUid"], strip["nodeUid"],
-                          gauge["nodeUid"]]])
+    gauge["wires"] = [[{"nodeEndUid": publish_types["nodeUid"]}], [{"nodeEndUid": cant_runner["nodeUid"]}]]
+    def listen(x, y, *targets):
+        return node("Listen sim2dtm (simulator)", "Listen", x, y, {"listenTo": "Topic reference", "topic": "sim2dtm"},
+                    wires=[[t["nodeUid"] for t in targets]])
+
+    # View: the sliders of what the server left in the slides
+    def view(name, script):
+        out = node("Publish dtm2sim", "Publish", 600, 60, {"publishTo": "Topic reference", "topic": "dtm2sim"}, outputs=0)
+        fn = node(name, "Function", 320, 60, {"onMessageScript": Literal(node_script(script))}, wires=[[out["nodeUid"]]])
+        return [listen(40, 60, fn), fn, out]
     intro = node(TITLE, "Comment", 40, 40, {"comment": (
         "The simulator publishes its values on sim2dtm; each slide has its Function, which ignores the messages of the "
-        "others. 'Solver benchmark' tells the size of the mesh and, with the button, sends it to the FEM Runner node "
+        "others. The View tabs have the sliders of what the server left in the slides: each person moves its own. "
+        "'Solver benchmark' tells the size of the mesh and, with the button, sends it to the FEM Runner node "
         "(its second output), which has fem_runner solve it and save its results in the slide. 'Server status' tells "
         "what the node says and adds each run to the table (the twin's store, key solver_runs). Below, the slide of the "
-        "shells has the same nodes; then one slide for each other type of the FEM Runner node: solve, parametric and "
+        "shells has the same nodes; the tab FEM Runner has one slide for each other type of the FEM Runner node: solve, parametric and "
         "reduced (their Function gets back the messages of the node), and a model written in the node (FEM JSON), whose "
         "values come from the messages of a load cell."), "commentWidth": 640}, outputs=0)
-    return {"nodes": [intro, listen, bench, runner, status, publish, shells, shells_runner, shells_status,
-                      beam, beam_runner, hall, hall_runner, strip, strip_runner, gauge, cant_runner, cant_status]}
+    return pipeline_file([
+        tab(uid(), "Hall (parametric)", "View", view("Hall (interpolated)", "hall_view.js")),
+        tab(uid(), "Strip (reduced)", "View", view("Strip (its reduced model)", "strip_view.js")),
+        tab(uid(), "Solver benchmark", "Operate", [intro, listen(40, 160, bench, shells), bench, runner, status, publish, shells,
+                                                   shells_runner, shells_status]),
+        tab(uid(), "FEM Runner", "Operate", [listen(40, 880, beam, hall, strip, gauge), beam, beam_runner, hall, hall_runner,
+                                             strip, strip_runner, gauge, cant_runner, cant_status, publish_types]),
+    ])
 
 
 def main():
@@ -411,9 +433,9 @@ def main():
         "layout": {"version": 2, "time": {"from": "now-15m", "to": "now", "refresh": "5s"}, "simulatorPlaced": True,
                    "slides": [slide(), shells_slide(), beam_slide(),
                               model_slide("hall", "A parametric study: parametric", "Parametric", HALL_SIMULATOR,
-                                          HALL_ABOUT, ["server"]),
+                                          HALL_ABOUT, ["view", "server"]),
                               model_slide("strip", "A reduced order model: reduced", "Reduced", STRIP_SIMULATOR,
-                                          STRIP_ABOUT, ["server", "rom"]),
+                                          STRIP_ABOUT, ["view", "server", "rom"]),
                               model_slide("cantilever", "The model written in the node: FEM JSON", "FEM JSON",
                                           CANTILEVER_SIMULATOR, cantilever_about(cantilever_template()),
                                           ["reading", "server"])]},

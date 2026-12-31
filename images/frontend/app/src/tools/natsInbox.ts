@@ -24,9 +24,10 @@ export const natsInboxPrefix = (userName: string): string => `_INBOX_U_${natsUse
 export const natsUserChatSubject = (userName: string, subject: string): string =>
     `user.${natsUserSubjectToken(userName)}.${subject}`;
 
-// Y las respuestas (llm2sim, state2sim) llegan al buzón del usuario, "<buzón>.<tópico>", que solo él puede leer.
+// Por la copia de sim2dtm va lo que cada persona simula para ella sola (Workspace/ownSimulation.ts).
+// Y las respuestas (llm2sim, state2sim, dtm2sim) llegan al buzón del usuario, "<buzón>.<tópico>", que solo él puede leer.
 export const natsUserInboxSubject = (userName: string, subject: string): string =>
     `${natsInboxPrefix(userName)}.${subject}`;
 
 // Tópicos cuyas respuestas para un usuario llegan a su buzón
-export const USER_PRIVATE_TOPIC_REFS = ["llm2sim", "state2sim"];
+export const USER_PRIVATE_TOPIC_REFS = ["llm2sim", "state2sim", "dtm2sim"];

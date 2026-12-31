@@ -22,6 +22,7 @@ type ListenNode struct {
 	Topics   []string
 	// the measurements of the subassets (listenSubassets.go)
 	subassetsData bool
+	warn          onceWarner
 }
 
 var posibleListenToForListenNode = []string{
@@ -150,7 +151,7 @@ func (n *ListenNode) Start(ctx context.Context, log *logger.Logger, needReinitia
 		log.Infof("Subscribing to topic: %s", topic)
 		n.wg.Add(1)
 		go n.handleNatsSubscription(log, topic, n.processNatsMessage)
-		// the chat topics (sim2llm) also come from each user's own copy,
+		// the chat topics (sim2llm) and that of the simulator (sim2dtm) also come from each user's own copy,
 		// which says who sends them (utils.UserChatSubject)
 		if n.ListenTo == "Topic reference" && utils.HasUserChatCopy(topic) {
 			n.wg.Add(1)
@@ -175,6 +176,33 @@ func (n *ListenNode) chatSender(subject string) (string, *common.Sender) {
 		}
 	}
 	return subject, nil
+}
+
+// maySimulate says whether the simulator of a user reaches this tab: a View tab, that of any member of the group (NATS lets
+// no others publish there); an Operate one, that of who may change the digital twin.
+func (n *ListenNode) maySimulate(sender *common.Sender) bool {
+	if n.inViewTab() {
+		return true
+	}
+	ctx, cancel := context.WithTimeout(n.Ctx, 10*time.Second)
+	defer cancel()
+	ok, err := n.Fm.CanOperateGroup(ctx, n.GetGroupId(), sender.User)
+	if err != nil {
+		n.warn.warn(&n.BaseNode, fmt.Sprintf("The role of who moves the simulator is not known, and its messages do not reach this Operate tab: %v", err))
+		return false
+	}
+	return ok
+}
+
+// simulationSender marks the sender as who simulates for itself, with what its browser says in the headers.
+func simulationSender(sender *common.Sender, header nats.Header) {
+	sender.Simulation = true
+	if window := header.Get(utils.SimWindowHeader); len(window) <= 40 {
+		sender.Window = window
+	}
+	if seq, err := strconv.ParseInt(header.Get(utils.SimSeqHeader), 10, 64); err == nil && seq > 0 {
+		sender.Seq = seq
+	}
 }
 
 func (n *ListenNode) processNatsMessage(msg *nats.Msg, log *logger.Logger) error {
@@ -212,6 +240,12 @@ func (n *ListenNode) processNatsMessage(msg *nats.Msg, log *logger.Logger) error
 			} else {
 				delete(payload, "userName")
 			}
+		}
+		if sender != nil && utils.IsSimulatorTopic(topic) {
+			if !n.maySimulate(sender) {
+				return nil
+			}
+			simulationSender(sender, msg.Header)
 		}
 	}
 	addMissingTimestamp(outMsg, messageTimestamp(msg.Header, time.Now()))

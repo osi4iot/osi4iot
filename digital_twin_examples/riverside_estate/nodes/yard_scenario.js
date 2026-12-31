@@ -20,7 +20,8 @@ const OPTIONS = {
 
 function process(msg) {
     const p = msg.payload || {};
-    if (p.$slide !== SLIDE) return null; // the simulator of another slide
+    // the simulator of another slide, or its sliders (the node "Wind scenarios" of the View tab says what they are)
+    if (p.$slide !== SLIDE || p.load !== 1) return null;
     const speed = Number(p.speed === undefined ? 25 : p.speed);
     const direction = Number(p.direction === undefined ? 270 : p.direction);
     const gust = Number(p.gust === undefined ? 1.5 : p.gust);
@@ -28,10 +29,6 @@ function process(msg) {
     const panel = {};
     out[SLIDE] = panel;
     const wind = speed + " m/s at 10 m from the " + compass(direction) + " (" + direction + "°), gusts × " + gust;
-    if (p.load !== 1) {
-        panel.state = "💨 **Scenario:** " + wind + ". Press **Load the yard**.";
-        return [{ topic: msg.topic, payload: out }, null];
-    }
     const { fem } = Go().All();
     let structure;
     try {

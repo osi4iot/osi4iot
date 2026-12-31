@@ -17,12 +17,15 @@ import random
 import string
 import struct
 import subprocess
+import sys
 import zipfile
 from datetime import datetime, timezone
 
 import yaml
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(HERE))
+from pipeline_tabs import pipeline_file, tab  # noqa: E402
 PIPELINES = os.path.normpath(os.path.join(HERE, "../../images/pipelines"))
 TITLE = "Riverside estate"
 SITE = "site"
@@ -233,8 +236,22 @@ def pipeline():
             "onDelaySeconds": 0, "offDelaySeconds": 0, "units": units, "description": description, "keyPath": "",
             "statusOutput": False, "updateAssetStatus": True, "latched": False})
 
-    publish = node("Publish dtm2sim", "Publish", 1200, 300, {"publishTo": "Topic reference", "topic": "dtm2sim"},
-                   outputs=0)
+    # each tab has its own nodes to listen to the simulators and to send to the viewer
+    def to_viewer(x, y):
+        return node("Publish dtm2sim", "Publish", x, y, {"publishTo": "Topic reference", "topic": "dtm2sim"}, outputs=0)
+
+    def simulators(x, y, *targets):
+        return node("Listen sim2dtm (simulator)", "Listen", x, y, {"listenTo": "Topic reference", "topic": "sim2dtm"},
+                    wires=[[t["nodeUid"] for t in targets]])
+
+    # View: what the sliders have, to who moves them
+    def view(name, script):
+        out = to_viewer(560, 60)
+        fn = node(name, "Function", 300, 60, {"onMessageScript": Literal(node_script(script))}, wires=[[out["nodeUid"]]])
+        return [simulators(40, 60, fn), fn, out]
+
+    publish_forecast, publish_cfd, publish_flood, publish_loads = (
+        to_viewer(1200, 80), to_viewer(1200, 260), to_viewer(1200, 440), to_viewer(1200, 590))
     # the terrain, once at the start
     terrain = node("Terrain (IGN MDT)", "Raster", 40, 40, {
         "source": "ign-mdt", "url": "", "center": "point", "lon": CENTER[0], "lat": CENTER[1], "radiusKm": 1.5,
@@ -254,7 +271,7 @@ def pipeline():
                            "The peak pressure of the local wind at the ridge")
     warehouse = node("Warehouse under the wind", "Function", 980, 80,
                      {"onMessageScript": Literal(node_script("warehouse_wind.js"))},
-                     wires=[[publish["nodeUid"]], [pressure_alarm["nodeUid"]]], outputs=2)
+                     wires=[[publish_forecast["nodeUid"]], [pressure_alarm["nodeUid"]]], outputs=2)
     wind = node("FEM Runner: the local wind", "FemRunner", 760, 80, {
         "kind": "wind", "slide": SITE, "fem": "", "maxSeconds": 0, "onNew": "cancel", "progress": True,
         "modelSource": "message", "femJson": "", "minInterval": 0, "onlyOnChange": False, "terrainSet": "terrain",
@@ -269,7 +286,7 @@ def pipeline():
                        "The strongest mean wind at 1.75 m at the door of the warehouse (OpenFOAM)")
     cfd_report = node("Wind around the buildings", "Function", 980, 260,
                       {"onMessageScript": Literal(node_script("cfd_report.js"))},
-                      wires=[[publish["nodeUid"]], [door_alarm["nodeUid"]]], outputs=2)
+                      wires=[[publish_cfd["nodeUid"]], [door_alarm["nodeUid"]]], outputs=2)
     cfd = node("FEM Runner: the wind around the buildings", "FemRunner", 760, 300, {
         "kind": "cfd_wind", "slide": BUILDINGS_SLIDE, "fem": "", "maxSeconds": 0, "onNew": "queue", "progress": True,
         "modelSource": "message", "femJson": "", "minInterval": 0, "onlyOnChange": False, "cfdSource": "osm",
@@ -283,11 +300,11 @@ def pipeline():
         wires=[[cfd_report["nodeUid"]]] * 3, outputs=3)
     # the forecast only informs and keeps itself: the calculations start with the buttons of the slides
     forecast_fn = node("Forecast", "Function", 520, 160, {"onMessageScript": Literal(node_script("forecast.js"))},
-                       wires=[[publish["nodeUid"]], [gust_alarm["nodeUid"], rain_alarm["nodeUid"]]],
+                       wires=[[publish_forecast["nodeUid"]], [gust_alarm["nodeUid"], rain_alarm["nodeUid"]]],
                        outputs=2)
     local_wind = node("Local wind scenario", "Function", 520, 80,
                       {"onMessageScript": Literal(node_script("local_wind.js"))},
-                      wires=[[publish["nodeUid"]], [wind["nodeUid"]]], outputs=2)
+                      wires=[[publish_forecast["nodeUid"]], [wind["nodeUid"]]], outputs=2)
     weather = node("Forecast (Open-Meteo)", "Weather", 280, 160, {
         "source": "open-meteo", "area": "esp", "model": "best_match",
         "variables": ["temperature_2m", "precipitation", "wind_10m", "wind_gusts_10m"], "center": "point",
@@ -297,7 +314,7 @@ def pipeline():
     water_alarm = alarm("Water at the warehouse", 1200, 520, "payload.depth", 0.1, 0.3, "m",
                         "The greatest depth at the warehouse in the last flood simulated")
     report = node("Flood report", "Function", 980, 440, {"onMessageScript": Literal(node_script("flood_report.js"))},
-                  wires=[[publish["nodeUid"]], [water_alarm["nodeUid"]]], outputs=2)
+                  wires=[[publish_flood["nodeUid"]], [water_alarm["nodeUid"]]], outputs=2)
     flood = node("FEM Runner: the flood", "FemRunner", 760, 440, {
         "kind": "flood", "slide": SITE, "fem": "", "maxSeconds": 0, "onNew": "cancel", "progress": True,
         "modelSource": "message", "femJson": "", "minInterval": 0, "onlyOnChange": False, "terrainSet": "terrain",
@@ -305,13 +322,11 @@ def pipeline():
         "outputMinutes": 15, "edges": "free"},
         wires=[[report["nodeUid"]]] * 3, outputs=3)
     scenario = node("Flood scenario", "Function", 520, 440, {"onMessageScript": Literal(node_script("flood_scenario.js"))},
-                    wires=[[publish["nodeUid"]], [flood["nodeUid"]]], outputs=2)
+                    wires=[[publish_flood["nodeUid"]], [flood["nodeUid"]]], outputs=2)
     # the buttons of the slide buildings: a wind chosen, or the last forecast, around the buildings
     wind_scenario = node("Wind scenario", "Function", 520, 340,
                          {"onMessageScript": Literal(node_script("wind_scenario.js"))},
-                         wires=[[publish["nodeUid"]], [cfd["nodeUid"]]], outputs=2)
-    listen_sim = node("Listen sim2dtm (simulator)", "Listen", 280, 440, {"listenTo": "Topic reference", "topic": "sim2dtm"},
-                      wires=[[scenario["nodeUid"], wind_scenario["nodeUid"], local_wind["nodeUid"]]])
+                         wires=[[publish_cfd["nodeUid"]], [cfd["nodeUid"]]], outputs=2)
     # the chat
     publish_llm = node("Publish llm2sim", "Publish", 760, 680, {"publishTo": "Topic reference", "topic": "llm2sim"},
                        outputs=0)
@@ -325,7 +340,7 @@ def pipeline():
     # the warehouse under the pressures of OpenFOAM: the simulator of the slide loads sends a box of shells and a wind
     # to a FEM Runner node of type viewer that places it on the warehouse and loads it (cfdLoads)
     loads_report = node("Warehouse loads report", "Function", 980, 560,
-                        {"onMessageScript": Literal(node_script("loads_report.js"))}, wires=[[publish["nodeUid"]]])
+                        {"onMessageScript": Literal(node_script("loads_report.js"))}, wires=[[publish_loads["nodeUid"]]])
     fem_loads = node("FEM Runner: the warehouse under OpenFOAM", "FemRunner", 760, 560, {
         "kind": "viewer", "slide": LOADS_SLIDE, "fem": "", "maxSeconds": 0, "onNew": "cancel", "progress": False,
         "modelSource": "message", "femJson": "", "minInterval": 0, "onlyOnChange": True, "cfdLoads": True,
@@ -334,13 +349,12 @@ def pipeline():
         wires=[[loads_report["nodeUid"]]] * 3, outputs=3)
     load_scenario = node("Warehouse loads scenario", "Function", 520, 560,
                          {"onMessageScript": Literal(node_script("load_scenario.js"))},
-                         wires=[[publish["nodeUid"]], [fem_loads["nodeUid"]]], outputs=2)
-    listen_sim["wires"][0].append({"nodeEndUid": load_scenario["nodeUid"]})
+                         wires=[[publish_loads["nodeUid"]], [fem_loads["nodeUid"]]], outputs=2)
     # the tanks and the canopy of the scene of the yard under the same pressures: the simulator of the slide yard sends
     # their model of go.fem (fem.FromScene) to a FEM Runner node of type viewer placed as the scene (cfdLoadScene), whose
     # results are drawn over the scene (the FEM model "loads" of the slide)
     yard_report = node("Yard loads report", "Function", 980, 620,
-                       {"onMessageScript": Literal(node_script("yard_report.js"))}, wires=[[publish["nodeUid"]]])
+                       {"onMessageScript": Literal(node_script("yard_report.js"))}, wires=[[publish_loads["nodeUid"]]])
     fem_yard = node("FEM Runner: the yard under OpenFOAM", "FemRunner", 760, 620, {
         "kind": "viewer", "slide": YARD_SLIDE, "fem": "loads", "maxSeconds": 0, "onNew": "cancel", "progress": False,
         "modelSource": "message", "femJson": "", "minInterval": 0, "onlyOnChange": True, "cfdLoads": True,
@@ -349,13 +363,21 @@ def pipeline():
         wires=[[yard_report["nodeUid"]]] * 3, outputs=3)
     yard_scenario = node("Yard loads scenario", "Function", 520, 620,
                          {"onMessageScript": Literal(node_script("yard_scenario.js"))},
-                         wires=[[publish["nodeUid"]], [fem_yard["nodeUid"]]], outputs=2)
-    listen_sim["wires"][0].append({"nodeEndUid": yard_scenario["nodeUid"]})
-    nodes = [terrain, weather, forecast_fn, wind, warehouse, gust_alarm, rain_alarm, pressure_alarm, cfd, cfd_report,
-             door_alarm, listen_sim, scenario, wind_scenario,
-             flood, report, water_alarm, publish, listen_llm, agent, publish_llm, load_scenario, fem_loads, loads_report,
-             buildings_terrain, yard_scenario, fem_yard, yard_report, local_wind]
-    return {"nodes": nodes}
+                         wires=[[publish_loads["nodeUid"]], [fem_yard["nodeUid"]]], outputs=2)
+    return pipeline_file([
+        tab(uid(), "Wind scenario", "View", view("Wind scenarios", "wind_view.js")),
+        tab(uid(), "Flood scenario", "View", view("Flood scenario", "flood_view.js")),
+        # the forecast and the local wind over the terrain, with the warehouse under it
+        tab(uid(), "Forecast", "Operate", [terrain, weather, simulators(280, 80, local_wind), local_wind, forecast_fn, wind,
+                                           warehouse, gust_alarm, rain_alarm, pressure_alarm, publish_forecast]),
+        tab(uid(), "Wind (CFD)", "Operate", [buildings_terrain, simulators(280, 340, wind_scenario), wind_scenario, cfd,
+                                             cfd_report, door_alarm, publish_cfd]),
+        tab(uid(), "Flood", "Operate", [simulators(280, 440, scenario), scenario, flood, report, water_alarm, publish_flood]),
+        tab(uid(), "Warehouse and yard", "Operate", [
+            simulators(280, 560, load_scenario, yard_scenario), load_scenario, fem_loads, loads_report, yard_scenario, fem_yard,
+            yard_report, publish_loads]),
+        tab(uid(), "Assistant", "Operate", [listen_llm, agent, publish_llm]),
+    ])
 
 
 SIMULATOR = {

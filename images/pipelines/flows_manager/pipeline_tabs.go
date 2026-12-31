@@ -80,6 +80,7 @@ func (p *Pipeline) addTabs(ctx context.Context, tabs []common.PipelineTab) []str
 				Debug:      debug,
 				TabUid:     tab.TabUid,
 				TabClass:   tab.Class,
+				TabName:    tab.Name,
 			}
 			p.NodesData[node.NodeUid] = nodeData
 			added = append(added, nodeData)
@@ -90,6 +91,13 @@ func (p *Pipeline) addTabs(ctx context.Context, tabs []common.PipelineTab) []str
 	// not under the lock: a node reads its pipeline while it is made
 	made := make(map[string]common.Node, len(added))
 	for _, nodeData := range added {
+		if nodeData.TabClass == common.PipelineTabView {
+			// admin_api refuses to save it: this is for what comes another way
+			if problem := common.NodeViewProblem(nodeData.Type, nodeData.Settings); problem != "" {
+				problems = append(problems, fmt.Sprintf("The node %s cannot be in the View tab %s: %s.", nodeData.Name, nodeData.TabName, problem))
+				continue
+			}
+		}
 		node, err := nodes.CreateNode(ctx, *nodeData, p.Fm.log, p.Fm, p)
 		if err != nil {
 			problems = append(problems, fmt.Sprintf("Failed to create node %s: %v.", nodeData.Name, err))
@@ -204,6 +212,11 @@ func (p *Pipeline) startElecting(ctx context.Context) {
 	p.electing = p.electing || start
 	p.mu.Unlock()
 	if start {
+		clock, stop := context.WithCancel(ctx)
+		p.mu.Lock()
+		p.stopForgetting = stop
+		p.mu.Unlock()
+		go p.forgetOldState(clock)
 		if err := p.LeaderElector.Start(ctx); err != nil {
 			p.Fm.log.Errorf("Leader election of digital twin %s: %v", p.DigitalTwinId, err)
 		}
@@ -214,9 +227,71 @@ func (p *Pipeline) stopElecting(ctx context.Context) {
 	p.mu.Lock()
 	stop := p.electing
 	p.electing = false
+	forgetting := p.stopForgetting
+	p.stopForgetting = nil
 	p.mu.Unlock()
+	if forgetting != nil {
+		forgetting()
+	}
 	if stop {
 		p.LeaderElector.Stop(ctx)
+	}
+}
+
+// forgetOldState has the leader remove, each minute, what the View tabs remember of the people that do not simulate any more,
+// and, each hour in the twins without View tabs, the tabStore that nobody uses.
+func (p *Pipeline) forgetOldState(ctx context.Context) {
+	defer common.Survive(p.Fm.log, "state of the tabs of digital twin "+p.DigitalTwinId)
+	ticker := time.NewTicker(time.Minute)
+	defer ticker.Stop()
+	for minute := 0; ; minute++ {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+		if !p.LeaderElector.IsLeader() || (minute%60 != 0 && !p.hasViewTabs()) {
+			continue
+		}
+		store := p.Fm.GetDigitalTwinKvStore(p.DigitalTwinId)
+		if store == nil {
+			continue
+		}
+		if err := nodes.ForgetOldState(ctx, store, p.GetOrgHash(), p.GetDigitalTwinUid()); err != nil && ctx.Err() == nil {
+			p.Fm.log.Warnf("Digital twin %s: old state of the tabs not removed: %v", p.DigitalTwinId, err)
+		}
+	}
+}
+
+func (p *Pipeline) hasViewTabs() bool {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	for _, data := range p.NodesData {
+		if data.TabClass == common.PipelineTabView {
+			return true
+		}
+	}
+	return false
+}
+
+// clearTabs forgets the tabStore of some tabs and the messages their nodes remember ("Reinitialize").
+func (p *Pipeline) clearTabs(ctx context.Context, tabUids []string) {
+	store := p.Fm.GetDigitalTwinKvStore(p.DigitalTwinId)
+	if store == nil {
+		return
+	}
+	clearing := map[string]bool{}
+	var data []*common.NodeData
+	p.mu.RLock()
+	for _, node := range p.NodesData {
+		if inTabs(tabUids, node.TabUid) {
+			clearing[node.TabUid] = true
+			data = append(data, node)
+		}
+	}
+	p.mu.RUnlock()
+	if err := nodes.ClearTabState(ctx, store, p.GetOrgHash(), p.GetDigitalTwinUid(), clearing, data); err != nil {
+		p.Fm.log.Errorf("Digital twin %s: state of the tabs not cleared: %v", p.DigitalTwinId, err)
 	}
 }
 
@@ -226,6 +301,9 @@ func (p *Pipeline) startTabs(ctx context.Context, tabUids []string, needReinitia
 	starting, missing := p.nodesOfTabs(tabUids)
 	p.startElecting(ctx)
 	p.pruneAssetStateProjections(ctx)
+	if needReinitialization {
+		p.clearTabs(ctx, tabUids)
+	}
 	for _, node := range starting {
 		node.Start(ctx, p.Fm.log, needReinitialization)
 	}

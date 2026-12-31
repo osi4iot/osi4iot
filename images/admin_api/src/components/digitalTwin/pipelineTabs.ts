@@ -6,6 +6,7 @@
 //   { version: 2, tabs: [{ tabUid, name, class: "View" | "Operate", enabled, revision, nodes }] }
 // The earlier one, a list of nodes, is read as one Operate tab named "Main".
 import PipelineNodeDto from "./pipelineNode.dto";
+import { nodeViewProblem } from "./pipelineNodeClasses";
 import { newUid } from "../../utils/uid";
 
 export type PipelineTabClass = "View" | "Operate";
@@ -92,6 +93,17 @@ export const linkNameOf = (node: PipelineNodeDto): string => {
 	return typeof name === "string" ? name.trim() : "";
 };
 
+// The nodes that a View tab cannot have, in a sentence, or null
+const viewTabProblem = (tab: IPipelineTab): string | null => {
+	if (tab.class !== "View") return null;
+	const wrong = tab.nodes.flatMap((node) => {
+		const why = nodeViewProblem(node.type, settingsOf(node));
+		return why === null ? [] : [`"${node.name}" (${node.type}): ${why}`];
+	});
+	if (wrong.length === 0) return null;
+	return `The View tab "${tab.name}" cannot have ${wrong.join("; ")}. Move ${wrong.length > 1 ? "them" : "it"} to an Operate tab.`;
+};
+
 // Why some tabs cannot be the pipeline of a digital twin, or null
 export const pipelineTabsProblem = (tabs: IPipelineTab[]): string | null => {
 	if (tabs.length > MAX_PIPELINE_TABS) return `A pipeline has at most ${MAX_PIPELINE_TABS} tabs`;
@@ -142,7 +154,9 @@ export const pipelineTabsProblem = (tabs: IPipelineTab[]): string | null => {
 			}
 		}
 	}
-	return null;
+	// what a View tab may not have, all of it at once
+	const problems = tabs.map(viewTabProblem).filter((problem) => problem !== null);
+	return problems.length > 0 ? problems.join(" ") : null;
 };
 
 // The nodes of all the tabs with the links as wires, to look for cycles in the whole pipeline

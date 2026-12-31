@@ -380,18 +380,10 @@ func (n *S3StorageNode) processReadQuery(msg common.Message, params S3StoragePar
 		},
 	}
 
-	rows, cancelQueryCtx, err := duckdb.ParseAndExecuteSQL(n.Ctx, n.Fm.GetDuckdbPool(), sqlTemplate)
+	sqlResults, err := duckdb.ReadRows(n.Ctx, n.Fm.GetDuckdbPool(), sqlTemplate)
 	if err != nil {
 		log.Errorf("Error executing read query in S3StorageNode %s: %v", n.NodeUid, err)
 		return fmt.Errorf("error executing read query: %w", err)
-	}
-	defer cancelQueryCtx()
-	defer rows.Close()
-
-	sqlResults, err := duckdb.RowsToMaps(rows)
-	if err != nil {
-		log.Errorf("Error processing rows in S3StorageNode %s: %v", n.NodeUid, err)
-		return fmt.Errorf("error processing rows: %w", err)
 	}
 
 	payload := msg.GetPayload()

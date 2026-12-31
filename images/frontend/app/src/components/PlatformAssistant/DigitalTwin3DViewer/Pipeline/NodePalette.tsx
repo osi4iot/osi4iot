@@ -39,6 +39,7 @@ import {
     LogOut,
 } from "lucide-react";
 import { SIGNAL_DEFAULT_SETTINGS } from "./signalNodes";
+import { VIEW_NODES } from "./pipelineNodeClasses";
 import { FaTelegramPlane } from "react-icons/fa";
 import { PiFileAudioFill } from "react-icons/pi";
 import { TbDatabaseCog, TbArrowsSplit2 } from "react-icons/tb";
@@ -133,7 +134,7 @@ const NodesContainer = styled.div`
     }
 `;
 
-const NodeItem = styled.div<{ $collapsed?: boolean }>`
+const NodeItem = styled.div<{ $collapsed?: boolean; $off?: boolean }>`
     display: flex;
     align-items: center;
     justify-content: ${({ $collapsed }) => ($collapsed ? "center" : "flex-start")};
@@ -143,7 +144,8 @@ const NodeItem = styled.div<{ $collapsed?: boolean }>`
     background-color: ${(props) => props.bgColor || "#c4a07d"};
     border: 1px solid #a09c98;
     border-radius: 5px;
-    cursor: grab;
+    cursor: ${({ $off }) => ($off ? "not-allowed" : "grab")};
+    opacity: ${({ $off }) => ($off ? 0.3 : 1)};
     transition: transform 0.2s;
 
     &:hover {
@@ -151,7 +153,7 @@ const NodeItem = styled.div<{ $collapsed?: boolean }>`
     }
 
     &:active {
-        cursor: grabbing;
+        cursor: ${({ $off }) => ($off ? "not-allowed" : "grabbing")};
     }
 `;
 
@@ -899,15 +901,21 @@ const nodeTypes = [
     },
 ];
 
+export const NODE_TYPES: string[] = nodeTypes.map((node) => node.type);
+
 interface NodePaletteProps {
+    // the types that a View tab may not have are grey, and cannot be dragged
+    isViewTab?: boolean;
     collapsed?: boolean;
     onToggle?: () => void;
 }
 
-export default function NodePalette({ collapsed = false, onToggle }: NodePaletteProps) {
+export default function NodePalette({ collapsed = false, onToggle, isViewTab = false }: NodePaletteProps) {
     const [tooltip, setTooltip] = useState({ visible: false, text: "", top: 0, left: 0 });
     // Keep a hide timer ref to avoid flicker when moving between items
     const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+    const isOff = (nodeType: string) => isViewTab && !VIEW_NODES[nodeType];
 
     const showTooltip = (e: React.MouseEvent<HTMLDivElement>, nodeType: string, label = "") => {
         if (hideTimer.current) {
@@ -915,9 +923,10 @@ export default function NodePalette({ collapsed = false, onToggle }: NodePalette
             hideTimer.current = null;
         }
         const rect = e.currentTarget.getBoundingClientRect();
+        const description = `${NODE_DESCRIPTIONS[nodeType] ?? ""}${isOff(nodeType) ? " Only for Operate tabs: this one is View." : ""}`;
         setTooltip({
             visible: true,
-            text: collapsed ? `${label}: ${NODE_DESCRIPTIONS[nodeType] ?? ""}` : (NODE_DESCRIPTIONS[nodeType] ?? ""),
+            text: collapsed ? `${label}: ${description}` : description,
             // Vertically centred on the hovered item
             top: rect.top + rect.height / 2 - 20,
             // 12px gap to the right of the palette item
@@ -965,7 +974,9 @@ export default function NodePalette({ collapsed = false, onToggle }: NodePalette
                             bgColor={node.bgColor}
                             $collapsed={collapsed}
                             aria-label={node.label}
-                            draggable
+                            draggable={!isOff(node.type)}
+                            aria-disabled={isOff(node.type)}
+                            $off={isOff(node.type)}
                             onMouseEnter={(e) => showTooltip(e, node.type, node.label)}
                             onMouseLeave={hideTooltip}
                             onDragStart={(event) =>

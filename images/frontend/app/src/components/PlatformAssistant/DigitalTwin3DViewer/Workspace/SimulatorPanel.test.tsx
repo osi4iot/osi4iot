@@ -89,6 +89,23 @@ describe("Simulator panel", () => {
         expect(p.onToggleSimulation).toHaveBeenCalledTimes(2);
     });
 
+    it("lets an editor choose who sees the results, and says why somebody cannot simulate", () => {
+        const p = props();
+        const onSharedChange = vi.fn();
+        const { rerender } = render(<SimulatorPanel {...p} simulating onSharedChange={onSharedChange} />);
+        expect(screen.getByRole("status")).toHaveTextContent("only you see the results");
+        expect(screen.getByRole("button", { name: "Only me" })).toHaveAttribute("aria-pressed", "true");
+        fireEvent.click(screen.getByRole("button", { name: "Everyone" }));
+        expect(onSharedChange).toHaveBeenCalledWith(true);
+        rerender(<SimulatorPanel {...p} simulating shared onSharedChange={onSharedChange} />);
+        expect(screen.getByRole("status")).toHaveTextContent("everyone sees the results");
+        // a Viewer
+        rerender(<SimulatorPanel {...p} blocked="No View tab listens to it." />);
+        expect(screen.queryByRole("button", { name: "Everyone" })).toBeNull();
+        expect(screen.getByRole("button", { name: /Start simulation/ })).toBeDisabled();
+        expect(screen.getByText("No View tab listens to it.")).toBeInTheDocument();
+    });
+
     it("says when the twin has no format", () => {
         render(<SimulatorPanel {...props()} format={{}} canEdit />);
         expect(screen.getByText(/This digital twin has no simulator format\. Write its parameters with the Edit icon .* with its Upload icon/)).toBeInTheDocument();

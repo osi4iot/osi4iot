@@ -48,8 +48,11 @@ type SQLTemplate struct {
 	Variables map[string]any
 }
 
-func ParseAndExecuteSQL(ctx context.Context, dbPool *sql.DB, sqlTemplate SQLTemplate) (*sql.Rows, context.CancelFunc, error) {
+// ReadRows runs the query of a Read node, in a read-only transaction: the time series database is attached, and what the
+// text of the query does is not trusted.
+func ReadRows(ctx context.Context, dbPool *sql.DB, sqlTemplate SQLTemplate) ([]map[string]any, error) {
 	ctx, cancel := context.WithTimeout(ctx, DefaultQueryTimeout)
+	defer cancel()
 
 	// Single source of truth for all sensitive data in this execution.
 	sc := SensitiveConfig{
@@ -62,15 +65,13 @@ func ParseAndExecuteSQL(ctx context.Context, dbPool *sql.DB, sqlTemplate SQLTemp
 
 	// 1. Validate the query (before any transformation).
 	if err := ValidateQuery(query); err != nil {
-		cancel()
-		return nil, nil, sc.Redact(fmt.Errorf("invalid query: %w", err))
+		return nil, sc.Redact(fmt.Errorf("invalid query: %w", err))
 	}
 
 	// 2. Parse $__timeFun -> real timestamps.
 	resolvedQuery, err := ParseQueryWithTimeFunc(query)
 	if err != nil {
-		cancel()
-		return nil, nil, sc.Redact(fmt.Errorf("error parsing time functions: %w", err))
+		return nil, sc.Redact(fmt.Errorf("error parsing time functions: %w", err))
 	}
 
 	// 3. Extract the query time range to filter schema versions.
@@ -79,29 +80,44 @@ func ParseAndExecuteSQL(ctx context.Context, dbPool *sql.DB, sqlTemplate SQLTemp
 	// 4. Resolve s3_storage('folder') -> read_parquet('s3://...').
 	resolvedQuery, err = resolveS3Storage(resolvedQuery, sqlTemplate.S3Config, dateFrom, dateTo)
 	if err != nil {
-		cancel()
-		return nil, nil, sc.Redact(fmt.Errorf("error resolving s3_storage: %w", err))
+		return nil, sc.Redact(fmt.Errorf("error resolving s3_storage: %w", err))
 	}
 
 	// 5. Replace variables $varName -> $1, $2, ...
 	resolvedQuery, args, err := replaceVariables(resolvedQuery, sqlTemplate.Variables)
 	if err != nil {
-		cancel()
-		return nil, nil, sc.Redact(fmt.Errorf("error replacing variables: %w", err))
+		return nil, sc.Redact(fmt.Errorf("error replacing variables: %w", err))
 	}
 
 	// 6. Execute the query.
 	// DuckDB may return the full S3 path in the error message, so always redact.
-	rows, err := dbPool.QueryContext(ctx, resolvedQuery, args...)
+	result, err := queryReadOnly(ctx, dbPool, resolvedQuery, args)
 	if err != nil {
-		cancel()
 		if errors.Is(err, context.DeadlineExceeded) {
-			return nil, nil, sc.Redact(fmt.Errorf("query timeout exceeded: %w", sc.Redact(err)))
+			return nil, sc.Redact(fmt.Errorf("query timeout exceeded: %w", sc.Redact(err)))
 		}
-		return nil, nil, sc.Redact(err)
+		return nil, sc.Redact(err)
 	}
+	return result, nil
+}
 
-	return rows, cancel, nil
+// (the driver has no read-only transactions: they are asked for by SQL, in a connection of its own)
+func queryReadOnly(ctx context.Context, dbPool *sql.DB, query string, args []any) ([]map[string]any, error) {
+	conn, err := dbPool.Conn(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer conn.Close()
+	if _, err := conn.ExecContext(ctx, "BEGIN TRANSACTION READ ONLY"); err != nil {
+		return nil, err
+	}
+	defer conn.ExecContext(context.WithoutCancel(ctx), "ROLLBACK")
+	rows, err := conn.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	return RowsToMaps(rows)
 }
 
 func ValidateQuery(query string) error {

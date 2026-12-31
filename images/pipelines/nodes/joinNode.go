@@ -39,11 +39,8 @@ func (n *JoinNode) Start(ctx context.Context, log *logger.Logger, needReinitiali
 	}
 }
 
-// stateKey: the node has a single state (the key path identifies the
-// sources, not partitions).
-func (n *JoinNode) stateKey() string {
-	return n.state.key("")
-}
+// (the node has a single state, or one for each person that simulates: the key path identifies the sources, not
+// partitions)
 
 func (n *JoinNode) processMessage(msg common.Message, log *logger.Logger) error {
 	if n.state.handleReset(msg, log) {
@@ -53,7 +50,7 @@ func (n *JoinNode) processMessage(msg common.Message, log *logger.Logger) error 
 	at := messageTime(topic, payload, n.cfg.TimePath, time.Now())
 
 	var outcome joinOutcome
-	err := modifyState(n.Ctx, n.state, n.stateKey(), func(current *joinState) (*joinState, error) {
+	err := modifyState(n.Ctx, n.state, n.state.keyFor(msg, ""), func(current *joinState) (*joinState, error) {
 		outcome = n.cfg.add(current, topic, payload, at)
 		return outcome.Next, nil
 	})
@@ -70,9 +67,23 @@ func (n *JoinNode) processMessage(msg common.Message, log *logger.Logger) error 
 }
 
 func (n *JoinNode) closeDueSet(now time.Time, log *logger.Logger) {
+	keys := []string{n.state.key("")}
+	if n.inViewTab() {
+		var err error
+		if keys, err = n.state.keys(n.Ctx); err != nil {
+			log.Warnf("JoinNode %s: listing its sets: %v", n.NodeUid, err)
+			return
+		}
+	}
+	for _, kvKey := range keys {
+		n.closeDueSetOf(kvKey, now, log)
+	}
+}
+
+func (n *JoinNode) closeDueSetOf(kvKey string, now time.Time, log *logger.Logger) {
 	var outcome joinOutcome
 	var topic string
-	err := modifyState(n.Ctx, n.state, n.stateKey(), func(current *joinState) (*joinState, error) {
+	err := modifyState(n.Ctx, n.state, kvKey, func(current *joinState) (*joinState, error) {
 		outcome = n.cfg.closeDue(current, now)
 		if current != nil {
 			topic = current.Topic
@@ -84,6 +95,6 @@ func (n *JoinNode) closeDueSet(now time.Time, log *logger.Logger) {
 		return
 	}
 	if outcome.Emit != nil {
-		n.sendToOutputs(emitMessage(nil, topic, outcome.Emit), log)
+		n.sendToOutputs(n.fromClock(kvKey, topic, outcome.Emit), log)
 	}
 }

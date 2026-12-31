@@ -266,8 +266,8 @@ export const combineFetchSeries =
 // The store of the live values that also keeps the numbers of the messages in the buffer
 export const recordingStore = (store: LiveValueStore, buffer: LiveSeriesBuffer): LiveValueStore => ({
     ...store,
-    publish: (topicRef, payload, receivedAt = Date.now()) => {
-        buffer.record(topicRef, payload, receivedAt);
-        store.publish(topicRef, payload, receivedAt);
+    publish: (topicRef, payload, receivedAt = Date.now(), from) => {
+        if (from !== "hidden") buffer.record(topicRef, payload, receivedAt);
+        store.publish(topicRef, payload, receivedAt, from);
     },
 });

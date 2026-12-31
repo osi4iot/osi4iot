@@ -15,3 +15,12 @@ it("every node of the palette says what it does when the mouse is over it", () =
     fireEvent.mouseEnter(screen.getByText("Raster").closest('[draggable="true"]')!);
     expect(box()).toMatch(/terrain/);
 });
+
+it("in a View tab, those only for Operate are grey, and say so", () => {
+    const { container } = render(<NodePalette isViewTab />);
+    const item = (label: string) => screen.getByText(label).closest("[draggable]")!;
+    expect(item("Alarm")).toHaveAttribute("draggable", "false");
+    expect(item("IoT DB")).toHaveAttribute("draggable", "true");
+    fireEvent.mouseEnter(item("Alarm"));
+    expect(container.querySelector('[data-testid="node-tooltip"]')?.textContent).toMatch(/Only for Operate tabs/);
+});
