@@ -80,6 +80,11 @@ export const updateFemRunnerSettings = async (orgId: Id, s: Partial<IFemRunnerSe
 	);
 };
 
+export interface IFemModelFiles {
+	mesh: string;
+	data: string;
+}
+
 export interface IFemJobRow {
 	id: string;
 	orgId: Id;
@@ -119,6 +124,12 @@ export interface IFemJobRow {
 	pointsDone: number;
 	pointsTotal: number;
 	partialDone: number;
+	// a run of a FEM model of the digital twin (components/femModel): the version and the keys of its files
+	femModelId: Id | null;
+	femModelVersion: number | null;
+	modelFiles: IFemModelFiles | null;
+	pinned: boolean; // its results are not removed when there are later ones
+	results: "kept" | "removed" | "hidden";
 	createdAt: string;
 	startedAt: string | null;
 	finishedAt: string | null;
@@ -131,7 +142,8 @@ const JOB_COLUMNS = `id, org_id AS "orgId", group_id AS "groupId", digital_twin_
 	memory_mb AS "memoryMb", peak_memory_mb AS "peakMemoryMb", percent, replica, log, error, warnings, files, set_name AS "setName",
 	result_bytes AS "resultBytes", saved_to_slide AS "savedToSlide", save_error AS "saveError",
 	cancel_requested AS "cancelRequested", dispatch, points_done AS "pointsDone", points_total AS "pointsTotal",
-	partial_done AS "partialDone", created_at AS "createdAt", started_at AS "startedAt", finished_at AS "finishedAt", updated_at AS "updatedAt"`;
+	partial_done AS "partialDone", fem_model_id AS "femModelId", fem_model_version AS "femModelVersion", model_files AS "modelFiles",
+	pinned, results, created_at AS "createdAt", started_at AS "startedAt", finished_at AS "finishedAt", updated_at AS "updatedAt"`;
 
 const toJob = (row: Record<string, unknown>): IFemJobRow =>
 	({
@@ -162,6 +174,7 @@ export const getFemJobById = async (jobId: string): Promise<IFemJobRow | null> =
 export interface IFemJobListed extends IFemJobRow {
 	assetName: string;
 	digitalTwinName: string;
+	femModelName: string;
 }
 
 export const listFemJobs = async (
@@ -171,10 +184,12 @@ export const listFemJobs = async (
 ): Promise<IFemJobListed[]> => {
 	// those that wait or calculate first: a long one is not lost behind many short ones sent after it
 	const result = await pool.query(
-		`SELECT j.*, COALESCE(a.description, '') AS "assetName", COALESCE(d.description, '') AS "digitalTwinName" FROM (
+		`SELECT j.*, COALESCE(a.description, '') AS "assetName", COALESCE(d.description, '') AS "digitalTwinName",
+			COALESCE(f.name, '') AS "femModelName" FROM (
 			SELECT ${JOB_COLUMNS} FROM platform.fem_job WHERE group_id = $1 AND ($2::uuid IS NULL OR digital_twin_id = $2)
 			ORDER BY (state IN ('queued', 'running')) DESC, created_at DESC LIMIT $3
 		) j LEFT JOIN platform.asset a ON a.id = j."assetId" LEFT JOIN platform.digital_twin d ON d.id = j."digitalTwinId"
+		LEFT JOIN platform.fem_model f ON f.id = j."femModelId"
 		ORDER BY j."createdAt" DESC`,
 		[groupId, digitalTwinId, limit]
 	);
@@ -197,6 +212,14 @@ export interface INewFemJob {
 	byEditor: boolean;
 	maxSeconds: number;
 	method: string; // of a cfd_wind: "" steady, "les" transient (hours a direction)
+	femModel?: IFemModelRef;
+}
+
+// the version of a FEM model of the digital twin that a job calculates
+export interface IFemModelRef {
+	id: Id;
+	version: number;
+	files: IFemModelFiles;
 }
 
 // why a job is refused (the quota of the month, too many waiting), or the pool where it waits
@@ -245,7 +268,7 @@ export const admitFemJob = async (job: INewFemJob): Promise<FemJobAdmission> => 
 		const jobPool = typeof s.fem_pool === "string" && s.fem_pool !== "" ? s.fem_pool : "shared";
 		await client.query(
 			`INSERT INTO platform.fem_job (id, org_id, group_id, digital_twin_id, asset_id, kind, source, node_uid, user_name,
-			pool, slide, fem, by_editor, max_seconds, method, node_name, dispatch) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, 'input')`,
+			pool, slide, fem, by_editor, max_seconds, method, node_name, fem_model_id, fem_model_version, model_files, dispatch) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, 'input')`,
 			[
 				job.id,
 				job.orgId,
@@ -263,6 +286,9 @@ export const admitFemJob = async (job: INewFemJob): Promise<FemJobAdmission> => 
 				job.maxSeconds,
 				job.method,
 				job.nodeName,
+				job.femModel?.id ?? null,
+				job.femModel?.version ?? null,
+				job.femModel ? JSON.stringify(job.femModel.files) : null,
 			]
 		);
 		await client.query("COMMIT");

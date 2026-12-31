@@ -27,6 +27,9 @@ export interface FemJob {
     // the memory it has now, and the share done, when it is known
     memoryMb?: number;
     percent?: number | null;
+    // the FEM model of the digital twin that it calculates (its tab FEM Models)
+    femModelName?: string;
+    femModelVersion?: number | null;
     // the name of the FEM Runner node that sent it
     nodeName?: string;
     warnings?: string[];
@@ -111,7 +114,7 @@ export const femJobStateText = (state: string): string => STATE_TEXT[state] ?? s
 const KIND_TEXT: Record<string, string> = { viewer: "model", solve: "solve", parametric: "parametric study", reduced: "reduced model", flood: "flood", wind: "wind over the terrain", cfd_wind: "wind around buildings" };
 export const femJobKindText = (kind: string): string => KIND_TEXT[kind] ?? kind;
 export const femJobTitle = (job: FemJob): string =>
-    `${KIND_TEXT[job.kind] ?? job.kind}${job.slide ? ` → ${job.slide}${job.fem ? ` / ${job.fem}` : ""}` : ""}`;
+    `${KIND_TEXT[job.kind] ?? job.kind}${job.femModelName ? ` ${job.femModelName} (version ${job.femModelVersion})` : ""}${job.slide ? ` → ${job.slide}${job.fem ? ` / ${job.fem}` : ""}` : ""}`;
 
 export const femJobMemory = (mb: number | undefined): string => (!mb || mb <= 0 ? "—" : mb < 1024 ? `${Math.round(mb)} MB` : `${(mb / 1024).toFixed(1)} GB`);
 

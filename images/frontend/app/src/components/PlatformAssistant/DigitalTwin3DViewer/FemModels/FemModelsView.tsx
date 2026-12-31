@@ -2,7 +2,7 @@
 import { FC, FormEvent, ReactNode, useCallback, useMemo, useRef, useState } from "react";
 import styled from "styled-components";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Copy, Download, FileUp, LoaderCircle, Maximize, Pencil, Trash2 } from "lucide-react";
+import { CircleCheck, Copy, Download, FileUp, LoaderCircle, Maximize, Pencil, Save, Trash2, Undo2 } from "lucide-react";
 import { focusRing, panelColors as c } from "../AssistantPanel/controls";
 import type { ApiAuth } from "../Workspace/viewerLayoutApi";
 import { femJobError } from "../Workspace/femJobsApi";
@@ -13,8 +13,12 @@ import {
     deleteFemModel,
     downloadFemModel,
     FemModel,
+    FemModelContent,
+    isMoving,
     isPending,
+    isRunning,
     listFemModels,
+    listFemModelVersions,
     MODEL_NAME,
     modelNameOf,
     readFemModel,
@@ -22,7 +26,12 @@ import {
     sourceOf,
 } from "./femModelsApi";
 import FemModelData, { sizeText } from "./FemModelData";
+import FemModelRuns, { ModelSlide } from "./FemModelRuns";
 import FemModelScene from "./FemModelScene";
+import FemModelVersions from "./FemModelVersions";
+import type { Data } from "./modelEdit";
+import { Button, Form, Panel, PanelTitle, Scroll } from "./parts";
+import { useModelDraft } from "./useModelDraft";
 import { ColourBy, colourOf, countOf, describeElement, highlightOf, unpackView } from "./modelView";
 
 const Page = styled.div<{ $top: number }>`
@@ -35,6 +44,7 @@ const Page = styled.div<{ $top: number }>`
     grid-template-columns: minmax(220px, 280px) minmax(0, 1fr) minmax(260px, 380px);
     gap: 12px;
     background: #0b0d10;
+    color-scheme: dark;
     color: ${c.text};
     font-family: Roboto, "Helvetica Neue", Arial, sans-serif;
 
@@ -42,68 +52,6 @@ const Page = styled.div<{ $top: number }>`
         grid-template-columns: minmax(0, 1fr);
         grid-auto-rows: minmax(300px, 70vh);
         overflow: auto;
-    }
-`;
-
-const Panel = styled.div`
-    position: relative;
-    min-width: 0;
-    min-height: 0;
-    display: flex;
-    flex-direction: column;
-    border: 1px solid ${c.border};
-    border-radius: 12px;
-    background: ${c.surfaceSolid};
-    overflow: hidden;
-`;
-
-const PanelTitle = styled.div`
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    min-height: 44px;
-    padding: 4px 10px;
-    box-sizing: border-box;
-    border-bottom: 1px solid ${c.divider};
-    font-size: 13px;
-    font-weight: 500;
-
-    > span:first-child {
-        margin-right: auto;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-    }
-`;
-
-const Scroll = styled.div`
-    flex: 1;
-    min-height: 0;
-    overflow: auto;
-`;
-
-const Button = styled.button<{ $primary?: boolean; $danger?: boolean }>`
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-    min-height: 28px;
-    padding: 4px 10px;
-    border: 1px solid ${c.border};
-    border-radius: 6px;
-    background: ${({ $primary, $danger }) => ($danger ? "#a3323a" : $primary ? c.accentStrong : c.raised)};
-    color: ${c.text};
-    font-size: 12px;
-    cursor: pointer;
-    ${focusRing}
-
-    &:disabled {
-        opacity: 0.5;
-        cursor: default;
-    }
-    svg {
-        width: 14px;
-        height: 14px;
     }
 `;
 
@@ -158,46 +106,6 @@ const State = styled.span<{ $colour: string }>`
         to {
             transform: rotate(360deg);
         }
-    }
-`;
-
-const Form = styled.form`
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    margin: 8px;
-    padding: 10px;
-    border: 1px solid ${c.border};
-    border-radius: 8px;
-    background: ${c.raised};
-    font-size: 12px;
-
-    label {
-        display: flex;
-        flex-direction: column;
-        gap: 4px;
-        color: ${c.textMuted};
-    }
-    input {
-        padding: 6px 8px;
-        border: 1px solid ${c.border};
-        border-radius: 6px;
-        background: ${c.field};
-        color: ${c.text};
-        font-size: 13px;
-        ${focusRing}
-    }
-    p {
-        margin: 0;
-        overflow-wrap: anywhere;
-    }
-    .error {
-        color: ${c.danger};
-    }
-    div {
-        display: flex;
-        justify-content: flex-end;
-        gap: 6px;
     }
 `;
 
@@ -284,7 +192,64 @@ const Picked = styled.div`
     overflow-wrap: anywhere;
 `;
 
+const Tabs = styled.div`
+    display: flex;
+    gap: 2px;
+    padding: 6px 6px 0;
+    border-bottom: 1px solid ${c.divider};
+
+    button {
+        padding: 7px 10px;
+        border: 0;
+        border-bottom: 2px solid transparent;
+        background: transparent;
+        color: ${c.textMuted};
+        font: 500 12px Roboto, Arial, sans-serif;
+        cursor: pointer;
+        ${focusRing}
+    }
+    [aria-selected="true"] {
+        border-color: ${c.accent};
+        color: ${c.text};
+    }
+`;
+
+const DraftBar = styled.div`
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 10px;
+    border-bottom: 1px solid ${c.divider};
+    font-size: 12px;
+    color: ${c.textSecondary};
+
+    > span:first-child {
+        margin-right: auto;
+    }
+    p {
+        flex-basis: 100%;
+        margin: 0;
+        overflow-wrap: anywhere;
+    }
+    .error {
+        color: ${c.danger};
+    }
+    input {
+        flex: 1 1 100%;
+        min-width: 0;
+        padding: 6px 8px;
+        border: 1px solid ${c.border};
+        border-radius: 6px;
+        background: ${c.field};
+        color: ${c.text};
+        font-size: 12px;
+        ${focusRing}
+    }
+`;
+
 const STATES = {
+    draft: { text: "Not checked", colour: c.textMuted },
     uploading: { text: "Uploading", colour: c.accentText },
     preparing: { text: "Preparing", colour: c.accentText },
     ready: { text: "Ready", colour: c.okText },
@@ -306,6 +271,9 @@ interface FemModelsViewProps {
     auth: ApiAuth;
     // below the bar of the viewer
     top: number;
+    // those with a 3D Model panel, where results are shown
+    slides: ModelSlide[];
+    onOpenSlide: (scope: string) => void;
 }
 
 const TaskForm: FC<{ task: Task; taken: string[]; run: (names: { name: string; title: string }) => Promise<void>; onCancel: () => void; progress: number | null }> = ({
@@ -372,28 +340,100 @@ const TaskForm: FC<{ task: Task; taken: string[]; run: (names: { name: string; t
     );
 };
 
-const ModelPage: FC<{ groupId: Id; model: FemModel; auth: ApiAuth }> = ({ groupId, model, auth }) => {
-    const { version } = model;
+const TABS = { data: "Data", versions: "Versions", runs: "Calculations" };
+const PREPARED = ["ready", "invalid"];
+
+interface ModelPageProps {
+    groupId: Id;
+    digitalTwinId: Id;
+    model: FemModel;
+    canEdit: boolean;
+    auth: ApiAuth;
+    slides: ModelSlide[];
+    onOpenSlide: (scope: string) => void;
+    // a model that admin_api answered with
+    onModel: (model: FemModel) => Promise<void>;
+}
+
+const ModelPage: FC<ModelPageProps> = ({ groupId, digitalTwinId, model, canEdit, auth, slides, onOpenSlide, onModel }) => {
+    const last = model.version.version;
+    const draft = useModelDraft(groupId, model, auth, onModel);
+    const [tab, setTab] = useState<keyof typeof TABS>("data");
+    // null: the draft of an Editor, or the last version
+    const [asked, setAsked] = useState<number | null>(null);
+    const hasDraft = canEdit && (model.draft !== null || draft.data !== null);
+    const shown = asked === null || (asked === 0 && !hasDraft) ? (hasDraft ? 0 : last) : asked;
+    const revision = shown === 0 ? (model.draft?.revision ?? "") : "";
+    const drawnAlready = shown !== 0 || (model.draft !== null && PREPARED.includes(model.draft.state));
     const content = useQuery({
-        // (a version does not change)
-        queryKey: ["femModelContent", model.id, version.version],
-        queryFn: () => readFemModel(groupId, model.id, version.version, auth),
+        // (a version does not change, nor a revision of the draft, but for its drawing, which comes later)
+        queryKey: ["femModelContent", model.id, shown, revision, ...(shown === 0 ? [drawnAlready] : [])],
+        queryFn: () => readFemModel(groupId, model.id, shown, auth),
+        enabled: shown !== 0 || (model.draft !== null && (drawnAlready || draft.data === null)),
         staleTime: Infinity,
         gcTime: 60_000,
         retry: 1,
     });
-    const drawing = useMemo(() => (content.data ? unpackView(content.data.view) : null), [content.data]);
+    // the drawing of a draft that is not prepared is, meanwhile, the one there was, or that of the version it comes from
+    const [drawn, setDrawn] = useState<FemModelContent | null>(null);
+    if (content.data?.view && content.data !== drawn) setDrawn(content.data);
+    const before = useQuery({
+        queryKey: ["femModelContent", model.id, model.draft?.base || last, ""],
+        queryFn: () => readFemModel(groupId, model.id, model.draft?.base || last, auth),
+        enabled: shown === 0 && drawn === null && !drawnAlready,
+        staleTime: Infinity,
+        gcTime: 60_000,
+    });
+    const drawnContent = drawn ?? (before.data?.view ? before.data : null);
+    const drawing = useMemo(() => (drawnContent?.view ? unpackView(drawnContent.view) : null), [drawnContent]);
+    const data = (shown === 0 ? draft.data : null) ?? content.data?.data ?? null;
+    const versions = useQuery({
+        queryKey: ["femModelVersions", model.id, last],
+        queryFn: () => listFemModelVersions(groupId, model.id, auth),
+        staleTime: Infinity,
+    });
+    const info = shown === 0 ? model.draft : shown === last ? model.version : versions.data?.find((v) => v.version === shown);
+    const summary = info?.summary.nodes ? info.summary : model.version.summary;
+    const editable = canEdit && data !== null && !draft.conflict && (shown === 0 || (shown === last && !hasDraft));
+    const { change: changeDraft } = draft;
+    const onChange = (next: Data) => {
+        if (!data) return;
+        changeDraft(next, { data, base: shown === 0 ? model.draft?.base || last : shown, revision });
+        setAsked(null);
+    };
+    const [asking, setAsking] = useState<"save" | "discard" | "from" | null>(null);
+    const [note, setNote] = useState("");
+    const [problem, setProblem] = useState("");
+    const act = async (what: () => Promise<unknown>) => {
+        setProblem("");
+        try {
+            await what();
+            setAsking(null);
+            setNote("");
+            setAsked(null);
+        } catch (error) {
+            setProblem(femJobError(error));
+        }
+    };
+    // an older version as the draft, in place of what there is
+    const editFrom = async () => {
+        if (!data || shown === 0) return;
+        if (hasDraft) await draft.discard();
+        changeDraft(data, { data, base: shown, revision: "" });
+    };
+    const waiting = draft.sending || (draft.data !== null && draft.error === "" && model.draft === null);
+    const draftState = draft.conflict ? "" : waiting ? "Saving…" : model.draft?.state === "preparing" ? "Checking…" : STATES[model.draft?.state ?? "draft"].text;
     const [colourBy, setColourBy] = useState<ColourBy>("group");
     const [options, setOptions] = useState({ edges: true, symbols: true, solid: true, loadCase: null as string | null });
     const [highlighted, setHighlighted] = useState<string | null>(null);
     const [picked, setPicked] = useState<number | null>(null);
     const [fitRequest, setFitRequest] = useState(0);
-    const coloured = useMemo(() => (drawing && content.data ? colourOf(drawing, content.data.data, colourBy) : null), [drawing, content.data, colourBy]);
+    const coloured = useMemo(() => (drawing && drawnContent ? colourOf(drawing, drawnContent.data, colourBy) : null), [drawing, drawnContent, colourBy]);
     const highlight = useMemo(() => (drawing && highlighted ? highlightOf(drawing, drawing.selections[highlighted]) : null), [drawing, highlighted]);
     const onPick = useCallback((element: number | null) => setPicked(element), []);
 
-    if (content.isError) return <Message>{femJobError(content.error)}</Message>;
-    if (!content.data || !drawing || !coloured) return <Message>Reading the model…</Message>;
+    if (!drawing && (content.isError || before.isError)) return <Message>{femJobError(content.error ?? before.error)}</Message>;
+    if (!drawing || !coloured || !drawnContent) return <Message>Reading the model…</Message>;
     const chosen = highlighted ? drawing.selections[highlighted] : undefined;
     const cases = [...new Set(drawing.symbols.filter((s) => s.kind !== "supports").map((s) => s.case))];
     const check = (key: "edges" | "symbols" | "solid", label: string) => (
@@ -436,6 +476,7 @@ const ModelPage: FC<{ groupId: Id; model: FemModel; auth: ApiAuth }> = ({ groupI
                         <Maximize aria-hidden="true" /> Fit
                     </Button>
                 </Tools>
+                {shown === 0 && content.data?.view !== drawnContent.view && <Tools role="status">The drawing does not have the last changes yet.</Tools>}
                 <div style={{ position: "relative", flex: 1, minHeight: 0 }}>
                     <FemModelScene drawing={drawing} coloured={coloured} highlight={highlight} options={options} fitRequest={fitRequest} onPick={onPick} />
                     {coloured.legend.length > 0 && (
@@ -457,23 +498,165 @@ const ModelPage: FC<{ groupId: Id; model: FemModel; auth: ApiAuth }> = ({ groupI
                             {!highlight && " · inside the solid, not in the drawing"}
                         </Picked>
                     ) : (
-                        picked !== null && <Picked role="status">{describeElement(drawing, content.data.data, picked).join(" · ")}</Picked>
+                        picked !== null && <Picked role="status">{describeElement(drawing, drawnContent.data, picked).join(" · ")}</Picked>
                     )}
                 </div>
             </Panel>
             <Panel>
-                <PanelTitle>
-                    <span>Data of {model.name}</span>
-                </PanelTitle>
+                <Tabs role="tablist" aria-label={model.name}>
+                    {(Object.keys(TABS) as (keyof typeof TABS)[]).map((key) => (
+                        <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => setTab(key)}>
+                            {TABS[key]}
+                        </button>
+                    ))}
+                </Tabs>
+                <DraftBar>
+                    {shown === 0 ? (
+                        <>
+                            <span role="status">
+                                <b>Draft</b> of version {model.draft?.base || last}
+                                {draftState && ` · ${draftState}`}
+                            </span>
+                            {draft.canUndo && (
+                                <Button type="button" title="Undo" aria-label="Undo" onClick={draft.undo} disabled={draft.conflict}>
+                                    <Undo2 aria-hidden="true" />
+                                </Button>
+                            )}
+                            {model.draft?.state === "draft" && draft.data && (
+                                <Button type="button" onClick={draft.check} disabled={waiting || draft.conflict}>
+                                    <CircleCheck aria-hidden="true" /> Check
+                                </Button>
+                            )}
+                            <Button type="button" onClick={() => setAsking("discard")} disabled={waiting || draft.conflict}>
+                                Discard
+                            </Button>
+                            <Button
+                                type="button"
+                                $primary
+                                onClick={() => setAsking("save")}
+                                disabled={waiting || draft.conflict || draft.error !== "" || !PREPARED.includes(model.draft?.state ?? "")}
+                            >
+                                <Save aria-hidden="true" /> Save version
+                            </Button>
+                        </>
+                    ) : (
+                        <>
+                            <span role="status">
+                                Version {shown}
+                                {shown === last ? ", the last one" : ` of ${last}`}
+                            </span>
+                            {canEdit && (shown !== last || hasDraft) && (
+                                <Button type="button" onClick={() => (hasDraft ? setAsking("from") : void act(editFrom))} disabled={data === null}>
+                                    Edit from this version
+                                </Button>
+                            )}
+                            {shown !== last && !hasDraft && (
+                                <Button type="button" onClick={() => setAsked(null)}>
+                                    Show the last one
+                                </Button>
+                            )}
+                        </>
+                    )}
+                    {model.draft?.state === "failed" && shown === 0 && <p className="error">It could not be checked: {model.draft.error}</p>}
+                    {draft.conflict && (
+                        <>
+                            <p className="error" role="alert">
+                                Somebody else changed or saved the draft of this FEM model meanwhile.
+                            </p>
+                            <Button type="button" onClick={draft.loadTheirs}>
+                                Load theirs
+                            </Button>
+                            <Button type="button" onClick={draft.keepMine}>
+                                Keep mine
+                            </Button>
+                        </>
+                    )}
+                    {draft.error && (
+                        <>
+                            <p className="error" role="alert">
+                                The changes are not saved: {draft.error}
+                            </p>
+                            <Button type="button" onClick={draft.retry}>
+                                Try again
+                            </Button>
+                        </>
+                    )}
+                    {asking === "save" && (
+                        <>
+                            <input
+                                aria-label="What changed"
+                                placeholder="What changed (it can be empty)"
+                                maxLength={500}
+                                value={note}
+                                autoFocus
+                                onChange={(e) => setNote(e.target.value)}
+                            />
+                            {model.draft?.state === "invalid" && <p>It has errors: it can be saved, but not calculated.</p>}
+                        </>
+                    )}
+                    {asking === "discard" && <p>What was changed since version {model.draft?.base || last} will be lost.</p>}
+                    {asking === "from" && <p>There is a draft with changes that are not saved: they will be lost.</p>}
+                    {asking && (
+                        <>
+                            <Button type="button" onClick={() => setAsking(null)}>
+                                Cancel
+                            </Button>
+                            <Button
+                                type="button"
+                                $primary={asking === "save"}
+                                $danger={asking !== "save"}
+                                disabled={waiting}
+                                onClick={() => void act(asking === "save" ? () => draft.saveVersion(note) : asking === "discard" ? draft.discard : editFrom)}
+                            >
+                                {asking === "save" ? `Save as version ${last + 1}` : "Discard the draft"}
+                            </Button>
+                        </>
+                    )}
+                    {problem && (
+                        <p className="error" role="alert">
+                            {problem}
+                        </p>
+                    )}
+                </DraftBar>
                 <Scroll>
-                    <FemModelData
-                        data={content.data.data}
-                        summary={version.summary}
-                        problems={version.problems}
-                        selections={drawing.selections}
-                        highlighted={highlighted}
-                        onHighlight={setHighlighted}
-                    />
+                    {tab === "data" &&
+                        (data ? (
+                            <FemModelData
+                                // (what is open stays when the first change makes a draft, and when it is saved)
+                                key={asked ?? "now"}
+                                data={data}
+                                summary={summary}
+                                problems={info?.problems ?? []}
+                                selections={drawing.selections}
+                                highlighted={highlighted}
+                                onHighlight={setHighlighted}
+                                onChange={editable ? onChange : undefined}
+                            />
+                        ) : (
+                            <Empty role="status">{content.isError ? femJobError(content.error) : "Reading the data…"}</Empty>
+                        ))}
+                    {tab === "versions" && (
+                        <FemModelVersions
+                            groupId={groupId}
+                            model={canEdit ? model : { ...model, draft: null }}
+                            auth={auth}
+                            shown={shown}
+                            draftData={shown === 0 ? data : draft.data}
+                            onShow={setAsked}
+                        />
+                    )}
+                    {tab === "runs" && (
+                        <FemModelRuns
+                            groupId={groupId}
+                            digitalTwinId={digitalTwinId}
+                            model={model}
+                            version={shown}
+                            canEdit={canEdit}
+                            auth={auth}
+                            slides={slides}
+                            onOpenSlide={onOpenSlide}
+                        />
+                    )}
                 </Scroll>
             </Panel>
         </>
@@ -486,14 +669,23 @@ const Message: FC<{ children: ReactNode }> = ({ children }) => (
     </Panel>
 );
 
-const FemModelsView: FC<FemModelsViewProps> = ({ groupId, digitalTwinId, canEdit, auth, top }) => {
+const FemModelsView: FC<FemModelsViewProps> = ({ groupId, digitalTwinId, canEdit, auth, top, slides, onOpenSlide }) => {
     const client = useQueryClient();
     const queryKey = ["femModels", digitalTwinId];
     const list = useQuery({
         queryKey,
         queryFn: () => listFemModels(groupId, digitalTwinId, auth),
-        refetchInterval: (query) => (query.state.data?.some(isPending) ? 3000 : false),
+        refetchInterval: (query) => (query.state.data?.some(isMoving) ? 3000 : 15_000),
     });
+    // (an answer to an earlier request would undo it)
+    const onModel = useCallback(
+        async (model: FemModel) => {
+            const key = ["femModels", digitalTwinId];
+            await client.cancelQueries({ queryKey: key });
+            client.setQueryData<FemModel[]>(key, (old) => old?.map((m) => (m.id === model.id ? model : m)));
+        },
+        [client, digitalTwinId],
+    );
     const models = list.data ?? [];
     const [selectedId, setSelectedId] = useState<string | null>(null);
     const selected = models.find((m) => m.id === selectedId) ?? models[0];
@@ -591,7 +783,17 @@ const FemModelsView: FC<FemModelsViewProps> = ({ groupId, digitalTwinId, canEdit
                                             {state.text}
                                         </State>
                                         {model.version.state === "ready" && problems > 0 && ` · ${problems} ${problems === 1 ? "warning" : "warnings"}`}
+                                        {` · version ${model.version.version}`}
+                                        {canEdit && model.draft && " · with a draft"}
                                     </p>
+                                    {isRunning(model.run?.state) && (
+                                        <p>
+                                            <State $colour={c.accentText}>
+                                                <LoaderCircle aria-hidden="true" />
+                                                {model.run?.state === "queued" ? "Waiting to be calculated" : `Calculating${model.run?.percent ? `: ${Math.round(model.run.percent)} %` : "…"}`}
+                                            </State>
+                                        </p>
+                                    )}
                                 </button>
                                 {canEdit && model.id === selected?.id && (
                                     <div className="actions">
@@ -606,7 +808,19 @@ const FemModelsView: FC<FemModelsViewProps> = ({ groupId, digitalTwinId, canEdit
                     })}
                 </Scroll>
             </Panel>
-            {selected && canBeSeen(selected) && <ModelPage key={selected.id} groupId={groupId} model={selected} auth={auth} />}
+            {selected && canBeSeen(selected) && (
+                <ModelPage
+                    key={selected.id}
+                    groupId={groupId}
+                    digitalTwinId={digitalTwinId}
+                    model={selected}
+                    canEdit={canEdit}
+                    auth={auth}
+                    slides={slides}
+                    onOpenSlide={onOpenSlide}
+                    onModel={onModel}
+                />
+            )}
             {selected?.version.state === "failed" && <Message>The model could not be read: {selected.version.error}</Message>}
             {selected && isPending(selected) && <Message>{selected.version.state === "uploading" ? "Its file has not arrived yet." : "The model is being prepared…"}</Message>}
             {!selected && !list.isError && (

@@ -606,7 +606,9 @@ CREATE INDEX idx_digital_twin_knowledge_document_file ON platform.digital_twin_k
 
 -- the FEM models of a digital twin (components/femModel, docs/modelos_fem.md) and their versions, which do not change. Their
 -- files are in the bucket (femModelStore.ts). state: uploading, preparing (pipelines reads its file), ready, invalid (it is
--- seen, but cannot be calculated) or failed (its file has no model)
+-- seen, but cannot be calculated) or failed (its file has no model). Version 0 is the draft, what an Editor has not saved
+-- yet, one a model: it may also be 'draft' (not checked), revision changes with each change, and base is the version it
+-- comes from, whose mesh it has. source_version: the version with the file that its mesh comes from
 CREATE TABLE platform.fem_model (
 	id              uuid         PRIMARY KEY DEFAULT uuidv7(),
 	digital_twin_id uuid         NOT NULL REFERENCES platform.digital_twin(id) ON DELETE CASCADE,
@@ -627,6 +629,10 @@ CREATE TABLE platform.fem_model_version (
 	origin       varchar(20)  NOT NULL DEFAULT '',
 	source_name  varchar(200) NOT NULL DEFAULT '',
 	source_bytes bigint       NOT NULL DEFAULT 0,
+	source_version integer    NOT NULL DEFAULT 1,
+	base         integer      NOT NULL DEFAULT 0,
+	revision     varchar(32)  NOT NULL DEFAULT '',
+	note         varchar(500) NOT NULL DEFAULT '',
 	mesh_hash    varchar(64)  NOT NULL DEFAULT '',
 	summary      jsonb        NOT NULL DEFAULT '{}'::jsonb,
 	problems     jsonb        NOT NULL DEFAULT '[]'::jsonb,
@@ -640,7 +646,9 @@ CREATE TABLE platform.fem_model_version (
 );
 
 -- the jobs of fem_runner (components/femJob/femJobDAL.ts, docs/fem_runner.md). dispatch: where a queued job is, its input
--- being saved ('input'), waiting for the dispatcher ('waiting') or in FEM_JOBS ('sent'). points_*: the models of a study
+-- being saved ('input'), waiting for the dispatcher ('waiting') or in FEM_JOBS ('sent'). points_*: the models of a study. fem_model_*: a run of
+-- a FEM model of the digital twin, with the files of its version (model_files), and its results 'kept', 'removed' (the last
+-- ones, the pinned ones and those in a slide are kept) or 'hidden' (deleted by an Editor: the row counts for the quota)
 CREATE TABLE platform.fem_job (
 	id               varchar(64)  PRIMARY KEY,
 	org_id           uuid         NOT NULL REFERENCES platform.org(id) ON DELETE CASCADE,
@@ -685,6 +693,11 @@ CREATE TABLE platform.fem_job (
 	save_error       text         NOT NULL DEFAULT '',
 	ended            boolean      NOT NULL DEFAULT false,
 	cancel_requested boolean      NOT NULL DEFAULT false,
+	fem_model_id     uuid         REFERENCES platform.fem_model(id) ON DELETE SET NULL,
+	fem_model_version integer,
+	model_files      jsonb,
+	pinned           boolean      NOT NULL DEFAULT false,
+	results          varchar(10)  NOT NULL DEFAULT 'kept',
 	created_at       timestamptz  NOT NULL DEFAULT now(),
 	started_at       timestamptz,
 	finished_at      timestamptz,
@@ -693,6 +706,7 @@ CREATE TABLE platform.fem_job (
 CREATE INDEX idx_fem_job_org_state ON platform.fem_job (org_id, state);
 CREATE INDEX idx_fem_job_active ON platform.fem_job (dispatch, created_at) WHERE state IN ('queued', 'running');
 CREATE INDEX idx_fem_job_group_created ON platform.fem_job (group_id, created_at DESC);
+CREATE INDEX idx_fem_job_fem_model ON platform.fem_job (fem_model_id, created_at DESC) WHERE fem_model_id IS NOT NULL;
 CREATE INDEX idx_fem_job_twin_created ON platform.fem_job (digital_twin_id, created_at DESC);
 
 -- a row per event that brings lines of the log: its key makes an event that arrives twice change nothing

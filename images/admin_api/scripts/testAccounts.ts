@@ -106,7 +106,7 @@ const makeAccount = async (root: string, mark: string) => {
 		logins: { admin: admin.login, org: orgAdmin.login, editor: editor.login, viewer: viewer.login },
 		building: await first("building"), floor: await first("floor"), space: await first("space"), topic: await first("topic"),
 		sensor: await first("sensor"), node: await first("asset_graph_node"),
-		twin: await first("digital_twin"), channel: await first("notification_channel"), folder: await first("s3_folder"), model: await first("ml_model"), femModel: null,
+		twin: await first("digital_twin"), channel: await first("notification_channel"), folder: await first("s3_folder"), model: await first("ml_model"), femModel: null, femRun: null,
 		userId: (await one(`SELECT id FROM platform."user" WHERE login = $1`, [viewer.login])).id,
 		site, organization,
 	};
@@ -334,8 +334,64 @@ const femModels = async (root: string, a: Account, b: Account): Promise<void> =>
 		// (503: a store that browsers do not reach)
 		check("a Viewer sees its data and does not download it", [200, 503].includes(seen.status) && download.status === 403, [seen.status, download.status]);
 		await refused("nor deletes it", call(viewer, "DELETE", `/fem_model/${one.group.id}/${model.id}`));
+
+		// its draft: two Editors at once do not write over each other
+		const of = `${one.group.id}/${model.id}`;
+		const change = (revision: string, data: unknown = { problem: "structural" }, token = one.token) => call(token, "PUT", `/fem_model_draft/${of}`, { data, revision });
+		await refused("a Viewer changes it", change("", undefined, viewer));
+		await refused("a draft with a mesh", change("", { nodes: [] }));
+		const both = await Promise.all([change(""), change("")]);
+		check("one of two Editors makes the draft", both.map((c) => c.status).sort().join() === "200,409", both);
+		const first = (await json(one.token, `/fem_model/${of}`)).draft;
+		check("over the mesh of the version", first?.state === "preparing" && first.base === 1 && first.meshHash === hash, first);
+		const save = (revision: string) => call(one.token, "POST", `/fem_model_version/${of}`, { revision, note: "thicker" });
+		await refused("a version not checked", save(first.revision));
+		const claimed = JSON.parse((await must("pipelines takes the draft", call(root, "POST", `/fem_model_claim/${of}/0`))).text);
+		check("with its mesh and its data", claimed.revision === first.revision && claimed.mesh.includes(hash) && claimed.data.includes(first.revision), claimed);
+		const second = JSON.parse((await must("it changes meanwhile", change(first.revision))).text).draft;
+		const drafted = (revision: string) => call(root, "POST", `/fem_model_prepared/${of}/0`, { ...done, state: "ready", problems: [], revision });
+		await refused("what came of the draft of before", drafted(first.revision));
+		await must("the new one is prepared too", call(root, "POST", `/fem_model_claim/${of}/0`));
+		await must("and is ready", drafted(second.revision));
+		const versions = await Promise.all([save(second.revision), save(second.revision)]);
+		check("it is saved once", versions.map((c) => c.status).sort().join() === "201,409", versions);
+		const saved = await json(one.token, `/fem_model/${of}`);
+		check("as the version 2, and there is no draft", saved.version.version === 2 && saved.version.state === "ready" && saved.version.note === "thicker" && saved.draft === null, saved);
+		check("the versions are both", (await json(viewer, `/fem_model_versions/${of}`)).map((v: any) => v.version).join() === "2,1");
+		await refused("a change on the draft that was saved", change(second.revision));
+		const again = JSON.parse((await must("another draft", change(""))).text).draft;
+		await refused("it is left by who has not seen it", call(one.token, "DELETE", `/fem_model_draft/${of}?revision=${second.revision}`));
+		await must("it is left", call(one.token, "DELETE", `/fem_model_draft/${of}?revision=${again.revision}`));
+
+		// its runs (fem_runner is not here)
+		const calculate = (version: number, slide = "", token = one.token) => call(token, "POST", `/fem_model_run/${of}`, { version, slide });
+		await refused("a version with errors is calculated", calculate(1));
+		await refused("a Viewer calculates", calculate(2, "", viewer));
+		await refused("in a slide that is not there", calculate(2, "no-such-slide"));
+		const sent = await calculate(2);
+		check("without fem_runner it says so", sent.status === 503, `${sent.status} ${sent.text.slice(0, 200)}`);
+		const runs = [`fj_${one.mark.replace(/[^A-Za-z0-9]/g, "")}${run}done0`, `fj_${one.mark.replace(/[^A-Za-z0-9]/g, "")}${run}busy0`];
+		for (const [i, id] of runs.entries()) {
+			await db.query(
+				`INSERT INTO platform.fem_job (id, org_id, group_id, digital_twin_id, kind, source, state, fem_model_id, fem_model_version, dispatch)
+				VALUES ($1, $2, $3, $4, 'viewer', 'frontend', $5, $6, 2, 'sent')`,
+				[id, one.org.id, one.group.id, one.twin.id, i === 0 ? "done" : "running", model.id]
+			);
+		}
+		one.femRun = runs[0];
+		const running = await call(one.token, "DELETE", `/fem_model/${of}`);
+		check("a model being calculated is not deleted", running.status === 409, running);
+		await refused("nor the run", call(one.token, "DELETE", `/fem_model_run/${one.group.id}/${runs[1]}`));
+		await must("a run is pinned", call(one.token, "PATCH", `/fem_model_run/${one.group.id}/${runs[0]}`, { pinned: true }));
+		await refused("a Viewer unpins it", call(viewer, "PATCH", `/fem_model_run/${one.group.id}/${runs[0]}`, { pinned: false }));
+		await db.query("UPDATE platform.fem_job SET state = 'cancelled' WHERE id = $1", [runs[1]]);
+		await must("the one that ended is deleted", call(one.token, "DELETE", `/fem_model_run/${one.group.id}/${runs[1]}`));
+		const left = await json(viewer, `/fem_model_runs/${of}`);
+		check("the other one stays, and its row for the quota", left.length === 1 && left[0].pinned && left[0].version === 2 && (await db.query("SELECT results FROM platform.fem_job WHERE id = $1", [runs[1]])).rows[0].results === "hidden", left);
+		check("no slide shows it", (await json(viewer, `/fem_model_shown/${one.group.id}/${one.twin.id}`)).length === 0);
 	}
 	await refused("the FEM model of B in the group of A", call(a.token, "GET", `/fem_model/${a.group.id}/${b.femModel.id}`));
+	await refused("a run of B in the group of A", call(a.token, "DELETE", `/fem_model_run/${a.group.id}/${b.femRun}`));
 	await refused("a FEM model in the twin of B", call(a.token, "POST", `/fem_model/${a.group.id}/${b.twin.id}`, { name: "x", sourceName: "x.json" }));
 	const sent = await send(a, b.femModel.id);
 	check("nor its file", sent === 404, sent);
@@ -363,7 +419,7 @@ const fill = (route: string, other: Account, own?: Account, written: Written = "
 		propValue: itemOf()?.id, assetId: other.asset.id, digitalTwinId: other.twin?.id, nodeUid: other.node?.node_uid, floorId: other.floor.id,
 		buildingId: other.building.id, spaceId: other.space?.id, topicId: other.topic.id, mlModelId: other.model?.id, femModelId: other.femModel?.id, version: 1, id: other.channel?.id,
 		login: other.logins.viewer, whoToRemove: "allNotOrgAdminUsers", provider: "aemet", providerId: other.providerId, folderName: other.folder?.foldername, fileName: "a.txt",
-		folder: "3dModel", date: "2026-01-01", initDate: "2026-01-01", finalDate: "2026-12-31", skillName: "test", refreshTokenId: randomUUID(), telegramUserId: 1, eventId: 1, jobId: 1, token: "x",
+		folder: "3dModel", date: "2026-01-01", initDate: "2026-01-01", finalDate: "2026-12-31", skillName: "test", refreshTokenId: randomUUID(), telegramUserId: 1, eventId: 1, jobId: other.femRun ?? 1, token: "x",
 	};
 	return route.replace(/:(\w+)/g, (_, name: string) =>
 		encodeURIComponent(writeId(String(values[name] ?? 1), /^(assetId|digitalTwinId|topicId|mlModelId|femModelId|propValue|floorId|buildingId|spaceId|userId|id)$/.test(name) ? written : ""))

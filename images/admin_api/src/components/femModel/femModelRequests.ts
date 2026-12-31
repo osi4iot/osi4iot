@@ -1,4 +1,6 @@
-import { FEM_MODEL_NAME, IFemModelProblem, IPrepared } from "./femModelDAL";
+import { FEM_MODEL_NAME as SLIDE_FEM_NAME, MODEL_SCOPE } from "../digitalTwin/slideModels";
+import { FEM_JOB_MAX_SECONDS } from "../femJob/femJobService";
+import { FEM_MODEL_NAME, IFemModelProblem, IPrepared, MAX_DRAFT_BYTES } from "./femModelDAL";
 
 // the file of a model, as it is kept in the bucket
 export const SOURCE_NAME = /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,150}\.(json|zip)$/i;
@@ -18,12 +20,14 @@ const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "obj
 // what pipelines says of a version, or what is wrong with it
 export const readPrepared = (body: unknown): IPrepared | string => {
 	if (!isObject(body)) return "The body must be an object";
-	const { state, origin = "", meshHash = "", summary = {}, problems = [], error = "" } = body;
+	const { revision = "", state, origin = "", meshHash = "", summary = {}, problems = [], error = "" } = body;
 	if (state !== "ready" && state !== "invalid" && state !== "failed") return "state must be ready, invalid or failed";
 	if (typeof origin !== "string" || origin.length > 20) return "origin must be a text of at most 20 characters";
 	if (typeof meshHash !== "string" || (state !== "failed" && !MESH_HASH.test(meshHash))) return "meshHash is not a hash";
 	if (!isObject(summary) || !Array.isArray(problems) || typeof error !== "string") return "summary, problems or error are not valid";
+	if (typeof revision !== "string") return "revision must be a text";
 	return {
+		revision,
 		state,
 		origin,
 		meshHash,
@@ -40,4 +44,54 @@ export const readPrepared = (body: unknown): IPrepared | string => {
 			),
 		error: error.slice(0, 4000),
 	};
+};
+
+// the keys of a model that its mesh has (fem.IsMesh of fem_go_lib): they are not in its data
+const MESH_KEYS = ["nodes", "elements", "elemType", "sets", "elementSets", "mesh"];
+export const REVISION = /^[0-9a-f]{16}$/;
+
+export interface IDraftRequest {
+	text: string;
+	base: number; // 0: that of the draft there is, or the last version
+	revision: string;
+	check: boolean;
+}
+
+// The body of a change of a draft: { data, revision, base, check }, revision that of the draft it was made on ("": none)
+export const readDraft = (body: unknown): IDraftRequest | string => {
+	const { data, revision = "", base = 0, check = true } = (isObject(body) ? body : {});
+	if (!isObject(data)) return "data must be the data of the model, an object";
+	const mesh = MESH_KEYS.filter((key) => key in data);
+	if (mesh.length > 0) return `data has not the mesh of the model, which does not change here: ${mesh.join(", ")}`;
+	if (revision !== "" && (typeof revision !== "string" || !REVISION.test(revision))) return "revision must be that of the draft";
+	if (!Number.isSafeInteger(base) || (base as number) < 0) return "base must be a version of the model";
+	if (typeof check !== "boolean") return "check must be true or false";
+	const text = JSON.stringify(data);
+	if (Buffer.byteLength(text) > MAX_DRAFT_BYTES) return `The data have more than ${MAX_DRAFT_BYTES / 1024 / 1024} MB: change them in the program of the model and import it`;
+	return { text, revision, base: base as number, check };
+};
+
+export interface IRunTarget {
+	slide: string; // "": the results are not shown yet
+	fem: string;
+}
+
+// where the results of a run are shown: { slide, fem }
+export const readTarget = (body: unknown, modelName: string): IRunTarget | string => {
+	const { slide = "", fem = modelName } = (isObject(body) ? body : {});
+	if (typeof slide !== "string" || (slide !== "" && !MODEL_SCOPE.test(slide))) return "slide must be the id of a slide, or <slide id>:<frame id>";
+	if (typeof fem !== "string" || !SLIDE_FEM_NAME.test(fem)) return "fem is the name of the results in the slide: letters, digits, _ and -, at most 40";
+	return { slide, fem };
+};
+
+// { version, slide, fem, maxSeconds }
+export const readRun = (body: unknown, modelName: string): (IRunTarget & { version: number; maxSeconds: number }) | string => {
+	const target = readTarget(body, modelName);
+	if (typeof target === "string") return target;
+	const { version, maxSeconds = 0 } = body as Record<string, unknown>;
+	if (!Number.isSafeInteger(version) || (version as number) < 1) return "version must be a saved version of the model";
+	if (!Number.isSafeInteger(maxSeconds) || (maxSeconds as number) < 0 || (maxSeconds as number) > FEM_JOB_MAX_SECONDS) {
+		return `maxSeconds must be a whole number of seconds, at most ${FEM_JOB_MAX_SECONDS} (0: that of the server)`;
+	}
+	return { ...target, version: version as number, maxSeconds: maxSeconds as number };
 };

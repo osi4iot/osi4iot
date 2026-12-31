@@ -471,6 +471,29 @@ El orden de los programas es GiD, después Blender (escena `.glb`) y por último
 - **Falta**: el archivo del asset y *Viewer data* no llevan todavía los modelos; los símbolos de los problemas térmicos y eléctricos no se dibujan
   (sus datos sí se ven).
 
+### 12.2 Entrega 2: cómo ha quedado
+
+- **Borrador**: la fila de versión 0 de `fem_model_version`, una por modelo, con sus archivos en `draft/<revision>/{data,view}.json.gz`. Cada
+  cambio le da otra `revision`, y quien envía uno dice sobre cuál lo hizo: si ya no es esa, admin_api responde 409 y la pestaña deja elegir
+  entre *Load theirs* y *Keep mine*. Los cambios se envían 1 s después del último; hasta 50 000 elementos pipelines lo comprueba y lo dibuja
+  solo, y por encima con el botón *Check*.
+- *Save version* convierte el borrador comprobado en la versión siguiente, con una nota. Una con errores se guarda pero no se calcula. De una
+  versión anterior se parte con *Edit from this version*. La malla no cambia. Límites: 8 MB de datos y 500 versiones.
+- **Datos**: cada valor en su campo, que admite unidades de su magnitud («210 GPa», «20 mm»); los grupos, materiales y secciones se eligen;
+  hay formularios para añadir materiales, espesores, perfiles, asignaciones, apoyos, muelles, cargas, casos y combinaciones, y lo demás se
+  edita como JSON. Los errores salen en su campo. La lista de cambios entre dos versiones se calcula en el navegador.
+- **Avisos** nuevos de la comprobación (`femmodel/doubts.go`): E menor de 1 MPa, tamaño mayor de 5 km, materiales o secciones sin usar y
+  un cálculo estático sin cargas.
+- **Ejecuciones**: son filas de `fem_job` y sus resultados siguen en `femJobs/<id>/out/`; `fem_runner` descarga la malla y los datos por
+  separado y `femgo` los une. Se conservan las 10 últimas, las fijadas y las que muestra una diapositiva; de las demás queda la fila, que
+  cuenta para la cuota. Borrar una la oculta, por lo mismo.
+- Qué versión muestra una diapositiva va en el `manifest.json` de sus resultados (`run`): viaja con ellos al mover o duplicar la diapositiva.
+  Con él, el Viewer avisa cuando el modelo tiene una versión posterior.
+- Comprobado: el mismo modelo, entero o en malla y datos, da los mismos resultados (`TestJobModelFiles`); dos Editores a la vez, en
+  `utils/test_platform/run.sh` y en los tests de la pestaña.
+- **Falta**: la memoria estimada se enseña, pero no se compara con la de las réplicas; el tiempo no se estima; comparar los resultados de dos
+  ejecuciones es de la entrega 5.
+
 La 1 resuelve lo principal, ver qué se calcula, y no toca nada de lo que ya funciona. La prueba de los nombres en STEP (§7.3) conviene
 hacerla durante la 1 o la 2: si sale mal, cambia la entrega 4.
 

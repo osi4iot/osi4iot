@@ -22,7 +22,8 @@ const SECTIONS: { title: string; keys: Record<string, string> }[] = [
 
 const isEmpty = (v: Json): boolean => v === null || (typeof v === "object" && Object.keys(v).length === 0);
 
-export const sectionsOf = (data: Record<string, unknown>): DataSection[] => {
+// (all: also the sections without data, which can be added there)
+export const sectionsOf = (data: Record<string, unknown>, all = false): DataSection[] => {
     const known = new Set(SECTIONS.flatMap((s) => Object.keys(s.keys)));
     const out: DataSection[] = SECTIONS.map(({ title, keys }) => ({
         title,
@@ -36,15 +37,16 @@ export const sectionsOf = (data: Record<string, unknown>): DataSection[] => {
             .filter((key) => !known.has(key) || isEmpty(data[key] as Json))
             .map((key) => ({ key, label: key, value: data[key] as Json })),
     });
-    return out.filter((s) => s.entries.length > 0);
+    return out.filter((s) => s.entries.length > 0 || (all && s.title !== "Other data"));
 };
 
 // SI is the convention of the models, which do not say their units. Where a key means one thing only
 const UNITS: Record<string, Record<string, string>> = {
     materials: { E: "Pa", E1: "Pa", E2: "Pa", G: "Pa", G12: "Pa", G13: "Pa", G23: "Pa", fy: "Pa", rho: "kg/m³", alpha: "1/K", k: "W/(m·K)", c: "J/(kg·K)", sigma: "S/m" },
-    sections: { A: "m²", Iy: "m⁴", Iz: "m⁴", J: "m⁴", t: "m", hy: "m", hz: "m" },
-    loads: { fx: "N", fy: "N", fz: "N", mx: "N·m", my: "N·m", mz: "N·m", p: "Pa", gamma: "N/m³", level: "m", dT: "K", h: "W/(m²·K)", qv: "W/m³" },
+    sections: { A: "m²", Iy: "m⁴", Iz: "m⁴", J: "m⁴", t: "m", hy: "m", hz: "m", P: "m", Avy: "m²", Avz: "m²", Zy: "m³", Zz: "m³" },
+    loads: { fx: "N", fy: "N", fz: "N", mx: "N·m", my: "N·m", mz: "N·m", qx: "N/m", qy: "N/m", qz: "N/m", p: "Pa", gamma: "N/m³", level: "m", dT: "K", h: "W/(m²·K)", qv: "W/m³" },
     supports: { ux: "m", uy: "m", uz: "m", rx: "rad", ry: "rad", rz: "rad" },
+    springs: { ux: "N/m", uy: "N/m", uz: "N/m" },
     chambers: { p: "Pa", V: "m³" },
     masses: { m: "kg", J: "kg·m²" },
     analysis: { dt: "s" },

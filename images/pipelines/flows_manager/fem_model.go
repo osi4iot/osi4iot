@@ -31,8 +31,9 @@ import (
 //	versions/<n>/data.json.gz      the other keys of the model
 //	versions/<n>/view.json.gz      its drawing
 //
-// and its summary and problems, to admin_api, which gives each preparation to one replica (fem_model_claim). One that ends
-// this process is tried again, a few times.
+// A draft (version 0: what an Editor changed and has not saved) has its data already, over the mesh of a version: only its
+// drawing is written, beside them, in draft/<revision>/. The summary and the problems of each one go to admin_api, which
+// gives each preparation to one replica (fem_model_claim). One that ends this process is tried again, a few times.
 
 const (
 	// admin_api takes one as lost a little later (femModelDAL.ts)
@@ -74,8 +75,24 @@ func (fm *FlowsManager) PrepareFemModel(ctx context.Context, femModelId, groupId
 	})
 }
 
+// femModelClaim is what there is to prepare: a file (Source), or the mesh and the data of a draft.
+type femModelClaim struct {
+	Folder        string `json:"folder"`
+	VersionFolder string `json:"versionFolder"`
+	Source        string `json:"source"`
+	Mesh          string `json:"mesh"`
+	Data          string `json:"data"`
+	Origin        string `json:"origin"`
+	Revision      string `json:"revision"`
+}
+
+func (c *femModelClaim) valid() bool {
+	return c.Folder != "" && c.VersionFolder != "" && (c.Source != "" || c.Mesh != "" && c.Data != "")
+}
+
 type femModelResult struct {
-	State    string             `json:"state"` // ready, invalid (it is seen, but cannot be calculated), failed
+	Revision string             `json:"revision,omitempty"` // of a draft
+	State    string             `json:"state"`              // ready, invalid (it is seen, but cannot be calculated), failed
 	Origin   string             `json:"origin,omitempty"`
 	MeshHash string             `json:"meshHash,omitempty"`
 	Summary  *femmodel.Summary  `json:"summary,omitempty"`
@@ -95,13 +112,13 @@ func (fm *FlowsManager) prepareFemModel(ctx context.Context, femModelId, groupId
 	if status == http.StatusConflict || status == http.StatusNotFound {
 		return nil // another replica has it, or it was deleted
 	}
-	var claim struct{ Folder, Source string }
-	if status != http.StatusOK || json.Unmarshal(body, &claim) != nil || claim.Folder == "" || claim.Source == "" {
+	var claim femModelClaim
+	if status != http.StatusOK || json.Unmarshal(body, &claim) != nil || !claim.valid() {
 		return fmt.Errorf("admin_api answered %d: %.300s", status, body)
 	}
 
 	start := time.Now()
-	result, err := fm.makeFemModel(ctx, claim.Folder, claim.Source, version)
+	result, err := fm.makeFemModel(ctx, &claim)
 	if err != nil {
 		refused, ok := errors.AsType[*femmodel.SourceError](err)
 		if !ok {
@@ -110,12 +127,16 @@ func (fm *FlowsManager) prepareFemModel(ctx context.Context, femModelId, groupId
 		}
 		result = &femModelResult{State: "failed", Error: refused.Message}
 	}
+	result.Revision = claim.Revision
 	status, body, err = fm.FemJobRequest(ctx, http.MethodPost, "/fem_model_prepared/"+of, result)
 	if err != nil {
 		return err
 	}
 	if status == http.StatusNotFound || status == http.StatusConflict {
-		// deleted meanwhile: what was uploaded after that would stay for ever
+		// deleted, or (a draft) changed or saved meanwhile: what was uploaded after that would stay for ever
+		if claim.Revision != "" {
+			return utils.DeleteS3Prefix(ctx, fm.S3Client, fm.S3BucketName, claim.VersionFolder+"/")
+		}
 		if status, _, err := fm.FemJobRequest(ctx, http.MethodGet, "/fem_model/"+groupId+"/"+femModelId, nil); err == nil && status == http.StatusNotFound {
 			return utils.DeleteS3Prefix(ctx, fm.S3Client, fm.S3BucketName, claim.Folder+"/")
 		}
@@ -128,27 +149,47 @@ func (fm *FlowsManager) prepareFemModel(ctx context.Context, femModelId, groupId
 	return nil
 }
 
-func (fm *FlowsManager) makeFemModel(ctx context.Context, folder, source string, version int) (*femModelResult, error) {
+func (fm *FlowsManager) makeFemModel(ctx context.Context, claim *femModelClaim) (*femModelResult, error) {
 	dir, err := os.MkdirTemp("", "femmodel_")
 	if err != nil {
 		return nil, err
 	}
 	defer os.RemoveAll(dir)
-	file := filepath.Join(dir, "source"+path.Ext(source))
-	if err := utils.DownloadS3File(ctx, fm.S3Client, fm.S3BucketName, source, file); err != nil {
-		return nil, err
+	download := func(key, name string) (string, error) {
+		file := filepath.Join(dir, name)
+		return file, utils.DownloadS3File(ctx, fm.S3Client, fm.S3BucketName, key, file)
 	}
-	p, err := readFemModel(file, femModelLimits(debug.SetMemoryLimit(-1)))
-	if err != nil {
-		return nil, err
+	limits := femModelLimits(debug.SetMemoryLimit(-1))
+	files := map[string][]byte{}
+	var p *femmodel.Prepared
+	var hash string
+	if claim.Source != "" {
+		file, err := download(claim.Source, "source"+path.Ext(claim.Source))
+		if err != nil {
+			return nil, err
+		}
+		if p, err = readFemModel(file, limits); err != nil {
+			return nil, err
+		}
+		hash = femmodel.Hash(p.Mesh)
+		files[claim.Folder+"/mesh/"+hash+"/mesh.json.gz"] = p.Mesh
+		files[claim.VersionFolder+"/data.json.gz"] = p.Data
+	} else {
+		mesh, err := download(claim.Mesh, "mesh")
+		if err != nil {
+			return nil, err
+		}
+		data, err := download(claim.Data, "data")
+		if err != nil {
+			return nil, err
+		}
+		if p, err = readFemDraft(mesh, data, claim.Origin, limits); err != nil {
+			return nil, err
+		}
+		hash = path.Base(path.Dir(claim.Mesh))
 	}
-	hash := femmodel.Hash(p.Mesh)
-	ofVersion := fmt.Sprintf("%s/versions/%d/", folder, version)
-	for key, data := range map[string][]byte{
-		folder + "/mesh/" + hash + "/mesh.json.gz": p.Mesh,
-		ofVersion + "data.json.gz":                 p.Data,
-		ofVersion + "view.json.gz":                 p.View,
-	} {
+	files[claim.VersionFolder+"/view.json.gz"] = p.View
+	for key, data := range files {
 		packed, err := gzipped(data)
 		if err != nil {
 			return nil, err
@@ -169,13 +210,30 @@ func (fm *FlowsManager) makeFemModel(ctx context.Context, folder, source string,
 	return &femModelResult{State: state, Origin: p.Origin, MeshHash: hash, Summary: &p.Summary, Problems: p.Problems}, nil
 }
 
-// readFemModel reads and prepares a file. A file that makes it panic is one that cannot be read.
+// caughtInModel makes a panic of the library the error of a model that cannot be read.
+func caughtInModel(err *error) {
+	if x := recover(); x != nil {
+		*err = &femmodel.SourceError{Message: fmt.Sprintf("the model could not be read: %v", x)}
+	}
+}
+
+// readFemDraft prepares the data that an Editor changed, over the mesh they are of.
+func readFemDraft(mesh, data, origin string, limits femmodel.Limits) (p *femmodel.Prepared, err error) {
+	defer caughtInModel(&err)
+	text, err := femmodel.JoinFiles(mesh, data, 2*maxFemModelBytes)
+	if err != nil {
+		return nil, err
+	}
+	var model map[string]any
+	if err := json.Unmarshal(text, &model); err != nil {
+		return nil, &femmodel.SourceError{Message: fmt.Sprintf("the data are not those of a FEM model: %v", err)}
+	}
+	return femmodel.Prepare(model, origin, nil, limits)
+}
+
+// readFemModel reads and prepares a file.
 func readFemModel(file string, limits femmodel.Limits) (p *femmodel.Prepared, err error) {
-	defer func() {
-		if x := recover(); x != nil {
-			err = &femmodel.SourceError{Message: fmt.Sprintf("the model could not be read: %v", x)}
-		}
-	}()
+	defer caughtInModel(&err)
 	model, origin, warnings, err := femmodel.Read(file, limits)
 	if err != nil {
 		return nil, err

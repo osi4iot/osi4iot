@@ -22,6 +22,7 @@ import {
 	FemJobSource,
 	getFemJobById,
 	IFemJobRow,
+	IFemModelRef,
 	INewFemJob,
 	requestFemJobCancel,
 	setFemJobWaiting,
@@ -86,6 +87,8 @@ export interface IFemJobRequest {
 	nodeName: string;
 	userName: string;
 	byEditor: boolean;
+	// a version of a FEM model of the digital twin, instead of model: only femModel (femModelRun.controller.ts) sends it
+	femModel?: IFemModelRef;
 }
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -267,6 +270,7 @@ export const femJobMessage = (job: IFemJobRow, groupUid: string, folder: string)
 	input: `${folder}/input.json.zst`,
 	output: `${folder}/out/`,
 	limits: { maxSeconds: job.maxSeconds },
+	model: job.modelFiles ?? undefined,
 	method: job.method || undefined, // les: the replicas give it longer
 	submittedAt: new Date(job.createdAt).toISOString(),
 	cache: job.kind === "cfd_wind" ? cfdCacheFolder(job.orgId, job.groupId, job.digitalTwinId) : undefined,
@@ -305,6 +309,8 @@ export const submitFemJob = async (request: IFemJobRequest, target: IFemJobTarge
 		JSON.stringify({
 			kind: request.kind,
 			model: request.model,
+			// the names that fem_runner gives to its files (images/fem_runner/job.go)
+			modelFiles: request.femModel ? { mesh: "mesh.json.gz", data: "data.json.gz" } : undefined,
 			study: request.study,
 			points: request.points,
 			cases: request.cases,
@@ -340,6 +346,7 @@ export const submitFemJob = async (request: IFemJobRequest, target: IFemJobTarge
 		byEditor: request.byEditor,
 		maxSeconds: request.maxSeconds,
 		method: ((request.cfd?.cases as Record<string, unknown> | undefined)?.method as string) ?? "",
+		femModel: request.femModel,
 	};
 	if (request.kind === "cfd_wind" && !target.cfdEnabled) throw new FemJobRefused(NO_CFD, 403);
 	if (!(await femRunnerDeployed())) throw new FemJobRefused(NOT_DEPLOYED, 503);

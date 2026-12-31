@@ -3,15 +3,18 @@
 //   fem/<modelId>/versions/<n>/source/<file>     what was uploaded
 //   fem/<modelId>/versions/<n>/data.json.gz      the model without its mesh: materials, supports, loads…
 //   fem/<modelId>/versions/<n>/view.json.gz      its drawing (fem.ModelView of fem_go_lib)
+//   fem/<modelId>/draft/<revision>/…             data.json.gz and view.json.gz of the draft (version 0)
 //   fem/<modelId>/mesh/<hash>/mesh.json.gz       its nodes, elements and groups
 //
-// pipelines writes them but for the first one (flows_manager/fem_model.go). They are given with presigned URLs: they do not go
+// pipelines writes them (flows_manager/fem_model.go) but for the first one and the data of a draft, which come from the
+// browser. They are given with presigned URLs: they do not go
 // through admin_api.
-import { GetObjectCommand } from "@aws-sdk/client-s3";
+import { gzipSync } from "zlib";
+import { GetObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import type { Id } from "../../types/id";
 import process_env from "../../config/api_config";
-import { s3BrowserClient } from "../../config/s3Config";
+import s3Client, { s3BrowserClient } from "../../config/s3Config";
 import { signingWindow } from "../digitalTwin/femResultsAccess";
 import { twinKeyBase } from "../digitalTwin/slideModels";
 
@@ -20,6 +23,16 @@ type Twin = { orgId: Id; groupId: Id; id?: Id };
 export const femModelFolder = (twin: Twin, modelId: Id): string => `${twinKeyBase(twin)}/fem/${modelId}`;
 export const sourceKey = (twin: Twin, modelId: Id, version: number, fileName: string): string =>
 	`${femModelFolder(twin, modelId)}/versions/${version}/source/${fileName}`;
+
+export const meshKey = (twin: Twin, modelId: Id, meshHash: string): string => `${femModelFolder(twin, modelId)}/mesh/${meshHash}/mesh.json.gz`;
+export const draftFolder = (twin: Twin, modelId: Id): string => `${femModelFolder(twin, modelId)}/draft`;
+// where the data and the drawing of a version are (0: the draft)
+export const versionFolder = (twin: Twin, modelId: Id, v: { version: number; revision: string }): string =>
+	v.version === 0 ? `${draftFolder(twin, modelId)}/${v.revision}` : `${femModelFolder(twin, modelId)}/versions/${v.version}`;
+
+export const putGzip = async (Key: string, text: string): Promise<void> => {
+	await s3Client.send(new PutObjectCommand({ Bucket: process_env.S3_BUCKET_NAME, Key, Body: gzipSync(text), ContentType: "application/gzip" }));
+};
 
 export interface ISignedFiles {
 	urls: Record<string, string>;

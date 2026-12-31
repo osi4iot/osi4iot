@@ -394,6 +394,7 @@ const PageClock: FC<{ clock: RefreshClock; time: PageTime; children: (range: Tim
 };
 
 // (with the 3D view of the models: only for who opens the tab)
+const StaleResultsNotice = lazy(() => import("../FemModels/StaleResultsNotice"));
 const FemModelsView = lazy(() => import("../FemModels/FemModelsView"));
 
 // below this height (CSS pixels) the Viewer page scrolls: a phone held sideways
@@ -1813,6 +1814,16 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
     }, [onShownSlide, modelScopeInUse]);
     // the scene is loaded when some slide shows the model
     const layoutHasModel = workspaceLayout.slides.some((slide) => slide.panels.some((panel) => panel.type === "model"));
+    // where the results of a FEM model can be shown
+    const modelSlides = useMemo(
+        () =>
+            workspaceLayout.slides.flatMap((slide, i) =>
+                slide.panels
+                    .filter((panel) => panel.type === "model")
+                    .map((panel) => ({ scope: panelScope(slide.id, panel), title: `${i + 1}. ${slide.title || slide.id}${panel.frame ? ` (${panel.frame})` : ""}` })),
+            ),
+        [workspaceLayout],
+    );
     const goToSlide = useCallback((id: string) => {
         setSlideId(id);
         setMaximizedPanel(null);
@@ -4030,6 +4041,23 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                             canEdit={canSaveLayout}
                             auth={layoutAuth}
                             top={panelsTop}
+                            slides={modelSlides}
+                            onOpenSlide={(scope) => {
+                                goToSlide(slideOfScope(scope));
+                                handlers.handleSetActiveViewer("3D");
+                            }}
+                        />
+                    </Suspense>
+                )}
+                {state.activeViewer === "3D" && digitalTwinSelected && (slideModelInfo?.femModels ?? []).length > 0 && (
+                    <Suspense fallback={null}>
+                        <StaleResultsNotice
+                            key={digitalTwinSelected.id}
+                            groupId={digitalTwinSelected.groupId}
+                            digitalTwinId={digitalTwinSelected.id}
+                            scope={modelScopeInUse}
+                            files={(slideModelInfo?.femModels ?? []).map((m) => `${m.name} ${m.gltfFileName} ${JSON.stringify(m.femResults)}`).join("|")}
+                            auth={layoutAuth}
                         />
                     </Suspense>
                 )}

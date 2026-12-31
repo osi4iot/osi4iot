@@ -6,7 +6,8 @@ import { DOMAIN_NAME, PROTOCOL } from "../Utils/constants";
 import type { ApiAuth } from "../Workspace/viewerLayoutApi";
 import type { ModelView } from "./modelView";
 
-export type FemModelState = "uploading" | "preparing" | "ready" | "invalid" | "failed";
+// (draft: one that was changed and not checked yet)
+export type FemModelState = "draft" | "uploading" | "preparing" | "ready" | "invalid" | "failed";
 
 export interface FemModelProblem {
     level: "error" | "warning";
@@ -51,6 +52,21 @@ export interface FemModelVersion {
     error: string;
     createdBy: string;
     created: string;
+    // the version whose mesh it has, and what its author said of it
+    base: number;
+    note: string;
+    // of a draft (version 0): it changes with each change
+    revision: string;
+}
+
+// the last calculation of a model
+export interface FemModelRunBrief {
+    id: string;
+    version: number;
+    state: string;
+    percent: number | null;
+    createdAt: string;
+    finishedAt: string | null;
 }
 
 export interface FemModel {
@@ -60,19 +76,60 @@ export interface FemModel {
     createdBy: string;
     created: string;
     updated: string;
-    version: FemModelVersion;
+    version: FemModelVersion; // the last one
+    draft: FemModelVersion | null; // what is not saved
+    run: FemModelRunBrief | null;
+}
+
+// a calculation of a version of a model (admin_api femModelRuns.ts)
+export interface FemModelRun {
+    id: string;
+    version: number;
+    state: string;
+    userName: string;
+    slide: string;
+    fem: string;
+    savedToSlide: boolean;
+    saveError: string;
+    percent: number | null;
+    cpuSeconds: number;
+    wallSeconds: number;
+    peakMemoryMb: number;
+    resultBytes: number;
+    warnings: string[];
+    error: string;
+    pinned: boolean;
+    results: "kept" | "removed";
+    createdAt: string;
+    startedAt: string | null;
+    finishedAt: string | null;
+}
+
+// results of a calculation that a slide shows
+export interface ShownRun {
+    slide: string; // <slide id> or <slide id>:<frame id>
+    fem: string;
+    modelId: string;
+    model: string;
+    version: number;
+    lastVersion: number;
+    jobId: string;
 }
 
 export interface FemModelContent {
     data: Record<string, unknown>;
-    view: ModelView;
+    // null: a draft that is not drawn yet
+    view: ModelView | null;
 }
 
 export const isPending = (model: FemModel): boolean => model.version.state === "uploading" || model.version.state === "preparing";
+export const isRunning = (state: string | undefined): boolean => state === "queued" || state === "running";
+// whether the list has to be asked for again soon
+export const isMoving = (model: FemModel): boolean => isPending(model) || model.draft?.state === "preparing" || isRunning(model.run?.state);
 export const canBeSeen = (model: FemModel): boolean => model.version.state === "ready" || model.version.state === "invalid";
 
 const base = `${PROTOCOL}://${DOMAIN_NAME}/admin_api`;
-const request = async <T>(auth: ApiAuth, method: "get" | "post" | "patch" | "delete", path: string, body?: unknown, config: object = {}): Promise<T> => {
+const request = async <T>(auth: ApiAuth, method: "get" | "post" | "put" | "patch" | "delete", path: string, body?: unknown, config: object = {}): Promise<T> => {
     const options = { ...(axiosAuth(auth.accessToken) as any), ...config };
     const axios = getAxiosInstance(auth.refreshToken, auth.authDispatch);
     const response =
@@ -91,6 +148,37 @@ export const renameFemModel = (groupId: Id, id: string, names: { name: string; t
 export const copyFemModel = (groupId: Id, id: string, names: { name: string; title: string }, auth: ApiAuth) =>
     request<FemModel>(auth, "post", `fem_model_copy/${groupId}/${id}`, names);
 export const deleteFemModel = (groupId: Id, id: string, auth: ApiAuth) => request<unknown>(auth, "delete", `fem_model/${groupId}/${id}`);
+
+export const readFemModelInfo = (groupId: Id, id: string, auth: ApiAuth) => request<FemModel>(auth, "get", `fem_model/${groupId}/${id}`);
+export const listFemModelVersions = (groupId: Id, id: string, auth: ApiAuth) => request<FemModelVersion[]>(auth, "get", `fem_model_versions/${groupId}/${id}`);
+
+// What an Editor changed. revision is that of the draft it was changed on ("": none): it is refused when it is not the
+// one there is any more
+export interface DraftChange {
+    data: Record<string, unknown>;
+    revision: string;
+    base: number;
+    check: boolean;
+}
+export const saveFemModelDraft = (groupId: Id, id: string, change: DraftChange, auth: ApiAuth) =>
+    request<FemModel>(auth, "put", `fem_model_draft/${groupId}/${id}`, change);
+export const discardFemModelDraft = (groupId: Id, id: string, revision: string, auth: ApiAuth) =>
+    request<FemModel>(auth, "delete", `fem_model_draft/${groupId}/${id}?revision=${revision}`);
+export const saveFemModelVersion = (groupId: Id, id: string, revision: string, note: string, auth: ApiAuth) =>
+    request<FemModel>(auth, "post", `fem_model_version/${groupId}/${id}`, { revision, note });
+
+export const listFemModelRuns = (groupId: Id, id: string, auth: ApiAuth) => request<FemModelRun[]>(auth, "get", `fem_model_runs/${groupId}/${id}`);
+export const runFemModel = (groupId: Id, id: string, run: { version: number; slide: string; fem?: string; maxSeconds?: number }, auth: ApiAuth) =>
+    request<unknown>(auth, "post", `fem_model_run/${groupId}/${id}`, run);
+export const showFemModelRun = (groupId: Id, runId: string, where: { slide: string; fem: string }, auth: ApiAuth) =>
+    request<unknown>(auth, "post", `fem_model_run_show/${groupId}/${runId}`, where, { timeout: 0 });
+export const pinFemModelRun = (groupId: Id, runId: string, pinned: boolean, auth: ApiAuth) =>
+    request<unknown>(auth, "patch", `fem_model_run/${groupId}/${runId}`, { pinned });
+export const deleteFemModelRun = (groupId: Id, runId: string, auth: ApiAuth) => request<unknown>(auth, "delete", `fem_model_run/${groupId}/${runId}`);
+export const listShownRuns = async (groupId: Id, digitalTwinId: Id, auth: ApiAuth): Promise<ShownRun[]> => {
+    const list = await request<unknown>(auth, "get", `fem_model_shown/${groupId}/${digitalTwinId}`);
+    return Array.isArray(list) ? (list as ShownRun[]) : [];
+};
 
 // Makes a model with its file. Without the file there is no model: it is deleted if the upload fails
 export const createFemModel = async (
@@ -175,8 +263,8 @@ const readGzip = async (url: string): Promise<Uint8Array> => {
 };
 
 export const readFemModel = async (groupId: Id, id: string, version: number, auth: ApiAuth): Promise<FemModelContent> => {
-    const { urls } = await request<{ urls: { data: string; view: string } }>(auth, "get", `fem_model_data/${groupId}/${id}/${version}`);
-    const [data, view] = await Promise.all([urls.data, urls.view].map(async (url) => JSON.parse(new TextDecoder().decode(await readGzip(url)))));
+    const { urls } = await request<{ urls: { data: string; view?: string } }>(auth, "get", `fem_model_data/${groupId}/${id}/${version}`);
+    const [data, view] = await Promise.all([urls.data, urls.view].map(async (url) => (url ? JSON.parse(new TextDecoder().decode(await readGzip(url))) : null)));
     return { data, view };
 };
 

@@ -62,6 +62,15 @@ func fakeFemgo(args []string) int {
 		return 0
 	}
 	switch in.Model.Fake {
+	case "kept":
+		// a model kept in two files, beside the input
+		for _, name := range []string{"mesh.json.gz", "data.json.gz"} {
+			if data, err := os.ReadFile(filepath.Join(dir, name)); err != nil || string(data) != name {
+				fmt.Fprintln(os.Stderr, name, string(data), err)
+				return 2
+			}
+		}
+		return done()
 	case "done":
 		say(map[string]any{"event": "log", "text": "12 equations"})
 		return done()
@@ -450,6 +459,22 @@ func TestJobDone(t *testing.T) {
 	b.waitFor(func() bool { return b.queued() == 0 }, "the job leaving the queue")
 }
 
+// The two files of a FEM model of the digital twin come to the folder of the job.
+func TestJobOfAKeptModel(t *testing.T) {
+	b := newTestBed(t)
+	b.runner("")
+	const model = "org_data/org_1/group_2/digitalTwin_3/fem/0197-ab/"
+	keys := ModelKeys{Mesh: model + "mesh/0123456789abcdef/mesh.json.gz", Data: model + "versions/12/data.json.gz"}
+	b.store.mu.Lock()
+	b.store.objects[keys.Mesh], b.store.objects[keys.Data] = []byte("mesh.json.gz"), []byte("data.json.gz")
+	b.store.mu.Unlock()
+	b.ends(b.submit("femjobs.shared.org_1", `{"fake": "kept"}`, func(j *JobMessage) { j.Model = &keys }), stateDone)
+	gone := ModelKeys{Mesh: keys.Mesh, Data: model + "versions/13/data.json.gz"}
+	if e := b.ends(b.submit("femjobs.shared.org_1", `{"fake": "kept"}`, func(j *JobMessage) { j.Model = &gone }), stateFailed); !strings.Contains(e.Error, "FEM model") {
+		t.Errorf("the event %+v", e)
+	}
+}
+
 func TestJobModelFails(t *testing.T) {
 	b := newTestBed(t)
 	b.runner("")
@@ -578,6 +603,27 @@ func TestCheckJob(t *testing.T) {
 		Input: "org_data/org_1/group_2/femJobs/fj_abcdefgh12/input.json.zst", Output: "org_data/org_1/group_2/femJobs/fj_abcdefgh12/out/"}
 	if err := ok.check(); err != nil {
 		t.Fatal(err)
+	}
+	const model = "org_data/org_1/group_2/digitalTwin_3/fem/0197-ab/"
+	mesh, data := model+"mesh/0123456789abcdef/mesh.json.gz", model+"versions/12/data.json.gz"
+	kept := ok
+	kept.Model = &ModelKeys{Mesh: mesh, Data: data}
+	if err := kept.check(); err != nil {
+		t.Fatal(err)
+	}
+	for name, keys := range map[string]ModelKeys{
+		"swapped": {data, mesh}, "none": {}, "another organization": {strings.Replace(mesh, "org_1", "org_2", 1), data},
+		"dots": {model + "mesh/../mesh.json.gz", data}, "another file": {mesh, model + "versions/12/view.json.gz"},
+	} {
+		j := kept
+		j.Model = &keys
+		if j.check() == nil {
+			t.Errorf("a model, %s: no error", name)
+		}
+	}
+	kept.Kind = "reduced"
+	if kept.check() == nil {
+		t.Error("a model kept, for a study")
 	}
 	for name, change := range map[string]func(*JobMessage){
 		"id":         func(j *JobMessage) { j.JobId = "x.>" },

@@ -1,6 +1,7 @@
 // The FEM models of a digital twin (docs/modelos_fem.md): platform.fem_model and platform.fem_model_version. A version does
 // not change: its file is read once by pipelines (flows_manager/fem_model.go), which leaves in the bucket its mesh, its data
 // and its drawing, and here its summary and what is wrong with it.
+// Version 0 is the draft: what an Editor changes and has not saved, prepared as the others each time it changes.
 import type { Id } from "../../types/id";
 import pool from "../../config/dbconfig";
 
@@ -12,7 +13,11 @@ export const MAX_ATTEMPTS = 3;
 // after this without an answer, a preparation was lost (pipelines leaves it before: prepareFemModelTimeout)
 const LOST = "interval '10 minutes'";
 
-export type FemModelState = "uploading" | "preparing" | "ready" | "invalid" | "failed";
+export const MAX_FEM_MODEL_VERSIONS = 500;
+// the text of the data that can be edited here: those of a larger one are changed in its program
+export const MAX_DRAFT_BYTES = 8 * 1024 * 1024;
+
+export type FemModelState = "draft" | "uploading" | "preparing" | "ready" | "invalid" | "failed";
 export const PREPARED_STATES = ["ready", "invalid", "failed"];
 
 export interface IFemModelProblem {
@@ -27,12 +32,26 @@ export interface IFemModelVersion {
 	origin: string;
 	sourceName: string;
 	sourceBytes: number;
+	sourceVersion: number;
 	meshHash: string;
 	summary: Record<string, unknown>;
 	problems: IFemModelProblem[];
 	error: string;
+	base: number;
+	revision: string;
+	note: string;
 	createdBy: string;
 	created: string;
+}
+
+// the last time that it was calculated
+export interface IFemModelRunBrief {
+	id: string;
+	version: number;
+	state: string;
+	percent: number | null;
+	createdAt: string;
+	finishedAt: string | null;
 }
 
 export interface IFemModel {
@@ -45,16 +64,22 @@ export interface IFemModel {
 	updated: string;
 	// the last one
 	version: IFemModelVersion;
+	// what is not saved yet (null: nothing)
+	draft: IFemModelVersion | null;
+	run: IFemModelRunBrief | null;
 }
 
 const VERSION_JSON = `json_build_object('version', v.version, 'state', v.state, 'origin', v.origin, 'sourceName', v.source_name,
-	'sourceBytes', v.source_bytes, 'meshHash', v.mesh_hash, 'summary', v.summary, 'problems', v.problems, 'error', v.error,
+	'sourceBytes', v.source_bytes, 'sourceVersion', v.source_version, 'base', v.base, 'revision', v.revision, 'note', v.note, 'meshHash', v.mesh_hash, 'summary', v.summary, 'problems', v.problems, 'error', v.error,
 	'createdBy', v.created_by, 'created', v.created)`;
 
 const MODELS = `SELECT m.id, m.digital_twin_id AS "digitalTwinId", m.name, m.title, m.created_by AS "createdBy", m.created, m.updated,
-	${VERSION_JSON} AS version
+	${VERSION_JSON} AS version,
+	(SELECT ${VERSION_JSON} FROM platform.fem_model_version v WHERE v.fem_model_id = m.id AND v.version = 0) AS draft,
+	(SELECT json_build_object('id', j.id, 'version', j.fem_model_version, 'state', j.state, 'percent', j.percent, 'createdAt', j.created_at,
+		'finishedAt', j.finished_at) FROM platform.fem_job j WHERE j.fem_model_id = m.id AND j.results <> 'hidden' ORDER BY j.created_at DESC LIMIT 1) AS run
 	FROM platform.fem_model m
-	JOIN LATERAL (SELECT * FROM platform.fem_model_version WHERE fem_model_id = m.id ORDER BY version DESC LIMIT 1) v ON true`;
+	JOIN LATERAL (SELECT * FROM platform.fem_model_version WHERE fem_model_id = m.id AND version > 0 ORDER BY version DESC LIMIT 1) v ON true`;
 
 // (from the write pool: the list is asked for right after each change)
 export const listFemModels = async (digitalTwinId: Id): Promise<IFemModel[]> =>
@@ -70,6 +95,79 @@ export const getFemModelVersion = async (id: Id, version: number): Promise<IFemM
 			[id, version]
 		)
 	).rows[0]?.version ?? null;
+
+export const listFemModelVersions = async (id: Id): Promise<IFemModelVersion[]> =>
+	(
+		await pool.query<{ version: IFemModelVersion }>(
+			`SELECT ${VERSION_JSON} AS version FROM platform.fem_model_version v WHERE v.fem_model_id = $1 AND v.version > 0 ORDER BY v.version DESC`,
+			[id]
+		)
+	).rows.map((row) => row.version);
+
+// The draft of a model, over the mesh of its version base: false when somebody changed it meanwhile (it no longer has the
+// revision expected, "" for none). check: pipelines prepares it
+export const saveDraft = async (
+	id: Id,
+	draft: { base: number; expected: string; revision: string; check: boolean; login: string }
+): Promise<boolean> =>
+	(
+		await pool.query(
+			`INSERT INTO platform.fem_model_version AS d (fem_model_id, version, state, origin, source_name, source_bytes, source_version,
+				mesh_hash, base, revision, created_by, summary)
+			SELECT fem_model_id, 0, $5, origin, source_name, source_bytes, source_version, mesh_hash, version, $4, $6, summary
+				FROM platform.fem_model_version WHERE fem_model_id = $1 AND version = $2 AND mesh_hash <> ''
+					AND ($3 = '' OR EXISTS (SELECT 1 FROM platform.fem_model_version WHERE fem_model_id = $1 AND version = 0))
+			ON CONFLICT (fem_model_id, version) DO UPDATE SET state = EXCLUDED.state, origin = EXCLUDED.origin, source_name = EXCLUDED.source_name,
+				source_bytes = EXCLUDED.source_bytes, source_version = EXCLUDED.source_version, mesh_hash = EXCLUDED.mesh_hash, base = EXCLUDED.base,
+				revision = EXCLUDED.revision, created_by = EXCLUDED.created_by, attempts = 0, attempted = NULL, error = '', updated = now()
+				WHERE d.revision = $3`,
+			[id, draft.base, draft.expected, draft.revision, draft.check ? "preparing" : "draft", draft.login]
+		)
+	).rowCount > 0;
+
+// false when somebody changed it meanwhile
+export const deleteDraft = async (id: Id, revision: string): Promise<boolean> =>
+	(await pool.query("DELETE FROM platform.fem_model_version WHERE fem_model_id = $1 AND version = 0 AND revision = $2", [id, revision])).rowCount > 0;
+
+// Makes the next version of the draft: its number, or null when the draft is not that revision, checked, any more. copy
+// puts its files in their place before the version is seen
+export const saveVersion = async (
+	id: Id,
+	revision: string,
+	note: string,
+	login: string,
+	copy: (version: number) => Promise<void>
+): Promise<number | null> => {
+	const client = await pool.connect();
+	try {
+		await client.query("BEGIN");
+		await client.query("SELECT id FROM platform.fem_model WHERE id = $1 FOR UPDATE", [id]);
+		const draft = await client.query(
+			`SELECT 1 FROM platform.fem_model_version WHERE fem_model_id = $1 AND version = 0 AND revision = $2 AND state IN ('ready', 'invalid') FOR UPDATE`,
+			[id, revision]
+		);
+		if (draft.rowCount === 0) {
+			await client.query("ROLLBACK");
+			return null;
+		}
+		const last = await client.query<{ n: number }>("SELECT max(version) AS n FROM platform.fem_model_version WHERE fem_model_id = $1", [id]);
+		const version = Number(last.rows[0].n) + 1;
+		await copy(version);
+		await client.query(
+			`UPDATE platform.fem_model_version SET version = $2, note = $3, created_by = $4, created = now(), updated = now()
+			WHERE fem_model_id = $1 AND version = 0`,
+			[id, version, note, login]
+		);
+		await client.query("UPDATE platform.fem_model SET updated = now() WHERE id = $1", [id]);
+		await client.query("COMMIT");
+		return version;
+	} catch (error) {
+		await client.query("ROLLBACK").catch((): void => undefined);
+		throw error;
+	} finally {
+		client.release();
+	}
+};
 
 export const isNameTaken = (error: unknown): boolean => (error as { code?: string })?.code === "23505";
 
@@ -114,18 +212,21 @@ export const sourceUploaded = async (id: Id, version: number, bytes: number): Pr
 		)
 	).rowCount > 0;
 
-// One of the replicas of pipelines takes the preparation of a version: true for the first that asks
-export const claimPreparation = async (id: Id, version: number): Promise<boolean> =>
+// One of the replicas of pipelines takes the preparation of a version (of a draft, of each revision of it): null when
+// another one has it
+export const claimPreparation = async (id: Id, version: number): Promise<IFemModelVersion | null> =>
 	(
-		await pool.query(
-			`UPDATE platform.fem_model_version SET attempts = attempts + 1, attempted = now(), updated = now()
+		await pool.query<{ version: IFemModelVersion }>(
+			`UPDATE platform.fem_model_version v SET attempts = attempts + 1, attempted = now(), updated = now()
 			WHERE fem_model_id = $1 AND version = $2 AND state = 'preparing' AND attempts < $3
-				AND (attempted IS NULL OR attempted < now() - ${LOST})`,
+				AND (attempted IS NULL OR attempted < now() - ${LOST}) RETURNING ${VERSION_JSON} AS version`,
 			[id, version, MAX_ATTEMPTS]
 		)
-	).rowCount > 0;
+	).rows[0]?.version ?? null;
 
 export interface IPrepared {
+	// of a draft, the one that was prepared: another one may have come meanwhile
+	revision: string;
 	state: "ready" | "invalid" | "failed";
 	origin: string;
 	meshHash: string;
@@ -139,8 +240,8 @@ export const savePrepared = async (id: Id, version: number, p: IPrepared): Promi
 		await pool.query(
 			`UPDATE platform.fem_model_version SET state = $3, origin = $4, mesh_hash = $5, summary = $6, problems = $7, error = $8,
 				updated = now()
-			WHERE fem_model_id = $1 AND version = $2 AND state = 'preparing'`,
-			[id, version, p.state, p.origin, p.meshHash, JSON.stringify(p.summary), JSON.stringify(p.problems), p.error]
+			WHERE fem_model_id = $1 AND version = $2 AND revision = $9 AND state = 'preparing'`,
+			[id, version, p.state, p.origin, p.meshHash, JSON.stringify(p.summary), JSON.stringify(p.problems), p.error, p.revision]
 		)
 	).rowCount > 0;
 

@@ -1,12 +1,17 @@
-// All the data of a FEM model, only to be read: its mesh and its groups, and each of its data. What selects a part of the
-// mesh is highlighted in the 3D view when it is clicked.
-import { FC, ReactNode, createContext, useContext, useMemo, useState } from "react";
+// All the data of a FEM model: its mesh and its groups, and each of its data. What selects a part of the mesh is highlighted
+// in the 3D view when it is clicked. An Editor changes the data there: each value in its field, with its units, what is
+// added with a form, and anything as JSON. The mesh only changes in the program that made it.
+import { FC, KeyboardEvent, ReactNode, Suspense, createContext, lazy, useContext, useId, useMemo, useState } from "react";
 import styled from "styled-components";
-import { ChevronDown, ChevronRight, CircleAlert, Crosshair, TriangleAlert } from "lucide-react";
+import { Braces, ChevronDown, ChevronRight, CircleAlert, Crosshair, Plus, Trash2, TriangleAlert } from "lucide-react";
 import { focusRing, panelColors as c } from "../AssistantPanel/controls";
 import type { FemModelProblem, FemModelSummary, Measure } from "./femModelsApi";
-import { Json, inlineText, isScalar, itemSummary, numberText, sectionsOf, unitOf } from "./modelData";
+import { Json, inlineText, isScalar, itemSummary, numberText, scalarText, sectionsOf, unitOf } from "./modelData";
+import { AddField, Data, Names, addKinds, addTo, choicesOf, optionalOf, readValue, removeAt, setAt } from "./modelEdit";
 import type { ViewSelection } from "./modelView";
+import { Button, Form } from "./parts";
+
+const JsonForm = lazy(() => import("./JsonForm"));
 
 const Section = styled.section`
     border-bottom: 1px solid ${c.divider};
@@ -102,6 +107,9 @@ const Node = styled.button<{ $depth: number; $on: boolean }>`
         white-space: nowrap;
         color: ${c.textMuted};
     }
+    .faulty {
+        color: ${c.danger};
+    }
     .target {
         margin-left: auto;
         color: ${({ $on }) => ($on ? c.accentText : c.textDisabled)};
@@ -140,21 +148,123 @@ const Problem = styled.div<{ $error: boolean }>`
     }
 `;
 
+const Field = styled.div`
+    margin-left: auto;
+    flex: 0 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 2px 5px;
+
+    input:not([type="checkbox"]),
+    select {
+        box-sizing: border-box;
+        width: 130px;
+        min-width: 0;
+        padding: 3px 6px;
+        border: 1px solid ${c.border};
+        border-radius: 5px;
+        background: ${c.field};
+        color: ${c.text};
+        font: 400 12px Roboto, Arial, sans-serif;
+        ${focusRing}
+    }
+    [aria-invalid="true"] {
+        border-color: ${c.danger} !important;
+    }
+    small {
+        min-width: 34px;
+        color: ${c.textMuted};
+    }
+    p {
+        flex-basis: 100%;
+        margin: 0;
+        text-align: right;
+        color: ${c.danger};
+    }
+`;
+
+const Bar = styled.div<{ $depth: number }>`
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 10px 5px ${({ $depth }) => 28 + 14 * $depth}px;
+
+    select {
+        max-width: 130px;
+        padding: 4px 6px;
+        border: 1px solid ${c.border};
+        border-radius: 6px;
+        background: ${c.raised};
+        color: ${c.textSecondary};
+        font-size: 12px;
+        ${focusRing}
+    }
+`;
+
+const IconButton = styled.button`
+    display: inline-flex;
+    padding: 4px;
+    border: 0;
+    border-radius: 5px;
+    background: transparent;
+    color: ${c.textMuted};
+    cursor: pointer;
+    ${focusRing}
+
+    &:hover {
+        background: ${c.hover};
+        color: ${c.text};
+    }
+    svg {
+        width: 13px;
+        height: 13px;
+    }
+`;
+
 interface Highlighting {
     selections: Record<string, ViewSelection>;
     highlighted: string | null;
     onHighlight: (path: string | null) => void;
 }
-const HighlightContext = createContext<Highlighting>({ selections: {}, highlighted: null, onHighlight: () => undefined });
+interface Shared extends Highlighting {
+    data: Data;
+    names: Names;
+    dim: number;
+    // the first problem of each path
+    wrong: Map<string, FemModelProblem>;
+    // none: it is only read
+    onChange?: (data: Data) => void;
+}
+const HighlightContext = createContext<Shared>({
+    selections: {},
+    highlighted: null,
+    onHighlight: () => undefined,
+    data: {},
+    names: { sets: [], groups: [] },
+    dim: 3,
+    wrong: new Map(),
+});
+
+// (a list that is left empty is not any more)
+const without = (data: Data, path: string): Data => {
+    const left = removeAt(data, path);
+    const root = Object.keys(left).find((key) => path.startsWith(`${key}[`));
+    return root && Array.isArray(left[root]) && (left[root] as unknown[]).length === 0 ? removeAt(left, root) : left;
+};
 
 const PAGE = 50;
 
 // one that opens, and that highlights its part of the mesh
 const Item: FC<{ path: string; name: string; summary?: string; depth: number; children?: ReactNode }> = ({ path, name, summary, depth, children }) => {
-    const { selections, highlighted, onHighlight } = useContext(HighlightContext);
+    const { selections, highlighted, onHighlight, wrong } = useContext(HighlightContext);
     const [open, setOpen] = useState(false);
     const selects = path in selections;
     const on = highlighted === path;
+    const faulty = [...wrong].some(([at, p]) => p.level === "error" && at.startsWith(path) && /^($|[.[])/.test(at.slice(path.length)));
     const click = () => {
         if (children) setOpen(!open || (selects && !on));
         if (selects) onHighlight(on ? null : path);
@@ -173,6 +283,7 @@ const Item: FC<{ path: string; name: string; summary?: string; depth: number; ch
                 {children && (open ? <ChevronDown aria-hidden="true" /> : <ChevronRight aria-hidden="true" />)}
                 <b>{name}</b>
                 {!open && summary && <span>{summary}</span>}
+                {faulty && <CircleAlert className="faulty" aria-label="With errors" />}
                 {selects && <Crosshair className="target" aria-hidden="true" />}
             </Node>
             {open && children}
@@ -196,8 +307,168 @@ const List: FC<{ values: Json[]; path: string; depth: number; nameOf: (i: number
     );
 };
 
+const SuggestedNames = lazy(() => import("./SuggestedNames"));
+type Table = "materials" | "profiles";
+
+// a text with suggestions, which are only written when they are needed: the profiles are two thousand
+const Suggested: FC<{ label: string; value: string; options: string[]; table?: Table; invalid?: boolean; onChange: (text: string) => void; onDone?: () => void; onKeyDown?: (e: KeyboardEvent) => void }> = ({
+    label,
+    value,
+    options,
+    table,
+    invalid,
+    onChange,
+    onDone,
+    onKeyDown,
+}) => {
+    const id = useId();
+    const [near, setNear] = useState(false);
+    return (
+        <>
+            <input
+                aria-label={label}
+                aria-invalid={invalid || undefined}
+                list={near ? id : undefined}
+                value={value}
+                onFocus={() => setNear(true)}
+                onChange={(e) => onChange(e.target.value)}
+                onBlur={onDone}
+                onKeyDown={onKeyDown}
+            />
+            {near && (
+                <datalist id={id}>
+                    {options.map((o) => (
+                        <option key={o} value={o} />
+                    ))}
+                    {table && (
+                        <Suspense fallback={null}>
+                            <SuggestedNames table={table} />
+                        </Suspense>
+                    )}
+                </datalist>
+            )}
+        </>
+    );
+};
+
+const tableOf = (path: string): Table | undefined => (/\.profile$/.test(path) ? "profiles" : /^materials\.[^[]+$/.test(path) ? "materials" : undefined);
+const textOf = (v: Json): string => (Array.isArray(v) ? v.map(scalarText).join(", ") : scalarText(v));
+
+// The field of a value. It is changed when one leaves it, or with Enter; Escape leaves it as it was
+const Editor: FC<{ name: string; path: string; value: Json; onChange: (data: Data) => void }> = ({ name, path, value, onChange }) => {
+    const { data, names } = useContext(HighlightContext);
+    const [text, setText] = useState<string | null>(null);
+    const [error, setError] = useState("");
+    const unit = typeof value === "string" ? "" : unitOf(path);
+    const label = `${name || path} (${path})`;
+    const set = (next: Json) => next !== value && onChange(setAt(data, path, next));
+    if (typeof value === "boolean") return <input type="checkbox" aria-label={label} checked={value} onChange={(e) => set(e.target.checked)} />;
+    const choices = typeof value === "string" ? choicesOf(data, path, names) : null;
+    if (choices && !choices.free) {
+        const options = choices.options.includes(value as string) ? choices.options : [value as string, ...choices.options];
+        return (
+            <select aria-label={label} value={value as string} onChange={(e) => set(e.target.value)}>
+                {options.map((o) => (
+                    <option key={o}>{o}</option>
+                ))}
+            </select>
+        );
+    }
+    const done = () => {
+        if (text === null) return;
+        const read = readValue(text, value, unit);
+        if ("error" in read && text !== textOf(value)) return setError(read.error);
+        setText(null);
+        setError("");
+        if ("value" in read && textOf(read.value) !== textOf(value)) onChange(setAt(data, path, read.value));
+    };
+    return (
+        <>
+            <Suggested
+                label={label}
+                value={text ?? textOf(value)}
+                options={choices?.options ?? []}
+                table={tableOf(path)}
+                invalid={error !== ""}
+                onChange={setText}
+                onDone={done}
+                onKeyDown={(e) => {
+                    if (e.key === "Enter") done();
+                    if (e.key !== "Escape") return;
+                    setText(null);
+                    setError("");
+                }}
+            />
+            {unit && <small>{unit}</small>}
+            {error && <p role="alert">{error}</p>}
+        </>
+    );
+};
+
+const Delete: FC<{ path: string; name: string }> = ({ path, name }) => {
+    const { data, onChange } = useContext(HighlightContext);
+    return (
+        <IconButton type="button" aria-label={`Delete ${name} (${path})`} title={`Delete ${name}`} onClick={() => onChange?.(without(data, path))}>
+            <Trash2 aria-hidden="true" />
+        </IconButton>
+    );
+};
+
+// what can be done with what is inside one that is open
+const ItemBar: FC<{ path: string; name: string; value: Json; depth: number }> = ({ path, name, value, depth }) => {
+    const { data, dim, onChange } = useContext(HighlightContext);
+    const [json, setJson] = useState(false);
+    if (!onChange) return null;
+    const more = optionalOf(data, path, dim);
+    return (
+        <>
+            <Bar $depth={depth}>
+                {Object.keys(more).length > 0 && (
+                    <select aria-label={`Add a value to ${path}`} value="" onChange={(e) => onChange(addTo(data, path, more[e.target.value], e.target.value))}>
+                        <option value="">Add a value…</option>
+                        {Object.keys(more).map((key) => (
+                            <option key={key}>{key}</option>
+                        ))}
+                    </select>
+                )}
+                <Button type="button" aria-label={`${path} as JSON`} onClick={() => setJson(!json)}>
+                    <Braces aria-hidden="true" /> JSON
+                </Button>
+                <Delete path={path} name={name} />
+            </Bar>
+            {json && (
+                <Suspense fallback={null}>
+                    <JsonForm
+                        label={path}
+                        value={value}
+                        onSave={(next) => {
+                            onChange(setAt(data, path, next));
+                            setJson(false);
+                        }}
+                        onCancel={() => setJson(false)}
+                    />
+                </Suspense>
+            )}
+        </>
+    );
+};
+
 const Value: FC<{ name: string; value: Json; path: string; depth: number }> = ({ name, value, path, depth }) => {
+    const { wrong, onChange } = useContext(HighlightContext);
+    const problem = wrong.get(path);
     const line = inlineText(value);
+    if (onChange && value !== null && (isScalar(value) || (Array.isArray(value) && line !== null && value.every((v) => v !== null && isScalar(v))))) {
+        return (
+            <Row as="div" $depth={depth}>
+                <span>{name}</span>
+                <Field>
+                    <Editor name={name} path={path} value={value} onChange={onChange} />
+                    {path !== "problem" && <Delete path={path} name={name} />}
+                    {problem && <p>{problem.message}</p>}
+                </Field>
+            </Row>
+        );
+    }
     if (line !== null && (isScalar(value) || !(value as Json[]).some((v) => typeof v === "object" && v !== null && !Array.isArray(v)))) {
         const unit = typeof value === "string" ? "" : unitOf(path);
         return (
@@ -212,7 +483,13 @@ const Value: FC<{ name: string; value: Json; path: string; depth: number }> = ({
     }
     return (
         <Item path={path} name={name} summary={itemSummary(value)} depth={depth}>
+            {problem && (
+                <Problem $error={problem.level === "error"}>
+                    <CircleAlert aria-hidden="true" /> {problem.message}
+                </Problem>
+            )}
             <Inside value={value} path={path} depth={depth + 1} />
+            <ItemBar path={path} name={name} value={value} depth={depth} />
         </Item>
     );
 };
@@ -257,15 +534,104 @@ export const sizeText = (box: [number[], number[]] | undefined, dim = 3): string
 
 const countOfValue = (v: Json): number => (isScalar(v) ? 1 : Object.keys(v).length);
 
+// What is added to a section, with its form
+const Add: FC<{ section: string }> = ({ section }) => {
+    const { data, names, dim, onChange } = useContext(HighlightContext);
+    const [kindTitle, setKindTitle] = useState<string | null>(null);
+    const [values, setValues] = useState<Record<string, string>>({});
+    const [error, setError] = useState("");
+    const kinds = useMemo(() => addKinds(data, names, dim).filter((k) => k.section === section), [data, names, dim, section]);
+    if (!onChange || kinds.length === 0) return null;
+    const kind = kinds.find((k) => k.title === kindTitle);
+    const valueOf = (field: AddField) => values[field.key] ?? field.first ?? field.options?.[0] ?? "";
+    const open = (title: string | null) => {
+        setKindTitle(title);
+        setValues({});
+        setError("");
+    };
+    if (!kind) {
+        return (
+            <Bar $depth={0}>
+                {kinds.map((k) => (
+                    <Button key={k.title} type="button" onClick={() => open(k.title)}>
+                        <Plus aria-hidden="true" /> {k.title}
+                    </Button>
+                ))}
+            </Bar>
+        );
+    }
+    return (
+        <Form
+            aria-label={`Add: ${kind.title}`}
+            onSubmit={(e) => {
+                e.preventDefault();
+                const made = kind.make(data, Object.fromEntries(kind.fields.map((f) => [f.key, valueOf(f).trim()])));
+                if (typeof made === "string") return setError(made);
+                onChange(made);
+                open(null);
+            }}
+        >
+            <p>
+                <b>{kind.title}</b>
+            </p>
+            {kind.fields.map((field) => {
+                const set = (text: string) => setValues({ ...values, [field.key]: text });
+                return (
+                    <label key={field.key}>
+                        {field.label}
+                        {field.options && !field.free ? (
+                            <select value={valueOf(field)} onChange={(e) => set(e.target.value)}>
+                                {field.options.map((o) => (
+                                    <option key={o} value={o}>
+                                        {o || "None"}
+                                    </option>
+                                ))}
+                            </select>
+                        ) : (
+                            <Suggested
+                                label={field.label}
+                                value={valueOf(field)}
+                                options={field.options ?? []}
+                                table={field.key === "profile" ? "profiles" : field.key === "usual" ? "materials" : undefined}
+                                onChange={set}
+                            />
+                        )}
+                    </label>
+                );
+            })}
+            {error && (
+                <p className="error" role="alert">
+                    {error}
+                </p>
+            )}
+            <div>
+                <Button type="button" onClick={() => open(null)}>
+                    Cancel
+                </Button>
+                <Button type="submit" $primary>
+                    Add
+                </Button>
+            </div>
+        </Form>
+    );
+};
+
 interface FemModelDataProps extends Highlighting {
     data: Record<string, unknown>;
     summary: FemModelSummary;
     problems: FemModelProblem[];
+    // with it the data are changed here; without it, only read
+    onChange?: (data: Data) => void;
 }
 
-const FemModelData: FC<FemModelDataProps> = ({ data, summary: s, problems, selections, highlighted, onHighlight }) => {
-    const sections = useMemo(() => sectionsOf(data), [data]);
-    const highlighting = useMemo(() => ({ selections, highlighted, onHighlight }), [selections, highlighted, onHighlight]);
+const FemModelData: FC<FemModelDataProps> = ({ data, summary: s, problems, selections, highlighted, onHighlight, onChange }) => {
+    const sections = useMemo(() => sectionsOf(data, onChange !== undefined), [data, onChange]);
+    const highlighting = useMemo(() => {
+        const names = { sets: Object.keys(s.sets ?? {}), groups: Object.keys(s.groups ?? {}) };
+        const wrong = new Map([...problems].reverse().flatMap((p) => (p.path ? [[p.path, p] as const] : [])));
+        return { selections, highlighted, onHighlight, data, names, dim: s.dim ?? 3, wrong, onChange };
+    }, [selections, highlighted, onHighlight, data, s, problems, onChange]);
+    const [json, setJson] = useState(false);
     const row = (name: string, value: ReactNode) =>
         value !== undefined && value !== "" && (
             <Row $depth={0} key={name}>
@@ -331,8 +697,44 @@ const FemModelData: FC<FemModelDataProps> = ({ data, summary: s, problems, selec
                             <Inside key={key} value={value} path={key} depth={0} />
                         ),
                     )}
+                    {section.title === "Analysis" && Object.keys(optionalOf(data, "analysis")).length > 0 && onChange && typeof data.analysis !== "string" && (
+                        <Bar $depth={0}>
+                            <select
+                                aria-label="Add a value to the analysis"
+                                value=""
+                                onChange={(e) => onChange(addTo(data, "analysis", optionalOf(data, "analysis")[e.target.value], e.target.value))}
+                            >
+                                <option value="">Add a value…</option>
+                                {Object.keys(optionalOf(data, "analysis")).map((key) => (
+                                    <option key={key}>{key}</option>
+                                ))}
+                            </select>
+                        </Bar>
+                    )}
+                    <Add section={section.title} />
                 </Fold>
             ))}
+            {onChange && (
+                <Bar $depth={0} style={{ paddingTop: 10, paddingLeft: 10 }}>
+                    <Button type="button" onClick={() => setJson(!json)}>
+                        <Braces aria-hidden="true" /> All the data as JSON
+                    </Button>
+                </Bar>
+            )}
+            {json && onChange && (
+                <Suspense fallback={null}>
+                    <JsonForm
+                        label="All the data"
+                        value={data as Json}
+                        object
+                        onSave={(next) => {
+                            onChange(next as Data);
+                            setJson(false);
+                        }}
+                        onCancel={() => setJson(false)}
+                    />
+                </Suspense>
+            )}
         </HighlightContext.Provider>
     );
 };

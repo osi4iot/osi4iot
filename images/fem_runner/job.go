@@ -37,6 +37,23 @@ type JobMessage struct {
 	// cfd_wind: the folder of the cases already calculated of its digital twin (…/cfd_cache/), under which those of the
 	// job are at <key>/ (cfd.go)
 	Cache string `json:"cache,omitempty"`
+	// a FEM model of the digital twin (docs/modelos_fem.md), whose input only names them: the keys of its two files, the
+	// mesh and the data, which are not copied for each job
+	Model *ModelKeys `json:"model,omitempty"`
+}
+
+// ModelKeys are the files of a version of a FEM model, gzip of JSON. They are modelFiles in the folder of the job.
+type ModelKeys struct {
+	Mesh string `json:"mesh"`
+	Data string `json:"data"`
+}
+
+// files are the keys by the name of each file in the folder of the job, as its input has them (modelFiles).
+func (m *ModelKeys) files() map[string]string {
+	if m == nil {
+		return nil
+	}
+	return map[string]string{"mesh.json.gz": m.Mesh, "data.json.gz": m.Data}
 }
 
 // Event is what the replica tells of a job, in the stream FEM_JOB_EVENTS (subject femjob.Group_<uid>.Job_<id>): admin_api
@@ -99,6 +116,7 @@ var (
 	groupUidPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
 	jobKinds        = map[string]bool{"viewer": true, "solve": true, "parametric": true, "reduced": true, "flood": true, "wind": true, cfdKind: true}
 	studyKinds      = map[string]bool{"parametric": true, "reduced": true}
+	modelKeyPattern = regexp.MustCompile(`^group_[A-Za-z0-9-]+/digitalTwin_[A-Za-z0-9-]+/fem/[A-Za-z0-9-]+/(?:mesh|versions)/[0-9a-f]+/(mesh|data)\.json\.gz$`)
 	inputNames      = map[string]bool{"input.json": true, "input.json.zst": true}
 )
 
@@ -139,6 +157,14 @@ func (j *JobMessage) check() error {
 	}
 	if j.Limits.MaxSeconds < 0 || j.Limits.MaxMemoryMB < 0 {
 		return errors.New("the limits cannot be negative")
+	}
+	for name, key := range j.Model.files() {
+		// in the same organization, the files of a FEM model
+		org := strings.SplitAfterN(j.Output, "/", 3)
+		file := modelKeyPattern.FindStringSubmatch(strings.TrimPrefix(key, org[0]+org[1]))
+		if j.Kind != "viewer" && j.Kind != "solve" || file == nil || file[1]+".json.gz" != name {
+			return fmt.Errorf("%q is not the %s of a FEM model of the organization", key, name)
+		}
 	}
 	if j.Cache != "" {
 		// in the same organization, a folder cfd_cache/
@@ -445,6 +471,11 @@ func (r *Runner) attempt(ctx context.Context, dir string, job JobMessage, attemp
 	}
 	if err := r.store.Download(ctx, job.Input, filepath.Join(dir, path.Base(job.Input))); err != nil {
 		return attemptResult{err: fmt.Errorf("the input of the job could not be read: %w", err)}
+	}
+	for name, key := range job.Model.files() {
+		if err := r.store.Download(ctx, key, filepath.Join(dir, name)); err != nil {
+			return attemptResult{err: fmt.Errorf("the FEM model of the job could not be read: %w", err)}
+		}
 	}
 	var up *uploader
 	if studyKinds[job.Kind] {

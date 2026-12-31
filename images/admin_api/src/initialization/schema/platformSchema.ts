@@ -91,6 +91,22 @@ export const SCHEMA_CHANGES: { version: number; name: string; sql: string }[] = 
 				FROM platform.pipeline_tab WHERE digital_twin_id = p_digital_twin_id
 			$$;`,
 	},
+	{
+		version: 4,
+		name: "the drafts and the runs of the FEM models",
+		sql: `ALTER TABLE platform.fem_model_version
+				ADD COLUMN source_version integer      NOT NULL DEFAULT 1,
+				ADD COLUMN base           integer      NOT NULL DEFAULT 0,
+				ADD COLUMN revision       varchar(32)  NOT NULL DEFAULT '',
+				ADD COLUMN note           varchar(500) NOT NULL DEFAULT '';
+			ALTER TABLE platform.fem_job
+				ADD COLUMN fem_model_id      uuid        REFERENCES platform.fem_model(id) ON DELETE SET NULL,
+				ADD COLUMN fem_model_version integer,
+				ADD COLUMN model_files       jsonb,
+				ADD COLUMN pinned            boolean     NOT NULL DEFAULT false,
+				ADD COLUMN results           varchar(10) NOT NULL DEFAULT 'kept';
+			CREATE INDEX idx_fem_job_fem_model ON platform.fem_job (fem_model_id, created_at DESC) WHERE fem_model_id IS NOT NULL;`,
+	},
 ];
 
 export const FIRST_VERSION = 1;

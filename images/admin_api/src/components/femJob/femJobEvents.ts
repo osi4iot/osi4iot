@@ -39,6 +39,7 @@ import {
 	withFemJobLock,
 } from "./femJobDAL";
 import { cancelFemJob, FEM_RUNNER_CANCEL_SUBJECT, femJobFolder, femJobVersion, isGeoJob } from "./femJobService";
+import { removeOldResults, runOfJob } from "../femModel/femModelRuns";
 import { kickFemDispatcher, setFemJobEndHandler, setFemJobOrphansHandler, startFemDispatcher } from "./femJobDispatcher";
 
 export const FEM_JOB_EVENTS_STREAM = "FEM_JOB_EVENTS";
@@ -133,7 +134,7 @@ const saveGeoSetsToSlide = async (
 
 // Saves results of a job in its slide (part: a partial set, partial/<n>, with its status: running unless status says
 // how the job ended); the reason when it could not
-const saveToSlide = async (job: IFemJobRow, part?: IFemJobPartial, ended?: string): Promise<string> => {
+export const saveToSlide = async (job: IFemJobRow, part?: IFemJobPartial, ended?: string): Promise<string> => {
 	const digitalTwin = await getDigitalTwinByProp("id", job.digitalTwinId);
 	if (!digitalTwin || digitalTwin.groupId !== job.groupId)
 		return "The digital twin of the job no longer exists";
@@ -156,6 +157,7 @@ const saveToSlide = async (job: IFemJobRow, part?: IFemJobPartial, ended?: strin
 			status: part
 				? ({ state: ended ?? "running", done: part.done, total: part.total } as IFemModelStatus)
 				: undefined,
+			run: job.femModelId ? await runOfJob(job) : undefined,
 		});
 	} catch (error) {
 		if (error instanceof SlideFemModelError) return error.message;
@@ -298,6 +300,13 @@ export const finishFemJob = async (job: IFemJobRow): Promise<void> => {
 		}
 	});
 	await noticeFemJobEnd(job.id);
+	if (job.femModelId) {
+		try {
+			await removeOldResults(job.femModelId);
+		} catch (error) {
+			logger.log("warn", `The old results of the FEM model ${job.femModelId} could not be removed: ${(error as Error).message}`);
+		}
+	}
 	try {
 		await removeOldFemJobLogs();
 	} catch (error) {

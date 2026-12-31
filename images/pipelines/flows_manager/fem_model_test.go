@@ -2,6 +2,7 @@ package flows_manager
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -34,5 +35,31 @@ func TestReadFemModel(t *testing.T) {
 		if _, refused := errors.AsType[*femmodel.SourceError](err); (err == nil) != ok || !ok && !refused {
 			t.Errorf("%s: %v %v", text, p, err)
 		}
+	}
+}
+
+// A draft, data changed over the mesh of a version, is prepared as the model that they make.
+func TestReadFemDraft(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, text string) string {
+		packed, err := gzipped([]byte(text))
+		if err != nil {
+			t.Fatal(err)
+		}
+		file := filepath.Join(dir, name)
+		if err := os.WriteFile(file, packed, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return file
+	}
+	mesh := write("mesh", `{"elemType":"TR03","nodes":[[0,0],[1,0],[0,1]],"elements":[[0,1,2]]}`)
+	const data = `{"problem":"structural","materials":{"m":{"E":2e11}},"supports":[{"nodes":{"x":0},"fix":"fixed"}],"loads":[{"nodes":1,"fx":%s}]}`
+	good, err := readFemDraft(mesh, write("data", fmt.Sprintf(data, "1000")), "gid", femModelLimits(1<<30))
+	if err != nil || !good.Valid || good.Origin != "gid" || good.Summary.Elements != 1 {
+		t.Fatalf("%v %+v", err, good)
+	}
+	wrong, err := readFemDraft(mesh, write("data", fmt.Sprintf(data, `"a lot"`)), "gid", femModelLimits(1<<30))
+	if err != nil || wrong.Valid || len(wrong.Problems) == 0 || wrong.Problems[0].Path != "loads[0].fx" {
+		t.Fatalf("%v %+v", err, wrong.Problems)
 	}
 }

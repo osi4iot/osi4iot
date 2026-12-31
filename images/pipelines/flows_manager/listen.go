@@ -311,8 +311,8 @@ func (fm *FlowsManager) Listen(ctx context.Context) {
 		case "femModel":
 			// A FEM model of a digital twin (its tab FEM Models): adminMsg.Id is the model.
 			groupId, _ := adminMsg.Context["groupId"].(string)
-			version, _ := adminMsg.Context["version"].(float64)
-			if adminMsg.Action != "create" || groupId == "" || version < 1 {
+			version, ok := adminMsg.Context["version"].(float64) // 0: its draft
+			if adminMsg.Action != "create" || groupId == "" || !ok || version < 0 {
 				fm.log.Errorf("Unknown action: %s for component: %s", adminMsg.Action, adminMsg.Component)
 				return
 			}
