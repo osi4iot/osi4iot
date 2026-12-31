@@ -133,6 +133,8 @@ export interface MapViewProps {
     geoSets?: GeoSetAccess[];
     // the menu to show and hide the layers while looking (the editor has its own list)
     layerMenu?: boolean;
+    // out of sight, or behind an editor: the particles stop
+    paused?: boolean;
     // the subassets of the digital twin's asset (layers of assets with the scope subassets; fleetApi.ts), and now
     fleet?: Fleet;
     fleetNow?: number;
@@ -169,6 +171,7 @@ export const MapView: FC<MapViewProps> = ({
     baseMapsLoaded = true,
     geoSets = NO_SETS,
     layerMenu = true,
+    paused = false,
     fleet = EMPTY_FLEET,
     fleetNow,
 }) => {
@@ -433,8 +436,11 @@ export const MapView: FC<MapViewProps> = ({
     }, [radarFramePath, options.layers, loaded]);
 
     // the vectors: particles on a canvas of their own over the map
-    const particleCanvases = useRef(new Map<string, HTMLCanvasElement>());
     const overlays = useRef(new Map<string, ParticleOverlay>());
+    const pausedRef = useRef(paused);
+    pausedRef.current = paused;
+    useEffect(() => overlays.current.forEach((o) => o.setPaused(paused)), [paused]);
+    const particleCanvases = useRef(new Map<string, HTMLCanvasElement>());
     const vectorLayers = options.layers.filter((l) => l.type === "vectors" && !l.hidden && geoList.some((g) => g.layer.id === l.id));
     useEffect(() => {
         const map = mapRef.current;
@@ -454,6 +460,7 @@ export const MapView: FC<MapViewProps> = ({
             const canvas = particleCanvases.current.get(layer.id);
             if (!overlay && canvas) {
                 overlay = new ParticleOverlay(map, canvas, style);
+                overlay.setPaused(pausedRef.current);
                 overlays.current.set(layer.id, overlay);
             }
             overlay?.setStyle(style);

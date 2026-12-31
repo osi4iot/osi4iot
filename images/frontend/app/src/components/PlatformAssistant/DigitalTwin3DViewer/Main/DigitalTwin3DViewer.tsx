@@ -3880,6 +3880,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                                 fleetNow={fleetNow}
                                 label={panel.title ?? "Map"}
                                 geoSets={geoSets.sets}
+                                paused={!inViewer || editingPanelId !== null}
                             />
                         ) : panel.type === "dataChart" ? (
                             <DataChartView

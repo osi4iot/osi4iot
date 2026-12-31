@@ -50,7 +50,9 @@ const Settings = styled.div`
     gap: 14px;
     ${scrollbarStyle}
 
+    /* a fieldset is as wide as its longest word unless told otherwise: the form scrolled sideways */
     fieldset {
+        min-width: 0;
         margin: 0;
         padding: 10px 12px 12px;
         border: 1px solid #262a2f;
@@ -106,6 +108,7 @@ const Settings = styled.div`
         color: #8d949c;
         font-size: 12px;
         line-height: 1.45;
+        overflow-wrap: anywhere;
     }
 `;
 

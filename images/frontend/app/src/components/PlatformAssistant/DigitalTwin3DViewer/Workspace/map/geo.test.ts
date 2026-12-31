@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { fromUtm, parseCrs, toUtm, utmZone } from "./utm";
 import { GeoGrid, GeoManifest, GeoSetAccess, bilinear, indexOf, liveIndex, nearestTime, newGeoSetOf, rangeOf, readGeoTime, timelineOf } from "./geoSets";
 import { colorAt, contourLines, fieldPixels, niceLevels, pictureSize } from "./geoField";
-import { maxSpeed, stepParticle } from "./particles";
+import { ParticleOverlay, ScreenLattice, maxSpeed, stepParticle } from "./particles";
 import { fieldShown, geoLayersOf, magnitude, scaleOf } from "./geoLayers";
 import { MapFieldLayer, defaultMap } from "./mapPanel";
 
@@ -186,5 +186,62 @@ describe("fields", () => {
         const shown = fieldShown(grid, [ramp], { ...field, variable: "t2m" }, [0, 23]);
         expect(shown.contours.features.length).toBeGreaterThan(0);
         expect(shown.image).toMatch(/^data:image\/png/);
+    });
+});
+
+describe("the lattice of the particles", () => {
+    // a view in perspective: the farther, the smaller
+    const project = (i: number, j: number) => ({ x: 400 + (i * 30) / (1 + j / 200), y: 300 - (j * 20) / (1 + j / 200) });
+
+    it("puts the points between its nodes, each projected once", () => {
+        for (const cell of [25, 50]) {
+            let calls = 0;
+            const lattice = new ScreenLattice(cell, (i, j) => {
+                calls++;
+                return project(i, j);
+            });
+            for (let k = 0; k < 500; k++) {
+                const [i, j] = [(k % 25) / 7, (k % 20) / 5];
+                const at = lattice.at(i, j)!;
+                expect(Math.hypot(at[0] - project(i, j).x, at[1] - project(i, j).y), String(cell)).toBeLessThan(0.2);
+            }
+            expect(calls).toBeLessThan(250);
+        }
+    });
+
+    it("leaves for the next frames what does not fit in the time of one", () => {
+        let now = 0;
+        const lattice = new ScreenLattice(
+            16,
+            (i, j) => {
+                now += 1;
+                return project(i, j);
+            },
+            () => now,
+        );
+        lattice.begin(5);
+        const first = Array.from({ length: 10 }, (_, k) => lattice.at(3 * k, 0)).filter(Boolean).length;
+        expect(first).toBe(1);
+        lattice.begin(100);
+        expect(lattice.at(27, 0)).not.toBeNull();
+    });
+
+    it("draws nothing while it is paused", () => {
+        const frames = vi.spyOn(window, "requestAnimationFrame").mockReturnValue(7);
+        const cancel = vi.spyOn(window, "cancelAnimationFrame").mockReturnValue();
+        const map = { on: () => {}, off: () => {}, project: () => ({ x: 0, y: 0 }) } as never;
+        const canvas = { getContext: () => null } as unknown as HTMLCanvasElement;
+        const overlay = new ParticleOverlay(map, canvas, { color: "#fff", opacity: 1, count: 10, speed: 1 });
+        const grid = { crs: "EPSG:4326", origin: [0, 0] as [number, number], dx: 1, dy: 1, nx: 3, ny: 3 };
+        overlay.setPaused(true);
+        overlay.setField({ grid, u: new Float32Array(9).fill(1), v: new Float32Array(9).fill(1) });
+        expect(frames).not.toHaveBeenCalled();
+        overlay.setPaused(false);
+        expect(frames).toHaveBeenCalledTimes(1);
+        overlay.setPaused(true);
+        expect(cancel).toHaveBeenCalledWith(7);
+        overlay.remove();
+        frames.mockRestore();
+        cancel.mockRestore();
     });
 });
