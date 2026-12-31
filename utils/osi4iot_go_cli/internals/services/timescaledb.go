@@ -53,7 +53,7 @@ func TimescaledbService(
 		}
 	}
 
-	image := utils.GetServiceImage(pd, "timescaledb", "ghcr.io/osi4iot/timescaledb:2.27.0-pg18-3")
+	image := utils.GetServiceImage(pd, "timescaledb", "ghcr.io/osi4iot/timescaledb:2.27.0-pg18-4")
 	return NewService("timescaledb", pd, sd).
 		WithImage(image).
 		WithEnv([]string{
