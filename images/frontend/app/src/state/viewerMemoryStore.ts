@@ -3,6 +3,7 @@
 // de pipelines, el desplazamiento del lienzo y el nodo abierto. Si el visor se desmonta (cambio de capa,
 // recarga de datos) y se vuelve a montar, recupera todo esto. Se borra al cerrar el visor.
 import { create } from "zustand";
+import type { EditorPipeline } from "../components/PlatformAssistant/DigitalTwin3DViewer/Pipeline/editorTabs";
 import type { ActiveViewer } from "../components/PlatformAssistant/DigitalTwin3DViewer/Types/types";
 
 // Cámara del visor 3D: posición, punto al que mira (el de los controles de órbita) y zoom (ortográfica)
@@ -38,14 +39,17 @@ export interface ViewerMemory {
     opts?: unknown;
     // the FEM settings of each 3D model (Utils/femScopeOptions.ts), and the scope the options are of
     femOptions?: { kept: Record<string, unknown>; scope?: string };
-    pipeline?: { nodes: any[]; edges: any[]; changed: boolean };
+    // the tabs of the pipeline when there are changes not deployed, and the tab shown
+    pipeline?: EditorPipeline;
+    pipelineTab?: string;
     logMessages?: unknown[];
     camera?: CameraView;
     // the camera of the 3D model of each slide (each slide has its own model)
     cameras?: Record<string, CameraView>;
     // paneles abiertos del visor: panel del asistente, chat, logs del pipeline
     panels?: { assistantPanel: boolean; chatAssistant: boolean; pipelineLogs: boolean };
-    // editor de pipelines: desplazamiento y zoom del lienzo, y el nodo abierto
+    // editor de pipelines: desplazamiento y zoom del lienzo, y el nodo abierto. Son de cada pestaña del pipeline: se
+    // guardan con la clave pipelineTabKey
     flowViewport?: { x: number; y: number; zoom: number };
     openNode?: OpenNodePanel | null;
 }
@@ -57,6 +61,9 @@ interface ViewerMemoryState {
     reset: () => void;
 }
 
+// the memory of a tab of the pipeline of a twin
+export const pipelineTabKey = (dtUid: string, tabUid: string) => `${dtUid}/tab/${tabUid}`;
+
 export const useViewerMemoryStore = create<ViewerMemoryState>()((set) => ({
     byDigitalTwin: {},
     remember: (dtUid, patch) =>
@@ -65,8 +72,8 @@ export const useViewerMemoryStore = create<ViewerMemoryState>()((set) => ({
         })),
     forget: (dtUid) =>
         set((state) => {
-            const { [dtUid]: _removed, ...rest } = state.byDigitalTwin;
-            return { byDigitalTwin: rest };
+            const isOfTwin = (key: string) => key === dtUid || key.startsWith(pipelineTabKey(dtUid, ""));
+            return { byDigitalTwin: Object.fromEntries(Object.entries(state.byDigitalTwin).filter(([key]) => !isOfTwin(key))) };
         }),
     reset: () => set({ byDigitalTwin: {} }),
 }));

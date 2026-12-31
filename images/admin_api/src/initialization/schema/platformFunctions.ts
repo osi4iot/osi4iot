@@ -38,6 +38,7 @@ export const ACCOUNT_PARENTS: Record<string, Reference[]> = {
 	digital_twin_topic: [["digital_twin", "digital_twin_id"], ["topic", "topic_id"]],
 	digital_twin_sensor: [["digital_twin", "digital_twin_id"], ["sensor", "sensor_id"]],
 	digital_twin_slide_model: [["digital_twin", "digital_twin_id"]],
+	pipeline_tab: [["digital_twin", "digital_twin_id"]],
 	fem_model: [["digital_twin", "digital_twin_id"]],
 	fem_model_version: [["fem_model", "fem_model_id"]],
 	viewer_layout: [["digital_twin", "digital_twin_id"], ["group", "group_id"]],
@@ -189,6 +190,15 @@ END $$;
 CREATE TRIGGER trg_topic_message_schema_history AFTER INSERT OR UPDATE OF message_schema ON platform.topic
 	FOR EACH ROW EXECUTE FUNCTION platform.topic_message_schema_history();`;
 
+// The whole pipeline of a digital twin as a JSON text (components/digitalTwin/pipelineTabs.ts), "" without nodes
+const PIPELINE_FUNCTIONS = `
+CREATE FUNCTION platform.pipeline_data(p_digital_twin_id uuid) RETURNS text LANGUAGE sql STABLE AS $$
+	SELECT CASE WHEN count(*) FILTER (WHERE json_array_length(nodes) > 0) = 0 THEN ''
+		ELSE json_build_object('version', 2, 'tabs', json_agg(json_build_object('tabUid', tab_uid, 'name', name, 'class', class,
+			'enabled', enabled, 'revision', revision, 'nodes', nodes) ORDER BY position, name))::text END
+	FROM platform.pipeline_tab WHERE digital_twin_id = p_digital_twin_id
+$$;`;
+
 // pipelines reads the knowledge documents of the digital twins with a role of its own (post_init.sh creates it with the
 // rag schema, when the knowledge bases are on)
 const GRANTS = `
@@ -204,5 +214,6 @@ export const PLATFORM_FUNCTIONS_SQL = [
 	accountTriggers(),
 	S3_FOLDER_FUNCTIONS,
 	TOPIC_FUNCTIONS,
+	PIPELINE_FUNCTIONS,
 	GRANTS,
 ].join("\n");

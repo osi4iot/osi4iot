@@ -19,6 +19,12 @@ interface Snapshot {
     edges: any[];
 }
 
+// what can be undone and done again: it outlives the editor, which is mounted again with each tab
+export interface EditHistory {
+    past: Snapshot[];
+    future: Snapshot[];
+}
+
 interface Placement {
     ids: Set<string>;
     offsets: Map<string, { x: number; y: number }>;
@@ -54,6 +60,7 @@ interface UsePipelineEditingParams {
     // devuelve un mensaje de error si los nodos no se pueden añadir (p. ej. AiAgent sin LLM habilitado)
     validateNodes?: (nodes: any[]) => string | null;
     onHistoryChange?: () => void;
+    history?: EditHistory;
 }
 
 export const usePipelineEditing = ({
@@ -68,6 +75,7 @@ export const usePipelineEditing = ({
     natsSubjectsData,
     validateNodes,
     onHistoryChange,
+    history,
 }: UsePipelineEditingParams) => {
     const nodesRef = useRef(nodes);
     const edgesRef = useRef(edges);
@@ -77,8 +85,14 @@ export const usePipelineEditing = ({
     const latest = useRef({ handlePipelineUiChanged, natsClient, natsSubjectsData, validateNodes, onHistoryChange, screenToFlowPosition });
     latest.current = { handlePipelineUiChanged, natsClient, natsSubjectsData, validateNodes, onHistoryChange, screenToFlowPosition };
 
-    const past = useRef<Snapshot[]>([]);
-    const future = useRef<Snapshot[]>([]);
+    const past = useRef<Snapshot[]>(history?.past ?? []);
+    const future = useRef<Snapshot[]>(history?.future ?? []);
+    useEffect(
+        () => () => {
+            if (history) Object.assign(history, { past: past.current, future: future.current });
+        },
+        [history],
+    );
     const placementRef = useRef<Placement | null>(null);
     const [isPlacing, setIsPlacing] = useState(false);
     const lastPointer = useRef<{ x: number; y: number } | null>(null);
@@ -139,6 +153,9 @@ export const usePipelineEditing = ({
         setIsPlacing(false);
         latest.current.handlePipelineUiChanged(true);
     }, []);
+
+    // another tab is shown: what was being placed stays where it was
+    useEffect(() => finishPlacement, [finishPlacement]);
 
     const cancelPlacement = useCallback(() => {
         if (!placementRef.current) return;
@@ -251,6 +268,8 @@ export const usePipelineEditing = ({
             if (isEditableTarget(target)) return false;
             const el = target as Node | null;
             if (!el || el === document.body || el === document.documentElement || el === document) return true;
+            // (the tabs over the canvas too: nodes are copied in a tab and pasted in another that has just been chosen)
+            if (target instanceof Element && target.closest('[data-testid="pipeline-tabs"]')) return true;
             return !!wrapperRef.current?.contains(el);
         };
 

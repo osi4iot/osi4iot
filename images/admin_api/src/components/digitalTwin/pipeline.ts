@@ -1,3 +1,4 @@
+import type { PoolClient } from "pg";
 import { newUid } from "../../utils/uid";
 import type { Id } from "../../types/id";
 import { measuresPosition } from "../../utils/sensorLook";
@@ -5,163 +6,180 @@ import natsClient from "../../config/natsConfig";
 import pool from "../../config/dbconfig";
 import PipelineDto from "./pipeline.dto";
 import PipelineNodeDto from "./pipelineNode.dto";
-import {
-	ensureDigitalTwinPipelineTopics,
-	getDigitalTwinByProp,
-	updateDigitalTwinPipelineFileDataById,
-} from "./digitalTwinDAL";
-import PipelineFileDataDto from "./pipelineFileData.dto";
+import { ensureDigitalTwinPipelineTopics, getDigitalTwinByProp } from "./digitalTwinDAL";
 import { areCyclesInPipeline, areThereInjectTopicsInPublish } from "./pipeline_cycles_detection";
 import IDigitalTwin from "./digitalTwin.interface";
 import { getGroupByProp } from "../group/groupDAL";
 import { getOrganizationByProp } from "../organization/organizationDAL";
 import { pipelineModelsProblem } from "../provider/llmProvider";
+import {
+	IPipelineTab,
+	IPipelineTabChange,
+	mainTab,
+	mergePipelineTabs,
+	nodesWithLinks,
+	pipelineTabsProblem,
+} from "./pipelineTabs";
 
-// Función auxiliar para generar un UID único basado en el nombre
-export const createDigitalTwinPipeline = async (
-	digitalTwinId: Id,
-	pipelineData: PipelineDto,
-	groupId: Id,
-	isDefault = false
-): Promise<void> => {
-	const pipelineNodes = pipelineData.nodes;
+// A pipeline that cannot be saved: the answer says why
+export class PipelineProblem extends Error {
+	constructor(
+		message: string,
+		public status = 400
+	) {
+		super(message);
+	}
+}
+
+const TAB_COLUMNS = `tab_uid AS "tabUid", name, class, enabled, nodes, revision, updated_by AS "updatedBy", updated`;
+
+const readTabs = async (digitalTwinId: Id, client: Pick<PoolClient, "query"> = pool): Promise<IPipelineTab[]> => {
+	const result = await client.query(
+		`SELECT ${TAB_COLUMNS} FROM platform.pipeline_tab WHERE digital_twin_id = $1 ORDER BY position, name`,
+		[digitalTwinId]
+	);
+	return result.rows as IPipelineTab[];
+};
+
+// The tabs of the pipeline of a digital twin, as they are now (from the write pool: the editor reads them after a conflict)
+export const getPipelineTabs = async (digitalTwinId: Id): Promise<IPipelineTab[]> => readTabs(digitalTwinId);
+
+// What a pipeline needs of its organization and group, and what no pipeline may do
+const pipelineProblem = async (digitalTwin: IDigitalTwin, tabs: IPipelineTab[], groupId: Id): Promise<string | null> => {
+	const nodes = tabs.flatMap((tab) => tab.nodes);
+	const problem = pipelineTabsProblem(tabs);
+	if (problem) return problem;
 	const group = await getGroupByProp("id", groupId);
 	const org = await getOrganizationByProp("id", group.orgId);
+	if (areThereInjectTopicsInPublish(nodes)) {
+		return "The pipeline contains 'inject' or 'approval' topics in 'Publish' nodes, which is not allowed.";
+	}
+	if (await areCyclesInPipeline(digitalTwin, nodesWithLinks(tabs), group)) {
+		return "The pipeline contains cycles, which is not allowed.";
+	}
+	if (nodes.some((node) => node.type === "AiAgent")) {
+		if (!org?.llmEnabled) return "LLM is not enabled for this organization.";
+		if (!group?.llmEnabled) return "LLM is not enabled for this group.";
+	}
+	return pipelineModelsProblem(group.orgId, nodes);
+};
+
+const writeTabs = async (client: PoolClient, digitalTwinId: Id, before: IPipelineTab[], tabs: IPipelineTab[], sent: Set<string>, user: string) => {
+	const places = new Map(before.map((tab, i) => [tab.tabUid, i]));
+	await client.query(`DELETE FROM platform.pipeline_tab WHERE digital_twin_id = $1 AND NOT (tab_uid = ANY($2::text[]))`, [
+		digitalTwinId,
+		tabs.map((tab) => tab.tabUid),
+	]);
+	for (const [position, tab] of tabs.entries()) {
+		if (sent.has(tab.tabUid)) {
+			await client.query(
+				`INSERT INTO platform.pipeline_tab (digital_twin_id, tab_uid, name, class, position, enabled, nodes, updated_by)
+				VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+				ON CONFLICT (digital_twin_id, tab_uid) DO UPDATE SET name = EXCLUDED.name, class = EXCLUDED.class,
+					position = EXCLUDED.position, enabled = EXCLUDED.enabled, nodes = EXCLUDED.nodes,
+					updated_by = EXCLUDED.updated_by, updated = now(), revision = platform.pipeline_tab.revision + 1`,
+				[digitalTwinId, tab.tabUid, tab.name, tab.class, position, tab.enabled, JSON.stringify(tab.nodes), user]
+			);
+		} else if (places.get(tab.tabUid) !== position) {
+			await client.query(`UPDATE platform.pipeline_tab SET position = $3 WHERE digital_twin_id = $1 AND tab_uid = $2`, [
+				digitalTwinId,
+				tab.tabUid,
+				position,
+			]);
+		}
+	}
+};
+
+const conflictText = (conflicts: IPipelineTab[]): string =>
+	conflicts
+		.map((tab) => `${tab.updatedBy || "Somebody"} saved the tab "${tab.name}" at ${new Date(tab.updated).toISOString().slice(0, 16).replace("T", " ")} UTC, after you read it.`)
+		.join(" ") + " Discard your changes in it to get theirs, or duplicate it to keep both.";
+
+// Saves tabs of the pipeline of a digital twin and starts those whose flows change: the others go on running. What is not
+// sent stays as it was (with replace, or with a list of nodes, everything is replaced). isDefault: the pipeline that a new
+// digital twin is made with, which pipelines reads with the twin.
+export const savePipeline = async (
+	digitalTwinId: Id,
+	data: PipelineDto,
+	groupId: Id,
+	{ user = "", isDefault = false }: { user?: string; isDefault?: boolean } = {}
+): Promise<IPipelineTab[]> => {
+	if (!data.tabs && !data.nodes) throw new PipelineProblem("The tabs of the pipeline are needed");
 	const digitalTwin = await getDigitalTwinByProp("id", digitalTwinId);
-
-	const hasInjectNodesInPublish = areThereInjectTopicsInPublish(pipelineNodes);
-	if (hasInjectNodesInPublish) {
-		throw new Error("The pipeline contains 'inject' or 'approval' topics in 'Publish' nodes, which is not allowed.");
+	const replace = data.replace === true || !data.tabs;
+	const changes: IPipelineTabChange[] = data.tabs ?? (data.nodes?.length ? [mainTab(data.nodes)] : []);
+	for (const node of changes.flatMap((tab) => tab.nodes ?? [])) {
+		if (!node.nodeUid) node.nodeUid = newUid();
 	}
 
-	const hasCycles = await areCyclesInPipeline(digitalTwin, pipelineNodes, group);
-	if (hasCycles) {
-		throw new Error("The pipeline contains cycles, which is not allowed.");
+	const client = await pool.connect();
+	let changed: string[];
+	let had: boolean;
+	let tabs: IPipelineTab[];
+	try {
+		await client.query("BEGIN");
+		// one at a time in each digital twin
+		await client.query(`SELECT id FROM platform.digital_twin WHERE id = $1 FOR UPDATE`, [digitalTwinId]);
+		const before = await readTabs(digitalTwinId, client);
+		const merged = mergePipelineTabs(before, changes, { deleted: data.deletedTabs, order: data.tabOrder, replace });
+		if (merged.conflicts.length > 0) throw new PipelineProblem(conflictText(merged.conflicts), 409);
+		// without nodes there is no pipeline
+		if (merged.tabs.every((tab) => tab.nodes.length === 0)) merged.tabs = [];
+		const problem = await pipelineProblem(digitalTwin, merged.tabs, groupId);
+		if (problem) throw new PipelineProblem(problem);
+		await writeTabs(client, digitalTwinId, before, merged.tabs, new Set(changes.map((tab) => tab.tabUid)), user);
+		await client.query(
+			`UPDATE platform.digital_twin SET pipeline_file_name = $2, pipeline_file_last_modif_date = $3, updated = now() WHERE id = $1`,
+			[digitalTwinId, data.pipelineFileName, data.pipelineFileLastModifDate]
+		);
+		tabs = await readTabs(digitalTwinId, client);
+		await client.query("COMMIT");
+		had = before.some((tab) => tab.nodes.length > 0);
+		changed = merged.changed;
+	} catch (err) {
+		await client.query("ROLLBACK").catch((): void => undefined);
+		throw err;
+	} finally {
+		client.release();
 	}
-
-	for (const node of pipelineNodes) {
-		if (node.type === "AiAgent") {
-			const orgLlmEnabled = org?.llmEnabled || false;
-			const groupLlmEnabled = group?.llmEnabled || false;
-
-			if (!orgLlmEnabled) {
-				throw new Error("LLM is not enabled for this organization.");
-			}
-
-			if (!groupLlmEnabled) {
-				throw new Error("LLM is not enabled for this group.");
-			}
-		}
-	}
-	const modelsProblem = await pipelineModelsProblem(group.orgId, pipelineNodes);
-	if (modelsProblem) throw new Error(modelsProblem);
-
-	// Primer paso: procesar todos los nodos y generar UIDs si es necesario
-	pipelineNodes.forEach((node) => {
-		if (!node.nodeUid) {
-			node.nodeUid = newUid();
-		}
-	});
-
-	const updatePipelineDto: PipelineFileDataDto = {
-		pipelineFileName: pipelineData.pipelineFileName,
-		pipelineFileLastModifDate: pipelineData.pipelineFileLastModifDate,
-		pipelineFileData: JSON.stringify(pipelineData.nodes),
-	};
-	await updateDigitalTwinPipelineFileDataById(digitalTwinId, groupId, updatePipelineDto, isDefault);
 
 	if (!isDefault) {
+		await natsClient.jsPublish("digitalTwin", "update", digitalTwinId, { groupId, digitalTwinId });
 		// Digital twins from older versions get their pipeline topics here; their admin events
 		// go before the pipeline's on the same subject, so the pipeline finds them.
 		await ensureDigitalTwinPipelineTopics(groupId, digitalTwinId, digitalTwin.digitalTwinUid);
-		const context = {
-			digitalTwinId,
-			groupId,
-		};
-		await natsClient.jsPublish("pipeline_action", "create", digitalTwinId, context);
-	}
-};
-
-export const updateDigitalTwinPipeline = async (
-	digitalTwinId: Id,
-	pipelineData: PipelineDto,
-	groupId: Id
-): Promise<void> => {
-	const group = await getGroupByProp("id", groupId);
-	const org = await getOrganizationByProp("id", group.orgId);
-	const digitalTwin = await getDigitalTwinByProp("id", digitalTwinId);
-	const hasInjectNodesInPublish = areThereInjectTopicsInPublish(pipelineData.nodes);
-	if (hasInjectNodesInPublish) {
-		throw new Error("The pipeline contains 'inject' or 'approval' topics in 'Publish' nodes, which is not allowed.");
-	}
-
-	const hasCycles = await areCyclesInPipeline(digitalTwin, pipelineData.nodes, group);
-	if (hasCycles) {
-		throw new Error("The pipeline contains cycles, which is not allowed.");
-	}
-
-	for (const node of pipelineData.nodes) {
-		if (node.type === "AiAgent") {
-			const orgLlmEnabled = org?.llmEnabled || false;
-			const groupLlmEnabled = group?.llmEnabled || false;
-
-			if (!orgLlmEnabled) {
-				throw new Error("LLM is not enabled for this organization.");
-			}
-
-			if (!groupLlmEnabled) {
-				throw new Error("LLM is not enabled for this group.");
-			}
+		const has = tabs.some((tab) => tab.nodes.length > 0);
+		if (has && !had) await natsClient.jsPublish("pipeline_action", "create", digitalTwinId, { digitalTwinId, groupId });
+		else if (!has && had) await natsClient.jsPublish("pipeline_action", "delete", digitalTwinId, { groupId });
+		else if (changed.length > 0 && has) {
+			await natsClient.jsPublish("pipeline_action", "update", digitalTwinId, {
+				groupId,
+				reinitialize: data.reinitialize || false,
+				// (every tab when all of it is replaced: pipelines makes it again whole)
+				...(replace ? {} : { tabs: changed }),
+			});
 		}
 	}
-	const modelsProblem = await pipelineModelsProblem(group.orgId, pipelineData.nodes);
-	if (modelsProblem) throw new Error(modelsProblem);
-
-	pipelineData.nodes.forEach((node) => {
-		if (!node.nodeUid) {
-			node.nodeUid = newUid();
-		}
-	});
-
-	const updatePipelineDto: PipelineFileDataDto = {
-		pipelineFileName: pipelineData.pipelineFileName,
-		pipelineFileLastModifDate: pipelineData.pipelineFileLastModifDate,
-		pipelineFileData: JSON.stringify(pipelineData.nodes),
-	};
-	await updateDigitalTwinPipelineFileDataById(digitalTwinId, groupId, updatePipelineDto);
-
-	// Digital twins from older versions get their pipeline topics here; their admin events
-	// go before the pipeline's on the same subject, so the pipeline finds them.
-	await ensureDigitalTwinPipelineTopics(groupId, digitalTwinId, digitalTwin.digitalTwinUid);
-
-	const reinitialize = pipelineData.reinitialize || false;
-	const context = {
-		groupId,
-		reinitialize,
-	};
-	await natsClient.jsPublish("pipeline_action", "update", digitalTwinId, context);
+	return tabs;
 };
 
 export const deleteDigitalTwinPipeline = async (digitalTwinId: Id, groupId: Id): Promise<void> => {
-	const updatePipelineDto: PipelineFileDataDto = {
-		pipelineFileName: "-",
-		pipelineFileLastModifDate: "-",
-		pipelineFileData: "",
-	};
-
-	const context = {
-		groupId,
-	};
-	await natsClient.jsPublish("pipeline_action", "delete", digitalTwinId, context);
-
-	await updateDigitalTwinPipelineFileDataById(digitalTwinId, groupId, updatePipelineDto);
+	await natsClient.jsPublish("pipeline_action", "delete", digitalTwinId, { groupId });
+	await pool.query(`DELETE FROM platform.pipeline_tab WHERE digital_twin_id = $1`, [digitalTwinId]);
+	await pool.query(
+		`UPDATE platform.digital_twin SET pipeline_file_name = '-', pipeline_file_last_modif_date = '-', updated = now() WHERE id = $1`,
+		[digitalTwinId]
+	);
+	await natsClient.jsPublish("digitalTwin", "update", digitalTwinId, { groupId, digitalTwinId });
 };
 
+// tabs: the uids of the tabs to start, stop or restart (none: the whole pipeline)
 export const applyPipelineAction = async (
 	digitalTwin: IDigitalTwin,
 	action: string,
 	reinitialize: boolean,
-	groupId: Id
+	groupId: Id,
+	tabs: string[] = []
 ): Promise<void> => {
 	if (!["start", "stop", "restart"].includes(action)) {
 		throw new Error("Invalid action. Allowed actions are: start, stop, restart.");
@@ -172,6 +190,7 @@ export const applyPipelineAction = async (
 	const context = {
 		groupId,
 		reinitialize,
+		...(tabs.length > 0 ? { tabs } : {}),
 	};
 	await natsClient.jsPublish("pipeline_action", action, digitalTwinId, context);
 };

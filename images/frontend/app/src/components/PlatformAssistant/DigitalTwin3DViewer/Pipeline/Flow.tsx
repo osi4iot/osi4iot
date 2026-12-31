@@ -54,6 +54,8 @@ import {
     WeatherNode,
     SensorFieldNode,
     RasterNode,
+    LinkInNode,
+    LinkOutNode,
     IoTDbNode,
     S3StorageNode,
     AssetStateNode,
@@ -63,31 +65,10 @@ import NodePalette from "./NodePalette";
 import FlowScrollbars, { topLeftViewport } from "./FlowScrollbars";
 import NodePropertiesPanel from "./NodePropertiesPanel";
 import { usePipelineLayout } from "./usePipelineLayout";
-import { createNodesAndEdges } from "../Utils/customHooks";
+import { freeLinkName } from "./editorTabs";
 import { toast } from "react-toastify";
 import { usePipelineEditing } from "./usePipelineEditing";
 import { uniqueToolName } from "./aiTool";
-
-export const processInitialPipelineData = (digitalTwinSelected, natsClient, natsSubjectsData) => {
-    if (!digitalTwinSelected.pipelineFileData || digitalTwinSelected.pipelineFileData === "") {
-        return { nodes: [], edges: [] };
-    }
-
-    try {
-        const pipelineNodes = JSON.parse(digitalTwinSelected.pipelineFileData);
-
-        if (pipelineNodes.length === 0) {
-            return { nodes: [], edges: [] };
-        }
-
-        const existingNodes = []; // No existent nodes on initial load
-        const existingEdges = []; // No existent edges on initial load
-        return createNodesAndEdges(existingNodes, existingEdges, pipelineNodes, natsClient, natsSubjectsData);
-    } catch (error) {
-        toast.error(`Error processing pipeline data: ${error.message}`);
-        return { nodes: [], edges: [] };
-    }
-};
 
 // Removed the panelOpen prop from the styled component
 const ReactFlowWrapper = styled.div`
@@ -157,6 +138,13 @@ export default function Flow({
     handlePipelineUiChanged,
     importPipelineRef,
     focusNodeRef,
+    // nodes and edges are those of the tab shown; allNodes, those of all the tabs
+    allNodes,
+    history,
+    // of this tab: where its scroll and its open node are kept
+    memoryKey,
+    // the height of the bar of the tabs
+    topInset = 0,
 }) {
     const reactFlowWrapper = useRef(null);
     const rootRef = useRef(null);
@@ -165,8 +153,7 @@ export default function Flow({
 
     // Lo que el usuario tenía en el editor al salir de él (pestaña 3D, otra capa): el desplazamiento y el
     // zoom del lienzo y el nodo abierto en el panel de propiedades (el panel recupera lo escrito sin aplicar)
-    const dtUid = digitalTwinSelected?.digitalTwinUid ?? "";
-    const [memory] = useState(() => getViewerMemory(dtUid));
+    const [memory] = useState(() => getViewerMemory(memoryKey));
     const [selectedNode, setSelectedNode] = useState(null);
     const [isPanelOpen, setIsPanelOpen] = useState(false);
     // El nodo abierto se vuelve a abrir cuando llegan los nodos: al montarse el visor otra vez (al volver
@@ -181,12 +168,12 @@ export default function Flow({
             setSelectedNode(node);
             setIsPanelOpen(true);
         } else {
-            rememberViewer(dtUid, { openNode: null });
+            rememberViewer(memoryKey, { openNode: null });
         }
-    }, [dtUid, nodes]);
+    }, [memoryKey, nodes]);
     useEffect(() => {
-        if (!isPanelOpen && !pendingOpenNodeRef.current) rememberViewer(dtUid, { openNode: null });
-    }, [dtUid, isPanelOpen]);
+        if (!isPanelOpen && !pendingOpenNodeRef.current) rememberViewer(memoryKey, { openNode: null });
+    }, [memoryKey, isPanelOpen]);
     // the first time the pipeline of a twin is opened (in this session): at zoom 1, its top left corner at the
     // top left of the canvas with a margin (the scrollbars reach the rest)
     const fittedRef = useRef(!!memory.flowViewport);
@@ -198,9 +185,9 @@ export default function Flow({
     }, [nodes.length, setViewport]);
     const onMoveEnd = useCallback(
         (_event, viewport) => {
-            if (viewport) rememberViewer(dtUid, { flowViewport: { x: viewport.x, y: viewport.y, zoom: viewport.zoom } });
+            if (viewport) rememberViewer(memoryKey, { flowViewport: { x: viewport.x, y: viewport.y, zoom: viewport.zoom } });
         },
-        [dtUid],
+        [memoryKey],
     );
     const [nodeCounters, setNodeCounters] = useState({});
     const mlModelsTable = useMlModelsInGroup(digitalTwinSelected.groupId);
@@ -224,7 +211,7 @@ export default function Flow({
         setSelectedNode(null);
     }, []);
 
-    const { takeSnapshot, resetHistory, importPipeline, isPlacing, wrapperHandlers } = usePipelineEditing({
+    const { takeSnapshot, importPipeline, isPlacing, wrapperHandlers } = usePipelineEditing({
         nodes,
         edges,
         setNodes,
@@ -236,6 +223,7 @@ export default function Flow({
         natsSubjectsData,
         validateNodes,
         onHistoryChange: closePanelNow,
+        history,
     });
 
     // "Show in flow" (pipeline logs): centres the canvas on a node and highlights it for a few seconds.
@@ -280,10 +268,6 @@ export default function Flow({
     }, [importPipelineRef, importPipeline]);
 
     useEffect(() => {
-        resetHistory();
-    }, [digitalTwinSelected?.digitalTwinUid, resetHistory]);
-
-    useEffect(() => {
         const newCounters = {
             Function: 0,
             Listen: 0,
@@ -321,13 +305,15 @@ export default function Flow({
             Weather: 0,
             SensorField: 0,
             Raster: 0,
+            LinkIn: 0,
+            LinkOut: 0,
             IoTDb: 0,
             S3Storage: 0,
             AssetState: 0,
             Comment: 0,
         };
 
-        for (const node of nodes) {
+        for (const node of allNodes) {
             if (node.type in newCounters) {
                 newCounters[node.type] += 1;
             }
@@ -337,7 +323,7 @@ export default function Flow({
             const hasChanged = Object.keys(newCounters).some((key) => newCounters[key] !== prevCounters[key]);
             return hasChanged ? newCounters : prevCounters;
         });
-    }, [nodes]);
+    }, [allNodes]);
 
     const onNodesChange = useCallback(
         (changes) => {
@@ -502,11 +488,13 @@ export default function Flow({
                     ? {
                           ...settings,
                           toolName: uniqueToolName(
-                              nodes.filter((n) => n.type === "AiTool").map((n) => n.data?.settings?.toolName),
+                              allNodes.filter((n) => n.type === "AiTool").map((n) => n.data?.settings?.toolName),
                               nodeNumber,
                           ),
                       }
-                    : settings;
+                    : nodeType === "LinkIn"
+                      ? { ...settings, linkName: freeLinkName(allNodes) }
+                      : settings;
             setNodeCounters((prevCounters) => ({
                 ...prevCounters,
                 [nodeType]: nodeNumber,
@@ -536,7 +524,7 @@ export default function Flow({
             handlePipelineUiChanged(true);
         },
         // eslint-disable-next-line react-hooks/exhaustive-deps
-        [screenToFlowPosition, natsClient, natsSubjectsData, nodeCounters, takeSnapshot, nodes],
+        [screenToFlowPosition, natsClient, natsSubjectsData, nodeCounters, takeSnapshot, allNodes],
     );
 
     const nodeTypes = useMemo(
@@ -578,6 +566,8 @@ export default function Flow({
             Weather: WeatherNode,
             SensorField: SensorFieldNode,
             Raster: RasterNode,
+            LinkIn: LinkInNode,
+            LinkOut: LinkOutNode,
             IoTDb: IoTDbNode,
             S3Storage: S3StorageNode,
             AssetState: AssetStateNode,
@@ -596,7 +586,7 @@ export default function Flow({
                 display: "flex",
                 position: "relative",
                 "--palette-width": `${paletteWidth}px`,
-                "--viewer-bar-offset": `${barOffset}px`,
+                "--viewer-bar-offset": `${barOffset + topInset}px`,
             }}
         >
             <NodePalette collapsed={paletteCollapsed} onToggle={togglePalette} />
@@ -611,7 +601,8 @@ export default function Flow({
                 handlePipelineUiChanged={handlePipelineUiChanged}
                 natsSubjectsData={natsSubjectsData}
                 assetS3Folders={assetS3Folders}
-                pipelineNodes={nodes}
+                pipelineNodes={allNodes}
+                memoryKey={memoryKey}
             />
 
             <ReactFlowWrapper ref={reactFlowWrapper} className={isPlacing ? "placing" : undefined} {...wrapperHandlers}>

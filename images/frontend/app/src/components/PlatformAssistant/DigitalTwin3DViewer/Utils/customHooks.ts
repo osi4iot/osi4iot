@@ -1,4 +1,7 @@
 import type { ActiveViewer } from "../Types/types";
+import { EditorPipeline, EditorTab, ToEditor, activeTabOf, allNodesOf, deployed, deploymentOf, importTabs } from "../Pipeline/editorTabs";
+import { prepareNodesForInsertion, pipelineYamlText } from "../Pipeline/pipelineClipboard";
+import { StoredTab, hasTabs, pipelineFileText, tabsOfFile, withSettingsText } from "../Pipeline/pipelineFile";
 import { FEM_SET_FORMAT, openFemSet, SetAccess } from "../Objects/femSetReader";
 import type { FemResultsAccess } from "../Workspace/viewerDataApi";
 import {
@@ -12,7 +15,6 @@ import { sanitizeTranslation } from "../ChatAssitant/chatLanguages";
 import { sanitizeAttachments } from "../ChatAssitant/chatAttachments";
 import { useState, useEffect, useCallback, useRef } from "react";
 import { reloadTable } from "../../../../state";
-import YAML from "yaml";
 import * as THREE from "three";
 import { nanoid } from "nanoid";
 import { newUid } from "../../../../tools/newUid";
@@ -409,6 +411,8 @@ export const usePipelineState = (
     setChatMessages: React.Dispatch<React.SetStateAction<ChatMessage[]>>,
 ) => {
     const [pipelineStatus, setPipelineStatus] = useState("unknown");
+    // that of each tab, by its uid
+    const [pipelineTabStatus, setPipelineTabStatus] = useState<Record<string, string>>({});
     const [pipelineLeaderReplicaIndex, setPipelineLeaderReplicaIndex] = useState<number>(-1);
     const userName = useLoggedUserLogin();
 
@@ -422,6 +426,7 @@ export const usePipelineState = (
 
     useEffect(() => {
         setPipelineStatus("unknown");
+        setPipelineTabStatus({});
         setPipelineLeaderReplicaIndex(-1);
         lastKnownStatusAt.current = 0;
         lastLeaderIndexAt.current = 0;
@@ -432,7 +437,7 @@ export const usePipelineState = (
     }, [digitalTwinSelected?.digitalTwinUid]);
 
     const handlePipelineStatusChange = useCallback(
-        (status: string) => {
+        (status: string, tabs?: Record<string, string>) => {
             if (!digitalTwinSelected) {
                 setPipelineStatus("unknown");
                 return;
@@ -444,6 +449,9 @@ export const usePipelineState = (
                 pendingUnknownTimer.current = null;
                 lastKnownStatusAt.current = Date.now();
                 setPipelineStatus(normalized);
+                const next = Object.fromEntries(Object.entries(tabs ?? {}).map(([uid, s]) => [uid, `${s}`.toLowerCase()]));
+                // (it comes every few seconds: the same object while nothing changes)
+                setPipelineTabStatus((was) => (JSON.stringify(was) === JSON.stringify(next) ? was : next));
                 return;
             }
             if (Date.now() - lastKnownStatusAt.current < PIPELINE_STATUS_GRACE_MS) return;
@@ -574,6 +582,7 @@ export const usePipelineState = (
 
     return {
         pipelineStatus,
+        pipelineTabStatus,
         pipelineLeaderReplicaIndex,
         handlePipelineStatusChange,
         handlePipelineLeaderReplicaIndexChange,
@@ -1138,181 +1147,74 @@ const createPipelineData = (pipelineNodes: IPipelineNode[], pipelineEdges: IPipe
     return nodes;
 };
 
-const isStoredPipelineDataChanged = (digitalTwinSelected: IDigitalTwin, pipelineDataNodes: any): boolean => {
-    const pipelineDataNodesAux = JSON.parse(JSON.stringify(pipelineDataNodes));
-    for (let inode = 0; inode < pipelineDataNodesAux.length; inode++) {
-        if (Object.keys(pipelineDataNodesAux[inode].settings).length !== 0) {
-            pipelineDataNodesAux[inode].settings = JSON.stringify(pipelineDataNodesAux[inode].settings);
-        }
-    }
+// The nodes of a tab as admin_api stores them
+const toStored = (tab: EditorTab): any[] => createPipelineData(tab.nodes, tab.edges).map(withSettingsText);
 
-    if (!digitalTwinSelected || !digitalTwinSelected.pipelineFileData) {
-        return true;
-    }
+const pipelineUrl = (path: string, dt: IDigitalTwin) =>
+    `${PROTOCOL}://${DOMAIN_NAME}/admin_api/${path}/${dt.groupId}/${dt.id}`;
 
-    const existingPipelineDataString = JSON.stringify(JSON.parse(digitalTwinSelected.pipelineFileData));
-    if (JSON.stringify(pipelineDataNodesAux) !== existingPipelineDataString) {
-        return true;
-    }
-    return false;
-};
-
+// Deploys the changes of the pipeline, or of one tab (only): admin_api saves them and pipelines starts again only the tabs
+// whose flows change. Without changes, the nodes start again.
 const deployPipeline = (
-    pipelineNodes: IPipelineNode[],
-    pipelineEdges: IPipelineEdge[],
-    handlePipelineUiChanged: (isChanged: boolean) => void,
+    pipeline: EditorPipeline,
+    setPipeline: (change: (p: EditorPipeline) => EditorPipeline) => void,
     handleSetPipelineLogsOpen: (open: boolean) => void,
     refreshDigitalTwins: () => void,
     params: UsePipelineActionsParamsProps,
-    onPipelineImported?: (nodes: any[], edges: any[]) => void,
+    only?: string,
 ) => {
     const { digitalTwinSelected, accessToken, refreshToken, authDispatch } = params;
     if (!digitalTwinSelected) {
         toast.error("No digital twin selected.");
         return;
     }
-
-    const pipelineDataNodes = createPipelineData(pipelineNodes, pipelineEdges);
-    const config = axiosAuth(accessToken);
-    const groupId = digitalTwinSelected.groupId;
-    const digitalTwinId = digitalTwinSelected.id;
-    const urlUploadPipelineBase = `${PROTOCOL}://${DOMAIN_NAME}/admin_api/digital_twin_pipeline`;
-    const urlUploadPipeline = `${urlUploadPipelineBase}/${groupId}/${digitalTwinId}`;
-
-    if (pipelineDataNodes && pipelineDataNodes.length === 0) {
-        getAxiosInstance(refreshToken, authDispatch)
-            .delete(urlUploadPipeline, config)
-            .then((response: AxiosResponse<any, any>) => {
-                handleSetPipelineLogsOpen(true);
-                handlePipelineUiChanged(false);
-                toast.success(response.data.message);
-            })
-            .catch((error: AxiosError) => {
-                axiosErrorHandler(error, authDispatch);
-            })
-            .finally(() => {
-                digitalTwinSelected.pipelineFileData = "";
-                refreshDigitalTwins();
-            });
+    const deployment = deploymentOf(pipeline, toStored, only);
+    if (!deployment) {
+        if (pipeline.tabs.every((tab) => tab.nodes.length === 0)) toast.info("The pipeline has no nodes");
+        else pipelineAction("restart", false, handleSetPipelineLogsOpen, params, only ? [only] : undefined);
         return;
     }
-
-    if (isStoredPipelineDataChanged(digitalTwinSelected, pipelineDataNodes)) {
-        const pipelineFileName = `pipeline_${digitalTwinSelected.digitalTwinUid}.yml`;
-        const pipelineFileLastModifDate = formatDateString(new Date().toISOString());
-        for (let inode = 0; inode < pipelineDataNodes.length; inode++) {
-            if (Object.keys(pipelineDataNodes[inode].settings).length !== 0) {
-                pipelineDataNodes[inode].settings = JSON.stringify(pipelineDataNodes[inode].settings);
-            }
-        }
-        const newPipelineData = {
-            pipelineFileName,
-            pipelineFileLastModifDate,
-            nodes: pipelineDataNodes,
-        };
-
-        if (digitalTwinSelected.pipelineFileData === "") {
-            getAxiosInstance(refreshToken, authDispatch)
-                .post(urlUploadPipeline, newPipelineData, config)
-                .then((response: AxiosResponse<any, any>) => {
-                    handleSetPipelineLogsOpen(true);
-                    handlePipelineUiChanged(false);
-                    digitalTwinSelected.pipelineFileData = JSON.stringify(pipelineDataNodes);
-                    toast.success(response.data.message);
-                })
-                .catch((error: AxiosError) => {
-                    axiosErrorHandler(error, authDispatch);
-                })
-                .finally(() => {
-                    refreshDigitalTwins();
-                });
-        } else {
-            getAxiosInstance(refreshToken, authDispatch)
-                .patch(urlUploadPipeline, newPipelineData, config)
-                .then((response: AxiosResponse<any, any>) => {
-                    handleSetPipelineLogsOpen(true);
-                    handlePipelineUiChanged(false);
-                    digitalTwinSelected.pipelineFileData = JSON.stringify(pipelineDataNodes);
-                    toast.success(response.data.message);
-                })
-                .catch((error: AxiosError) => {
-                    axiosErrorHandler(error, authDispatch);
-                })
-                .finally(() => {
-                    refreshDigitalTwins();
-                });
-        }
-    } else {
-        const reinitialize = false;
-        const urlSetPipelineActionBase = `${PROTOCOL}://${DOMAIN_NAME}/admin_api/digital_twin_pipeline_action`;
-        const urlSetPipelineAction = `${urlSetPipelineActionBase}/${groupId}/${digitalTwinId}`;
-        const pipelineAction = {
-            action: "restart",
-            reinitialize,
-        };
-
-        getAxiosInstance(refreshToken, authDispatch)
-            .post(urlSetPipelineAction, pipelineAction, config)
-            .then((response: AxiosResponse<any, any>) => {
-                handleSetPipelineLogsOpen(true);
-                handlePipelineUiChanged(false);
-                toast.success(response.data.message);
-            })
-            .catch((error: AxiosError) => {
-                axiosErrorHandler(error, authDispatch);
-            });
-    }
-};
-
-const stopPipeline = (handleSetPipelineLogsOpen: (open: boolean) => void, params: UsePipelineActionsParamsProps) => {
-    const { digitalTwinSelected, accessToken, refreshToken, authDispatch } = params;
-    if (!digitalTwinSelected) {
-        toast.error("No digital twin selected.");
-        return;
-    }
-    const groupId = digitalTwinSelected.groupId;
-    const digitalTwinId = digitalTwinSelected.id;
-    const config = axiosAuth(accessToken);
-    const urlSetPipelineActionBase = `${PROTOCOL}://${DOMAIN_NAME}/admin_api/digital_twin_pipeline_action`;
-    const urlSetPipelineAction = `${urlSetPipelineActionBase}/${groupId}/${digitalTwinId}`;
-    const pipelineAction = {
-        action: "stop",
-        reinitialize: false,
+    const data = {
+        pipelineFileName: `pipeline_${digitalTwinSelected.digitalTwinUid}.yml`,
+        pipelineFileLastModifDate: formatDateString(new Date().toISOString()),
+        ...deployment.body,
     };
-
     getAxiosInstance(refreshToken, authDispatch)
-        .post(urlSetPipelineAction, pipelineAction, config)
+        .patch(pipelineUrl("digital_twin_pipeline", digitalTwinSelected), data, axiosAuth(accessToken))
         .then((response: AxiosResponse<any, any>) => {
+            const tabs: StoredTab[] = response.data.tabs;
             handleSetPipelineLogsOpen(true);
+            digitalTwinSelected.pipelineFileData = tabs.length > 0 ? JSON.stringify({ version: 2, tabs }) : "";
+            setPipeline((p) => deployed(p, deployment, tabs));
             toast.success(response.data.message);
         })
         .catch((error: AxiosError) => {
             axiosErrorHandler(error, authDispatch);
+        })
+        .finally(() => {
+            // (after an error too: another user may have saved a tab)
+            refreshDigitalTwins();
         });
 };
 
-const reinitializePipeline = (
+const pipelineAction = (
+    action: "start" | "stop" | "restart",
+    reinitialize: boolean,
     handleSetPipelineLogsOpen: (open: boolean) => void,
     params: UsePipelineActionsParamsProps,
+    tabs?: string[],
 ) => {
-    if (!params.digitalTwinSelected) {
+    const { digitalTwinSelected, accessToken, refreshToken, authDispatch } = params;
+    if (!digitalTwinSelected) {
         toast.error("No digital twin selected.");
         return;
     }
-    const { digitalTwinSelected, accessToken, refreshToken, authDispatch } = params;
-    const config = axiosAuth(accessToken);
-    const groupId = digitalTwinSelected.groupId;
-    const digitalTwinId = digitalTwinSelected.id;
-    const urlSetPipelineActionBase = `${PROTOCOL}://${DOMAIN_NAME}/admin_api/digital_twin_pipeline_action`;
-    const urlSetPipelineAction = `${urlSetPipelineActionBase}/${groupId}/${digitalTwinId}`;
-    const reinitialize = true;
-    const pipelineAction = {
-        action: "restart",
-        reinitialize,
-    };
-
     getAxiosInstance(refreshToken, authDispatch)
-        .post(urlSetPipelineAction, pipelineAction, config)
+        .post(
+            pipelineUrl("digital_twin_pipeline_action", digitalTwinSelected),
+            { action, reinitialize, ...(tabs ? { tabs } : {}) },
+            axiosAuth(accessToken),
+        )
         .then((response: AxiosResponse<any, any>) => {
             handleSetPipelineLogsOpen(true);
             toast.success(response.data.message);
@@ -1504,35 +1406,36 @@ export const yamlDownloadSelection = (pipelineNodes: IPipelineNode[], pipelineEd
     };
 };
 
-const downloadYamlFile = (
-    digitalTwinSelected: IDigitalTwin | null,
-    pipelineNodes: IPipelineNode[],
-    pipelineEdges: IPipelineEdge[],
-) => {
-    if (!digitalTwinSelected) {
-        toast.error("No digital twin selected.");
-        return;
-    }
-
-    // with nodes selected, only those, and only the wires between them (the format of copy and paste)
-    const { nodes: chosenNodes, edges: chosenEdges, partial } = yamlDownloadSelection(pipelineNodes, pipelineEdges);
-    const nodes = pipelineToYamlNodes(chosenNodes, chosenEdges);
-    const pipelineData = {
-        nodes,
-    };
-
-    const yamlContentString = YAML.stringify(pipelineData);
-    const blob = new Blob([yamlContentString], { type: "text/yaml" });
-    const url = URL.createObjectURL(blob);
+const saveTextFile = (name: string, text: string) => {
+    const url = URL.createObjectURL(new Blob([text], { type: "text/yaml" }));
     const a = document.createElement("a");
     a.href = url;
-    a.download = partial
-        ? `pipeline_${digitalTwinSelected.digitalTwinUid}_${nodes.length}_nodes.yml`
-        : `pipeline_${digitalTwinSelected.digitalTwinUid}.yml`;
+    a.download = name;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
+};
+
+const fileTab = (tab: EditorTab): StoredTab => ({ ...tab, nodes: pipelineToYamlNodes(tab.nodes, tab.edges) });
+
+// "Download YAML": with nodes selected in the tab shown, only those and the wires between them, as a list of nodes (the
+// format of copy and paste); else all the tabs, or one of them (only)
+const downloadYamlFile = (digitalTwinSelected: IDigitalTwin | null, pipeline: EditorPipeline, only?: string) => {
+    if (!digitalTwinSelected) {
+        toast.error("No digital twin selected.");
+        return;
+    }
+    const name = `pipeline_${digitalTwinSelected.digitalTwinUid}`;
+    if (only) {
+        const tab = pipeline.tabs.find((t) => t.tabUid === only);
+        if (tab) saveTextFile(`${name}_${tab.name.replace(/[^\p{L}\p{N}]+/gu, "_")}.yml`, pipelineFileText([fileTab(tab)]));
+        return;
+    }
+    const shown = activeTabOf(pipeline);
+    const { nodes, edges, partial } = yamlDownloadSelection(shown.nodes, shown.edges);
+    if (partial) saveTextFile(`${name}_${nodes.length}_nodes.yml`, pipelineYamlText(pipelineToYamlNodes(nodes, edges)));
+    else saveTextFile(`${name}.yml`, pipelineFileText(pipeline.tabs.map(fileTab)));
 };
 
 interface UsePipelineActionsParamsProps {
@@ -1543,94 +1446,74 @@ interface UsePipelineActionsParamsProps {
 }
 
 export const usePipelineActions = (
-    pipelineNodes: IPipelineNode[],
-    pipelineEdges: IPipelineEdge[],
-    setPipelineNodes: React.Dispatch<any>,
-    setPipelineEdges: React.Dispatch<any>,
-    handlePipelineUiChanged: (isChanged: boolean) => void,
+    pipeline: EditorPipeline,
+    setPipeline: (change: (p: EditorPipeline) => EditorPipeline) => void,
+    toEditor: ToEditor,
     handleSetPipelineLogsOpen: (open: boolean) => void,
-    natsClient: NatsConnection | null,
-    natsSubjectsData: INatsSubjectData[],
     refreshDigitalTwins: () => void,
     params: UsePipelineActionsParamsProps,
-    onPipelineImported?: (nodes: any[], edges: any[]) => void,
+    // places the nodes of a file in the tab shown, following the mouse
+    onNodesImported: (nodes: any[], edges: any[]) => void,
 ) => {
-    const handleDeployPipeline = useCallback(() => {
-        deployPipeline(
-            pipelineNodes,
-            pipelineEdges,
-            handlePipelineUiChanged,
-            handleSetPipelineLogsOpen,
-            refreshDigitalTwins,
-            params,
-        );
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [pipelineNodes, pipelineEdges, refreshDigitalTwins, params]);
+    // (the last ones, without making the callbacks again with each change of the pipeline)
+    const latest = useRef({ pipeline, setPipeline, toEditor, handleSetPipelineLogsOpen, refreshDigitalTwins, params, onNodesImported });
+    latest.current = { pipeline, setPipeline, toEditor, handleSetPipelineLogsOpen, refreshDigitalTwins, params, onNodesImported };
 
-    const handleFileUpload = useCallback(
-        (event: React.ChangeEvent<HTMLInputElement>) => {
-            const file = event.target.files?.[0];
-            if (file) {
-                const reader = new FileReader();
-                reader.onload = (e) => {
-                    const content = e.target?.result as string;
-                    try {
-                        const yamlData = YAML.parse(content);
-                        const newPipelineNodes = yamlData.nodes || [];
-                        const { nodes, edges } = createNodesAndEdges(
-                            pipelineNodes,
-                            pipelineEdges,
-                            newPipelineNodes,
-                            natsClient,
-                            natsSubjectsData,
-                        );
-                        if (onPipelineImported) {
-                            // El editor coloca los nodos nuevos siguiendo al ratón hasta que se hace clic
-                            const existingNodeIds = new Set(pipelineNodes.map((node) => node.id));
-                            const existingEdgeIds = new Set(pipelineEdges.map((edge) => edge.id));
-                            const importedNodes = nodes.filter((node) => !existingNodeIds.has(node.id));
-                            const importedEdges = edges.filter((edge) => !existingEdgeIds.has(edge.id));
-                            if (importedNodes.length === 0) {
-                                toast.warning("The YAML file does not contain any pipeline node");
-                                return;
-                            }
-                            onPipelineImported(importedNodes, importedEdges);
-                        } else {
-                            setPipelineNodes(nodes);
-                            setPipelineEdges(edges);
-                            handlePipelineUiChanged(true);
-                            toast.success("YAML file loaded successfully");
-                        }
-                    } catch (error) {
-                        toast.error("Error parsing YAML file");
-                        console.error("YAML parsing error:", error);
+    // only: the uid of a tab (the buttons of the bar call it with their event)
+    const handleDeployPipeline = useCallback((only?: unknown) => {
+        const l = latest.current;
+        const tabUid = typeof only === "string" ? only : undefined;
+        deployPipeline(l.pipeline, l.setPipeline, l.handleSetPipelineLogsOpen, l.refreshDigitalTwins, l.params, tabUid);
+    }, []);
+
+    const handleFileUpload = useCallback((event: React.ChangeEvent<HTMLInputElement>) => {
+        const file = event.target.files?.[0];
+        event.target.value = "";
+        if (!file) return;
+        file.text().then(
+            (text) => {
+                const l = latest.current;
+                const tabs = tabsOfFile(text);
+                if (!tabs) {
+                    toast.warning("The YAML file does not contain any pipeline node");
+                    return;
+                }
+                try {
+                    if (hasTabs(text)) {
+                        l.setPipeline((p) => importTabs(p, tabs, l.toEditor));
+                        toast.success(`${tabs.length} tab(s) loaded: deploy them to save them`);
+                        return;
                     }
-                };
-                reader.onerror = () => {
-                    toast.error("Error reading file");
-                };
-                reader.readAsText(file);
-            }
-            event.target.value = "";
-        },
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-        [pipelineNodes, pipelineEdges, natsClient, natsSubjectsData, onPipelineImported],
-    );
+                    const made = l.toEditor(tabs[0]);
+                    const taken = new Set(allNodesOf(l.pipeline).map((node) => node.id));
+                    const clash = made.nodes.some((node) => taken.has(node.id));
+                    const own = clash ? prepareNodesForInsertion(made.nodes, made.edges, [], { regenerateIds: true }) : made;
+                    if (own.nodes) l.onNodesImported(own.nodes, own.edges ?? []);
+                } catch (error) {
+                    toast.error("Error parsing YAML file");
+                    console.error("YAML parsing error:", error);
+                }
+            },
+            () => toast.error("Error reading file"),
+        );
+    }, []);
 
-    const handleDownloadYamlFile = useCallback(() => {
-        downloadYamlFile(params.digitalTwinSelected, pipelineNodes, pipelineEdges);
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [params.digitalTwinSelected, pipelineNodes, pipelineEdges]);
+    const handleDownloadYamlFile = useCallback((only?: unknown) => {
+        const l = latest.current;
+        downloadYamlFile(l.params.digitalTwinSelected, l.pipeline, typeof only === "string" ? only : undefined);
+    }, []);
 
     const handleStopPipeline = useCallback(() => {
-        stopPipeline(handleSetPipelineLogsOpen, params);
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [params]);
+        pipelineAction("stop", false, latest.current.handleSetPipelineLogsOpen, latest.current.params);
+    }, []);
 
     const handleReinitiatePipeline = useCallback(() => {
-        reinitializePipeline(handleSetPipelineLogsOpen, params);
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [params]);
+        pipelineAction("restart", true, latest.current.handleSetPipelineLogsOpen, latest.current.params);
+    }, []);
+
+    const handleTabAction = useCallback((action: "start" | "stop", tabUid: string) => {
+        pipelineAction(action, false, latest.current.handleSetPipelineLogsOpen, latest.current.params, [tabUid]);
+    }, []);
 
     return {
         handleDeployPipeline,
@@ -1638,5 +1521,6 @@ export const usePipelineActions = (
         handleFileUpload,
         handleDownloadYamlFile,
         handleReinitiatePipeline,
+        handleTabAction,
     };
 };

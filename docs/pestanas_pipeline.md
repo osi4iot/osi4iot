@@ -1,6 +1,7 @@
 # Pestañas del pipeline, roles y agente de IA
 
-> **Estado: aprobado, 2026-12-31.** Sin programar. Las pestañas son de clase **View** u **Operate** y puede haber varias de cada clase. Las
+> **Estado: aprobado, 2026-12-31.** Programada la entrega P1 (§12): las pestañas, los nodos Link y el despliegue por pestaña; las reglas de cada
+> clase son de la P2. Las pestañas son de clase **View** u **Operate** y puede haber varias de cada clase. Las
 > decisiones del usuario están en §13.
 
 ## 1. El problema
@@ -227,41 +228,43 @@ Una tabla nueva sustituye a la columna `pipeline_file_data`, que es un texto con
 
 ```sql
 CREATE TABLE platform.pipeline_tab (
-	id              uuid PRIMARY KEY DEFAULT uuidv7(),
 	digital_twin_id uuid         NOT NULL REFERENCES platform.digital_twin(id) ON DELETE CASCADE,
-	group_id        uuid         NOT NULL REFERENCES platform."group"(id) ON DELETE CASCADE,
-	account_id      uuid         NOT NULL REFERENCES platform.account(id),
 	tab_uid         varchar(40)  NOT NULL,          -- el mismo en el archivo: los permisos y la tabStore lo usan
+	account_id      uuid         NOT NULL REFERENCES platform.account(id),
 	name            varchar(60)  NOT NULL,
 	class           varchar(8)   NOT NULL CHECK (class IN ('View', 'Operate')),
 	position        smallint     NOT NULL,
 	enabled         boolean      NOT NULL DEFAULT true,
-	nodes           jsonb        NOT NULL DEFAULT '[]'::jsonb,
+	nodes           json         NOT NULL DEFAULT '[]'::json,   -- json y no jsonb: conserva el texto como se escribió
 	revision        integer      NOT NULL DEFAULT 1,
 	updated_by      varchar(255) NOT NULL DEFAULT '',
 	updated         timestamptz  NOT NULL DEFAULT now(),
-	UNIQUE (digital_twin_id, tab_uid),
-	UNIQUE (digital_twin_id, name) DEFERRABLE INITIALLY DEFERRED
+	PRIMARY KEY (digital_twin_id, tab_uid)
 );
 ```
 
-Va en `ACCOUNT_PARENTS` y en `SCHEMA_CHANGES`, como toda tabla de una cuenta. Otra tabla, `pipeline_action_run`, guarda el registro de §6.
+Está en `ACCOUNT_PARENTS` y en `SCHEMA_CHANGES` (versión 4: el pipeline que hubiera pasa a ser una pestaña Operate *Main*). La función
+`platform.pipeline_data(digital_twin_id)` da el pipeline entero como un texto, vacío si no tiene nodos: es el `pipelineFileData` que ya leían pipelines, el
+frontend y el archivo del asset. Otra tabla, `pipeline_action_run`, guardará el registro de §6.
 
-| Ruta (`/pipeline_tab…/:groupId/:digitalTwinId`) | Quién | |
+Se guarda con **una sola petición**, y no con una ruta por pestaña como decía la primera versión de este diseño: mover un nodo de una pestaña a otra, o
+crear los dos extremos de un enlace, cambia dos pestañas a la vez, y lo que se comprueba (uids, enlaces, ciclos) es del pipeline entero.
+
+| Ruta (`/digital_twin_pipeline…/:groupId/:digitalTwinId`) | Quién | |
 |---|---|---|
-| `GET s` | Viewer | la lista: nombre, clase, estado; los nodos, solo para un Editor |
-| `POST` | Editor | nueva pestaña |
-| `PATCH /:tabUid` | Editor | nodos, nombre, clase, orden. Lleva `revision`: si otro guardó antes, 409 con quién y cuándo |
-| `DELETE /:tabUid` | Editor | dice qué enlaces y qué acciones deja sin destino |
-| `POST _check` | Editor | comprueba sin guardar; lo usan el editor y el agente |
-| `POST _deploy` | Editor | `{tabs?: [...], action, reinitialize}` |
-| `POST _action/:name` | según la acción | lanzar una acción sin NATS (pruebas y otros programas) |
+| `GET` | Editor | las pestañas como están ahora, con `revision`, quién guardó y cuándo |
+| `PATCH` (o `POST`) | Editor | `{tabs, deletedTabs?, tabOrder?, reinitialize?}`: solo las pestañas que cambian; las demás se conservan. Cada una lleva la `revision` de la que parte: si otro guardó antes, 409 con quién y cuándo. `replace: true`: las enviadas son todo el pipeline (un archivo). `nodes`: una lista de nodos, como antes, es un pipeline de una pestaña |
+| `DELETE` | Editor | el pipeline entero |
+| `POST _action` | Editor | `{action, reinitialize, tabs?}`: start, stop o restart |
+
+Comprobar sin guardar (`_check`) llega con el agente (P4), y lanzar una acción sin NATS (`_action/:name`), con las acciones (P3).
 
 - **Dos Editores** pueden trabajar a la vez en pestañas distintas. Hoy, el último que guarda pisa al otro.
 - El mensaje a pipelines (`pipeline_action`) añade `tabs` en su contexto; sin ella son todas.
-- **Archivo.** El `.yml` pasa a ser `{version: 2, tabs: [{uid, name, class, enabled, nodes}]}`. Se descarga entero o por pestañas. Uno antiguo (una
+- **Archivo.** El `.yml` pasa a ser `{version: 2, tabs: [{tabUid, name, class, enabled, nodes}]}`. Se descarga entero o por pestañas. Uno antiguo (una
   lista de nodos) se importa como una pestaña Operate llamada *Main*. *Viewer data* y el archivo del asset llevan el formato nuevo.
 - `deletePolicy.ts`, `llmPolicy.go`, la vista de la organización, el gemelo por defecto y las skills leen hoy `pipeline_file_data`: pasan a leer las pestañas.
+- **Si el pipeline cambia de réplicas** (una pestaña añade o quita lo que necesita GPU), se rehace entero.
 
 ## 9. Roles (más adelante)
 
@@ -351,7 +354,7 @@ También hay que revisar los demás gemelos que calculan al mover un slider: `fe
 
 | # | Contenido | Comprobaciones |
 |---|---|---|
-| **P1. Pestañas** | Tabla, API, archivo v2, barra de pestañas, Link, despliegue por pestaña, `revision` | Desplegar una pestaña no pierde ningún mensaje de otra. Los pipelines de ejemplo antiguos se importan y funcionan igual. `utils/test_platform/run.sh` |
+| **P1. Pestañas** (hecha) | Tabla, API, archivo v2, barra de pestañas, Link, despliegue por pestaña, `revision` | Desplegar una pestaña no pierde ningún mensaje de otra. Los pipelines de ejemplo antiguos se importan y funcionan igual. `utils/test_platform/run.sh` |
 | **P2. Clases y simulación por persona** | Reglas de nodos y de funciones, `tabStore`, *Change class* y mover nodos; simuladores privados para cualquier rol (§6.1), *Only me / Everyone*; los ejemplos repartidos en pestañas, con los que calculan en Operate tal como están | Un nodo y cada función prohibidos se rechazan en las tres partes; la prueba común de §4.3. Dos Viewers en la misma diapositiva ven cada uno lo suyo; un Viewer no llega a una pestaña Operate, tampoco publicando a mano. Prueba con 50 personas |
 | **P3. Acciones** | Nodo Action, botones, topic `action`, registro; `examples_fem` reconstruido (§11.1) | Un Viewer no lanza una acción de Editor, tampoco publicando a mano. Cada ejemplo cumple su tolerancia por su camino nuevo |
 | **P4. Agente** | Herramientas de leer, lanzar con tarjeta de confirmación y proponer pestañas | Con un Viewer, ninguna herramienta cambia nada. Un documento con órdenes escondidas no lanza ninguna acción |

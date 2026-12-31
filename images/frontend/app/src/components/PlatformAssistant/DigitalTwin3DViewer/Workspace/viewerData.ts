@@ -22,6 +22,7 @@ import {
     isViewerConfigDocument,
 } from "../../GroupAdminOptions/digitalTwinFileTargets";
 import { isZipName, readViewerPackage, VIEWER_PACKAGE_MAX_BYTES } from "./viewerPackage";
+import { pipelineFileText, storedTabs, tabsOfFile } from "../Pipeline/pipelineFile";
 import { femZipOf, joinGidFiles } from "./gidResults";
 import { listZipEntries, readZipEntry, worthDeflating, writeZip, ZipInput } from "./zipStream";
 
@@ -190,7 +191,7 @@ export const classifyFile = async (file: DataFile, folder?: DataFolder): Promise
     if (name.endsWith(".yml") || name.endsWith(".yaml")) {
         const text = await textOf(file);
         if (isPipelineDocument(text)) {
-            const nodes = (parseDocument(text) as { nodes: unknown[] }).nodes.length;
+            const nodes = (tabsOfFile(text) ?? []).reduce((n, tab) => n + tab.nodes.length, 0);
             return { item: { part: "pipeline", file, summary: `${nodes} ${nodes === 1 ? "node" : "nodes"}` } };
         }
         if (isSimulationFormatDocument(text)) return { item: simulatorItem(file, text) };
@@ -443,37 +444,10 @@ export const buildViewerDataZip = async (
     return writeZip(files, onProgress);
 };
 
-// The pipeline as it is stored (a JSON list of nodes, their settings as JSON text) as the YAML of "Download YAML"
+// The pipeline as it is stored as the YAML of "Download YAML", or null without nodes
 export const pipelineYamlOf = (pipelineFileData: string | null | undefined): string | null => {
-    if (!pipelineFileData) return null;
-    try {
-        const nodes = JSON.parse(pipelineFileData);
-        if (!Array.isArray(nodes) || nodes.length === 0) return null;
-        const yamlNodes = nodes.map((node: Record<string, unknown>) => {
-            let settings = node.settings;
-            if (typeof settings === "string") {
-                try {
-                    settings = JSON.parse(settings);
-                } catch {
-                    // kept as text
-                }
-            }
-            return { ...node, settings };
-        });
-        return YAML.stringify({ nodes: yamlNodes });
-    } catch {
-        return null;
-    }
-};
-
-// The nodes of a pipeline file as admin_api takes them (their settings as JSON text)
-export const pipelineNodesOf = (text: string): unknown[] | null => {
-    const value = parseDocument(text) as { nodes?: unknown } | null;
-    if (!value || !Array.isArray(value.nodes) || value.nodes.length === 0) return null;
-    return value.nodes.map((node: Record<string, unknown>) => ({
-        ...node,
-        settings: typeof node.settings === "string" ? node.settings : JSON.stringify(node.settings ?? {}),
-    }));
+    const tabs = storedTabs(pipelineFileData);
+    return tabs.some((tab) => tab.nodes.length > 0) ? pipelineFileText(tabs) : null;
 };
 
 // A simulator format file (JSON or YAML) as an object, or null

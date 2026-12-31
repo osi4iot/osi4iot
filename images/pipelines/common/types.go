@@ -304,6 +304,8 @@ type NodeData struct {
 	Settings   map[string]any `json:"settings"`
 	NumOutputs int            `json:"numOutputs"`
 	Debug      string         `json:"debug"`
+	TabUid     string         `json:"tabUid"`   // the tab of the pipeline it is in
+	TabClass   string         `json:"tabClass"` // and its class, View or Operate
 }
 
 type Wire struct {

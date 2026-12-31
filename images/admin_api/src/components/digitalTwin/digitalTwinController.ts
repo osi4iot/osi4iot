@@ -61,9 +61,9 @@ import { getAssetByPropName, getAssetTopicsInfoFromByDTIdsArray } from "../asset
 import type { Readable } from "stream";
 import {
 	applyPipelineAction,
-	createDigitalTwinPipeline,
+	getPipelineTabs,
 	deleteDigitalTwinPipeline,
-	updateDigitalTwinPipeline,
+	savePipeline,
 } from "./pipeline";
 import CreatePipelineActionDto from "./pipeline_action.dto";
 import UpdateViewerSettingsDto from "./viewerSettings.dto";
@@ -267,19 +267,20 @@ class DigitalTwinController implements IController {
 				groupEditorAuth,
 				this.deleteDigitalTwinFile
 			)
+			.get(`${this.path}_pipeline/:groupId/:digitalTwinId`, digitalTwinAndGroupExist, groupEditorAuth, this.getPipeline)
 			.post(
 				`${this.path}_pipeline/:groupId/:digitalTwinId`,
 				digitalTwinAndGroupExist,
 				groupEditorAuth,
 				validationMiddleware<PipelineDto>(PipelineDto, true),
-				this.createPipeline
+				this.savePipeline
 			)
 			.patch(
 				`${this.path}_pipeline/:groupId/:digitalTwinId`,
 				digitalTwinAndGroupExist,
 				groupEditorAuth,
 				validationMiddleware<PipelineDto>(PipelineDto, true),
-				this.updatePipeline
+				this.savePipeline
 			)
 			.delete(
 				`${this.path}_pipeline/:groupId/:digitalTwinId`,
@@ -1111,41 +1112,21 @@ class DigitalTwinController implements IController {
 		}
 	};
 
-	private createPipeline = async (
-		req: IRequestWithAssetAndGroup,
-		res: Response,
-		next: NextFunction
-	): Promise<void> => {
+	// the tabs of the pipeline, as they are now
+	private getPipeline = async (req: IRequestWithDigitalTwinAndGroup, res: Response, next: NextFunction): Promise<void> => {
 		try {
-			const { digitalTwinId } = req.params;
-			const digitalTwinIdNum = digitalTwinId;
-			const pipelineData: PipelineDto = req.body;
-			await createDigitalTwinPipeline(digitalTwinIdNum, pipelineData, req.group.id);
-
-			const response = {
-				message: `A new pipeline has been created`,
-			};
-			res.status(200).send(response);
+			res.status(200).send({ tabs: await getPipelineTabs(req.digitalTwin.id) });
 		} catch (error) {
 			next(error);
 		}
 	};
 
-	private updatePipeline = async (
-		req: IRequestWithAssetAndGroup,
-		res: Response,
-		next: NextFunction
-	): Promise<void> => {
+	// (POST and PATCH) the tabs sent are saved and started, the others are kept
+	private savePipeline = async (req: IRequestWithDigitalTwinAndGroup, res: Response, next: NextFunction): Promise<void> => {
 		try {
-			const { digitalTwinId } = req.params;
-			const digitalTwinIdNum = digitalTwinId;
-			const pipelineData: PipelineDto = req.body;
-			await updateDigitalTwinPipeline(digitalTwinIdNum, pipelineData, req.group.id);
-
-			const response = {
-				message: `The pipeline has been updated`,
-			};
-			res.status(200).send(response);
+			const user = (req as unknown as IRequestWithUser).user?.login ?? "";
+			const tabs = await savePipeline(req.digitalTwin.id, req.body as PipelineDto, req.group.id, { user });
+			res.status(200).send({ message: "The pipeline has been saved", tabs });
 		} catch (error) {
 			next(error);
 		}
@@ -1178,9 +1159,9 @@ class DigitalTwinController implements IController {
 		try {
 			const digitalTwin = req.digitalTwin;
 			const pipelineActionData: CreatePipelineActionDto = req.body;
-			const { action, reinitialize } = pipelineActionData;
+			const { action, reinitialize, tabs } = pipelineActionData;
 
-			await applyPipelineAction(digitalTwin, action, reinitialize, req.group.id);
+			await applyPipelineAction(digitalTwin, action, reinitialize, req.group.id, tabs);
 			const response = {
 				message: `The action '${action}' has been executed for pipeline of digital twin with id ${digitalTwin.id}`,
 			};

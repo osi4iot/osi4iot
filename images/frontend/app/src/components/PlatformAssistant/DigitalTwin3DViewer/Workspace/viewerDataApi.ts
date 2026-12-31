@@ -16,7 +16,8 @@ import { ApiAuth } from "./viewerLayoutApi";
 import { applyViewerConfig } from "./viewerConfigApi";
 import { parseViewerConfig } from "./viewerConfig";
 import { isZipName, readViewerPackage } from "./viewerPackage";
-import { DataFile, PART_LABELS, ViewerDataItem, pipelineNodesOf, simulatorFormatOf } from "./viewerData";
+import { tabsOfFile } from "../Pipeline/pipelineFile";
+import { DataFile, PART_LABELS, ViewerDataItem, simulatorFormatOf } from "./viewerData";
 import { CanvasScene, sanitizeCanvasScene } from "./canvas/canvasScene";
 import { saveSlideCanvas } from "./canvas/canvasApi";
 
@@ -205,16 +206,16 @@ export const loadSimulatorFormat = async (ref: TwinRef, file: DataFile, auth: Ap
 };
 
 export const loadPipeline = async (ref: TwinRef, file: DataFile, auth: ApiAuth): Promise<boolean> => {
-    const nodes = pipelineNodesOf(await file.data.text());
-    if (!nodes) {
-        toast.error(`${file.name}: not a pipeline (a YAML with a list of nodes)`);
+    const tabs = tabsOfFile(await file.data.text());
+    if (!tabs) {
+        toast.error(`${file.name}: not a pipeline (a YAML with tabs or a list of nodes)`);
         return false;
     }
     try {
         const lastModifDate = file.lastModified ? new Date(file.lastModified).toISOString() : new Date().toISOString();
         await axiosOf(auth).patch(
             `${PROTOCOL}://${DOMAIN_NAME}/admin_api/digital_twin_pipeline/${ref.groupId}/${ref.digitalTwinId}`,
-            { pipelineFileName: file.name, pipelineFileLastModifDate: lastModifDate, nodes, reinitialize: false },
+            { pipelineFileName: file.name, pipelineFileLastModifDate: lastModifDate, tabs, replace: true, reinitialize: false },
             axiosAuth(auth.accessToken) as any,
         );
         return true;

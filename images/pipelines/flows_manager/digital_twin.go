@@ -409,32 +409,6 @@ func (fm *FlowsManager) DeleteDigitalTwinTopicRef(digitalTwinId string, topicRef
 	return common.ErrNotFound
 }
 
-func (fm *FlowsManager) GetNumOfNodesOfPipeline(digitalTwin *common.DigitalTwin) int {
-	numNodes := 0
-	var pipelineNodes []common.PipelineNode
-	if err := json.Unmarshal([]byte(digitalTwin.PipelineFileData), &pipelineNodes); err != nil {
-		fm.log.Errorf("Failed to unmarshal pipeline file data: %v", err)
-	}
-	numNodes = len(pipelineNodes)
-
-	return numNodes
-}
-
-func (fm *FlowsManager) CheckIfNodeExistInPipelineFile(digitalTwin *common.DigitalTwin, node *common.NodeData) bool {
-	var pipelineNodes []common.PipelineNode
-	if err := json.Unmarshal([]byte(digitalTwin.PipelineFileData), &pipelineNodes); err != nil {
-		fm.log.Errorf("Failed to unmarshal pipeline file data: %v", err)
-		return false
-	}
-
-	for _, n := range pipelineNodes {
-		if n.Name == node.NodeUid && n.Type == node.Type {
-			return true
-		}
-	}
-	return false
-}
-
 func (fm *FlowsManager) GetS3DigitalTwinFolderInfo(ctx context.Context, groupId string, digitalTwinId string, folder string, slideId, fem string) []*common.S3FolderFileInfo {
 	return fm.Admin.GetS3DigitalTwinFolderInfo(ctx, groupId, digitalTwinId, folder, slideId, fem)
 }

@@ -52,10 +52,10 @@ export const isSimulationFormatDocument = (text: string) => {
     );
 };
 
-// pipeline: YAML con una lista "nodes"
+// pipeline: a YAML with a list of tabs, or of nodes
 export const isPipelineDocument = (text: string) => {
     const value = parseDocument(text);
-    return isObject(value) && Array.isArray(value.nodes);
+    return isObject(value) && (Array.isArray(value.tabs) || Array.isArray(value.nodes));
 };
 
 export const digitalTwinFileTargets = ({

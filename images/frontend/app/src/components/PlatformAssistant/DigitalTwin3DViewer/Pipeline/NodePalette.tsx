@@ -35,6 +35,8 @@ import {
     CloudSun,
     Grid3x3,
     Mountain,
+    LogIn,
+    LogOut,
 } from "lucide-react";
 import { SIGNAL_DEFAULT_SETTINGS } from "./signalNodes";
 import { FaTelegramPlane } from "react-icons/fa";
@@ -244,6 +246,8 @@ const NODE_DESCRIPTIONS: Record<string, string> = {
     SensorField:
         "Makes a map of the platform's own sensors: interpolates their last values on a grid at every snapshot, and saves it for the Map panels of a slide.",
     Raster: "Reads the terrain around the asset (Copernicus DEM, the MDT of the IGN) or any GeoTIFF, and saves it on a grid for the Map panels of a slide and for the flood and wind calculations.",
+    LinkIn: "Receives the messages of the Link out nodes with the same name, from any tab of this pipeline.",
+    LinkOut: "Sends its messages to the Link in node with the same name, in any tab of this pipeline.",
     IoTDb: "Writes or queries time-series data to/from the IoT database using SQL.",
     S3Storage: "Stores or retrieves files and objects from an S3-compatible storage bucket.",
     AssetState: "Reads or updates the state of a digital twin asset registered in the platform.",
@@ -635,6 +639,26 @@ const nodeTypes = [
             batchSize: 10,
             batchInterval: 10,
         },
+    },
+    {
+        type: "LinkIn",
+        label: "Link in",
+        bgColor: "#8b8f96",
+        hoverColor: "#9da1a8",
+        icon: <LogIn size="30px" color="#e7e3df" />,
+        numOutputs: 1,
+        debug: "off",
+        settings: SIGNAL_DEFAULT_SETTINGS.LinkIn,
+    },
+    {
+        type: "LinkOut",
+        label: "Link out",
+        bgColor: "#8b8f96",
+        hoverColor: "#9da1a8",
+        icon: <LogOut size="30px" color="#e7e3df" />,
+        numOutputs: 0,
+        debug: "off",
+        settings: SIGNAL_DEFAULT_SETTINGS.LinkOut,
     },
     {
         type: "Switch",

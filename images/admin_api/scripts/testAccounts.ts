@@ -185,6 +185,48 @@ const routes = (): { method: string; path: string }[] => {
 	return found;
 };
 
+// The tabs of the pipeline of a twin: each one saved by itself, and what is refused
+const pipelineTabs = async (a: Account, b: Account): Promise<void> => {
+	const twin = await one("SELECT id FROM platform.digital_twin WHERE account_id = $1 LIMIT 1", [a.accountId]);
+	if (!twin) return check("A has a digital twin to try the tabs of its pipeline", false);
+	const path = `/digital_twin_pipeline/${a.group.id}/${twin.id}`;
+	const save = (body: object, token = a.token) => call(token, "PATCH", path, { pipelineFileName: "p.yml", pipelineFileLastModifDate: "x", ...body });
+	const node = (nodeUid: string, type = "Comment", settings: object = {}, wires: object[][] = []) => ({ nodeUid, name: nodeUid, type, x: 0, y: 0, numOutputs: 1, settings: JSON.stringify(settings), wires });
+	const tab = (tabUid: string, tabClass: string, nodes?: object[], more: object = {}) => ({ tabUid, name: tabUid, class: tabClass, nodes, ...more });
+	const read = async () => (await json(a.token, path)).tabs as any[];
+
+	const made = await must("a pipeline of three tabs", save({ replace: true, tabs: [tab("motions", "View", [node("v1")]), tab("maps", "View", [node("v2")]), tab("forecast", "Operate", [node("o1")])] }));
+	check("with the revision of each one", JSON.parse(made.text).tabs.map((t: any) => t.revision).join() === "1,1,1", made);
+	await must("one of them saved by itself", save({ tabs: [tab("maps", "View", [node("v2"), node("v3")], { revision: 1 })] }));
+	let tabs = await read();
+	check("the others stay as they were", tabs.map((t) => `${t.tabUid}${t.revision}:${t.nodes.length}`).join() === "motions1:1,maps2:2,forecast1:1", tabs);
+	const late = await save({ tabs: [tab("maps", "View", [], { revision: 1 })] });
+	check("a tab that somebody saved meanwhile is not written over", late.status === 409 && /saved the tab/.test(late.text), late);
+	await must("a new name and another order keep the nodes", save({ tabs: [{ tabUid: "motions", name: "The motions", class: "View", revision: 1 }], tabOrder: ["forecast", "motions", "maps"] }));
+	tabs = await read();
+	check("in that order", tabs.map((t) => t.name).join() === "forecast,The motions,maps" && tabs[1].nodes.length === 1, tabs);
+
+	const link = (uid: string, type: string) => node(uid, type, { linkName: "go" });
+	const wrong = async (name: string, body: object, why: RegExp) => {
+		const got = await save(body);
+		check(name, got.status === 400 && why.test(got.text), got);
+	};
+	await wrong("a View tab does not lead to an Operate one", { tabs: [tab("maps", "View", [link("l1", "LinkOut")]), tab("forecast", "Operate", [link("l2", "LinkIn")])] }, /cannot start what changes the state/);
+	await must("an Operate tab leads to a View one", save({ tabs: [tab("maps", "View", [link("l2", "LinkIn")]), tab("forecast", "Operate", [link("l1", "LinkOut")])] }));
+	await wrong("a wire does not leave its tab", { tabs: [tab("maps", "View", [node("w1", "Comment", {}, [[{ nodeEndUid: "l1" }]])])] }, /use Link nodes/);
+	await wrong("two tabs do not have the same node", { tabs: [tab("maps", "View", [node("l1")])] }, /Two nodes have the uid/);
+	await wrong("nor the same name", { tabs: [tab("more", "View", [], { name: "FORECAST" })] }, /Two tabs are named/);
+	check("nor another class", (await save({ tabs: [tab("more", "Other", [])] })).status >= 400);
+	check("nothing of what was refused is saved", (await read()).length === 3);
+	await must("a tab is deleted", save({ tabs: [], deletedTabs: ["maps"] }));
+	check("and only it", (await read()).map((t) => t.tabUid).join() === "forecast,motions");
+	await must("a list of nodes is a pipeline of one tab", save({ nodes: [node("n1")] }));
+	tabs = await read();
+	check("of class Operate", tabs.length === 1 && tabs[0].name === "Main" && tabs[0].class === "Operate", tabs);
+	await refused("another account does not read them", call(b.token, "GET", path));
+	await refused("nor save them", save({ tabs: [] }, b.token));
+};
+
 // An asset taken to a file and made again with it: with its devices, sensors, subassets and the files and pipeline of its twin
 const assetFiles = async (a: Account, b: Account): Promise<void> => {
 	const icon = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4" fill="#0a5"/></svg>';
@@ -193,8 +235,13 @@ const assetFiles = async (a: Account, b: Account): Promise<void> => {
 	check("the file of an asset", first.format === "osi4iot-asset" && first.asset.description === a.asset.description && first.twin !== null, first);
 	const scene = JSON.stringify({ elements: [], appState: {} });
 	// (its first node with another name: the default pipeline has not it)
-	const nodes = JSON.parse(first.twin.pipelineFileData);
-	const pipelineFileData = JSON.stringify([{ ...nodes[0], name: "Of the file" }, ...nodes.slice(1)]);
+	// (and a second tab, joined to the first one with a link)
+	const [main] = JSON.parse(first.twin.pipelineFileData).tabs;
+	const link = (nodeUid: string, type: string) => ({ nodeUid, name: nodeUid, type, x: 0, y: 0, numOutputs: 1, settings: JSON.stringify({ linkName: "result" }), wires: [[]] as object[][] });
+	const pipelineFileData = JSON.stringify({ version: 2, tabs: [
+		{ ...main, nodes: [{ ...main.nodes[0], name: "Of the file" }, ...main.nodes.slice(1), link("out", "LinkOut")] },
+		{ tabUid: "motions", name: "Motions", class: "View", enabled: true, nodes: [link("in", "LinkIn")] },
+	] });
 	const file = {
 		...first,
 		twin: { ...first.twin, pipelineFileData },
@@ -229,7 +276,8 @@ const assetFiles = async (a: Account, b: Account): Promise<void> => {
 	check("another keeps its own", own.sensorsRef[1]?.sensorType === "Rare" && /circle/.test(own.sensorsRef[1].iconSvgString) && "rare" in JSON.parse(own.sensorsRef[1].measurements), own.sensorsRef[1]);
 	check("its folder and subasset", own.folders?.[0]?.path.join() === "North" && own.subassets?.[0]?.name === "Valve" && own.subassets[0].geolocationMode === "dynamic" && own.subassets[0].folder.join() === "North", own.subassets);
 	check("the files of its twin", back.files.length === 1 && back.files[0].path === "slides/s1/canvas/scene.json", back.files);
-	check("its pipeline", JSON.parse(back.twin.pipelineFileData)[0].name === "Of the file", back.twin.pipelineFileData.slice(0, 300));
+	const tabs = JSON.parse(back.twin.pipelineFileData).tabs;
+	check("its pipeline, with its tabs", tabs.length === 2 && tabs[0].nodes[0].name === "Of the file" && tabs[1].class === "View", back.twin.pipelineFileData.slice(0, 300));
 	await refused("a file that is not of an asset", call(a.token, "POST", `/asset/${a.group.id}`, { ...body, description: "Bad", file: { format: "x" } }));
 	await refused("a file with a script in an icon", call(a.token, "POST", `/asset/${a.group.id}`, { ...body, description: "Bad", file: { ...file, structure: { ...file.structure, sensorsRef: [{ ...file.structure.sensorsRef[1], iconSvgString: "<svg><script/></svg>" }] } } }));
 	await refused("a file with a path out of the twin", call(a.token, "POST", `/asset/${a.group.id}`, { ...body, description: "Bad", file: { ...file, files: [{ path: "slides/../../x", size: 1 }] } }));
@@ -496,6 +544,7 @@ const main = async (): Promise<void> => {
 	await refused("A makes an organization with a name it has", call(a.token, "POST", "/organization", a.organization));
 	await providers(root, a, b);
 	await assetFiles(a, b);
+	await pipelineTabs(a, b);
 	await femModels(root, a, b);
 	await must("A changes its organization", call(a.token, "PATCH", `/organization/id/${a.org.id}`, { name: "Production 2", femPool: "taken", gpuUsageEnabled: true }));
 	await refused("nor makes it the main one", call(a.token, "PATCH", `/organization/id/${a.org.id}`, { role: "Main" }));

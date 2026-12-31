@@ -28,6 +28,8 @@ import {
     CloudSun,
     Grid3x3,
     Mountain,
+    LogIn,
+    LogOut,
 } from "lucide-react";
 import { Handle, NodeResizeControl, Position } from "@xyflow/react";
 import styled from "styled-components";
@@ -833,12 +835,12 @@ export function EmailNode({ data, selected }) {
 }
 
 // Signal nodes (Switch, Deadband, Window, Join): one input, numOutputs outputs
-function makeSignalNode(Icon: typeof Route, fallbackLabel: string, bgColor = "#4f8f8b", hoverColor = "#62a39f") {
+function makeSignalNode(Icon: typeof Route, fallbackLabel: string, bgColor = "#4f8f8b", hoverColor = "#62a39f", hasInput = true) {
     return function SignalNode({ data, selected }) {
         const numOutputs = data?.numOutputs ?? 0;
         return (
             <NodeContainer bgColor={bgColor} hoverColor={hoverColor} selected={selected}>
-                <StyledHandle type="target" position={Position.Left} style={{ top: "50%", left: "-1px" }} />
+                {hasInput && <StyledHandle type="target" position={Position.Left} style={{ top: "50%", left: "-1px" }} />}
                 <NodeContent numOutputs={numOutputs}>
                     <IconContainer>
                         <Icon size={20} color="#e7e3dfff" />
@@ -877,6 +879,9 @@ export const FemRunnerNode = makeSignalNode(ServerCog, "FEM Runner", "#7a5a8c", 
 export const WeatherNode = makeSignalNode(CloudSun, "Weather", "#3f7ea6", "#5596bf");
 export const SensorFieldNode = makeSignalNode(Grid3x3, "Sensor field", "#3f7ea6", "#5596bf");
 export const RasterNode = makeSignalNode(Mountain, "Raster", "#3f7ea6", "#5596bf");
+// what joins the tabs of a pipeline: it leaves one by a Link out and enters the other by the Link in of the same name
+export const LinkInNode = makeSignalNode(LogIn, "Link in", "#8b8f96", "#9da1a8", false);
+export const LinkOutNode = makeSignalNode(LogOut, "Link out", "#8b8f96", "#9da1a8");
 // the Alarm node has its own view: a button to acknowledge and shelve its alarms
 export { AlarmNode } from "./AlarmNodeView";
 

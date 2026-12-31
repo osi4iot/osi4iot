@@ -51,7 +51,7 @@ const useNatsSubscription = (
     handleImageUrlChange: (imageBytes: Uint8Array, mimeType: string, topicRef?: string) => void,
     handleUpdateChatAssistantMessages: (newMessage: LlmMessage) => void,
     handleUpdateLogMessages: (newLogMessage: PipelineLog) => void,
-    handlePipelineStatusChange: (pipelineStatus: string) => void,
+    handlePipelineStatusChange: (pipelineStatus: string, tabs?: Record<string, string>) => void,
     handlePipelineLeaderReplicaIndexChange: (index: number) => void,
     handleSetChatMessages: (messages: ChatMessage[] | undefined, owner?: string, chart?: ChatChart) => void,
     // usuario conectado: las respuestas del AI Agent y su historial llegan a su buzón (natsUserInboxSubject)
@@ -319,7 +319,7 @@ const updateObjectsState = (
     // are intercepted before reaching this function (see Content-Type check above)
     handleUpdateChatAssistantMessages: (newMessage: LlmMessage) => void,
     handleUpdateLogMessages: (newLogMessage: PipelineLog) => void,
-    handlePipelineStatusChange: (pipelineStatus: string) => void,
+    handlePipelineStatusChange: (pipelineStatus: string, tabs?: Record<string, string>) => void,
     handlePipelineLeaderReplicaIndexChange: (index: number) => void,
     handleSetChatMessages: (messages: ChatMessage[] | undefined, owner?: string, chart?: ChatChart) => void,
     femResultData?: any,
@@ -424,7 +424,7 @@ const updateObjectsState = (
 
             if (messageTopicRef === "state2sim") {
                 if (natsMessage.pipelineStatus !== undefined) {
-                    handlePipelineStatusChange(natsMessage.pipelineStatus);
+                    handlePipelineStatusChange(natsMessage.pipelineStatus, natsMessage.tabs);
                 }
                 if (natsMessage.replicaIndexLeader !== undefined) {
                     handlePipelineLeaderReplicaIndexChange(natsMessage.replicaIndexLeader);

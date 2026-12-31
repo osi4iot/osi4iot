@@ -7,6 +7,7 @@ import { iconProblem } from "../../utils/svgIcon";
 import IAsset from "../asset/asset.interface";
 import { isReservedAssetType } from "../asset/controlRoom";
 import IDigitalTwin from "../digitalTwin/digitalTwin.interface";
+import { parsePipelineTabs, pipelineTabsProblem } from "../digitalTwin/pipelineTabs";
 import { listObjects, MODEL_SCOPE, twinKeyBase } from "../digitalTwin/slideModels";
 import { validateViewerLayout } from "../viewerLayout/viewerLayoutValidation";
 import { IAssetStructure, parseStructure, structureOfAsset, structureProblems } from "./assetStructure";
@@ -121,11 +122,10 @@ export const checkedTwin = (raw: unknown): IAssetTwin | string => {
 	const pipelineFileData = str(t.pipelineFileData, PIPELINE_MAX_BYTES + 1);
 	if (pipelineFileData.length > PIPELINE_MAX_BYTES) return "The pipeline of the twin is too big";
 	if (pipelineFileData) {
-		try {
-			if (!Array.isArray(JSON.parse(pipelineFileData))) return "The pipeline of the twin must be a list of nodes";
-		} catch {
-			return "The pipeline of the twin is not valid JSON";
-		}
+		const tabs = parsePipelineTabs(pipelineFileData);
+		if (!tabs) return "The pipeline of the twin is not valid";
+		const problem = pipelineTabsProblem(tabs);
+		if (problem) return problem;
 	}
 	const isObject = (v: unknown) => v !== null && typeof v === "object" && !Array.isArray(v);
 	return {

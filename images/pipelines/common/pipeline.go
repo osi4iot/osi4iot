@@ -73,9 +73,15 @@ type Pipeline interface {
 	StartStatusPublisher(ctx context.Context)
 	Stop(ctx context.Context, action string) error
 	StopStatusPublisher()
+	// some tabs, while the others go on: made again from the tabs of the pipeline, started and stopped
+	UpdateTabs(ctx context.Context, tabs []PipelineTab, changed []string)
+	StartTabs(ctx context.Context, tabUids []string, needReinitialization bool)
+	StopTabs(ctx context.Context, tabUids []string)
 }
 
 type PipelineStatusMessage struct {
 	PipelineStatus     string `json:"pipelineStatus"`
 	ReplicaIndexLeader int    `json:"replicaIndexLeader,omitempty"`
+	// the status of each tab, by its uid (the disabled ones have none)
+	Tabs map[string]string `json:"tabs,omitempty"`
 }

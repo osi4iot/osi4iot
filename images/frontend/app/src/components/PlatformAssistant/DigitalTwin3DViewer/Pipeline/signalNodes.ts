@@ -21,6 +21,8 @@ export const SIGNAL_NODE_TYPES = [
     "Weather",
     "SensorField",
     "Raster",
+    "LinkIn",
+    "LinkOut",
 ] as const;
 export type SignalNodeType = (typeof SIGNAL_NODE_TYPES)[number];
 
@@ -1790,6 +1792,8 @@ export const SIGNAL_DEFAULT_SETTINGS: Record<SignalNodeType, Record<string, unkn
         summaryEveryMinutes: 0,
         updateAssetState: false,
     },
+    LinkIn: { linkName: "link 1" },
+    LinkOut: { linkName: "link 1" },
     Switch: {
         property: "payload.value",
         checkMode: "first",
@@ -1867,6 +1871,9 @@ export const signalProblems = (type: SignalNodeType, settings: Record<string, an
             return sensorFieldProblems(settings);
         case "Raster":
             return rasterProblems(settings);
+        case "LinkIn":
+        case "LinkOut":
+            return `${settings.linkName ?? ""}`.trim() === "" ? ["The link needs a name"] : [];
     }
 };
 

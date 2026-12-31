@@ -30,6 +30,9 @@ export interface AdminMsgContext {
 	femModel?: string;
 	// the version of a FEM model of the digital twin to prepare (femModel)
 	version?: number;
+	// a pipeline_action: the state of the nodes is started again, and the uids of the tabs it is about (none: all)
+	reinitialize?: boolean;
+	tabs?: string[];
 }
 
 export interface Nats {

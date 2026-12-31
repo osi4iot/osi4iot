@@ -2,7 +2,6 @@ package flows_manager
 
 import (
 	"context"
-	"encoding/json"
 
 	"pipelines/common"
 )
@@ -25,11 +24,8 @@ func (fm *FlowsManager) applyLlmPolicyChange(ctx context.Context, dts []*common.
 }
 
 func hasLlmNodes(pipelineFileData string) bool {
-	if pipelineFileData == "" {
-		return false
-	}
-	var nodes []common.PipelineNode
-	if err := json.Unmarshal([]byte(pipelineFileData), &nodes); err != nil {
+	nodes, err := common.PipelineNodes(pipelineFileData)
+	if err != nil {
 		return false
 	}
 	for _, node := range nodes {

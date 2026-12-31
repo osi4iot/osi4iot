@@ -7,8 +7,9 @@ import IAsset from "../asset/asset.interface";
 import IDigitalTwin from "../digitalTwin/digitalTwin.interface";
 import { createDigitalTwin } from "../digitalTwin/digitalTwinDAL";
 import { missingSensorsRef } from "../digitalTwin/digitalTwinParts";
-import { updateDigitalTwinPipeline } from "../digitalTwin/pipeline";
+import { savePipeline } from "../digitalTwin/pipeline";
 import PipelineDto from "../digitalTwin/pipeline.dto";
+import { parsePipelineTabs } from "../digitalTwin/pipelineTabs";
 import { listObjects, modelFileOfKey, refreshTwinFromModels, setSlideModelRow, twinKeyBase } from "../digitalTwin/slideModels";
 import { saveViewerLayout } from "../viewerLayout/viewerLayoutDAL";
 import { IViewerLayout } from "../viewerLayout/viewerLayoutValidation";
@@ -67,7 +68,7 @@ export const readTwin = async (twinId: Id): Promise<IAssetTwin> => {
 			digital_twin_simulation_format_file_name AS "simulationFormatFileName",
 			digital_twin_simulation_format_last_modif_date AS "simulationFormatLastModifDate",
 			pipeline_file_name AS "pipelineFileName", pipeline_file_last_modif_date AS "pipelineFileLastModifDate",
-			pipeline_file_data AS "pipelineFileData"
+			platform.pipeline_data(id) AS "pipelineFileData"
 		FROM platform.digital_twin WHERE id = $1`,
 		[twinId]
 	);
@@ -125,17 +126,6 @@ export const withoutReplacedSets = async <T extends { path: string }>(files: T[]
 		const found = SET_FILE.exec(f.path);
 		return !found || (current.get(found[1]) ?? found[2]) === found[2];
 	});
-};
-
-// the nodes of a pipeline as it is stored (a JSON list), or null when there are none
-export const pipelineNodesOf = (data: string | null | undefined): PipelineDto["nodes"] | null => {
-	if (!data) return null;
-	try {
-		const nodes: unknown = JSON.parse(data);
-		return Array.isArray(nodes) && nodes.length > 0 ? (nodes as PipelineDto["nodes"]) : null;
-	} catch {
-		return null;
-	}
 };
 
 // The twin of a new asset made with a file, without its files, which come after; until then it has the default pipeline.
@@ -197,16 +187,17 @@ export const finishTwin = async (twin: IDigitalTwin, twinData: IAssetTwin): Prom
 		});
 	}
 	// (the checks of a pipeline saved in the Viewer: no cycles, LLM enabled in the group for AI agents)
-	const nodes = pipelineNodesOf(twinData.pipelineFileData);
+	const tabs = parsePipelineTabs(twinData.pipelineFileData) ?? [];
 	let pipelineProblem = "";
-	if (nodes) {
+	if (tabs.some((tab) => tab.nodes.length > 0)) {
 		try {
-			await updateDigitalTwinPipeline(
+			await savePipeline(
 				twin.id,
 				{
 					pipelineFileName: twinData.pipelineFileName || "-",
 					pipelineFileLastModifDate: twinData.pipelineFileLastModifDate || "-",
-					nodes,
+					tabs,
+					replace: true,
 					reinitialize: true,
 				} as PipelineDto,
 				twin.groupId

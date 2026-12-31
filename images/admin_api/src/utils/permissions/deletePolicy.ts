@@ -12,6 +12,7 @@ import { Response } from "express";
 import { readQuery } from "../../config/dbconfig";
 import { timescaledbReadQuery } from "../../config/timescaledb_config";
 import HttpException from "../../exceptions/HttpException";
+import { nodesOfPipeline } from "../../components/digitalTwin/pipelineTabs";
 import { GroupRole } from "../../middleware/auth.middleware";
 
 // pipeline nodes that use paid AI services
@@ -20,30 +21,22 @@ const PAID_AI_NODES = ["AiAgent", "AiTool", "Translator", "Transcriptor"];
 // counting more than this many measurements is not needed to warn (and would be slow)
 const MAX_COUNTED_MEASUREMENTS = 1_000_000;
 
-interface IPipelineNode {
-	type?: string;
-	settings?: Record<string, unknown>;
-}
-
-const parseNodes = (data: unknown): IPipelineNode[] => {
-	let value = data;
-	for (let i = 0; i < 2 && typeof value === "string"; i++) {
-		try {
-			value = JSON.parse(value);
-		} catch {
-			return [];
-		}
+const settingsOf = (settings: unknown): Record<string, unknown> => {
+	if (typeof settings !== "string") return (settings ?? {}) as Record<string, unknown>;
+	try {
+		return (JSON.parse(settings) ?? {}) as Record<string, unknown>;
+	} catch {
+		return {};
 	}
-	return Array.isArray(value) ? (value as IPipelineNode[]) : [];
 };
 
 // The paid AI services a pipeline uses (node types), none if it uses none
 export const paidAiServicesOfPipeline = (pipelineFileData: unknown): string[] => {
 	const found = new Set<string>();
-	for (const node of parseNodes(pipelineFileData)) {
+	for (const node of nodesOfPipeline(pipelineFileData)) {
 		const type = node?.type ?? "";
 		if (PAID_AI_NODES.includes(type)) found.add(type);
-		if (type === "Text2Speech" && node.settings?.ttsMode !== "edge-tts") found.add("Text2Speech (OpenAI)");
+		if (type === "Text2Speech" && settingsOf(node.settings).ttsMode !== "edge-tts") found.add("Text2Speech (OpenAI)");
 	}
 	return Array.from(found);
 };
@@ -51,7 +44,7 @@ export const paidAiServicesOfPipeline = (pipelineFileData: unknown): string[] =>
 // Why a digital twin holds expensive resources (empty: it does not)
 export const expensiveResourcesOfDigitalTwin = async (digitalTwinId: Id): Promise<string[]> => {
 	const result = await readQuery(
-		`SELECT description, pipeline_requires_gpu AS "requiresGpu", pipeline_file_data AS "pipeline",
+		`SELECT description, pipeline_requires_gpu AS "requiresGpu", platform.pipeline_data(id) AS "pipeline",
 		(SELECT COUNT(*) FROM platform.digital_twin_knowledge_document dk WHERE dk.digital_twin_id = $1) AS "documents"
 		FROM platform.digital_twin WHERE id = $1`,
 		[digitalTwinId]

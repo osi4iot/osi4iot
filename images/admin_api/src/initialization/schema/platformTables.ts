@@ -522,13 +522,29 @@ CREATE TABLE platform.digital_twin (
 	digital_twin_simulation_format_last_modif_date varchar(100) NOT NULL DEFAULT '-',
 	pipeline_file_name                             varchar(100) NOT NULL DEFAULT '-',
 	pipeline_file_last_modif_date                  varchar(100) NOT NULL DEFAULT '-',
-	pipeline_file_data                             text         NOT NULL DEFAULT '',
 	pipeline_requires_gpu                          boolean      NOT NULL DEFAULT false,
 	viewer_settings                                jsonb        NOT NULL DEFAULT '{}'::jsonb,
 	created                                        timestamptz  NOT NULL DEFAULT now(),
 	updated                                        timestamptz  NOT NULL DEFAULT now()
 );
 CREATE INDEX idx_digital_twin_group ON platform.digital_twin (group_id);
+
+-- the tabs of the pipeline of a digital twin (components/digitalTwin/pipelineTabs.ts, docs/pestanas_pipeline.md), each
+-- with its nodes. json and not jsonb: it keeps the text as it was written. platform.pipeline_data gives the whole pipeline
+CREATE TABLE platform.pipeline_tab (
+	digital_twin_id uuid         NOT NULL REFERENCES platform.digital_twin(id) ON DELETE CASCADE,
+	tab_uid         varchar(40)  NOT NULL,
+	account_id      uuid         NOT NULL REFERENCES platform.account(id),
+	name            varchar(60)  NOT NULL,
+	class           varchar(8)   NOT NULL CHECK (class IN ('View', 'Operate')),
+	position        smallint     NOT NULL,
+	enabled         boolean      NOT NULL DEFAULT true,
+	nodes           json         NOT NULL DEFAULT '[]'::json,
+	revision        integer      NOT NULL DEFAULT 1,
+	updated_by      varchar(255) NOT NULL DEFAULT '',
+	updated         timestamptz  NOT NULL DEFAULT now(),
+	PRIMARY KEY (digital_twin_id, tab_uid)
+);
 
 CREATE TABLE platform.digital_twin_topic (
 	digital_twin_id uuid        NOT NULL REFERENCES platform.digital_twin(id) ON DELETE CASCADE,

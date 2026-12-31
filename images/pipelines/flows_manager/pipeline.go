@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"pipelines/common"
 	"pipelines/nodes"
 	"pipelines/utils"
@@ -35,6 +36,8 @@ type Pipeline struct {
 	mu                     sync.RWMutex
 	statusPublisherCancel  context.CancelFunc
 	statusPublisherWg      sync.WaitGroup
+	tabStatus              map[string]common.PipelineStatus // by the uid of the tab, of the enabled ones
+	electing               bool                             // the leader elector runs (its Start is not to be called twice)
 }
 
 type PipelineCreationError struct {
@@ -108,6 +111,7 @@ func (fm *FlowsManager) createPipelineInstanceFromData(ctx context.Context, pd *
 		NodeOutputWires:        make(map[string][][]*common.Wire),
 		NodeInputWires:         make(map[string][]*common.Wire),
 		NodeOutputByIndex:      make(map[string][]*common.Wire),
+		tabStatus:              make(map[string]common.PipelineStatus),
 	}
 
 	replicaIndex := fm.ReplicaIndex
@@ -122,88 +126,16 @@ func (fm *FlowsManager) createPipelineInstanceFromData(ctx context.Context, pd *
 		pipeline.LeaderElector = leaderElector
 	}
 
-	if pd.FileData == "" {
-		if len(pipelineErrors.ErrorMessages) > 0 {
-			return pipeline, pipelineErrors
-		}
-		return pipeline, nil
-	}
-
-	var pipelineNodes []common.PipelineNode
-	if err := json.Unmarshal([]byte(pd.FileData), &pipelineNodes); err != nil {
+	tabs, err := common.ParsePipelineTabs(pd.FileData)
+	if err != nil {
 		fm.log.Errorf("Failed to unmarshal pipeline file data: %v", err)
-		return nil, err
+		pipelineErrors.AddErrorMsg(err.Error())
 	}
-	wires := []*common.Wire{}
-
-	for _, node := range pipelineNodes {
-		debug := node.Debug
-		if debug == "" {
-			debug = "off"
-		}
-
-		var settings map[string]any
-		if err := json.Unmarshal([]byte(node.Settings), &settings); err != nil {
-			errMsg := fmt.Sprintf("Failed to unmarshal settings for node %s: %v", node.Name, err)
-			fm.log.Error(errMsg)
-		}
-
-		nodeData := &common.NodeData{
-			NodeUid:    node.NodeUid,
-			Name:       node.Name,
-			Type:       node.Type,
-			Xpos:       node.X,
-			Ypos:       node.Y,
-			Settings:   settings,
-			NumOutputs: node.NumOutputs,
-			Debug:      debug,
-		}
-		pipeline.NodesData[node.NodeUid] = nodeData
-	}
-
-	for _, node := range pipelineNodes {
-		for outputIndex, wireArray := range node.Wires {
-			for _, wire := range wireArray {
-				wireUid, _ := utils.GenerateNanoID(20)
-				wireName := fmt.Sprintf("%s:%d:%s", node.Name, outputIndex, wire.NodeEndUid)
-				newWire := common.Wire{
-					WireUid:         wireUid,
-					Name:            wireName,
-					NodeIniUid:      node.NodeUid,
-					NodeEndUid:      wire.NodeEndUid,
-					NiniOutputIndex: outputIndex,
-				}
-				wires = append(wires, &newWire)
-			}
-		}
-	}
-
-	for _, nodeData := range pipeline.NodesData {
-		node, err := nodes.CreateNode(ctx, *nodeData, fm.log, fm, pipeline)
-		if err != nil {
-			errMsg := fmt.Sprintf("Failed to create node %s: %v.", nodeData.Name, err)
-			pipelineErrors.AddErrorMsg(errMsg)
-		} else if node != nil {
-			pipeline.Nodes[nodeData.NodeUid] = node
-		}
-	}
-
-	for _, wire := range wires {
-		newWire := fm.CreatePipelineWire(ctx, wire)
-		pipeline.Wires[wire.WireUid] = newWire
-	}
-
-	for _, wire := range pipeline.Wires {
-		err := pipeline.addWireToPipelineUnsafe(wire)
-		if err != nil {
-			pipelineErrors.AddErrorMsg(fmt.Sprintf("Failed to add wire with UID %s: %v.", wire.WireUid, err))
-		}
-	}
+	pipelineErrors.ErrorMessages = append(pipelineErrors.ErrorMessages, pipeline.addTabs(ctx, tabs)...)
 
 	if len(pipelineErrors.ErrorMessages) > 0 {
 		return pipeline, pipelineErrors
 	}
-
 	return pipeline, nil
 }
 
@@ -241,13 +173,13 @@ func (p *Pipeline) AddWire(newWire *common.Wire) {
 
 func (p *Pipeline) addWireToPipelineUnsafe(wire *common.Wire) error {
 	// Validate that the node NodeIniId exists
-	nodeIni := p.GetNode(wire.NodeIniUid)
+	nodeIni := p.Nodes[wire.NodeIniUid]
 	if nodeIni == nil {
 		return fmt.Errorf("from node %s not found", wire.NodeIniUid)
 	}
 
 	// Validate that the node NodeEndId exists
-	nodeEnd := p.GetNode(wire.NodeEndUid)
+	nodeEnd := p.Nodes[wire.NodeEndUid]
 	if nodeEnd == nil {
 		return fmt.Errorf("to node %s not found", wire.NodeEndUid)
 	}
@@ -283,40 +215,6 @@ func (p *Pipeline) addWireToPipelineUnsafe(wire *common.Wire) error {
 	p.updatePipelineNodeWireIndicesUnsafe(wire, true)
 
 	return nil
-}
-
-func (p *Pipeline) allNodesRunning() bool {
-	p.mu.RLock()
-	defer p.mu.RUnlock()
-	return p.allNodesRunningUnsafe()
-}
-
-func (p *Pipeline) allNodesRunningUnsafe() bool {
-	for _, nodeData := range p.NodesData {
-		node := p.Nodes[nodeData.NodeUid]
-		if node == nil {
-			return false
-		}
-		if node.GetStatus() != common.NodeStatusRunning {
-			return false
-		}
-	}
-	return true
-}
-
-func (p *Pipeline) anyNodeRunning() bool {
-	p.mu.RLock()
-	defer p.mu.RUnlock()
-	return p.anyNodeRunningUnsafe()
-}
-
-func (p *Pipeline) anyNodeRunningUnsafe() bool {
-	for _, node := range p.Nodes {
-		if node.GetStatus() == common.NodeStatusRunning {
-			return true
-		}
-	}
-	return false
 }
 
 func (p *Pipeline) ClearChatMessagesHistory(ctx context.Context, userName string) {
@@ -368,7 +266,7 @@ func (p *Pipeline) CreateTelegramListenNodes(ctx context.Context, org *common.Or
 	for _, node := range p.NodesData {
 		if node.Type == "TelegramListen" {
 			nodeUid := node.NodeUid
-			if _, exists := p.Nodes[nodeUid]; exists {
+			if p.GetNode(nodeUid) != nil {
 				continue
 			}
 			nodesData = append(nodesData, node)
@@ -382,7 +280,9 @@ func (p *Pipeline) CreateTelegramListenNodes(ctx context.Context, org *common.Or
 			errMsg := fmt.Sprintf("Failed to create node %s: %v.", nodeData.Name, err)
 			pipelineErrors.AddErrorMsg(errMsg)
 		} else {
+			p.mu.Lock()
 			p.Nodes[nodeData.NodeUid] = newNode
+			p.mu.Unlock()
 		}
 	}
 	if len(pipelineErrors.ErrorMessages) > 0 {
@@ -391,19 +291,20 @@ func (p *Pipeline) CreateTelegramListenNodes(ctx context.Context, org *common.Or
 	return nil
 }
 
-func (p *Pipeline) createNodeUnsafe(ctx context.Context, nodeUid string) error {
-	nodeData, ok := p.NodesData[nodeUid]
-	if !ok {
-		return fmt.Errorf("node data with UID %s not found", nodeUid)
+// createNode makes a node again. Not under the lock: the node reads its pipeline while it is made.
+func (p *Pipeline) createNode(ctx context.Context, nodeUid string) (common.Node, error) {
+	nodeData := p.GetNodeData(nodeUid)
+	if nodeData == nil {
+		return nil, fmt.Errorf("node data with UID %s not found", nodeUid)
 	}
-
 	newNode, err := nodes.CreateNode(ctx, *nodeData, p.Fm.log, p.Fm, p)
 	if err != nil {
-		return err
+		return nil, err
 	}
+	p.mu.Lock()
 	p.Nodes[nodeUid] = newNode
-
-	return nil
+	p.mu.Unlock()
+	return newNode, nil
 }
 
 func (p *Pipeline) DeleteWire(wireUid string) error {
@@ -571,30 +472,7 @@ func (p *Pipeline) GetStatus() common.PipelineStatus {
 func (p *Pipeline) getNodesSnapshot() map[string]common.Node {
 	p.mu.RLock()
 	defer p.mu.RUnlock()
-	return p.Nodes
-}
-
-func (p *Pipeline) getNotRunningNodes() []string {
-	p.mu.RLock()
-	defer p.mu.RUnlock()
-	return p.getNotRunningNodesUnsafe()
-}
-
-func (p *Pipeline) getNotRunningNodesUnsafe() []string {
-	var notRunning []string
-
-	for _, nodeData := range p.NodesData {
-		node := p.Nodes[nodeData.NodeUid]
-		if node == nil {
-			notRunning = append(notRunning, fmt.Sprintf("Node with UID: %s (not created).", nodeData.NodeUid))
-			continue
-		}
-		if node.GetStatus() != common.NodeStatusRunning {
-			notRunning = append(notRunning, fmt.Sprintf("Node: %s (%s).", node.GetUid(), node.GetStatus().String()))
-		}
-	}
-
-	return notRunning
+	return maps.Clone(p.Nodes)
 }
 
 func (p *Pipeline) HandleNodeError(n *common.NodeData, err error) {
@@ -625,7 +503,7 @@ func (p *Pipeline) HandleNodeError(n *common.NodeData, err error) {
 
 func (p *Pipeline) HasTelegramListenNodes() bool {
 	hasTelegramListenNodes := false
-	for _, node := range p.Nodes {
+	for _, node := range p.GetNodes() {
 		if node.GetType() == "TelegramListen" {
 			hasTelegramListenNodes = true
 			break
@@ -813,130 +691,64 @@ func (p *Pipeline) PublishChatChart(ctx context.Context, userName, chartId strin
 
 func (p *Pipeline) publishStatus(ctx context.Context) {
 	if p.LeaderElector != nil && p.LeaderElector.IsLeader() {
-		pipelineStatus := p.GetStatus().String()
-		replicaIndexLeader := p.GetReplicaIndexLeader(ctx)
-
-		payload := common.PipelineStatusMessage{
-			PipelineStatus:     pipelineStatus,
-			ReplicaIndexLeader: replicaIndexLeader,
-		}
-
-		p.PublishPipelineStatus(payload)
+		p.PublishPipelineStatus(p.statusMessage(ctx))
 	}
 }
 
 func (p *Pipeline) ResetNode(ctx context.Context, nodeUid string) error {
-	p.mu.RLock()
-	defer p.mu.RUnlock()
-
-	if len(p.NodesData) == 0 {
-		return fmt.Errorf("no nodes data available to restart node %s", nodeUid)
-	}
-
-	err := p.createNodeUnsafe(ctx, nodeUid)
-	if err != nil {
-		return err
-	}
-
-	return nil
+	_, err := p.createNode(ctx, nodeUid)
+	return err
 }
 
 func (p *Pipeline) RestartNode(ctx context.Context, nodeUid string) error {
-	p.mu.RLock()
-	nodes := p.Nodes
-	p.mu.RUnlock()
-
-	if len(nodes) == 0 {
-		return fmt.Errorf("no nodes data available to restart node %s", nodeUid)
-	}
-
-	err := p.createNodeUnsafe(ctx, nodeUid)
+	node, err := p.createNode(ctx, nodeUid)
 	if err != nil {
 		return err
 	}
-
-	p.Nodes[nodeUid].Start(ctx, p.Fm.log, false)
-
-	ticker := time.NewTicker(100 * time.Millisecond)
-	defer ticker.Stop()
-
-	timeoutChan := time.After(5 * time.Second)
 	startTime := time.Now()
+	node.Start(ctx, p.Fm.log, false)
 
-	for {
-		select {
-		case <-ticker.C:
-			if p.Nodes[nodeUid].GetStatus() == common.NodeStatusRunning {
-				elapsed := time.Since(startTime)
-				msg := fmt.Sprintf("Node %s in digital twin %s has been restarted successfully (took %v)", p.Nodes[nodeUid].GetName(), p.DigitalTwinId, elapsed)
-				p.Fm.log.Infof(msg)
-				p.SetStatus(ctx, common.PipelineStatusRunning)
-				return nil
-			}
-		case <-timeoutChan:
-			errMsg := fmt.Sprintf("Timeout while waiting for node %s to restart in digital twin %s.", p.Nodes[nodeUid].GetName(), p.DigitalTwinId)
-			p.Fm.log.Warnf(errMsg)
-			p.LogPipelineError("Pipeline start failed", errMsg)
-			return nil
-		}
+	if waitFor(ctx, func() bool { return node.GetStatus() == common.NodeStatusRunning }) {
+		p.Fm.log.Infof("Node %s in digital twin %s has been restarted successfully (took %v)", node.GetName(), p.DigitalTwinId, time.Since(startTime))
+		p.refreshStatus(ctx)
+	} else {
+		errMsg := fmt.Sprintf("Timeout while waiting for node %s to restart in digital twin %s.", node.GetName(), p.DigitalTwinId)
+		p.Fm.log.Warnf("%s", errMsg)
+		p.LogPipelineError("Pipeline start failed", errMsg)
 	}
+	return nil
 }
 
+// SetStatus sets the status of the pipeline and of all its tabs.
 func (p *Pipeline) SetStatus(ctx context.Context, status common.PipelineStatus) {
 	p.mu.Lock()
-	defer p.mu.Unlock()
-	p.setStatusUnsafe(ctx, status)
+	for tabUid := range p.tabStatus {
+		p.tabStatus[tabUid] = status
+	}
+	p.Status = status
+	p.mu.Unlock()
+	p.PublishPipelineStatus(p.statusMessage(ctx))
 }
 
-func (p *Pipeline) setStatusUnsafe(ctx context.Context, status common.PipelineStatus) {
-	pipelineStatus := status.String()
-	p.Status = status
-	replicaIndexLeader := p.GetReplicaIndexLeader(ctx)
-	payload := common.PipelineStatusMessage{
-		PipelineStatus:     pipelineStatus,
-		ReplicaIndexLeader: replicaIndexLeader,
+func (p *Pipeline) statusMessage(ctx context.Context) common.PipelineStatusMessage {
+	leader := p.GetReplicaIndexLeader(ctx)
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	message := common.PipelineStatusMessage{PipelineStatus: p.Status.String(), ReplicaIndexLeader: leader}
+	if len(p.tabStatus) > 0 {
+		message.Tabs = make(map[string]string, len(p.tabStatus))
+		for tabUid, status := range p.tabStatus {
+			message.Tabs[tabUid] = status.String()
+		}
 	}
-	p.PublishPipelineStatus(payload)
+	return message
 }
 
 func (p *Pipeline) Start(ctx context.Context, needReinitialization bool) {
-	nodes := p.getNodesSnapshot()
-	if len(nodes) == 0 {
+	if len(p.getNodesSnapshot()) == 0 {
 		return
 	}
-
-	p.LeaderElector.Start(ctx)
-	p.pruneAssetStateProjections(ctx)
-	for _, node := range nodes {
-		node.Start(ctx, p.Fm.log, needReinitialization)
-	}
-
-	ticker := time.NewTicker(100 * time.Millisecond)
-	defer ticker.Stop()
-	timer := time.NewTimer(5 * time.Second)
-	defer timer.Stop()
-	startTime := time.Now()
-
-	for {
-		select {
-		case <-ctx.Done():
-			p.SetStatus(ctx, common.PipelineStatusError)
-			return
-		case <-ticker.C:
-			if p.allNodesRunning() {
-				p.Fm.log.Infof("All nodes running in digital twin %s (took %v)", p.DigitalTwinId, time.Since(startTime))
-				p.LogPipelineInfo(fmt.Sprintf("Pipeline of digital twin '%s' started successfully.", p.DigitalTwinDescription))
-				p.SetStatus(ctx, common.PipelineStatusRunning)
-				return
-			}
-		case <-timer.C:
-			notRunning := p.getNotRunningNodes()
-			p.Fm.log.Warnf("Timeout waiting for nodes in digital twin %s: %v", p.DigitalTwinId, notRunning)
-			p.LogPipelineError("Pipeline start failed", fmt.Sprintf("Timeout waiting for nodes: %v", notRunning))
-			p.SetStatus(ctx, common.PipelineStatusError)
-			return
-		}
-	}
+	p.startTabs(ctx, nil, needReinitialization)
 }
 
 // pruneAssetStateProjections removes the entries of the asset state written
@@ -980,47 +792,30 @@ func (p *Pipeline) StartStatusPublisher(ctx context.Context) {
 }
 
 func (p *Pipeline) Stop(ctx context.Context, action string) error {
-	nodes := p.getNodesSnapshot()
-	if len(nodes) == 0 {
+	if len(p.getNodesSnapshot()) == 0 {
 		return fmt.Errorf("no nodes data available to stop pipeline")
 	}
+	defer p.stopElecting(ctx)
 
-	for _, node := range nodes {
-		node.Stop(p.Fm.log)
+	if !p.stopNodes(ctx, p.getNodesSnapshot()) {
+		p.Fm.log.Warnf("Timeout while waiting for nodes to stop in digital twin %s", p.GetDigitalTwinId())
+		p.LogPipelineError("Pipeline stop failed", "Timeout while waiting for nodes to stop")
+		p.SetStatus(ctx, common.PipelineStatusError)
+		return fmt.Errorf("timeout while waiting for nodes to stop in digital twin %s", p.GetDigitalTwinId())
 	}
-
-	defer p.LeaderElector.Stop(ctx)
-
-	ticker := time.NewTicker(100 * time.Millisecond)
-	defer ticker.Stop()
-	timer := time.NewTimer(5 * time.Second)
-	defer timer.Stop()
-
-	for {
-		select {
-		case <-ticker.C:
-			if !p.anyNodeRunning() {
-				p.Fm.log.Infof("All nodes in digital twin %s have stopped", p.GetDigitalTwinId())
-				switch action {
-				case "stop":
-					p.SetStatus(ctx, common.PipelineStatusStopped)
-					p.LogPipelineInfo("Pipeline stopped successfully")
-				case "telegram_stopped":
-					p.SetStatus(ctx, common.PipelineStatusError)
-					p.LogPipelineError("Pipeline stopped by change in Telegram bot settings", "The Telegram bot settings have changed, so the pipeline has been stopped.")
-				case "delete":
-					p.SetStatus(ctx, common.PipelineStatusDeleted)
-					p.LogPipelineInfo("Pipeline deleted successfully")
-				}
-				return nil
-			}
-		case <-timer.C:
-			p.Fm.log.Warnf("Timeout while waiting for nodes to stop in digital twin %s", p.GetDigitalTwinId())
-			p.LogPipelineError("Pipeline stop failed", "Timeout while waiting for nodes to stop")
-			p.SetStatus(ctx, common.PipelineStatusError)
-			return fmt.Errorf("timeout while waiting for nodes to stop in digital twin %s", p.GetDigitalTwinId())
-		}
+	p.Fm.log.Infof("All nodes in digital twin %s have stopped", p.GetDigitalTwinId())
+	switch action {
+	case "stop":
+		p.SetStatus(ctx, common.PipelineStatusStopped)
+		p.LogPipelineInfo("Pipeline stopped successfully")
+	case "telegram_stopped":
+		p.SetStatus(ctx, common.PipelineStatusError)
+		p.LogPipelineError("Pipeline stopped by change in Telegram bot settings", "The Telegram bot settings have changed, so the pipeline has been stopped.")
+	case "delete":
+		p.SetStatus(ctx, common.PipelineStatusDeleted)
+		p.LogPipelineInfo("Pipeline deleted successfully")
 	}
+	return nil
 }
 
 // StopStatusPublisher() stops the periodic status publisher goroutine.

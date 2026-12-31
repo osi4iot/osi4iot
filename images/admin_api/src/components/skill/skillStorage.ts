@@ -9,6 +9,7 @@ import {
 import s3Client from "../../config/s3Config";
 import process_env from "../../config/api_config";
 import pool from "../../config/dbconfig";
+import { nodesOfPipeline } from "../digitalTwin/pipelineTabs";
 import { ISkillFrontmatter, SkillScope, readSkillFrontmatter, skillRef, validateSkillFiles } from "./skillFormat";
 import { BUILTIN_SKILLS, isBuiltinSkill } from "./builtinSkills";
 import { logger } from "../../config/winston";
@@ -202,8 +203,8 @@ export interface ISkillUse {
 // "group:<name>"), in every group or in one.
 export const findSkillUses = async (ref: string, groupId?: Id): Promise<ISkillUse[]> => {
 	const params: (string | number)[] = [`%${ref}%`];
-	let query = `SELECT id, digital_twin_uid AS "digitalTwinUid", group_id AS "groupId", pipeline_file_data AS "data"
-		FROM platform.digital_twin WHERE pipeline_file_data LIKE $1`;
+	let query = `SELECT id, digital_twin_uid AS "digitalTwinUid", group_id AS "groupId", platform.pipeline_data(id) AS "data"
+		FROM platform.digital_twin WHERE platform.pipeline_data(id) LIKE $1`;
 	if (groupId !== undefined) {
 		params.push(groupId);
 		query += " AND group_id = $2";
@@ -211,14 +212,7 @@ export const findSkillUses = async (ref: string, groupId?: Id): Promise<ISkillUs
 	const result = await pool.query(query, params);
 	const uses: ISkillUse[] = [];
 	for (const row of result.rows as { id: Id; digitalTwinUid: string; groupId: Id; data: string }[]) {
-		let nodes: unknown;
-		try {
-			nodes = JSON.parse(row.data);
-		} catch {
-			continue;
-		}
-		if (!Array.isArray(nodes)) continue;
-		for (const node of nodes as { type?: string; name?: string; settings?: unknown }[]) {
+		for (const node of nodesOfPipeline(row.data) as { type?: string; name?: string; settings?: unknown }[]) {
 			if (node?.type !== "AiAgent") continue;
 			let settings = node.settings;
 			if (typeof settings === "string") {

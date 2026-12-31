@@ -2,7 +2,8 @@
 // (digital_twin_examples/build_assets.py) bring the .zip of the Viewer instead of the twin's files. The browser
 // reads it as the Viewer does (readViewerDataFiles) and gives each part the place it has in a twin's folder, as the
 // Viewer would have saved it; what the database keeps goes to the twin of the file.
-import { DataFile, pipelineNodesOf, readViewerDataFiles, simulatorFormatOf } from "../DigitalTwin3DViewer/Workspace/viewerData";
+import { tabsOfFile } from "../DigitalTwin3DViewer/Pipeline/pipelineFile";
+import { DataFile, readViewerDataFiles, simulatorFormatOf } from "../DigitalTwin3DViewer/Workspace/viewerData";
 import { parseViewerConfig } from "../DigitalTwin3DViewer/Workspace/viewerConfig";
 import { isZipName, readViewerPackage } from "../DigitalTwin3DViewer/Workspace/viewerPackage";
 import { sanitizeCanvasScene } from "../DigitalTwin3DViewer/Workspace/canvas/canvasScene";
@@ -110,11 +111,11 @@ export const viewerDataToTwin = async (
             out.twin.layout = parsed.layout;
             if (parsed.lighting) out.twin.viewerSettings = { lighting: parsed.lighting };
         } else if (item.part === "pipeline") {
-            const nodes = pipelineNodesOf(await file.data.text());
-            if (!nodes) out.warnings.push(`${file.name}: not a pipeline`);
+            const tabs = tabsOfFile(await file.data.text());
+            if (!tabs) out.warnings.push(`${file.name}: not a pipeline`);
             else {
                 out.twin.pipelineFileName = file.name;
-                out.twin.pipelineFileData = JSON.stringify(nodes);
+                out.twin.pipelineFileData = JSON.stringify({ version: 2, tabs });
             }
         }
     }

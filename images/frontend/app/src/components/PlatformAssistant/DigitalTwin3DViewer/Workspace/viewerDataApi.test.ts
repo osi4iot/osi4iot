@@ -86,9 +86,10 @@ describe("Viewer data API", () => {
         const result = await applyViewerData(ref, set.items, { auth, onStep: (item) => steps.push(item.part) });
         expect(result.loaded.map((i) => i.part)).toEqual(["simulator", "pipeline"]);
         expect(calls.map((c) => c.url.split("/admin_api/")[1])).toEqual(["digital_twin_simulator_format/3/9", "digital_twin_pipeline/3/9"]);
-        const pipelineBody = calls[1].body as { nodes: { settings: string }[]; reinitialize: boolean };
+        const pipelineBody = calls[1].body as { tabs: { nodes: { settings: string }[] }[]; replace: boolean; reinitialize: boolean };
+        expect(pipelineBody.replace).toBe(true);
         expect(pipelineBody.reinitialize).toBe(false);
-        expect(JSON.parse(pipelineBody.nodes[0].settings)).toEqual({ a: 1 });
+        expect(JSON.parse(pipelineBody.tabs[0].nodes[0].settings)).toEqual({ a: 1 });
         expect(steps[0]).toBe("simulator");
     });
 });

@@ -75,7 +75,7 @@ import type { FemPlacementProps } from "../AssistantPanel/FemPlacementFields";
 import type { ObjectMap } from "../../../../tools/loadAndParseGltfFile";
 import { Header } from "../Utils/Headers";
 import AssistantPanel, { ASSISTANT_PANEL_CHAT_WIDTH, MODEL_SETTINGS_INSET, VIEWER_GAP, clampChatWidth } from "../AssistantPanel/AssistantPanel";
-import { usePersistentState } from "../../../../state/uiStore";
+import { usePersistentState, useUiStore } from "../../../../state/uiStore";
 
 // Styled components
 import {
@@ -114,7 +114,7 @@ import { natsUserChatSubject } from "../../../../tools/natsInbox";
 import { useMediaQuery } from "../../../../tools/useMediaQuery";
 import { animationContext, viewerContents, workspaceContext as whereTheUserIs, type WorkspaceContext } from "../Utils/viewerContents";
 import PipelineErrorBoundary from "../Pipeline/PipelineErrorBoundary";
-import { type CameraView, forgetViewer, getViewerMemory, rememberViewer } from "../../../../state/viewerMemoryStore";
+import { type CameraView, forgetViewer, getViewerMemory, pipelineTabKey, rememberViewer } from "../../../../state/viewerMemoryStore";
 import { layoutHasSlides, openingViewer } from "./openingViewer";
 import {
     AssetState,
@@ -124,7 +124,12 @@ import {
     GenericObjectState,
     SensorState,
 } from "../ViewerTools/ViewerUtils";
-import Flow, { processInitialPipelineData } from "../Pipeline/Flow";
+import Flow from "../Pipeline/Flow";
+import PipelineTabBar, { TAB_BAR_HEIGHT, TabAction } from "../Pipeline/PipelineTabBar";
+import { usePipelineTabs } from "../Pipeline/usePipelineTabs";
+import { addTab, discardChanges, duplicateTab, editTab, freeTabName, moveTab, newTab, removeTab, tabNameProblem } from "../Pipeline/editorTabs";
+import { storedTabs } from "../Pipeline/pipelineFile";
+import { PALETTE_WIDTH, PALETTE_WIDTH_KEY } from "../Pipeline/usePipelineLayout";
 import { ReactFlowProvider } from "@xyflow/react";
 import { toast } from "react-toastify";
 import { Download, Pencil, SlidersHorizontal, Upload, Video } from "lucide-react";
@@ -438,7 +443,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
     // Memoria del visor de este gemelo digital (vista activa, opciones, pipeline sin desplegar, logs): si el
     // visor se vuelve a montar (cambio de capa, recarga de datos) se recupera lo que tenía el usuario.
     const memory = useMemo(() => getViewerMemory(dtUid), [dtUid]);
-    const [state, setState] = useViewerState(memory.activeViewer, !!memory.pipeline?.changed, memory.panels);
+    const [state, setState] = useViewerState(memory.activeViewer, !!memory.pipeline, memory.panels);
     useEffect(() => {
         rememberViewer(dtUid, { activeViewer: state.activeViewer });
     }, [dtUid, state.activeViewer]);
@@ -646,6 +651,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
         "";
     const {
         pipelineStatus,
+        pipelineTabStatus,
         pipelineLeaderReplicaIndex,
         handlePipelineStatusChange,
         handlePipelineLeaderReplicaIndexChange,
@@ -1593,45 +1599,12 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
         onFemParameters,
     );
 
-    const [pipelineNodes, setPipelineNodes] = useState([] as IPipelineNode[]);
-    const [pipelineEdges, setPipelineEdges] = useState([] as IPipelineEdge[]);
-
+    const pipelineTabs = usePipelineTabs(digitalTwinSelected, natsClient, digitalTwinGltfData.natsSubjectsData);
+    const { pipeline, setPipeline, active: activeTab, allNodes: allPipelineNodes, show: showPipelineTab } = pipelineTabs;
     useEffect(() => {
-        if (digitalTwinSelected) {
-            // cambios del pipeline sin desplegar que el usuario tenía antes de salir del visor
-            const unsaved = getViewerMemory(dtUid).pipeline;
-            if (unsaved?.changed) {
-                setPipelineNodes(
-                    unsaved.nodes.map((node) =>
-                        node.type === "Inject"
-                            ? {
-                                  ...node,
-                                  data: { ...node.data, natsClient, natsSubjectsData: digitalTwinGltfData.natsSubjectsData },
-                              }
-                            : node,
-                    ),
-                );
-                setPipelineEdges(unsaved.edges);
-                return;
-            }
-            const { nodes, edges } = processInitialPipelineData(
-                digitalTwinSelected,
-                natsClient,
-                digitalTwinGltfData.natsSubjectsData,
-            );
-            setPipelineNodes(nodes);
-            setPipelineEdges(edges);
-        }
+        handlers.handlePipelineUiChanged(pipelineTabs.changed);
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [digitalTwinSelected, natsClient, digitalTwinGltfData.natsSubjectsData]);
-
-    useEffect(() => {
-        rememberViewer(dtUid, {
-            pipeline: state.isPipelineUiChanged
-                ? { nodes: pipelineNodes, edges: pipelineEdges, changed: true }
-                : undefined,
-        });
-    }, [dtUid, pipelineNodes, pipelineEdges, state.isPipelineUiChanged]);
+    }, [pipelineTabs.changed]);
 
     // where a twin opens: decided once for each twin opened (later changes of its layout do not move the user)
     const openedViewerFor = useRef<string | null>(null);
@@ -3118,11 +3091,28 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
     const pipelineLogsWidth = clampLogsWidth(logsWidth);
     // "Show in flow": Flow registers here the function that centres the canvas on a node
     const flowFocusRef = useRef<((uid: string, tone?: string) => boolean) | null>(null);
-    const selectedNodesCount = useMemo(() => pipelineNodes.filter((node: any) => node.selected).length, [pipelineNodes]);
-    const canShowInFlow = useCallback((uid: string) => pipelineNodes.some((node: any) => node.id === uid), [pipelineNodes]);
+    const selectedNodesCount = useMemo(() => activeTab.nodes.filter((node: any) => node.selected).length, [activeTab.nodes]);
+    const canShowInFlow = useCallback((uid: string) => allPipelineNodes.some((node: any) => node.id === uid), [allPipelineNodes]);
+    // (the node may be in another tab: it is centred once the canvas of that tab is there)
+    const pipelineRef = useRef(pipeline);
+    pipelineRef.current = pipeline;
     const handleShowInFlow = useCallback(
-        (uid: string, isError: boolean) => flowFocusRef.current?.(uid, isError ? "error" : "info"),
-        [],
+        (uid: string, isError: boolean) => {
+            const tone = isError ? "error" : "info";
+            const tab = pipelineRef.current.tabs.find((t) => t.nodes.some((node: any) => node.id === uid));
+            if (!tab) return;
+            if (tab.tabUid === pipelineRef.current.active) {
+                flowFocusRef.current?.(uid, tone);
+                return;
+            }
+            showPipelineTab(tab.tabUid);
+            let tries = 0;
+            const focus = () => {
+                if (!flowFocusRef.current?.(uid, tone) && ++tries < 20) setTimeout(focus, 50);
+            };
+            setTimeout(focus, 50);
+        },
+        [showPipelineTab],
     );
     // Errors that arrived while the logs were not on screen: badge on the logs button and dot on the
     // Pipeline tab of the viewer selector
@@ -3142,15 +3132,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
         if (logsShown) setUnseenPipelineErrors(0);
     }, [logsShown]);
     const handlePipelineImported = useCallback((importedNodes: any[], importedEdges: any[]) => {
-        if (pipelineImportRef.current) {
-            pipelineImportRef.current(importedNodes, importedEdges);
-        } else {
-            setPipelineNodes((nds: any[]) => nds.concat(importedNodes));
-            setPipelineEdges((eds: any[]) => eds.concat(importedEdges));
-            handlers.handlePipelineUiChanged(true);
-            toast.success("YAML file loaded successfully");
-        }
-        // eslint-disable-next-line react-hooks/exhaustive-deps
+        pipelineImportRef.current?.(importedNodes, importedEdges);
     }, []);
 
     const {
@@ -3159,15 +3141,12 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
         handleFileUpload,
         handleDownloadYamlFile,
         handleReinitiatePipeline,
+        handleTabAction,
     } = usePipelineActions(
-        pipelineNodes,
-        pipelineEdges,
-        setPipelineNodes,
-        setPipelineEdges,
-        handlers.handlePipelineUiChanged,
+        pipeline,
+        setPipeline,
+        pipelineTabs.toEditor,
         handlers.handleSetPipelineLogsOpen,
-        natsClient,
-        digitalTwinGltfData.natsSubjectsData,
         refreshDigitalTwins,
         {
             digitalTwinSelected,
@@ -3177,6 +3156,44 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
         },
         handlePipelineImported,
     );
+
+    const paletteWidth = useUiStore((ui) => (ui.values[PALETTE_WIDTH_KEY] as number | undefined) ?? PALETTE_WIDTH);
+    const handlePipelineTab = (action: Exclude<TabAction, "rename">, tabUid: string) => {
+        const tab = pipeline.tabs.find((t) => t.tabUid === tabUid);
+        if (!tab) return;
+        switch (action) {
+            case "duplicate":
+                return setPipeline((p) => duplicateTab(p, tabUid));
+            case "left":
+            case "right":
+                return setPipeline((p) => moveTab(p, tabUid, action === "left" ? -1 : 1));
+            case "class":
+                return setPipeline((p) => editTab(p, tabUid, { class: tab.class === "View" ? "Operate" : "View" }));
+            case "enabled":
+                return setPipeline((p) => editTab(p, tabUid, { enabled: !tab.enabled }));
+            case "start":
+            case "stop":
+                return handleTabAction(action, tabUid);
+            case "deploy":
+                return handleDeployPipeline(tabUid);
+            case "download":
+                return handleDownloadYamlFile(tabUid);
+            case "discard":
+                return setPipeline((p) =>
+                    discardChanges(p, tabUid, storedTabs(digitalTwinSelected?.pipelineFileData), pipelineTabs.toEditor),
+                );
+            case "delete":
+                return setPipeline((p) => removeTab(p, tabUid));
+        }
+    };
+    const handleRenamePipelineTab = (tabUid: string, name: string): string | null => {
+        const problem = tabNameProblem(pipeline.tabs, tabUid, name);
+        if (problem) toast.warning(problem);
+        else if (pipeline.tabs.some((tab) => tab.tabUid === tabUid && tab.name !== name.trim())) {
+            setPipeline((p) => editTab(p, tabUid, { name: name.trim() }));
+        }
+        return problem;
+    };
 
     // The 3D model, rendered once and moved into the model panel of the slide shown (ModelSlot): changing the
     // slide does not reload the scene, and several slides can show the model.
@@ -3924,7 +3941,18 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                 />
                 {state.activeViewer === "pipeline" && (
                     <PipelineErrorBoundary resetKey={dtUid}>
-                    <ReactFlowProvider>
+                    <PipelineTabBar
+                        pipeline={pipeline}
+                        status={pipelineTabStatus}
+                        top={panelsTop}
+                        left={paletteWidth}
+                        right={logsShown ? pipelineLogsWidth + VIEWER_GAP : viewerRightInset}
+                        onShow={showPipelineTab}
+                        onAdd={(tabClass) => setPipeline((p) => addTab(p, newTab(freeTabName(p.tabs, tabClass), tabClass)))}
+                        onRename={handleRenamePipelineTab}
+                        onAction={handlePipelineTab}
+                    />
+                    <ReactFlowProvider key={activeTab.tabUid}>
                         <Flow
                             natsClient={natsClient}
                             natsConnectionStatus={connectionStatus}
@@ -3933,11 +3961,15 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                             digitalTwinSelected={digitalTwinSelected}
                             orgSelected={dtOrg}
                             groupSelected={dtGroup}
-                            nodes={pipelineNodes}
-                            edges={pipelineEdges}
-                            setNodes={setPipelineNodes}
-                            setEdges={setPipelineEdges}
-                            handlePipelineUiChanged={handlers.handlePipelineUiChanged}
+                            nodes={activeTab.nodes}
+                            edges={activeTab.edges}
+                            setNodes={pipelineTabs.setNodes}
+                            setEdges={pipelineTabs.setEdges}
+                            handlePipelineUiChanged={pipelineTabs.markChanged}
+                            allNodes={allPipelineNodes}
+                            history={pipelineTabs.history}
+                            memoryKey={pipelineTabKey(dtUid, activeTab.tabUid)}
+                            topInset={TAB_BAR_HEIGHT}
                             importPipelineRef={pipelineImportRef}
                             focusNodeRef={flowFocusRef}
                         />

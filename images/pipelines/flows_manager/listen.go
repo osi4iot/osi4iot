@@ -327,16 +327,9 @@ func (fm *FlowsManager) Listen(ctx context.Context) {
 			switch adminMsg.Action {
 			case "create":
 				fm.CreatePipelineInDigitalTwin(ctx, digitalTwinId)
-			case "update":
-				fm.UpdatePipelineInDigitalTwin(ctx, digitalTwinId)
-			case "stop":
-				fm.StopNodesInDigitalTwin(ctx, digitalTwinId, "stop")
-			case "start":
-				reinitialize := adminMsg.Context["reinitialize"].(bool)
-				fm.StartNodesInDigitalTwin(ctx, digitalTwinId, reinitialize)
-			case "restart":
-				reinitialize := adminMsg.Context["reinitialize"].(bool)
-				fm.RestartNodesInDigitalTwin(ctx, digitalTwinId, reinitialize)
+			case "update", "stop", "start", "restart":
+				reinitialize, _ := adminMsg.Context["reinitialize"].(bool)
+				fm.ApplyPipelineAction(ctx, digitalTwinId, adminMsg.Action, tabsOfContext(adminMsg.Context), reinitialize)
 			case "delete":
 				fm.DeletePipelineInDigitalTwin(ctx, digitalTwinId)
 			default:

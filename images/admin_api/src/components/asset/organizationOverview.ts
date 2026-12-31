@@ -293,7 +293,7 @@ export const getOverviewResources = async (orgId: Id, from: Date): Promise<IOver
 			 INNER JOIN platform.group g ON g.id = dt.group_id
 			 LEFT JOIN platform.digital_twin_topic dtt ON dtt.digital_twin_id = dt.id AND dtt.topic_ref = 'state2sim'
 			 LEFT JOIN platform.topic t ON t.id = dtt.topic_id
-			 WHERE g.org_id = $1 AND dt.pipeline_file_data <> ''
+			 WHERE g.org_id = $1 AND platform.pipeline_data(dt.id) <> ''
 			 ORDER BY dt.description`,
 			[orgId]
 		),

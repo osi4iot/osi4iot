@@ -894,6 +894,23 @@ Use this node whenever a pipeline must react to live data published on NATS or M
             "A message with payload.reset = true clears the node's state; payload.reset = \"<key>\" clears only that key's.",
         ],
     },
+    LinkIn: {
+        description: "Receives the messages that arrive at the Link out nodes with the same name, from any tab.",
+        details:
+            "The wires of a pipeline do not leave their tab: Link nodes join the tabs. Everything that arrives at a Link out node goes on from the output of the Link in node with the same name, with its topic, state and reply address, as if there were a wire. Several Link out nodes may lead to one Link in.",
+        params: [{ name: "Name of the link", description: "The name that its Link out nodes use. No other Link in node of the pipeline has it." }],
+        notes: ["A tab can be deployed again without the others: the link is found with each message."],
+    },
+    LinkOut: {
+        description: "Sends its messages to the Link in node with the same name, in any tab.",
+        details:
+            "Everything that arrives at this node goes on from the Link in node with the same name, usually in another tab of the pipeline: for instance an Operate tab that ends a calculation and a View tab that shows it.",
+        params: [{ name: "Link", description: "The Link in node where the messages go." }],
+        notes: [
+            "A View tab cannot link to an Operate tab: what only shows cannot start what changes the state. The pipeline is not deployed.",
+            "While no Link in node with that name is running, the messages are lost, with a warning in the logs.",
+        ],
+    },
     Join: {
         description: "Combines the latest value of several sources into one message.",
 

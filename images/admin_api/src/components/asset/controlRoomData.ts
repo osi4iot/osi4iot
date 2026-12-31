@@ -181,7 +181,7 @@ export const getControlRoomData = async (groupId: Id, groupUid: string, canSeeLo
 		),
 		pool.query<TwinRow>(
 			`SELECT dt.id, dt.asset_id AS "assetId", dt.digital_twin_uid AS "digitalTwinUid", dt.description, dt.type,
-			        (dt.pipeline_file_data <> '') AS "hasPipeline",
+			        (platform.pipeline_data(dt.id) <> '') AS "hasPipeline",
 			        dtt.topic_ref AS "topicRef", t.topic_type AS "topicType", t.topic_uid AS "topicUid"
 			 FROM platform.digital_twin dt
 			 LEFT JOIN platform.digital_twin_topic dtt ON dtt.digital_twin_id = dt.id AND dtt.topic_ref IN ('state2sim', 'dtmlog')

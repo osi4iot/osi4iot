@@ -32,12 +32,11 @@ import { getAssetTopicsByDigitalTwinId } from "../asset/assetDAL";
 import { getSensorsByAssetId } from "../sensor/sensorDAL";
 import natsClient from "../../config/natsConfig";
 import { getOrganizationByProp } from "../organization/organizationDAL";
-import PipelineFileDataDto from "./pipelineFileData.dto";
 import {
 	createDefaultPipelineDataForDigitalTwin,
 	createDefaultPipelineDataForSystemMonitoring,
 	hasGeolocationSensor,
-	createDigitalTwinPipeline,
+	savePipeline,
 } from "./pipeline";
 import PipelineDto from "./pipeline.dto";
 import { setDigitalTwinKnowledgeDocuments } from "../group/knowledgeDAL";
@@ -68,7 +67,7 @@ export const insertDigitalTwin = async (digitalTwinData: Partial<IDigitalTwin>):
 		digital_twin_simulation_format_last_modif_date AS "digitalTwinSimulationFormatLastModifDate",
 		pipeline_file_name AS "pipelineFileName",
 		pipeline_file_last_modif_date AS "pipelineFileLastModifDate",
-		pipeline_file_data AS "pipelineFileData",
+		platform.pipeline_data(id) AS "pipelineFileData",
 		pipeline_requires_gpu AS "pipelineRequiresGpu",
 		'{}'::text[] AS "knowledgeDocuments",
 		created, updated`;
@@ -113,7 +112,7 @@ export const getAllDigitalTwins = async (): Promise<IDigitalTwin[]> => {
 		platform.digital_twin.digital_twin_simulation_format_last_modif_date AS "digitalTwinSimulationFormatLastModifDate",
 		platform.digital_twin.pipeline_file_name AS "pipelineFileName",
 		platform.digital_twin.pipeline_file_last_modif_date AS "pipelineFileLastModifDate",
-		platform.digital_twin.pipeline_file_data AS "pipelineFileData",
+		platform.pipeline_data(platform.digital_twin.id) AS "pipelineFileData",
 		platform.digital_twin.pipeline_requires_gpu AS "pipelineRequiresGpu",
 		ARRAY(SELECT dk.file_name FROM platform.digital_twin_knowledge_document dk
 			WHERE dk.digital_twin_id = platform.digital_twin.id ORDER BY dk.file_name) AS "knowledgeDocuments",
@@ -169,7 +168,7 @@ export const getDigitalTwinsByOrgId = async (orgId: Id): Promise<IDigitalTwin[]>
 		platform.digital_twin.digital_twin_simulation_format_last_modif_date AS "digitalTwinSimulationFormatLastModifDate",
 		platform.digital_twin.pipeline_file_name AS "pipelineFileName",
 		platform.digital_twin.pipeline_file_last_modif_date AS "pipelineFileLastModifDate",
-		platform.digital_twin.pipeline_file_data AS "pipelineFileData",
+		platform.pipeline_data(platform.digital_twin.id) AS "pipelineFileData",
 		platform.digital_twin.pipeline_requires_gpu AS "pipelineRequiresGpu",
 		ARRAY(SELECT dk.file_name FROM platform.digital_twin_knowledge_document dk
 			WHERE dk.digital_twin_id = platform.digital_twin.id ORDER BY dk.file_name) AS "knowledgeDocuments",
@@ -205,7 +204,7 @@ export const getDigitalTwinsByGroupId = async (groupId: Id): Promise<IDigitalTwi
 		platform.digital_twin.digital_twin_simulation_format_last_modif_date AS "digitalTwinSimulationFormatLastModifDate",
 		platform.digital_twin.pipeline_file_name AS "pipelineFileName",
 		platform.digital_twin.pipeline_file_last_modif_date AS "pipelineFileLastModifDate",
-		platform.digital_twin.pipeline_file_data AS "pipelineFileData",
+		platform.pipeline_data(platform.digital_twin.id) AS "pipelineFileData",
 		platform.digital_twin.pipeline_requires_gpu AS "pipelineRequiresGpu",
 		ARRAY(SELECT dk.file_name FROM platform.digital_twin_knowledge_document dk
 			WHERE dk.digital_twin_id = platform.digital_twin.id ORDER BY dk.file_name) AS "knowledgeDocuments",
@@ -241,7 +240,7 @@ export const getDigitalTwinsByGroupsIdArray = async (groupsIdArray: Id[]): Promi
 		platform.digital_twin.digital_twin_simulation_format_last_modif_date AS "digitalTwinSimulationFormatLastModifDate",
 		platform.digital_twin.pipeline_file_name AS "pipelineFileName",
 		platform.digital_twin.pipeline_file_last_modif_date AS "pipelineFileLastModifDate",
-		platform.digital_twin.pipeline_file_data AS "pipelineFileData",
+		platform.pipeline_data(platform.digital_twin.id) AS "pipelineFileData",
 		platform.digital_twin.pipeline_requires_gpu AS "pipelineRequiresGpu",
 		ARRAY(SELECT dk.file_name FROM platform.digital_twin_knowledge_document dk
 			WHERE dk.digital_twin_id = platform.digital_twin.id ORDER BY dk.file_name) AS "knowledgeDocuments",
@@ -279,7 +278,7 @@ export const getDigitalTwinByProp = async (propName: string, propValue: string |
 		platform.digital_twin.digital_twin_simulation_format_last_modif_date AS "digitalTwinSimulationFormatLastModifDate",
 		platform.digital_twin.pipeline_file_name AS "pipelineFileName",
 		platform.digital_twin.pipeline_file_last_modif_date AS "pipelineFileLastModifDate",
-		platform.digital_twin.pipeline_file_data AS "pipelineFileData",
+		platform.pipeline_data(platform.digital_twin.id) AS "pipelineFileData",
 		platform.digital_twin.pipeline_requires_gpu AS "pipelineRequiresGpu",
 		ARRAY(SELECT dk.file_name FROM platform.digital_twin_knowledge_document dk
 			WHERE dk.digital_twin_id = platform.digital_twin.id ORDER BY dk.file_name) AS "knowledgeDocuments",
@@ -335,34 +334,6 @@ export const updateDigitalTwinById = async (
 		groupId: digitalTwinData.groupId,
 	};
 	await natsClient.jsPublish("digitalTwin", "update", digitalTwinId, context);
-};
-
-export const updateDigitalTwinPipelineFileDataById = async (
-	digitalTwinId: Id,
-	groupId: Id,
-	digitalTwinFileData: PipelineFileDataDto,
-	isDefault = false
-): Promise<void> => {
-	const query = `UPDATE platform.digital_twin SET 
-					pipeline_file_name = $1,
-					pipeline_file_last_modif_date = $2,
-					pipeline_file_data = $3,
-					updated = NOW()
-					WHERE platform.digital_twin.id = $4;`;
-	await pool.query(query, [
-		digitalTwinFileData.pipelineFileName,
-		digitalTwinFileData.pipelineFileLastModifDate,
-		digitalTwinFileData.pipelineFileData || "",
-		digitalTwinId,
-	]);
-
-	if (!isDefault) {
-		const context = {
-			groupId,
-			digitalTwinId,
-		};
-		await natsClient.jsPublish("digitalTwin", "update", digitalTwinId, context);
-	}
 };
 
 export const deleteDigitalTwin = async (digitalTwin: IDigitalTwin): Promise<void> => {
@@ -1046,7 +1017,7 @@ export const createDigitalTwin = async (
 			hasGeolocationSensor(sensorsInAsset) || moves.rows[0]?.moves === true
 		);
 	}
-	await createDigitalTwinPipeline(digitalTwin.id, defaultPipelineData, group.id, isDefault);
+	await savePipeline(digitalTwin.id, defaultPipelineData, group.id, { isDefault });
 
 	return digitalTwin;
 };

@@ -111,6 +111,10 @@ func CreateNode(
 		newNode, err = CreateSensorFieldNode(node, fm, p)
 	case "Raster":
 		newNode, err = CreateRasterNode(node, fm, p)
+	case "LinkIn":
+		newNode, err = CreateLinkInNode(node, fm, p)
+	case "LinkOut":
+		newNode, err = CreateLinkOutNode(node, fm, p)
 	default:
 		log.Errorf("Unknown node type: %s", node.Type)
 		newNode, err = nil, fmt.Errorf("unknown node type: %s", node.Type)

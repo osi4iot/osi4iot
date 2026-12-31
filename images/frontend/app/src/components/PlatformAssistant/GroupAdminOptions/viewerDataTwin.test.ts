@@ -54,7 +54,7 @@ describe("the twin of an asset from a viewer_data.zip (stage G3d)", () => {
         ]);
         expect(made.twin.slideModels).toEqual([{ slideId: "slide-1", fileName: "pump.glb", sensorsRef: ["sensor_1"] }]);
         expect(made.twin.simulationFormat).toEqual(simulator);
-        expect(JSON.parse(made.twin.pipelineFileData)[0].name).toBe("Inject");
+        expect(JSON.parse(made.twin.pipelineFileData).tabs[0].nodes[0].name).toBe("Inject");
         // (a layout without slides is none: the layouts of the examples were checked on their zips)
     });
 

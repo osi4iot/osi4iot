@@ -354,8 +354,8 @@ func (fm *FlowsManager) ApplyGpuPolicyChange(ctx context.Context, dts []*common.
 }
 
 func pipelineHasMlModelNodes(dt *common.DigitalTwin) bool {
-	var nodes []common.PipelineNode
-	if err := json.Unmarshal([]byte(dt.PipelineFileData), &nodes); err != nil {
+	nodes, err := common.PipelineNodes(dt.PipelineFileData)
+	if err != nil {
 		return true // unknown: better an unneeded restart than a wrong provider
 	}
 	for _, node := range nodes {

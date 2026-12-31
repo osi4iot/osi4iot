@@ -3042,6 +3042,34 @@ export const FemRunnerSettingsEditor: FC<{
     );
 };
 
+// ---- Link in, Link out ----
+
+const LinkSettingsEditor: FC<{ settings: Record<string, any>; onChange: OnChange; isIn: boolean; links: string[] }> = ({
+    settings,
+    onChange,
+    isIn,
+    links,
+}) => {
+    const name = settings.linkName ?? "";
+    return (
+        <FormGroup>
+            <Label htmlFor="link-name">{isIn ? "Name of the link" : "Link"}</Label>
+            {isIn ? (
+                <Input id="link-name" type="text" value={name} onChange={(e: { target: { value: string } }) => onChange("linkName", e.target.value)} />
+            ) : (
+                <Select id="link-name" value={name} onChange={(e: { target: { value: string } }) => onChange("linkName", e.target.value)}>
+                    {!links.includes(name) && <option value={name}>{name} (no Link in node)</option>}
+                    {links.map((link) => (
+                        <option key={link} value={link}>
+                            {link}
+                        </option>
+                    ))}
+                </Select>
+            )}
+        </FormGroup>
+    );
+};
+
 // ---- the Settings tab content of a signal node ----
 
 export const SignalNodeSettings: FC<{
@@ -3049,7 +3077,9 @@ export const SignalNodeSettings: FC<{
     formData: Record<string, any>;
     onChange: OnChange;
     topicRefs: string[];
-}> = ({ type, formData, onChange, topicRefs }) => {
+    // the names of the Link in nodes of the pipeline
+    links?: string[];
+}> = ({ type, formData, onChange, topicRefs, links = [] }) => {
     const problems = signalProblems(type, formData);
     return (
         <>
@@ -3079,8 +3109,11 @@ export const SignalNodeSettings: FC<{
             {type === "Weather" && <WeatherSettingsEditor settings={formData} onChange={onChange} />}
             {type === "SensorField" && <SensorFieldSettingsEditor settings={formData} onChange={onChange} />}
             {type === "Raster" && <RasterSettingsEditor settings={formData} onChange={onChange} />}
+            {(type === "LinkIn" || type === "LinkOut") && (
+                <LinkSettingsEditor settings={formData} onChange={onChange} isIn={type === "LinkIn"} links={links} />
+            )}
             <Note style={{ marginTop: 14 }}>
-                {type !== "Switch" && type !== "Approval" && type !== "FemRunner" && type !== "Weather" && type !== "SensorField" && type !== "Raster" && 'A message with payload.reset = true clears the node\'s state (a text: only that key\'s).'}
+                {type !== "LinkIn" && type !== "LinkOut" && type !== "Switch" && type !== "Approval" && type !== "FemRunner" && type !== "Weather" && type !== "SensorField" && type !== "Raster" && 'A message with payload.reset = true clears the node\'s state (a text: only that key\'s).'}
             </Note>
         </>
     );

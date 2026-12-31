@@ -57,6 +57,40 @@ export const SCHEMA_CHANGES: { version: number; name: string; sql: string }[] = 
 			CREATE TRIGGER trg_a_account BEFORE INSERT OR UPDATE OF account_id, fem_model_id ON platform."fem_model_version"
 				FOR EACH ROW EXECUTE FUNCTION platform.set_account_id('fem_model', 'fem_model_id');`,
 	},
+	{
+		version: 4,
+		name: "the tabs of the pipelines",
+		sql: `CREATE TABLE platform.pipeline_tab (
+				digital_twin_id uuid         NOT NULL REFERENCES platform.digital_twin(id) ON DELETE CASCADE,
+				tab_uid         varchar(40)  NOT NULL,
+				account_id      uuid         NOT NULL REFERENCES platform.account(id),
+				name            varchar(60)  NOT NULL,
+				class           varchar(8)   NOT NULL CHECK (class IN ('View', 'Operate')),
+				position        smallint     NOT NULL,
+				enabled         boolean      NOT NULL DEFAULT true,
+				nodes           json         NOT NULL DEFAULT '[]'::json,
+				revision        integer      NOT NULL DEFAULT 1,
+				updated_by      varchar(255) NOT NULL DEFAULT '',
+				updated         timestamptz  NOT NULL DEFAULT now(),
+				PRIMARY KEY (digital_twin_id, tab_uid)
+			);
+
+			CREATE TRIGGER trg_a_account BEFORE INSERT OR UPDATE OF account_id, digital_twin_id ON platform."pipeline_tab"
+				FOR EACH ROW EXECUTE FUNCTION platform.set_account_id('digital_twin', 'digital_twin_id');
+
+			INSERT INTO platform.pipeline_tab (digital_twin_id, tab_uid, name, class, position, nodes)
+			SELECT id, replace(gen_random_uuid()::text, '-', ''), 'Main', 'Operate', 0, pipeline_file_data::json
+			FROM platform.digital_twin WHERE pipeline_file_data LIKE '[%';
+
+			ALTER TABLE platform.digital_twin DROP COLUMN pipeline_file_data;
+
+			CREATE FUNCTION platform.pipeline_data(p_digital_twin_id uuid) RETURNS text LANGUAGE sql STABLE AS $$
+				SELECT CASE WHEN count(*) FILTER (WHERE json_array_length(nodes) > 0) = 0 THEN ''
+					ELSE json_build_object('version', 2, 'tabs', json_agg(json_build_object('tabUid', tab_uid, 'name', name, 'class', class,
+						'enabled', enabled, 'revision', revision, 'nodes', nodes) ORDER BY position, name))::text END
+				FROM platform.pipeline_tab WHERE digital_twin_id = p_digital_twin_id
+			$$;`,
+	},
 ];
 
 export const FIRST_VERSION = 1;

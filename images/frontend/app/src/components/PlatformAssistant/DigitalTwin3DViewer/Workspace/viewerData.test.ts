@@ -11,11 +11,11 @@ import {
     VIEWER_DATA_FORMAT,
     buildViewerDataZip,
     classifyFile,
-    pipelineNodesOf,
     pipelineYamlOf,
     readViewerDataFiles,
     simulatorFormatOf,
 } from "./viewerData";
+import { tabsOfFile } from "../Pipeline/pipelineFile";
 import { VIEWER_CONFIG_FORMAT } from "./viewerConfig";
 
 const text = (name: string, value: string): DataFile => ({ name, data: new Blob([value]) });
@@ -217,13 +217,13 @@ describe("Viewer data", () => {
     it("converts the stored pipeline to YAML and back", () => {
         const stored = JSON.stringify([{ ...pipeline.nodes[0], settings: JSON.stringify({ a: 1 }) }]);
         const yaml = pipelineYamlOf(stored)!;
-        expect(YAML.parse(yaml).nodes[0].settings).toEqual({ a: 1 });
-        const nodes = pipelineNodesOf(yaml) as { settings: string }[];
+        expect(YAML.parse(yaml).tabs[0].nodes[0].settings).toEqual({ a: 1 });
+        const [{ nodes }] = tabsOfFile(yaml)!;
         expect(typeof nodes[0].settings).toBe("string");
         expect(JSON.parse(nodes[0].settings)).toEqual({ a: 1 });
         expect(pipelineYamlOf("")).toBeNull();
         expect(pipelineYamlOf("[]")).toBeNull();
-        expect(pipelineNodesOf("nodes: []")).toBeNull();
+        expect(tabsOfFile("nodes: []")).toBeNull();
         expect(simulatorFormatOf(JSON.stringify(simulator))).toEqual(simulator);
         expect(simulatorFormatOf("[1]")).toBeNull();
     });

@@ -132,6 +132,8 @@ interface NodePropertiesPanelProps {
     assetS3Folders: IAssetS3Folder[];
     // the nodes of the pipeline (the AI Tool nodes an AI Agent may call)
     pipelineNodes?: { id: string; type?: string; data?: any }[];
+    // where what is written and not applied is kept (viewerMemoryStore.ts): of the tab shown
+    memoryKey: string;
 }
 
 interface SysMonitoringTopic {
@@ -150,6 +152,7 @@ const NodePropertiesPanel: React.FC<NodePropertiesPanelProps> = ({
     natsSubjectsData,
     assetS3Folders,
     pipelineNodes = [],
+    memoryKey,
 }) => {
     const [isClosing, setIsClosing] = useState(false);
     const [formData, setFormData] = useState<any>({});
@@ -327,7 +330,7 @@ const NodePropertiesPanel: React.FC<NodePropertiesPanelProps> = ({
 
             // El mismo nodo que el usuario tenía abierto al salir del editor: lo que llevaba escrito sin
             // aplicar, la pestaña y el ancho del panel
-            const draft = getViewerMemory(dtUid).openNode;
+            const draft = getViewerMemory(memoryKey).openNode;
             if (draft && draft.nodeId === selectedNode.id && draft.formData) {
                 const draftData = draft.formData as any;
                 setFormData(draftData);
@@ -346,7 +349,7 @@ const NodePropertiesPanel: React.FC<NodePropertiesPanelProps> = ({
 
     useEffect(() => {
         if (isOpen && selectedNode) {
-            rememberViewer(dtUid, { openNode: { nodeId: selectedNode.id, activeTab, width, formData } });
+            rememberViewer(memoryKey, { openNode: { nodeId: selectedNode.id, activeTab, width, formData } });
         }
     }, [dtUid, isOpen, selectedNode, activeTab, width, formData]);
 
@@ -1823,7 +1826,10 @@ const NodePropertiesPanel: React.FC<NodePropertiesPanelProps> = ({
 
         if (isSignalNode(nodeType)) {
             return (
-                <SignalNodeSettings type={nodeType} formData={formData} onChange={handleInputChange} topicRefs={signalTopicRefs()} />
+                <SignalNodeSettings type={nodeType} formData={formData} onChange={handleInputChange} topicRefs={signalTopicRefs()} links={pipelineNodes
+                        .filter((node) => node.type === "LinkIn")
+                        .map((node) => `${node.data?.settings?.linkName ?? ""}`.trim())
+                        .filter((link) => link !== "")} />
             );
         }
 

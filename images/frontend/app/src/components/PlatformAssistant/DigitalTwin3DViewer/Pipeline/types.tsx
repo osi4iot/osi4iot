@@ -265,6 +265,9 @@ export const NodeTypeIndicator = styled.span<{ nodeType: string }>`
             case "SensorField":
             case "Raster":
                 return "#3f7ea6";
+            case "LinkIn":
+            case "LinkOut":
+                return "#8b8f96";
             case "IoTDb":
                 return "#5B85A7";
             case "S3Storage":
