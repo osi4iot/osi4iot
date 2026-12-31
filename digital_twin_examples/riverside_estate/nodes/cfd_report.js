@@ -157,7 +157,9 @@ function process(msg) {
     }
     const cases = r.cases || [];
     const cached = cases.filter((c) => c.cached).length;
-    const converged = cases.filter((c) => c.converged || c.cached).length;
+    const converged = cases.filter((c) => c.converged).length;
+    // how much the pressures of the walls still changed in the last iterations (not kept by the calculations of before)
+    const changes = cases.filter((c) => typeof c.cpChange === "number");
     const door = (r.probes || [])[0];
     let worst = null;
     if (door) {
@@ -175,6 +177,11 @@ function process(msg) {
         "| Strongest at 1.75 m in the area | " + fmt((r.maxSpeed || [])[0], 1) + " m/s |",
         "| Strongest at 10 m in the area | " + fmt((r.maxSpeed || [])[1], 1) + " m/s |",
     ];
+    if (changes.length > 0) {
+        const most = changes.reduce((a, c) => (c.cpChange > a.cpChange ? c : a));
+        lines.push("| The pressures still changed at the end | up to " + fmt(most.cpChange, 3) + " of Cp (" + fmt(most.direction, 0) + "°, last " +
+            most.cpOver + " iterations) |");
+    }
     if (worst) {
         lines.push("| At the door of the warehouse | " + fmt(worst.speed, 1) + " m/s from the " + compass(worst.from) + " (" +
             fmt(worst.speed * 3.6, 0) + " km/h) at " + timeOf(r.start, r.times[worst.t]) + " |");

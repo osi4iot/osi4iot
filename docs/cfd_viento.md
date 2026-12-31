@@ -135,8 +135,14 @@ muestran `wind_1_75m` y `wind_10m`.
   - `femgo job -key <dir>` dice la clave de la caché (el hash de `cases`) sin calcular; cada caso nuevo se anuncia
     con el evento `{"event": "case", "file": "cache/case_…bin", "done", "total"}`.
   - `result.json`: `hash`, `start`, `times` (segundos desde `start`), `heights`, `cases` (dirección, celdas,
-    iteraciones, si convergió, residuo, segundos, si venía de la caché, puntos que faltan), `probes`
+    iteraciones, si convergió, residuo, `cpChange` y `cpOver`, segundos, si venía de la caché, puntos que faltan), `probes`
     (`speed[instante][altura]`, `direction`), `maxSpeed` por altura, `warnings` y `sets`.
+  - **Si bastaron las iteraciones** (2026-12-31): el residuo suele quedarse por encima del umbral aunque las presiones
+    ya no cambien, así que un caso estacionario con presiones las muestrea 20 veces (`facetHistory`) y guarda cuánto
+    cambia todavía el Cp: el percentil 95 de la variación de cada punto en el último quinto de las iteraciones
+    (`cpChange`, en las últimas `cpOver`). Hasta 0,05 se dan por estables. Los avisos juntan las direcciones que no
+    convergieron en tres grupos (aún cambian, estables, no se sabe) y salen también cuando vienen de la caché; los
+    casos guardados antes no tienen `cpChange`.
 - **Validación** (`TestOpenFOAM`, con `CFD_DOCKER=1`, en la imagen `opencfd/openfoam-run:2606`): un cubo de 20 m,
   4 direcciones de unas 103 000 celdas, convergen en 127–179 iteraciones, 97 s en total. Aguas arriba, 9,98 m/s a 10 m
   con 10 m/s; a 1,75 m, entre 3,5 y 6; en la esquina, más de 1,5 veces el de aguas arriba; en la estela, flujo de

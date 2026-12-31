@@ -264,10 +264,13 @@ func main() {
 	fmt.Println("progress: " + text(r.call("cfd", cfd, map[string]any{"jobId": "j3", "state": "running", "done": 5, "total": 12, "cpuSeconds": 2400}), "buildings", "cfd"))
 	out = r.call("cfd", cfd, map[string]any{"jobId": "j3", "state": "done", "attempts": 1, "cpuSeconds": 9000, "result": map[string]any{
 		"start": "2026-12-23T10:00:00Z", "times": []any{0.0, 3600.0}, "heights": []any{1.75, 10.0}, "maxSpeed": []any{9.4, 14.2},
-		"cases": []any{map[string]any{"direction": 0.0, "converged": true}, map[string]any{"direction": 30.0, "cached": true}},
+		"cases": []any{map[string]any{"direction": 0.0, "converged": true, "cached": true, "cpChange": 0.004, "cpOver": 100.0},
+			map[string]any{"direction": 30.0, "cached": true, "converged": false, "cpChange": 0.12, "cpOver": 100.0}},
 		"probes": []any{map[string]any{"name": "door", "speed": []any{[]any{4.1, 6.0}, []any{nil, nil}},
 			"direction": []any{[]any{280.0, 285.0}, []any{nil, nil}}}}}})
 	fmt.Println(text(out, "buildings", "cfd"))
+	check(strings.Contains(text(out, "buildings", "cfd"), "2 already calculated, 1 converged") &&
+		strings.Contains(text(out, "buildings", "cfd"), "up to 0.120 of Cp (30°, last 100 iterations)"), "the convergence: %s", text(out, "buildings", "cfd"))
 	door := payloadOf(out, 1)
 	check(door["door"] == 4.1, "the wind at the door: %v", door)
 	check(strings.Contains(text(out, "buildings", "cfd"), "12-23 10:00 UTC"), "the hour of the strongest wind")
