@@ -51,11 +51,12 @@ beforeEach(() => {
     api.runFemModel.mockResolvedValue({});
 });
 
-const show = async (canEdit = true) => {
+const onNewSlide = vi.fn();
+const show = async (canEdit = true, slides = [{ scope: "s1", title: "1. Tank" }]) => {
     const onOpenSlide = vi.fn();
     render(
         <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-            <FemModelsView groupId="1" digitalTwinId="2" canEdit={canEdit} auth={auth} top={0} slides={[{ scope: "s1", title: "1. Tank" }]} onOpenSlide={onOpenSlide} />
+            <FemModelsView groupId="1" digitalTwinId="2" canEdit={canEdit} auth={auth} top={0} slides={slides} onNewSlide={onNewSlide} onOpenSlide={onOpenSlide} />
         </QueryClientProvider>,
     );
     await screen.findByRole("button", { name: /^Sections/ });
@@ -169,6 +170,30 @@ describe("the calculations of a FEM model", () => {
         expect(api.runFemModel).toHaveBeenLastCalledWith("1", "m1", { version: 1, slide: "s1", fem: "tank" }, auth);
         expect(within(screen.getByTestId("run fj_old00001")).queryByRole("button", { name: "Show in a slide" })).toBeNull();
         expect(within(screen.getByTestId("run fj_slow0001")).getByRole("button", { name: "Cancel" })).toBeInTheDocument();
+    });
+
+    it("go to a new slide, the one by default when there is none", async () => {
+        api.listFemModelRuns.mockResolvedValue([run("fj_done0001", { slide: "", fem: "", savedToSlide: false })]);
+        api.showFemModelRun.mockRejectedValueOnce(new Error("busy")).mockResolvedValue({});
+        onNewSlide.mockResolvedValue("s-new00001");
+        await show(true, []);
+        fireEvent.click(screen.getByRole("tab", { name: "Calculations" }));
+        const done = within(await screen.findByTestId("run fj_done0001"));
+        fireEvent.click(done.getByRole("button", { name: "Show in a slide" }));
+        const submit = () => act(async () => fireEvent.submit(done.getByRole("form", { name: "Show in a slide" })));
+        await submit();
+        expect(await screen.findByText("busy")).toBeInTheDocument();
+        // (trying again does not make another slide)
+        await submit();
+        expect(onNewSlide).toHaveBeenCalledTimes(1);
+        expect(api.showFemModelRun).toHaveBeenLastCalledWith("1", "fj_done0001", { slide: "s-new00001", fem: "tank" }, auth);
+
+        onNewSlide.mockRejectedValueOnce(new Error("no room"));
+        await act(async () => fireEvent.click(screen.getByRole("button", { name: "Calculate version 2" })));
+        expect(await screen.findByText("no room")).toBeInTheDocument();
+        expect(api.runFemModel).not.toHaveBeenCalled();
+        await act(async () => fireEvent.click(screen.getByRole("button", { name: "Calculate version 2" })));
+        expect(api.runFemModel).toHaveBeenCalledWith("1", "m1", { version: 2, slide: "s-new00001", fem: "tank", maxSeconds: 0 }, auth);
     });
 
     it("of a draft wait for its version, and a Viewer only looks", async () => {

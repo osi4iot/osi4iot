@@ -2,7 +2,7 @@
 import { FC, FormEvent, ReactNode, useCallback, useMemo, useRef, useState } from "react";
 import styled from "styled-components";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CircleCheck, Copy, Download, FileUp, LoaderCircle, Maximize, Pencil, Save, Trash2, Undo2 } from "lucide-react";
+import { CircleCheck, Copy, Download, FileUp, LoaderCircle, Maximize, MousePointerClick, Pencil, Save, Trash2, Undo2 } from "lucide-react";
 import { focusRing, panelColors as c } from "../AssistantPanel/controls";
 import type { ApiAuth } from "../Workspace/viewerLayoutApi";
 import { femJobError } from "../Workspace/femJobsApi";
@@ -34,7 +34,7 @@ import FemModelRuns, { ModelSlide } from "./FemModelRuns";
 import FemModelScene from "./FemModelScene";
 import FemModelVersions from "./FemModelVersions";
 import type { Data } from "./modelEdit";
-import { highlightFaces, Meshing, meshingKind, missingGroups } from "./modelMesh";
+import { ChosenParts, highlightParts, Meshing, meshingKind, missingGroups, partKindOf } from "./modelMesh";
 import MissingGroups from "./MissingGroups";
 import { Button, Form, Panel, PanelTitle, Scroll } from "./parts";
 import { useModelDraft } from "./useModelDraft";
@@ -279,6 +279,8 @@ interface FemModelsViewProps {
     top: number;
     // those with a 3D Model panel, where results are shown
     slides: ModelSlide[];
+    // makes one more, and returns its scope
+    onNewSlide: (title: string) => Promise<string>;
     onOpenSlide: (scope: string) => void;
 }
 
@@ -356,12 +358,14 @@ interface ModelPageProps {
     canEdit: boolean;
     auth: ApiAuth;
     slides: ModelSlide[];
+    // makes one more, and returns its scope
+    onNewSlide: (title: string) => Promise<string>;
     onOpenSlide: (scope: string) => void;
     // a model that admin_api answered with
     onModel: (model: FemModel) => Promise<void>;
 }
 
-const ModelPage: FC<ModelPageProps> = ({ groupId, digitalTwinId, model, canEdit, auth, slides, onOpenSlide, onModel }) => {
+const ModelPage: FC<ModelPageProps> = ({ groupId, digitalTwinId, model, canEdit, auth, slides, onNewSlide, onOpenSlide, onModel }) => {
     const last = model.version.version;
     const draft = useModelDraft(groupId, model, auth, onModel);
     const [tab, setTab] = useState<keyof typeof TABS>("data");
@@ -439,17 +443,23 @@ const ModelPage: FC<ModelPageProps> = ({ groupId, digitalTwinId, model, canEdit,
     const [fitRequest, setFitRequest] = useState(0);
     const coloured = useMemo(() => (drawing && drawnContent ? colourOf(drawing, drawnContent.data, colourBy) : null), [drawing, drawnContent, colourBy]);
     const highlight = useMemo(() => (drawing && highlighted ? highlightOf(drawing, drawing.selections[highlighted]) : null), [drawing, highlighted]);
-    // with the tab Mesh, the faces of the geometry that are clicked are chosen, to give them a name
-    const [faces, setFaces] = useState<number[]>([]);
-    const choosesFaces = tab === "mesh" && editable && (drawing?.triangleFaces.length ?? 0) > 0;
-    const faceMarks = useMemo(() => (drawing && choosesFaces ? highlightFaces(drawing, faces) : null), [drawing, choosesFaces, faces]);
+    // with the tab Mesh, the faces, edges or points of the geometry that are clicked are chosen, to give them a name
+    const [parts, setParts] = useState<ChosenParts>({ kind: "faces", tags: [] });
+    const canNameParts = editable && (drawing?.triangleFaces.length ?? 0) > 0;
+    const choosesParts = tab === "mesh" && canNameParts;
+    // (of the file, or given here)
+    const hasNamedParts =
+        [drawing?.geometry?.faces, drawing?.geometry?.edges, drawing?.geometry?.points].some((list) => list?.some((e) => e.group)) ||
+        Object.values(info?.meshing?.cad?.groups ?? {}).some((g) => partKindOf(g));
+    const partMarks = useMemo(() => (drawing && choosesParts ? highlightParts(drawing, parts) : null), [drawing, choosesParts, parts]);
+    const choose = useCallback((tag: number) => setParts((old) => ({ ...old, tags: old.tags.includes(tag) ? old.tags.filter((t) => t !== tag) : [...old.tags, tag] })), []);
     const onPick = useCallback(
         (element: number | null, triangle?: number) => {
             setPicked(element);
-            const face = choosesFaces && triangle !== undefined ? drawing?.triangleFaces[triangle] : 0;
-            if (face) setFaces((old) => (old.includes(face) ? old.filter((f) => f !== face) : [...old, face]));
+            const face = choosesParts && parts.kind === "faces" && triangle !== undefined ? drawing?.triangleFaces[triangle] : 0;
+            if (face) choose(face);
         },
-        [choosesFaces, drawing],
+        [choosesParts, parts.kind, drawing, choose],
     );
     const [progress, setProgress] = useState<number | null>(null);
     const missing = useMemo(() => (data && editable ? missingGroups(data, summary, info?.problems ?? []) : []), [data, editable, summary, info]);
@@ -457,7 +467,7 @@ const ModelPage: FC<ModelPageProps> = ({ groupId, digitalTwinId, model, canEdit,
     const makeMesh = async (what: () => Promise<FemModel>) => {
         const made = await what().finally(() => setProgress(null));
         draft.reset();
-        setFaces([]);
+        setParts((old) => ({ ...old, tags: [] }));
         setAsked(null);
         await onModel(made);
     };
@@ -505,10 +515,24 @@ const ModelPage: FC<ModelPageProps> = ({ groupId, digitalTwinId, model, canEdit,
                     <Button type="button" onClick={() => setFitRequest(fitRequest + 1)}>
                         <Maximize aria-hidden="true" /> Fit
                     </Button>
+                    {canNameParts && (
+                        <Button type="button" title="Choose faces, solids, edges or points in the drawing and name them: each name is a group" aria-pressed={choosesParts} onClick={() => setTab("mesh")}>
+                            <MousePointerClick aria-hidden="true" /> Make groups
+                        </Button>
+                    )}
                 </Tools>
                 {shown === 0 && content.data?.view !== drawnContent.view && <Tools role="status">The drawing does not have the last changes yet.</Tools>}
                 <div style={{ position: "relative", flex: 1, minHeight: 0 }}>
-                    <FemModelScene drawing={drawing} coloured={coloured} highlight={faceMarks ?? highlight} options={options} fitRequest={fitRequest} onPick={onPick} />
+                    <FemModelScene
+                        drawing={drawing}
+                        coloured={coloured}
+                        highlight={partMarks ?? highlight}
+                        options={options}
+                        fitRequest={fitRequest}
+                        onPick={onPick}
+                        choosing={choosesParts && parts.kind !== "faces" ? parts.kind : undefined}
+                        onChoose={choose}
+                    />
                     {coloured.legend.length > 0 && (
                         <Legend aria-label="Colours">
                             {coloured.legend.map((l) => (
@@ -650,6 +674,18 @@ const ModelPage: FC<ModelPageProps> = ({ groupId, digitalTwinId, model, canEdit,
                 </DraftBar>
                 <Scroll>
                     {tab === "data" && data && missing.length > 0 && <MissingGroups missing={missing} summary={summary} onReassign={(change) => onChange(change(data))} />}
+                    {tab === "data" && canNameParts && !hasNamedParts && (
+                        <Form as="section" aria-label="Geometry without groups">
+                            <p>
+                                <b>No face, edge or point of this geometry has a name yet.</b> Supports and loads are given to groups: name the parts they act on, and mesh again.
+                            </p>
+                            <div>
+                                <Button type="button" onClick={() => setTab("mesh")}>
+                                    Choose them
+                                </Button>
+                            </div>
+                        </Form>
+                    )}
                     {tab === "mesh" && (
                         <FemModelMesh
                             key={`${shown} ${info?.sourceName} ${meshing}`}
@@ -658,8 +694,8 @@ const ModelPage: FC<ModelPageProps> = ({ groupId, digitalTwinId, model, canEdit,
                             geometry={drawing.geometry}
                             kept={shown === 0 ? summary.kept : undefined}
                             state={meshing && model.draft ? <MeshState job={model.draft.job} /> : null}
-                            faces={choosesFaces ? faces : []}
-                            onFaces={setFaces}
+                            parts={choosesParts ? parts : { ...parts, tags: [] }}
+                            onParts={setParts}
                             progress={progress}
                             onMesh={editable && !waiting && draft.error === "" ? (recipe) => makeMesh(() => meshFemModel(groupId, model.id, recipe, revisionNow, auth)) : undefined}
                             onFile={
@@ -704,6 +740,7 @@ const ModelPage: FC<ModelPageProps> = ({ groupId, digitalTwinId, model, canEdit,
                             canEdit={canEdit}
                             auth={auth}
                             slides={slides}
+                            onNewSlide={onNewSlide}
                             onOpenSlide={onOpenSlide}
                         />
                     )}
@@ -719,7 +756,7 @@ const Message: FC<{ children: ReactNode }> = ({ children }) => (
     </Panel>
 );
 
-const FemModelsView: FC<FemModelsViewProps> = ({ groupId, digitalTwinId, canEdit, auth, top, slides, onOpenSlide }) => {
+const FemModelsView: FC<FemModelsViewProps> = ({ groupId, digitalTwinId, canEdit, auth, top, slides, onNewSlide, onOpenSlide }) => {
     const client = useQueryClient();
     const queryKey = ["femModels", digitalTwinId];
     const list = useQuery({
@@ -867,6 +904,7 @@ const FemModelsView: FC<FemModelsViewProps> = ({ groupId, digitalTwinId, canEdit
                     canEdit={canEdit}
                     auth={auth}
                     slides={slides}
+                    onNewSlide={onNewSlide}
                     onOpenSlide={onOpenSlide}
                     onModel={onModel}
                 />

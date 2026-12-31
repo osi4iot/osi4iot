@@ -33,9 +33,9 @@ The first slide has the index of the examples; the last, **Workshop**, an empty 
    pipeline, the FEM models of every slide and the Blender scene of the slide *A structure from a 3D scene*.
 4. If the node **FEM and Blender assistant** does not start, open it and choose a language model (the pipeline leaves
    `eu.anthropic.claude-haiku-5-5`). The Blender service (`osi4iot service blender on`) is needed only for geometry from the chat.
-5. Saving models from the chat needs the panel's permission, which an Editor gives; viewing does not. Slide 87, whose node saves
+5. Saving models from the chat needs the panel's permission, which an Editor gives; viewing does not. Slide 88, whose node saves
    its model (`modelFromPipeline: true` in its header), has it already; its button *Save in the slide* is for Editors, and so is
-   the study of slide 91.
+   the study of slide 92.
 
 ## The pipeline
 
@@ -45,13 +45,16 @@ It has tabs (docs/pestanas_pipeline.md), written by `build.py`:
 |---|---|---|
 | One per category with live sliders, with its name | View | `Listen sim2dtm` → one Function per example → `Publish dtm2sim`. It solves nothing |
 | *Calculate: …*, one per category | Operate | One **Action** per button (`calculate_<slide>`) → the Function of the example, which builds the model, solves it and answers who pressed it → `Publish dtm2sim` |
-| *Server* | Operate | Slide 91: its FEM Runner node and what it says |
+| *Server* | Operate | Slide 92: its FEM Runner node and what it says |
 | *Assistant* | Operate | The chat |
 
 Each node answers only the messages of its slide (`$slide`). The chat: `Listen sim2llm` → **AI Agent** (MCP servers `fem_solver`, `fem_results`,
 `blender`, `calculate_expression1`; skills `fem-modelling`, `materials`, `blender-scenes`…) → `Publish llm2sim`.
 
 ## The examples
+
+The number is that of the file in `examples/`. The Viewer counts the introduction as slide 1, so the example 91 is its slide 92;
+the texts of the slides use the numbers of the Viewer.
 
 | # | Example | Category | Benchmark |
 |---|---|---|---|

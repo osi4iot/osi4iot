@@ -447,8 +447,9 @@ def intro_slides(examples):
     for e in examples:
         if e["category"] not in cats:
             cats.append(e["category"])
-    rows = ["| # | Slide | Category | Shows | Benchmark |", "|---|---|---|---|---|"]
-    for i, e in enumerate(examples, 1):
+    # (the number of each slide as the Viewer shows it: the first one is this introduction)
+    rows = ["| Slide | Example | Category | Shows | Benchmark |", "|---|---|---|---|---|"]
+    for i, e in enumerate(examples, 2):
         bench = e.get("benchmark", "")
         rows.append(f"| {i} | {e['title']} | {e['category']} | {e.get('shows', '')} | {bench} |")
     index = "\n".join(rows)

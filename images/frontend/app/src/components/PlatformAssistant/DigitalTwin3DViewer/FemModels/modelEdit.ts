@@ -145,6 +145,12 @@ export interface Names {
     // those that are surfaces or solids, and not bars, and those with lines or surfaces
     surfaces?: string[];
     spread?: string[];
+    // those with lines that are not elements, those with nothing else than lines or a single node, and what the nodes of each
+    // group can do, and those of the whole model
+    lines?: string[];
+    thin?: string[];
+    dofs?: Record<string, string[]>;
+    allDofs?: string[];
 }
 
 export const namesOf = (s: FemModelSummary): Names => {
@@ -154,7 +160,11 @@ export const namesOf = (s: FemModelSummary): Names => {
         sets: named((g) => g.nodes || g.lines || g.faces),
         groups: named((g) => g.elements),
         surfaces: named((g) => (g.measure?.area || g.measure?.volume) && !g.measure.length),
-        spread: named((g) => g.lines || g.faces || g.measure?.length || g.measure?.area || g.nodes),
+        spread: named((g) => g.lines || g.faces || g.measure?.length || g.measure?.area || g.nodes > 1),
+        lines: named((g) => g.lines && !g.elements && !g.faces),
+        thin: named((g) => !g.elements && !g.faces && (g.lines || g.nodes === 1)),
+        dofs: Object.fromEntries(Object.entries(s.modelGroups ?? {}).flatMap(([name, g]) => (g.dofs ? [[name, g.dofs]] : []))),
+        allDofs: s.dofs ?? dofsOfTypes(s),
     };
 };
 
@@ -170,7 +180,7 @@ export const unitIn = (data: unknown, path: string, names?: Names): string => {
         if ("on" in on) return on.per === "area" ? (turns ? "" : "N/m³") : on.per === "length" ? (turns ? "" : "N/m²") : "";
         return "nodes" in on ? unit : "";
     }
-    if (/^q[xyz]$/.test(rest) && ("boundary" in on || (typeof on.elements === "string" && names?.surfaces?.includes(on.elements)))) return "Pa";
+    if (/^q[xyz]$/.test(rest) && ("boundary" in on || ("on" in on && on.per === "area") || (typeof on.elements === "string" && names?.surfaces?.includes(on.elements)))) return "Pa";
     return unit;
 };
 
@@ -231,18 +241,33 @@ export const choicesOf = (data: Data, path: string, names: Names): Choices | nul
     return null;
 };
 
-// What a support holds, as degrees of freedom to mark; null when it is written another way (a roller, displacements given)
 export const dofsOf = (dim: number): string[] => (dim === 2 ? ["ux", "uy", "rz"] : ["ux", "uy", "uz", "rx", "ry", "rz"]);
-export const heldBy = (fix: Json, dim: number): string[] | null => {
-    const all = dofsOf(dim);
+// (only the nodes of frames and shells turn)
+const dofsOfTypes = (s: FemModelSummary): string[] =>
+    dofsOf(s.dim ?? 3).filter((d) => d[0] === "u" || !s.types || Object.keys(s.types).some((type) => /^(FRAME|SHELL)/.test(type)));
+
+// What the nodes that a support, a spring or a load acts on can do: those of its groups, if it names them, or of the model
+export const dofsAt = (data: Data, path: string, names: Names, dim: number): string[] => {
+    const all = names.allDofs ?? dofsOf(dim);
+    const item = valueAt(data, /^\w+\[\d+\]/.exec(path)?.[0] ?? "");
+    const on = item && typeof item === "object" && !Array.isArray(item) ? (item.nodes ?? item.on) : undefined;
+    const groups = typeof on === "string" ? [on] : Array.isArray(on) ? on : [];
+    const known = groups.map((name) => (typeof name === "string" ? names.dofs?.[name] : undefined));
+    return known.length > 0 && known.every((d) => d !== undefined) ? all.filter((d) => known.some((of) => of?.includes(d))) : all;
+};
+
+// What a support holds, as degrees of freedom to mark, of those that its nodes have (all) or that it names; null when it is
+// written another way (a roller, displacements given)
+export const heldBy = (fix: Json, all: string[]): string[] | null => {
     if (fix === "fixed") return all;
     if (fix === "pinned") return all.filter((d) => d[0] === "u");
-    return Array.isArray(fix) && fix.every((d) => typeof d === "string" && all.includes(d)) ? (fix as string[]) : null;
+    return Array.isArray(fix) && fix.every((d) => typeof d === "string" && dofsOf(3).includes(d)) ? (fix as string[]) : null;
 };
-export const holding = (dofs: string[], dim: number): Json => {
-    const held = dofsOf(dim).filter((d) => dofs.includes(d));
-    if (held.length === dofsOf(dim).length) return "fixed";
-    return held.join() === (heldBy("pinned", dim) as string[]).join() ? "pinned" : held;
+// (what the nodes do not have is an error: it is not kept)
+export const holding = (dofs: string[], all: string[]): Json => {
+    const held = all.filter((d) => dofs.includes(d));
+    if (held.length === all.length) return "fixed";
+    return held.join() === (heldBy("pinned", all) as string[]).join() ? "pinned" : held;
 };
 
 // The data that an object may take besides those it has, with their first value
@@ -266,13 +291,14 @@ const OPTIONAL: { of: RegExp; keys: Record<string, Json> }[] = [
     { of: /^output$/, keys: { every: 10, fields: "last", absoluteAcceleration: true } },
 ];
 
-// (those of the direction z are not of a model in 2D)
-export const optionalOf = (data: Data, path: string, dim = 3): Record<string, Json> => {
+// (those of the direction z are not of a model in 2D, nor the turns and moments of nodes that do not turn)
+export const optionalOf = (data: Data, path: string, dim = 3, dofs = dofsOf(dim)): Record<string, Json> => {
     const value = path === "analysis" && !("analysis" in data) ? {} : valueAt(data, path);
     if (typeof value !== "object" || value === null || Array.isArray(value)) return {};
     let keys = OPTIONAL.find((o) => o.of.test(path))?.keys ?? {};
     if (/^combinations\[\d+\]\.factors$/.test(path)) keys = Object.fromEntries(casesOf(data).map((name) => [name, 1]));
     const flat = dim === 2 ? ["uz", "rx", "ry", "fz", "mx", "my", "qz"] : [];
+    if (/^(supports|springs|loads)\[/.test(path)) flat.push(...["x", "y", "z"].filter((axis) => !dofs.includes(`r${axis}`)).flatMap((axis) => [`r${axis}`, `m${axis}`]));
     return Object.fromEntries(Object.entries(keys).filter(([key]) => !own(value, key) && !flat.includes(key)));
 };
 
@@ -442,7 +468,7 @@ export const addKinds = (data: Data, names: Names, dim: number): AddKind[] => {
         {
             title: dim === 2 ? "Pressure on the edges" : "Pressure on the faces of solids",
             section: "Loads",
-            fields: [{ key: "boundary", label: "Between the nodes", options: nodes }, { key: "p", label: "Pressure", number: true, unit: "Pa", first: "1 kPa" }, loadCase],
+            fields: [{ key: "boundary", label: "Between the nodes", options: dim === 2 ? nodes : nodes.filter((n) => !names.thin?.includes(n)) }, { key: "p", label: "Pressure", number: true, unit: "Pa", first: "1 kPa" }, loadCase],
             make: (d, v) => {
                 const p = number(v.p, "Pa");
                 return typeof p === "string" ? p : addTo(d, "loads", withCase({ boundary: v.boundary, p }, v.case));
@@ -460,6 +486,20 @@ export const addKinds = (data: Data, names: Names, dim: number): AddKind[] => {
             make: (d, v) => {
                 const f = number(v.f, "N");
                 return typeof f === "string" ? f : addTo(d, "loads", withCase({ nodes: v.nodes, [`f${v.axis}`]: f }, v.case));
+            },
+        },
+        {
+            title: "Load along edges",
+            section: "Loads",
+            fields: [
+                { key: "on", label: "Edges", options: names.lines ?? [] },
+                { key: "axis", label: "Direction", options: axes, first: axes[dim - 1] },
+                { key: "q", label: "Force per length", number: true, unit: "N/m", first: "-1 kN/m" },
+                loadCase,
+            ],
+            make: (d, v) => {
+                const q = number(v.q, "N/m");
+                return typeof q === "string" ? q : addTo(d, "loads", withCase({ on: v.on, per: "length", [`q${v.axis}`]: q }, v.case));
             },
         },
         {
@@ -517,7 +557,9 @@ export const addKindsOf = (data: Data, names: Names, dim: number, group: string)
     addKinds(data, names, dim).flatMap((kind) => {
         const target = kind.fields.find((f) => (TARGETS as readonly string[]).includes(f.key));
         if (!target?.options?.includes(group)) return [];
-        return [{ ...kind, fields: kind.fields.filter((f) => f !== target), make: (d, v) => kind.make(d, { ...v, [target.key]: group }) }];
+        // (lines have no area)
+        const fields = kind.fields.filter((f) => f !== target).map((f) => (f.key === "per" && names.lines?.includes(group) ? { ...f, options: ["length"] } : f));
+        return [{ ...kind, fields, make: (d, v) => kind.make(d, { ...v, [target.key]: group }) }];
     });
 
 // ------------------------------------------------------------------ differences

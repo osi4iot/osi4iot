@@ -27135,7 +27135,7 @@ tabs:
 
         const R = 10, Lc = 3 * R, NT = 16, NX = 12, NPHI = 5;
 
-        // the hall of slide 66: half a cylinder closed by two quarter spheres, the normals outwards
+        // the hall of slide 67: half a cylinder closed by two quarter spheres, the normals outwards
         // fine: how many times finer (the server's study is made on a mesh twice as fine)
         function hallMesh(fine = 1) {
             const nt = NT * fine, nx = NX * fine, nphi = NPHI * fine;

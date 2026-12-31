@@ -3,9 +3,10 @@
 import { FC, useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { Canvas, ThreeEvent, useThree } from "@react-three/fiber";
-import { GizmoHelper, GizmoViewport, OrbitControls } from "@react-three/drei";
+import { GizmoHelper, GizmoViewport, Line, OrbitControls } from "@react-three/drei";
 import styled from "styled-components";
 import { panelColors as c } from "../AssistantPanel/controls";
+import { partsNear } from "./modelMesh";
 import type { Coloured, Drawing, Highlight } from "./modelView";
 
 const HIGHLIGHT = "#ffd54a";
@@ -68,6 +69,9 @@ interface SceneProps {
     fitRequest: number;
     // the element, and its triangle in the drawing if it is not a bar
     onPick: (element: number | null, triangle?: number) => void;
+    // the edges or the points of the geometry are drawn, and those clicked are told, in place of the elements
+    choosing?: "edges" | "points";
+    onChoose?: (tag: number) => void;
 }
 
 const Hint = styled.div`
@@ -103,7 +107,71 @@ const Symbols: FC<{ symbol: Drawing["symbols"][number]; onLabel: (label: string 
     );
 };
 
-const Mesh: FC<Omit<SceneProps, "fitRequest">> = ({ drawing: d, coloured, highlight, options, onPick }) => {
+// Lines of several pixels, two points each: those of WebGL are of one, which is lost among those of the mesh
+const Thick: FC<{ drawing: Drawing; lines: Uint32Array; color: string; width: number; order: number; hidden?: boolean }> = ({ drawing: d, lines, color, width, order, hidden }) => {
+    const points = useMemo(() => Array.from(lines, (p): [number, number, number] => [d.points[3 * p], d.points[3 * p + 1], d.points[3 * p + 2]]), [d, lines]);
+    if (points.length === 0) return null;
+    // (transparent, so that they are drawn after the mesh; hidden: what is behind is seen too)
+    return <Line key={points.length} segments points={points} color={color} lineWidth={width} renderOrder={order} depthTest={!hidden} transparent raycast={() => null} />;
+};
+
+const REACH = { edges: 8, points: 12 }; // pixels
+const PART = "#3ddbd9";
+
+// The edges or the points of the geometry, to choose them with a click near one: the nearest that nothing hides or, if all
+// of them are behind, the nearest
+const Parts: FC<{ drawing: Drawing; kind: "edges" | "points"; onChoose: (tag: number) => void }> = ({ drawing: d, kind, onChoose }) => {
+    const { camera, gl } = useThree();
+    const points = useGeometry(() => geometryOf(spread(d.points, d.geometryPoints)), [d]);
+    const solid = useGeometry(() => {
+        const g = new THREE.BufferGeometry().setAttribute("position", new THREE.BufferAttribute(d.points, 3));
+        return g.setIndex(new THREE.BufferAttribute(d.triangles, 1));
+    }, [d]);
+    useEffect(() => {
+        const element = gl.domElement;
+        const material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
+        const mesh = new THREE.Mesh(solid, material);
+        let from: [number, number] | null = null;
+        const down = (e: PointerEvent) => {
+            from = e.button === 0 ? [e.clientX, e.clientY] : null;
+        };
+        const up = (e: PointerEvent) => {
+            // (the model was turned, not clicked)
+            if (!from || Math.hypot(e.clientX - from[0], e.clientY - from[1]) > 4) return;
+            from = null;
+            const { left, top, width, height } = element.getBoundingClientRect();
+            const v = new THREE.Vector3();
+            const near = partsNear(d, kind, [e.clientX - left, e.clientY - top], REACH[kind], ([x, y, z]) => {
+                v.set(x, y, z).project(camera);
+                return v.z > 1 ? null : [((v.x + 1) * width) / 2, ((1 - v.y) * height) / 2];
+            });
+            const seen = near.slice(0, 8).find(({ point }) => {
+                const ray = v.set(...point).sub(camera.position);
+                const far = ray.length();
+                const hit = new THREE.Raycaster(camera.position, ray.normalize(), camera.near, far * 0.998).intersectObject(mesh);
+                return hit.length === 0;
+            });
+            const found = seen ?? near[0];
+            if (found) onChoose(found.tag);
+        };
+        element.addEventListener("pointerdown", down);
+        element.addEventListener("pointerup", up);
+        return () => {
+            element.removeEventListener("pointerdown", down);
+            element.removeEventListener("pointerup", up);
+            material.dispose();
+        };
+    }, [d, kind, solid, camera, gl, onChoose]);
+    return kind === "edges" ? (
+        <Thick drawing={d} lines={d.geometryLines} color={PART} width={3} order={1} />
+    ) : (
+        <points geometry={points} raycast={() => null} renderOrder={1}>
+            <pointsMaterial color={PART} size={10} sizeAttenuation={false} transparent />
+        </points>
+    );
+};
+
+const Mesh: FC<Omit<SceneProps, "fitRequest">> = ({ drawing: d, coloured, highlight, options, onPick, choosing, onChoose }) => {
     const faces = useGeometry(() => {
         const g = geometryOf(spread(d.points, d.triangles));
         g.computeVertexNormals();
@@ -119,13 +187,12 @@ const Mesh: FC<Omit<SceneProps, "fitRequest">> = ({ drawing: d, coloured, highli
     }, [faces, bars, coloured, invalidate]);
     const edges = useGeometry(() => geometryOf(spread(d.points, d.edges)), [d]);
     const marks = useGeometry(() => geometryOf(highlight ? spread(d.points, highlight.triangles) : new Float32Array()), [d, highlight]);
-    const markLines = useGeometry(() => geometryOf(highlight ? spread(d.points, highlight.lines) : new Float32Array()), [d, highlight]);
     const markPoints = useGeometry(() => geometryOf(highlight?.points ?? new Float32Array()), [highlight]);
     const faded = highlight !== null || !options.solid;
     return (
         <group>
             {d.triangles.length > 0 && (
-                <mesh geometry={faces} onClick={(e) => e.delta < 4 && onPick(d.triangleElements[e.faceIndex ?? 0], e.faceIndex ?? 0)}>
+                <mesh geometry={faces} onClick={(e) => e.delta < 4 && !choosing && onPick(d.triangleElements[e.faceIndex ?? 0], e.faceIndex ?? 0)}>
                     <meshStandardMaterial
                         key={String(faded)}
                         vertexColors
@@ -141,7 +208,7 @@ const Mesh: FC<Omit<SceneProps, "fitRequest">> = ({ drawing: d, coloured, highli
                 </mesh>
             )}
             {d.lines.length > 0 && (
-                <lineSegments geometry={bars} onClick={(e) => e.delta < 4 && onPick(d.lineElements[Math.floor((e.index ?? 0) / 2)])}>
+                <lineSegments geometry={bars} onClick={(e) => e.delta < 4 && !choosing && onPick(d.lineElements[Math.floor((e.index ?? 0) / 2)])}>
                     <lineBasicMaterial vertexColors />
                 </lineSegments>
             )}
@@ -150,16 +217,15 @@ const Mesh: FC<Omit<SceneProps, "fitRequest">> = ({ drawing: d, coloured, highli
                     <lineBasicMaterial color="#10141a" transparent opacity={faded ? 0.25 : 0.55} />
                 </lineSegments>
             )}
+            {choosing && onChoose && <Parts drawing={d} kind={choosing} onChoose={onChoose} />}
             {highlight && (
                 <>
                     <mesh geometry={marks} raycast={() => null}>
                         <meshBasicMaterial color={HIGHLIGHT} side={THREE.DoubleSide} />
                     </mesh>
-                    <lineSegments geometry={markLines} raycast={() => null}>
-                        <lineBasicMaterial color={HIGHLIGHT} />
-                    </lineSegments>
+                    <Thick drawing={d} lines={highlight.lines} color={HIGHLIGHT} width={4} order={2} hidden />
                     <points geometry={markPoints} raycast={() => null} renderOrder={2}>
-                        <pointsMaterial color={HIGHLIGHT} size={7} sizeAttenuation={false} depthTest={false} />
+                        <pointsMaterial color={HIGHLIGHT} size={12} sizeAttenuation={false} depthTest={false} transparent />
                     </points>
                 </>
             )}

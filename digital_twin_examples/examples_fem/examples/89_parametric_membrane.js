@@ -18,7 +18,7 @@ charts:
       - {x: pFront, y: riseFront, name: Front wind of 150 Pa, style: scatter}
       - {x: pSide, y: riseSide, name: Side wind of 150 Pa, style: scatter}
 about: |
-  The hall of fabric of slide 66, held up by the air inside, now with a **wind** that blows on its front or on its side.
+  The hall of fabric of slide 67, held up by the air inside, now with a **wind** that blows on its front or on its side.
   A membrane is **nonlinear**: the results of the pressure and of the wind do not add up, and each combination of
   their values is an analysis of its own. Here they are quick, but with the mesh of a real hall each one takes minutes,
   too long to follow a slider: they are made once and saved.
@@ -55,7 +55,7 @@ about: |
 ---*/
 const R = 10, Lc = 3 * R, NT = 16, NX = 12, NPHI = 5;
 
-// the hall of slide 66: half a cylinder closed by two quarter spheres, the normals outwards
+// the hall of slide 67: half a cylinder closed by two quarter spheres, the normals outwards
 function hallMesh() {
     const nodes = [], elements = [], ring = [];
     for (let i = 0; i <= NX; i++) {

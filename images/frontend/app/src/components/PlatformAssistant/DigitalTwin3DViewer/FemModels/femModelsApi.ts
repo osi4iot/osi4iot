@@ -28,6 +28,8 @@ export interface FemModelSummary {
     problem?: string;
     analysis?: string;
     dim?: number;
+    // the directions in which some node moves or turns (ux … rz)
+    dofs?: string[];
     nodes?: number;
     elements?: number;
     types?: Record<string, number>;
@@ -36,7 +38,7 @@ export interface FemModelSummary {
     sets?: Record<string, number>;
     groups?: Record<string, Measure>;
     // the groups of the model, as those of GiD; sets and groups above are its sets of nodes and of elements
-    modelGroups?: Record<string, Measure & { nodes: number; lines?: number; faces?: number }>;
+    modelGroups?: Record<string, Measure & { nodes: number; lines?: number; faces?: number; dofs?: string[] }>;
     quality?: { min: number; mean: number; poor: number; worst: number[] };
     cases?: string[];
     equations?: number;

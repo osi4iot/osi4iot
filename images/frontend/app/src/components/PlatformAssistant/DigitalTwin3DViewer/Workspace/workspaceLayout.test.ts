@@ -29,6 +29,7 @@ import {
     sanitizeTime,
     WorkspaceLayout,
     WorkspacePanel,
+    addModelSlide,
     addSlide,
     currentSlideOf,
     duplicateSlide,
@@ -265,6 +266,15 @@ describe("workspace layout", () => {
         let full = single;
         for (let i = 0; i < MAX_SLIDES + 3; i++) full = addSlide(full).layout;
         expect(full.slides).toHaveLength(MAX_SLIDES);
+        expect(addModelSlide(full, "Tank")).toBeNull();
+    });
+
+    it("adds a slide for the results of a FEM model, with a 3D Model panel that fills it", () => {
+        const before = defaultWorkspaceLayout({ hasModel: false, hasCamera: false });
+        const added = addModelSlide(before, "Tank")!;
+        expect(added.layout.slides).toHaveLength(2);
+        expect(added.layout.slides[1]).toMatchObject({ id: added.id, title: "Tank", panels: [{ id: "model", type: "model", x: 0, y: 0, w: 12, h: 12 }] });
+        expect(sanitizeWorkspaceLayout(added.layout, { hasModel: false, modelPanels: true })?.slides[1].panels).toHaveLength(1);
     });
 
     it("filters the slides by tag and steps through the ones shown", () => {

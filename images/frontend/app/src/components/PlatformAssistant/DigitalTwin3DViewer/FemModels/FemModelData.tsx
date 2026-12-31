@@ -7,7 +7,7 @@ import { Braces, ChevronDown, ChevronRight, CircleAlert, Crosshair, Plus, Trash2
 import { focusRing, panelColors as c } from "../AssistantPanel/controls";
 import type { FemModelProblem, FemModelSummary, Measure } from "./femModelsApi";
 import { Json, inlineText, isScalar, itemSummary, numberText, scalarText, sectionsOf } from "./modelData";
-import { AddField, Data, Names, addKinds, addKindsOf, addTo, choicesOf, dofsOf, heldBy, holding, namesOf, optionalOf, readValue, removeAt, setAt, unitIn, valueAt } from "./modelEdit";
+import { AddField, Data, Names, addKinds, addKindsOf, addTo, choicesOf, dofsAt, heldBy, holding, namesOf, optionalOf, readValue, removeAt, setAt, unitIn, valueAt } from "./modelEdit";
 import { Condition, ModelGroup, alsoWith, conditionsOf, groupsOf } from "./modelGroups";
 import type { ViewSelection } from "./modelView";
 import { Button, Form } from "./parts";
@@ -419,19 +419,20 @@ const Editor: FC<{ name: string; path: string; value: Json; onChange: (data: Dat
 };
 
 // What a support holds, each degree of freedom apart
-const Held: FC<{ path: string; held: string[]; onChange: (data: Data) => void }> = ({ path, held, onChange }) => {
-    const { data, dim } = useContext(HighlightContext);
+const Held: FC<{ path: string; held: string[]; all: string[]; onChange: (data: Data) => void }> = ({ path, held, all, onChange }) => {
+    const { data } = useContext(HighlightContext);
+    const left = held.filter((d) => all.includes(d));
     return (
         <Dofs>
-            {dofsOf(dim).map((d) => (
+            {[...all, ...held.filter((d) => !all.includes(d))].map((d) => (
                 <label key={d}>
                     <input
                         type="checkbox"
                         aria-label={`${d} (${path})`}
                         checked={held.includes(d)}
                         // (a support that holds nothing is deleted, not left empty)
-                        disabled={held.length === 1 && held[0] === d}
-                        onChange={(e) => onChange(setAt(data, path, holding(e.target.checked ? [...held, d] : held.filter((x) => x !== d), dim)))}
+                        disabled={left.length === 1 && left[0] === d}
+                        onChange={(e) => onChange(setAt(data, path, holding(e.target.checked ? [...held, d] : held.filter((x) => x !== d), all)))}
                     />
                     {d}
                 </label>
@@ -451,10 +452,10 @@ const Delete: FC<{ path: string; name: string }> = ({ path, name }) => {
 
 // what can be done with what is inside one that is open
 const ItemBar: FC<{ path: string; name: string; value: Json; depth: number }> = ({ path, name, value, depth }) => {
-    const { data, dim, onChange } = useContext(HighlightContext);
+    const { data, names, dim, onChange } = useContext(HighlightContext);
     const [json, setJson] = useState(false);
     if (!onChange) return null;
-    const more = optionalOf(data, path, dim);
+    const more = optionalOf(data, path, dim, dofsAt(data, path, names, dim));
     return (
         <>
             <Bar $depth={depth}>
@@ -492,13 +493,14 @@ const Value: FC<{ name: string; value: Json; path: string; depth: number }> = ({
     const { data, names, dim, wrong, onChange } = useContext(HighlightContext);
     const problem = wrong.get(path);
     const line = inlineText(value);
-    const held = onChange && /^supports\[\d+\]\.fix$/.test(path) ? heldBy(value, dim) : null;
+    const dofs = onChange && /^supports\[\d+\]\.fix$/.test(path) ? dofsAt(data, path, names, dim) : [];
+    const held = dofs.length > 0 ? heldBy(value, dofs) : null;
     if (onChange && value !== null && (isScalar(value) || (Array.isArray(value) && line !== null && value.every((v) => v !== null && isScalar(v))))) {
         return (
             <Row as="div" $depth={depth}>
                 <span>{name}</span>
                 <Field>
-                    {held ? <Held path={path} held={held} onChange={onChange} /> : <Editor name={name} path={path} value={value} onChange={onChange} />}
+                    {held ? <Held path={path} held={held} all={dofs} onChange={onChange} /> : <Editor name={name} path={path} value={value} onChange={onChange} />}
                     {path !== "problem" && <Delete path={path} name={name} />}
                     {problem && <p>{problem.message}</p>}
                 </Field>

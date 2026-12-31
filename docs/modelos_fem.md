@@ -231,7 +231,7 @@ La duración no se promete: no se puede estimar bien. Se enseña la de la últim
 
 ### 6.2 Lanzar
 
-- **Calculate** en la pestaña: valores de los parámetros, dónde mostrar los resultados (una diapositiva o ninguna) y tiempo máximo.
+- **Calculate** en la pestaña: valores de los parámetros, dónde mostrar los resultados (una diapositiva, una nueva que se crea para ellos, o ninguna) y tiempo máximo.
 - **FEM Runner** (§8), desde un sensor, un simulador o una previsión.
 - El asistente del chat, con las mismas reglas.
 
@@ -246,7 +246,7 @@ de la entrada (`FEM_JOB_MAX_INPUT_BYTES`) deja de afectarle.
 
 Cada ejecución: versión, parámetros, quién o qué nodo la lanzó, estado, duración, CPU, memoria, avisos, log y tamaño. Acciones:
 
-- **Show in slide**: pone sus resultados en una diapositiva, sin recalcular;
+- **Show in slide**: pone sus resultados en una diapositiva, o en una nueva, sin recalcular;
 - **Repeat**: la misma versión con los mismos parámetros;
 - **Compare**: tabla de máximos, reacciones y diferencias entre dos ejecuciones; con la misma malla, también el campo diferencia;
 - **Pin**: no se borra sola; **Delete**.
@@ -513,13 +513,20 @@ El orden de los programas es GiD, después Blender (escena `.glb`) y por último
 - **Entradas nuevas**: `.glb`, que malla pipelines con `fem.FromScene`, y `.step`, `.brep` y `.xao`, que malla `fem_runner` con Gmsh. La
   primera malla sale con un tamaño automático; el STEP dice sus unidades y en los otros se eligen.
 - **Pestaña *Mesh***: la receta (`femmodel.Meshing`) con formularios. De un CAD, elemento, tamaño general, elementos por círculo y tamaño de
-  cada grupo; al hacer clic en las caras del dibujo se les da nombre, a ellas o a su sólido, y ese nombre es un **grupo**, como los de GiD.
+  cada grupo; al hacer clic en las caras, las aristas o los puntos del dibujo se les da nombre (a una cara, también a su sólido), y ese nombre
+  es un **grupo**, como los de GiD, de una sola clase. El botón *Make groups*, sobre el dibujo, abre la pestaña.
   De una escena, qué es cada objeto, su espesor y su tamaño. Lo demás (zonas refinadas, materiales), como JSON.
 - ***Mesh again* e *Import again*** hacen el borrador. Los datos se conservan por el nombre de su grupo; los que mallador y archivo dieron
   y nadie cambió pasan a los nuevos. Un grupo que ya no está sale en *Data*, con los datos que lo nombran, para darlos a otro. Los que
   nombraban nodos por su número no se pueden conservar: quedan como un grupo que falta. Al traer un proyecto de GiD o un JSON se puede
   elegir también *Those of the file*.
-- **Las caras se encuentran en un archivo corregido** por dónde están en la caja de la geometría y su área: su número cambia de uno a otro. Si
+- **Grupos de aristas y de puntos**: la malla da sus líneas (`lines`) y sus nodos (`nodes`). Admiten apoyos, fuerzas en sus nodos y un tamaño
+  propio de los elementos, y las aristas una **carga por longitud** (`{"on": <grupo>, "per": "length", "qz": …}`), que no depende de la malla:
+  una fuerza en cada nodo suma más cuantos más nodos hay. Una fuerza o un apoyo en un solo punto de un sólido da ahí una tensión que crece al
+  refinar. Los modelos mallados antes no tienen sus aristas ni sus puntos hasta que se mallan otra vez.
+- **Un apoyo enseña solo los grados de libertad que tienen los nodos de su grupo** (`dofs` del resumen): los de un sólido no giran. Lo que les
+  falta a muchos nodos se dice una vez, y no una por nodo.
+- **Las caras se encuentran en un archivo corregido** (y las aristas y los puntos) por dónde están en la caja de la geometría y su tamaño: su número cambia de uno a otro. Si
   la pieza cambia mucho de proporciones, alguna puede no encontrarse, y se avisa como grupo que falta.
 - Mientras se malla no se editan los datos. Si falla, el borrador conserva la malla y los datos de antes.
 - **`prepare`**: tipo de trabajo de `fem_runner`, de 15 minutos como mucho, con sus turnos aparte. No se puede enviar por `POST /fem_job`,

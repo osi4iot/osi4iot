@@ -217,6 +217,7 @@ import {
     sameLayout,
     replacePanel,
     setLayoutTime,
+    addModelSlide,
     addSlide,
     currentSlideOf,
     duplicateSlide,
@@ -3131,6 +3132,19 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
         }
         goToSlide(goTo);
     };
+    // A slide with a 3D Model panel for the results of a FEM model, asked for in the tab FEM Models: saved for the group,
+    // and not shown yet. Returns its id
+    const addSlideForResults = async (title: string): Promise<string> => {
+        // (over a layout that could not be read, it would replace that of the group)
+        if (!digitalTwinSelected || !canSaveLayout || !savedLayout) throw new Error("The slides of the group could not be read: load the page again");
+        if (draftLayout) throw new Error("The layout of the Viewer is being edited: save it or cancel it first");
+        const added = addModelSlide(effectiveWorkspaceLayout(null, savedLayout.layout, workspaceContext).layout, title);
+        if (!added) throw new Error("The Viewer has no room for more slides");
+        const saved = await saveViewerLayout(digitalTwinSelected.groupId, digitalTwinSelected.id, { ...added.layout, simulatorPlaced: true }, layoutAuth);
+        if (!saved) throw new Error("The new slide could not be saved");
+        setSavedLayout(saved);
+        return added.id;
+    };
     // A duplicated slide has its own copy of its source's model and FEM results (the group's editors and
     // administrators: the others' slides are only theirs, and show no model of their own)
     const duplicateCurrentSlide = async () => {
@@ -4093,6 +4107,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                             auth={layoutAuth}
                             top={panelsTop}
                             slides={modelSlides}
+                            onNewSlide={addSlideForResults}
                             onOpenSlide={(scope) => {
                                 goToSlide(slideOfScope(scope));
                                 handlers.handleSetActiveViewer("3D");

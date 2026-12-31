@@ -59,7 +59,7 @@ about: |
   |---|---|---|
   | show a calculation to who asked for it | `fem.ViewerUpdate` in `femModelUpdate` | no |
   | keep a model for everyone, also a large one | `fem.SaveToSlide` | yes |
-  | animate or combine results already saved, without solving | `femResultsModalValues` (slides 84 to 86) | no |
+  | animate or combine results already saved, without solving | `femResultsModalValues` (slides 85 to 87) | no |
 
   The solution and the saving must fit in the time of a function, 5 s in all.
 ---*/

@@ -17,6 +17,9 @@ export interface ModelSlide {
     title: string;
 }
 
+// in place of a scope: a slide that is made for the results
+const NEW_SLIDE = "new slide";
+
 const Card = styled.div`
     margin: 8px;
     padding: 8px 10px;
@@ -76,6 +79,7 @@ const Where: FC<{ slides: ModelSlide[]; slide: string; fem: string; none?: strin
                         {s.title}
                     </option>
                 ))}
+                <option value={NEW_SLIDE}>A new slide</option>
             </select>
         </label>
         {slide && (
@@ -96,12 +100,14 @@ interface FemModelRunsProps {
     canEdit: boolean;
     auth: ApiAuth;
     slides: ModelSlide[];
+    // makes a slide with a 3D Model panel, and returns its scope
+    onNewSlide: (title: string) => Promise<string>;
     onOpenSlide: (scope: string) => void;
 }
 
 const NAME_PROBLEM = "The name of the results must have from 1 to 40 letters, digits, _ and -";
 
-const FemModelRuns: FC<FemModelRunsProps> = ({ groupId, digitalTwinId, model, version, canEdit, auth, slides, onOpenSlide }) => {
+const FemModelRuns: FC<FemModelRunsProps> = ({ groupId, digitalTwinId, model, version, canEdit, auth, slides, onNewSlide, onOpenSlide }) => {
     const client = useQueryClient();
     const queryKey = ["femModelRuns", model.id];
     const list = useQuery({
@@ -112,7 +118,7 @@ const FemModelRuns: FC<FemModelRunsProps> = ({ groupId, digitalTwinId, model, ve
     const runs = list.data ?? [];
     const saved = runs.filter((r) => r.savedToSlide).length;
     const shown = useQuery({ queryKey: ["femModelShown", digitalTwinId, model.id, saved], queryFn: () => listShownRuns(groupId, digitalTwinId, auth) });
-    const [where, setWhere] = useState({ slide: slides[0]?.scope ?? "", fem: model.name });
+    const [where, setWhere] = useState({ slide: slides[0]?.scope ?? NEW_SLIDE, fem: model.name });
     const [minutes, setMinutes] = useState("");
     const [busy, setBusy] = useState(false);
     const [problem, setProblem] = useState("");
@@ -135,6 +141,13 @@ const FemModelRuns: FC<FemModelRunsProps> = ({ groupId, digitalTwinId, model, ve
         void client.invalidateQueries({ queryKey: ["femModelShown", digitalTwinId] });
         void client.invalidateQueries({ queryKey: ["femModels", digitalTwinId] });
     };
+    // the slide chosen, made now if it is a new one: it stays chosen, so that trying again does not make another
+    const slideFor = async (place: typeof where, choose: (place: typeof where) => void): Promise<string> => {
+        if (place.slide !== NEW_SLIDE) return place.slide;
+        const slide = await onNewSlide(model.title || model.name);
+        choose({ ...place, slide });
+        return slide;
+    };
     const limit = minutes.trim() === "" ? 0 : Math.round(60 * Number(minutes));
     const wrong =
         where.slide && !MODEL_NAME.test(where.fem) ? NAME_PROBLEM : Number.isFinite(limit) && limit >= 0 ? "" : "The time is a number of minutes";
@@ -144,7 +157,10 @@ const FemModelRuns: FC<FemModelRunsProps> = ({ groupId, digitalTwinId, model, ve
     const calculate = (e: FormEvent) => {
         e.preventDefault();
         if (wrong || refused) return;
-        void act(() => runFemModel(groupId, model.id, { version, slide: where.slide, ...(where.slide ? { fem: where.fem } : {}), maxSeconds: limit }, auth));
+        void act(async () => {
+            const slide = await slideFor(where, setWhere);
+            return runFemModel(groupId, model.id, { version, slide, ...(slide ? { fem: where.fem } : {}), maxSeconds: limit }, auth);
+        });
     };
     const titleOf = (scope: string) => slides.find((s) => s.scope === scope)?.title ?? scope;
     const button = (label: string, icon: React.ReactNode, onClick: () => void, pressed?: boolean) => (
@@ -210,9 +226,8 @@ const FemModelRuns: FC<FemModelRunsProps> = ({ groupId, digitalTwinId, model, ve
                             {canEdit && active && button("Cancel", <X aria-hidden="true" />, () => void act(() => cancelFemJob(groupId, r.id, auth)))}
                             {canEdit &&
                                 hasResults &&
-                                slides.length > 0 &&
                                 button("Show in a slide", <Presentation aria-hidden="true" />, () => {
-                                    setTarget({ slide: r.slide || slides[0].scope, fem: r.fem || model.name });
+                                    setTarget({ slide: r.slide || (slides[0]?.scope ?? NEW_SLIDE), fem: r.fem || model.name });
                                     toggle(r.id, "show");
                                 })}
                             {canEdit &&
@@ -236,7 +251,7 @@ const FemModelRuns: FC<FemModelRunsProps> = ({ groupId, digitalTwinId, model, ve
                                 aria-label="Show in a slide"
                                 onSubmit={(e) => {
                                     e.preventDefault();
-                                    if (MODEL_NAME.test(target.fem)) void act(() => showFemModelRun(groupId, r.id, target, auth));
+                                    if (MODEL_NAME.test(target.fem)) void act(async () => showFemModelRun(groupId, r.id, { ...target, slide: await slideFor(target, setTarget) }, auth));
                                     else setProblem(NAME_PROBLEM);
                                 }}
                             >

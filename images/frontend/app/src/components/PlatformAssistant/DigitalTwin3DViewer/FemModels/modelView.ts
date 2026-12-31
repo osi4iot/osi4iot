@@ -7,6 +7,8 @@ export interface ViewSelection {
     nodes?: number[];
     elements?: number[];
     boundary?: number[];
+    // lines that are not elements: two nodes each
+    lines?: number[];
 }
 
 export interface ViewSymbols {
@@ -32,6 +34,11 @@ export interface ModelView {
     // the geometry that was meshed, and the number of its face that each triangle is on (0: none)
     geometry?: Geometry;
     triangleFaces?: string;
+    // the pieces of its edges and its points, with the number of the edge or the point of each
+    geometryLines?: string;
+    geometryLineTags?: string;
+    geometryPoints?: string;
+    geometryPointTags?: string;
     selections: Record<string, ViewSelection>;
     symbols: ViewSymbols[];
 }
@@ -48,6 +55,10 @@ export interface Drawing {
     lineElements: Uint32Array;
     geometry: Geometry | undefined;
     triangleFaces: Uint32Array;
+    geometryLines: Uint32Array;
+    geometryLineTags: Uint32Array;
+    geometryPoints: Uint32Array;
+    geometryPointTags: Uint32Array;
     selections: Record<string, ViewSelection>;
     symbols: { kind: ViewSymbols["kind"]; case: string; points: Float32Array; triangles: Uint32Array; labels: string[]; labelOf: Uint32Array }[];
 }
@@ -77,6 +88,10 @@ export const unpackView = (v: ModelView): Drawing => {
         lineElements: uints(v.lineElements),
         geometry: v.geometry,
         triangleFaces: uints(v.triangleFaces),
+        geometryLines: uints(v.geometryLines),
+        geometryLineTags: uints(v.geometryLineTags),
+        geometryPoints: uints(v.geometryPoints),
+        geometryPointTags: uints(v.geometryPointTags),
         selections: v.selections ?? {},
         symbols: (v.symbols ?? []).map((s) => {
             const labelOf = uints(s.labelOf);
@@ -235,6 +250,13 @@ export const highlightOf = (d: Drawing, s: ViewSelection | undefined): Highlight
     if (s.elements) {
         d.triangleElements.forEach((e, i) => inRuns(s.elements, e) && triangles.push(d.triangles[3 * i], d.triangles[3 * i + 1], d.triangles[3 * i + 2]));
         d.lineElements.forEach((e, i) => inRuns(s.elements, e) && lines.push(d.lines[2 * i], d.lines[2 * i + 1]));
+    }
+    if (s.lines) {
+        const pointOf = new Map(Array.from(d.nodes, (n, i) => [n, i]));
+        for (let i = 0; i + 1 < s.lines.length; i += 2) {
+            const [a, b] = [pointOf.get(s.lines[i]), pointOf.get(s.lines[i + 1])];
+            if (a !== undefined && b !== undefined) lines.push(a, b);
+        }
     }
     if (s.nodes) d.nodes.forEach((n, i) => inRuns(s.nodes, n) && points.push(d.points[3 * i], d.points[3 * i + 1], d.points[3 * i + 2]));
     if (s.boundary) {

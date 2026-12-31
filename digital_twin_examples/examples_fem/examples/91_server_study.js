@@ -11,7 +11,7 @@ simulator:
   w: {label: Wind pressure, units: Pa, min: 0, max: 150, default: 75, step: 25}
   calc: {label: Calculate on the server, button: true, effects: [costly, changes], time: "2 min", does: "Sends the study of 143 analyses of the hall to fem_runner and saves its results in the slide server_study."}
 about: |
-  The inflated hall of slide 89, now with a study of **143 analyses**: the inner pressure every 25 Pa and each wind every
+  The inflated hall of slide 90, now with a study of **143 analyses**: the inner pressure every 25 Pa and each wind every
   25 Pa, on a mesh **twice as fine** as that of the button *Calculate*. Each analysis takes about 0.4 s, the study about a minute of CPU,
   and a Function node has 10 s. So the Function does not solve them: it **prepares** the job and passes it to a
   **FEM Runner** node, which sends it to `fem_runner`, the service of the platform for long calculations. With the mesh
@@ -23,7 +23,7 @@ about: |
   2. Press **Calculate on the server** (only the Editors can). *Results* says that the job was accepted, then how many
      analyses are done and the CPU used. Nothing waits: you can go on.
   3. When it ends, the 143 analyses are saved in this slide and the open viewers load them. From then on press *Start
-     simulation* and move the sliders: they only send `femResultsParameters` and the viewer interpolates, as in slide 89,
+     simulation* and move the sliders: they only send `femResultsParameters` and the viewer interpolates, as in slide 90,
      without solving.
 
   The jobs of the twin are also listed in the **Files** tab of the 3D model settings, with a Cancel button, and their CPU
@@ -60,7 +60,7 @@ about: |
 ---*/
 const R = 10, Lc = 3 * R, NT = 16, NX = 12, NPHI = 5;
 
-// the hall of slide 66: half a cylinder closed by two quarter spheres, the normals outwards
+// the hall of slide 67: half a cylinder closed by two quarter spheres, the normals outwards
 // fine: how many times finer (the server's study is made on a mesh twice as fine)
 function hallMesh(fine = 1) {
     const nt = NT * fine, nx = NX * fine, nphi = NPHI * fine;

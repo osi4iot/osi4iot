@@ -1077,6 +1077,14 @@ export const addSlide = (layout: WorkspaceLayout, after?: string): { layout: Wor
     return { layout: { ...layout, slides }, id: slide.id };
 };
 
+// A new slide at the end with a 3D Model panel that fills it, for the results of a FEM model; null: there are MAX_SLIDES
+export const addModelSlide = (layout: WorkspaceLayout, title: string): { layout: WorkspaceLayout; id: string } | null => {
+    if (!canAddSlide(layout)) return null;
+    const { layout: next, id } = addSlide(layout);
+    const panels: WorkspacePanel[] = [{ id: "model", type: "model", x: 0, y: 0, w: GRID_COLS, h: PAGE_ROWS }];
+    return { layout: updateSlide({ ...next, slides: next.slides.map((s) => (s.id === id ? { ...s, panels } : s)) }, id, { title }), id };
+};
+
 // A copy of a slide, after it: same panels and tag, the title "… (copy)"
 export const duplicateSlide = (layout: WorkspaceLayout, id: string): { layout: WorkspaceLayout; id: string } => {
     const at = layout.slides.findIndex((s) => s.id === id);

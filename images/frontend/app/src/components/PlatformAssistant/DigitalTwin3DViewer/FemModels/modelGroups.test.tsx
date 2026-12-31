@@ -3,7 +3,7 @@ import { useState } from "react";
 import { describe, expect, it } from "vitest";
 import FemModelData from "./FemModelData";
 import type { FemModelSummary } from "./femModelsApi";
-import { Data, addKindsOf, heldBy, holding, namesOf, unitIn } from "./modelEdit";
+import { Data, addKindsOf, dofsAt, dofsOf, heldBy, holding, namesOf, optionalOf, unitIn } from "./modelEdit";
 import { alsoWith, conditionsOf, groupsAt, groupsOf } from "./modelGroups";
 
 // a tank of GiD: its walls and its base are shells, the ground is under faces and the top is of nodes
@@ -76,8 +76,35 @@ describe("the groups of a FEM model", () => {
     });
 
     it("hold degrees of freedom", () => {
-        expect([heldBy("pinned", 3), heldBy("rollerX", 3), heldBy({ ux: 0.1 }, 3)]).toEqual([["ux", "uy", "uz"], null, null]);
-        expect([holding(["uz", "ux"], 3), holding(["rz", "uy", "ux"], 2), holding(["uy", "ux"], 2)]).toEqual([["ux", "uz"], "fixed", "pinned"]);
+        const [solid, frame] = [["ux", "uy", "uz"], ["ux", "uy", "rz"]];
+        expect([heldBy("pinned", dofsOf(3)), heldBy("rollerX", solid), heldBy({ ux: 0.1 }, solid)]).toEqual([["ux", "uy", "uz"], null, null]);
+        expect([holding(["uz", "ux"], solid), holding(["rz", "uy", "ux"], frame), holding(["uy", "ux"], frame)]).toEqual([["ux", "uz"], "fixed", "pinned"]);
+        // the nodes of a solid do not turn: they are not held so, and what was there wrong goes away
+        expect(heldBy("fixed", solid)).toEqual(solid);
+        expect(holding(["uy", "uz", "rx", "ry"], solid)).toEqual(["uy", "uz"]);
+    });
+
+    it("have the degrees of freedom of their nodes", () => {
+        const held = { supports: [{ nodes: "Base", fix: "fixed" }, { nodes: ["Base", "Wall"], fix: "fixed" }, { nodes: [1, 2], fix: "fixed" }] };
+        const s = { dim: 3, dofs: dofsOf(3), modelGroups: { Base: { nodes: 9, dofs: ["ux", "uy", "uz"] }, Wall: { nodes: 9, dofs: dofsOf(3) } } };
+        const at = (n: number, summary: object) => dofsAt(held, `supports[${n}].fix`, namesOf(summary), 3).length;
+        expect([at(0, s), at(1, s), at(2, s)]).toEqual([3, 6, 6]);
+        // of a version that was prepared before they were told: by its elements
+        expect([at(0, { dim: 3, types: { TETRA10: 5 } }), at(0, { dim: 3, types: { TETRA10: 5, SHELL3D: 1 } })]).toEqual([3, 6]);
+        expect(optionalOf(held, "supports[0]", 3, ["ux", "uy", "uz"])).not.toContain("rx");
+    });
+
+    it("of edges and of points take the loads they can", () => {
+        const solid: Data = { problem: "structural" };
+        const names = namesOf({ dim: 3, dofs: ["ux", "uy", "uz"], groups: { Body: { elements: 9 } }, modelGroups: { Rim: { nodes: 5, elements: 0, lines: 4, length: 1 }, Corner: { nodes: 1, elements: 0 }, Deck: { nodes: 9, elements: 0, faces: 4, area: 1 } } });
+        const titles = (name: string) => addKindsOf(solid, names, 3, name).map((k) => k.title);
+        expect(titles("Rim")).toEqual(expect.arrayContaining(["Support", "Force on nodes", "Load along edges"]));
+        expect(titles("Rim")).not.toContain("Pressure on faces");
+        expect(titles("Corner")).toEqual(expect.arrayContaining(["Support", "Force on nodes"]));
+        expect(titles("Deck")).not.toContain("Load along edges");
+        const load = addKindsOf(solid, names, 3, "Rim").find((k) => k.title === "Load along edges")!;
+        expect(load.make(solid, { axis: "z", q: "-2 kN/m" })).toEqual({ ...solid, loads: [{ on: "Rim", per: "length", qz: -2000 }] });
+        expect(unitIn({ loads: [{ on: "Deck", per: "area", qz: 1 }] }, "loads[0].qz", names)).toBe("Pa");
     });
 
     it("are changed in the tab", () => {

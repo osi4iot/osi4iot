@@ -1,5 +1,5 @@
 // How the geometry of a FEM model is meshed (femmodel.Meshing of fem_go_lib): a CAD file with Gmsh or a scene with FromScene;
-// the faces and solids that are given a name; and the data that name a group that the mesh has not.
+// its solids, faces, edges and points that are given a name; and the data that name a group that the mesh has not.
 import type { FemModelProblem, FemModelSummary } from "./femModelsApi";
 import { groupsOf, TARGETS } from "./modelGroups";
 import { Data, setAt, valueAt } from "./modelEdit";
@@ -8,11 +8,14 @@ import type { Drawing, Highlight } from "./modelView";
 
 export interface GeometryRef {
     tag: number;
-    // where its centre is in the box of the geometry (0 to 1), and its area or volume: it is found by them in another file
+    // where its centre is in the box of the geometry (0 to 1), and its length, area or volume: it is found by them in another file
     at?: number[];
     measure?: number;
 }
+// (of one kind only)
 export interface GeometryGroup {
+    points?: GeometryRef[];
+    edges?: GeometryRef[];
     faces?: GeometryRef[];
     solids?: GeometryRef[];
 }
@@ -54,6 +57,8 @@ export interface Geometry {
     size?: number;
     solids?: GeometryEntity[];
     faces?: GeometryEntity[];
+    edges?: GeometryEntity[];
+    points?: GeometryEntity[];
     objects?: { name: string; role: string; size: number[]; section?: { t?: number } | null; material?: string; elements?: number; parts?: Record<string, number>; note?: string }[];
     missing?: string[];
 }
@@ -65,9 +70,18 @@ export const meshingKind = (sourceName: string): "cad" | "scene" | null => (isCa
 
 export const refOf = (e: GeometryEntity): GeometryRef => ({ tag: e.tag, at: e.at, measure: e.measure });
 
-// The groups of a CAD file that may have a size of their own: its solids, its named faces, and those named here
+// What can be clicked on in the drawing of a geometry, and what is chosen of it (the solids, by their faces)
+export const PART_KINDS = ["faces", "edges", "points"] as const;
+export type PartKind = (typeof PART_KINDS)[number];
+export interface ChosenParts {
+    kind: PartKind;
+    tags: number[];
+}
+export const partKindOf = (g: GeometryGroup): PartKind | undefined => PART_KINDS.find((kind) => g[kind]);
+
+// The groups of a CAD file that may have a size of their own: its solids, its other parts with a name, and those named here
 export const namesOfCad = (g: Geometry | undefined, m: CadMeshing): string[] => [
-    ...new Set([...(g?.solids ?? []), ...(g?.faces ?? [])].flatMap((e) => (e.group ? [e.group] : [])).concat(Object.keys(m.groups ?? {}), Object.keys(m.sizes ?? {}))),
+    ...new Set([...(g?.solids ?? []), ...(g?.faces ?? []), ...(g?.edges ?? []), ...(g?.points ?? [])].flatMap((e) => (e.group ? [e.group] : [])).concat(Object.keys(m.groups ?? {}), Object.keys(m.sizes ?? {}))),
 ];
 
 const entry = <T>(o: Record<string, T> | undefined, key: string, value: T | undefined): Record<string, T> | undefined => {
@@ -85,17 +99,59 @@ export const withOption = <M extends object>(m: M, key: keyof M, value: unknown)
 
 export const removeGroup = (m: CadMeshing, name: string): CadMeshing => withEntry(withEntry(m, "groups", name, undefined), "sizes", name, undefined);
 
-// what is wrong with a name for some faces or solids
+// what is wrong with a name for some parts of the geometry
 export const groupNameProblem = (name: string, taken: string[]): string =>
     !name.trim() ? "Give it a name" : name === "all" ? "all is not a name: it is everything" : name.length > 100 ? "The name is too long" : taken.includes(name.trim()) ? `There is already a group ${name.trim()}` : "";
 
-// The faces (their numbers) drawn as chosen
-export const highlightFaces = (d: Drawing, tags: number[]): Highlight | null => {
-    if (tags.length === 0 || d.triangleFaces.length === 0) return null;
+// What is drawn as chosen
+export const highlightParts = (d: Drawing, { kind, tags }: ChosenParts): Highlight | null => {
+    if (tags.length === 0) return null;
     const chosen = new Set(tags);
-    const triangles: number[] = [];
-    d.triangleFaces.forEach((face, i) => face > 0 && chosen.has(face) && triangles.push(d.triangles[3 * i], d.triangles[3 * i + 1], d.triangles[3 * i + 2]));
-    return triangles.length > 0 ? { triangles: Uint32Array.from(triangles), lines: new Uint32Array(), points: new Float32Array() } : null;
+    const [triangles, lines, points]: number[][] = [[], [], []];
+    if (kind === "faces") d.triangleFaces.forEach((tag, i) => chosen.has(tag) && triangles.push(d.triangles[3 * i], d.triangles[3 * i + 1], d.triangles[3 * i + 2]));
+    if (kind === "edges") d.geometryLineTags.forEach((tag, i) => chosen.has(tag) && lines.push(d.geometryLines[2 * i], d.geometryLines[2 * i + 1]));
+    if (kind === "points") {
+        d.geometryPointTags.forEach((tag, i) => {
+            const p = 3 * d.geometryPoints[i];
+            if (chosen.has(tag)) points.push(d.points[p], d.points[p + 1], d.points[p + 2]);
+        });
+    }
+    if (triangles.length + lines.length + points.length === 0) return null;
+    return { triangles: Uint32Array.from(triangles), lines: Uint32Array.from(lines), points: Float32Array.from(points) };
+};
+
+// The edges or the points near a place of the screen, the nearest first, no farther than reach (pixels): their number and
+// where they were touched. toScreen gives the place of a point there, null if it is behind who looks
+export const partsNear = (
+    d: Drawing,
+    kind: "edges" | "points",
+    at: [number, number],
+    reach: number,
+    toScreen: (point: [number, number, number]) => [number, number] | null,
+): { tag: number; point: [number, number, number] }[] => {
+    const point = (i: number): [number, number, number] => [d.points[3 * i], d.points[3 * i + 1], d.points[3 * i + 2]];
+    const found = new Map<number, { tag: number; point: [number, number, number]; away: number }>();
+    const keep = (tag: number, p: [number, number, number], away: number) => {
+        if (away <= reach && away < (found.get(tag)?.away ?? Infinity)) found.set(tag, { tag, point: p, away });
+    };
+    if (kind === "points") {
+        d.geometryPointTags.forEach((tag, i) => {
+            const p = point(d.geometryPoints[i]);
+            const s = toScreen(p);
+            if (s) keep(tag, p, Math.hypot(s[0] - at[0], s[1] - at[1]));
+        });
+    } else {
+        d.geometryLineTags.forEach((tag, i) => {
+            const [a, b] = [point(d.geometryLines[2 * i]), point(d.geometryLines[2 * i + 1])];
+            const [s, e] = [toScreen(a), toScreen(b)];
+            if (!s || !e) return;
+            const [dx, dy] = [e[0] - s[0], e[1] - s[1]];
+            const long = dx * dx + dy * dy;
+            const t = long > 0 ? Math.min(1, Math.max(0, ((at[0] - s[0]) * dx + (at[1] - s[1]) * dy) / long)) : 0;
+            keep(tag, [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1]), a[2] + t * (b[2] - a[2])], Math.hypot(s[0] + t * dx - at[0], s[1] + t * dy - at[1]));
+        });
+    }
+    return [...found.values()].sort((a, b) => a.away - b.away).map(({ tag, point: p }) => ({ tag, point: p }));
 };
 
 // ------------------------------------------------------------------ the data that name what is not in the mesh
