@@ -1,5 +1,5 @@
 // The tab Groups of a FEM model: the parts of its geometry or of its mesh with a name, as those of GiD, with everything
-// that each one is given. One is shown in the drawing when it is clicked. Those of a CAD file are made here, with the parts
+// that each one is given. One is shown in the drawing when it is clicked. Those of a geometry are made here, with the parts
 // that are chosen in the drawing, before it is meshed or after: its mesh is not made again for them. Most are made with their
 // data, in the tree of the tab Data; New group makes one without any, to give it a size of its elements.
 import { FC, useContext, useState } from "react";
@@ -8,7 +8,7 @@ import type { FemModelSummary } from "./femModelsApi";
 import { KIND_TITLES, usePicker } from "./DataTree";
 import { Groups } from "./FemModelData";
 import { Bar, HighlightContext } from "./modelValues";
-import { ChosenParts, groupNameProblem, namesOfCad, ONE_PART, PART_KINDS, PartKind, partKindOf, partsText, refOf, removeGroup, renameGroup, renameInData, tagsOf, withEntry } from "./modelMesh";
+import { ChosenParts, groupNameProblem, namesOfGeometry, ONE_PART, PART_KINDS, PartKind, partKindOf, partsText, refOf, removeGroup, renameGroup, renameInData, tagsOf, withEntry } from "./modelMesh";
 import { Button, Form, Named } from "./parts";
 
 const FemModelGroups: FC<{ summary: FemModelSummary }> = ({ summary }) => {
@@ -18,7 +18,7 @@ const FemModelGroups: FC<{ summary: FemModelSummary }> = ({ summary }) => {
     // the group whose parts are being chosen again, or that is being given another name
     const [editing, setEditing] = useState<string | null>(null);
     const [renaming, setRenaming] = useState<{ group: string; name: string } | null>(null);
-    const names = namesOfCad(g, m);
+    const names = namesOfGeometry(g, m);
     const choosing = making || editing !== null;
     const { take, leave: release } = usePicker(choosing);
     const onChange = picking?.onChange;

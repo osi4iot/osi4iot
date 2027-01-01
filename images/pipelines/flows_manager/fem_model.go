@@ -87,8 +87,9 @@ type femModelClaim struct {
 	Folder        string          `json:"folder"`
 	VersionFolder string          `json:"versionFolder"`
 	Source        string          `json:"source"`
-	Meshing       json.RawMessage `json:"meshing"`  // of a scene, or the groups of a CAD file that people named
+	Meshing       json.RawMessage `json:"meshing"`  // how a geometry is meshed, with the groups that people named
 	KeepFile      bool            `json:"keepFile"` // the data of the file, and not those of the model
+	Geometry      bool            `json:"geometry"` // of a scene: it is only drawn, without a mesh yet
 	Mesh          string          `json:"mesh"`
 	Data          string          `json:"data"`
 	Origin        string          `json:"origin"`
@@ -185,14 +186,14 @@ func (fm *FlowsManager) makeFemModel(ctx context.Context, claim *femModelClaim) 
 		if err != nil {
 			return nil, err
 		}
-		if p, err = readFemModel(ctx, &femmodel.Source{File: file, Meshing: meshing, Mesh: mesh, Data: data, KeepFile: claim.KeepFile, Dir: dir, Limits: limits}); err != nil {
+		if p, err = readFemModel(ctx, &femmodel.Source{File: file, Meshing: meshing, Mesh: mesh, Data: data, KeepFile: claim.KeepFile, Geometry: claim.Geometry, Dir: dir, Limits: limits}); err != nil {
 			return nil, err
 		}
 		result = p.Result()
 		files[claim.Folder+"/mesh/"+result.MeshHash+"/mesh.json.gz"] = p.Mesh
 		files[claim.VersionFolder+"/data.json.gz"] = p.Data
 	} else {
-		// (of a CAD file, the groups that were named since: the mesh is the same, with others)
+		// (of a geometry, the groups that were named since: the mesh is the same, with others)
 		var meshing *femmodel.Meshing
 		if len(claim.Meshing) > 0 {
 			if meshing, err = femmodel.ReadMeshing(claim.Meshing); err != nil {

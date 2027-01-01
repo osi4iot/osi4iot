@@ -13,7 +13,7 @@ import { FEM_JOB_END_STATES, getFemJobById, IFemJobRow } from "../femJob/femJobD
 import { cancelFemJob, FemJobRefused, femJobFolder, submitFemJob } from "../femJob/femJobService";
 import { finishFemJob } from "../femJob/femJobEvents";
 import { getFemModelVersion, IFemModelVersion, isPrepared, savePrepared, setPrepareJob, unheardPreparations, usedMeshes } from "./femModelDAL";
-import { isCadFile, readPrepared } from "./femModelRequests";
+import { isCadFile, meshingKind, readPrepared } from "./femModelRequests";
 import { draftFolder, femModelFolder, meshKey, sourceOfVersion, versionFolder } from "./femModelStore";
 
 export interface IModelTwin {
@@ -58,6 +58,9 @@ export const preparationFiles = (twin: IModelTwin, femModelId: Id, v: IFemModelV
 		: {}),
 });
 
+// A geometry (a CAD file or a scene) is meshed when an Editor asks for it, once it has its data: until then it is only drawn
+export const onlyGeometry = (v: IFemModelVersion): boolean => meshingKind(v.sourceName) !== null && v.task !== "mesh" && v.task !== "data";
+
 const submitPreparation = async (twin: IModelTwin, femModelId: Id, v: IFemModelVersion): Promise<void> => {
 	const digitalTwin = await getDigitalTwinByProp("id", twin.id);
 	const group = await getGroupByProp("id", twin.groupId);
@@ -71,8 +74,7 @@ const submitPreparation = async (twin: IModelTwin, femModelId: Id, v: IFemModelV
 				source: files.source ? `source${path.extname(files.source).toLowerCase()}` : undefined,
 				meshing: v.meshing ?? undefined,
 				keepFile: v.task === "file",
-				// (a CAD file is meshed when an Editor asks for it, once it has its data)
-				geometry: isCadFile(v.sourceName) && v.task !== "mesh" && files.source !== undefined,
+				geometry: onlyGeometry(v),
 				origin: v.origin,
 			},
 			digitalTwinId: twin.id,

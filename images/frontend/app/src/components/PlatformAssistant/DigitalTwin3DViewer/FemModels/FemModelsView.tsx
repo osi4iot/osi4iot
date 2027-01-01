@@ -37,7 +37,7 @@ import FemModelRuns, { ModelSlide } from "./FemModelRuns";
 import FemModelScene from "./FemModelScene";
 import FemModelVersions from "./FemModelVersions";
 import type { Data } from "./modelEdit";
-import { CadMeshing, ChosenParts, highlightParts, Meshing, meshingKind, missingGroups, namesAt, partsNamed } from "./modelMesh";
+import { CadMeshing, ChosenParts, highlightParts, Meshing, meshingKind, missingGroups, namesAt, PART_KINDS, partsNamed, recipeOf } from "./modelMesh";
 import MissingGroups from "./MissingGroups";
 import { Button, Form, Panel, PanelTitle, Scroll } from "./parts";
 import { useModelDraft } from "./useModelDraft";
@@ -421,10 +421,10 @@ const ModelPage: FC<ModelPageProps> = ({ groupId, digitalTwinId, model, canEdit,
     const { change: changeDraft } = draft;
     // how its geometry is meshed, with the groups of now
     const recipe: Meshing = (shown === 0 ? draft.meshing : undefined) ?? (info ?? model.version).meshing ?? {};
-    const isCad = meshingKind((info ?? model.version).sourceName) === "cad";
-    const onChange = (next: Data, cad?: CadMeshing) => {
+    const geometryKind = meshingKind((info ?? model.version).sourceName);
+    const onChange = (next: Data, changed?: CadMeshing) => {
         if (!data) return;
-        changeDraft(next, { data, base: shown === 0 ? model.draft?.base || last : shown, revision, ...(isCad ? { meshing: recipe } : {}) }, cad && { cad });
+        changeDraft(next, { data, base: shown === 0 ? model.draft?.base || last : shown, revision, ...(geometryKind ? { meshing: recipe } : {}) }, changed && geometryKind ? { [geometryKind]: changed } : undefined);
         setAsked(null);
     };
     const [asking, setAsking] = useState<"save" | "discard" | "from" | null>(null);
@@ -451,7 +451,7 @@ const ModelPage: FC<ModelPageProps> = ({ groupId, digitalTwinId, model, canEdit,
     const draftState = draft.conflict ? "" : waiting ? "Saving…" : meshing ? (readsGeometry ? "Reading the geometry…" : "Making the mesh…") : model.draft?.state === "preparing" ? "Checking…" : STATES[model.draft?.state ?? "draft"].text;
     const [colourBy, setColourBy] = useState<ColourBy>("group");
     const [options, setOptions] = useState({ edges: true, loads: true, supports: true, solid: true, loadCase: null as string | null });
-    // of a CAD file, its geometry or its mesh
+    // of a CAD file or a scene, its geometry or its mesh
     const [look, setLook] = useState<"geometry" | "mesh">("mesh");
     const [highlighted, setHighlighted] = useState<string | null>(null);
     const [picked, setPicked] = useState<number | null>(null);
@@ -459,7 +459,8 @@ const ModelPage: FC<ModelPageProps> = ({ groupId, digitalTwinId, model, canEdit,
     const coloured = useMemo(() => (drawing && drawnContent ? colourOf(drawing, drawnContent.data, colourBy) : null), [drawing, drawnContent, colourBy]);
     const unmeshed = drawing?.geometry?.unmeshed === true;
     const ofCad = drawing?.geometry?.from === "cad";
-    const outline = ofCad && (unmeshed || look === "geometry");
+    const ofGeometry = PART_KINDS.some((kind) => drawing?.geometry?.[kind]?.length);
+    const outline = ofGeometry && (unmeshed || look === "geometry");
     // the properties ask for elements in other parts than those that were meshed
     const remesh = ofCad && !unmeshed && (info?.problems ?? []).some((p) => p.message.includes("mesh it again"));
     const legend = [...(coloured?.legend ?? []), ...(outline && drawing?.bareFaces.length ? [{ label: "Without elements", color: BARE }] : [])];
@@ -470,7 +471,7 @@ const ModelPage: FC<ModelPageProps> = ({ groupId, digitalTwinId, model, canEdit,
     }, [drawing, highlighted, data]);
     // while a form asks for them, the parts of the geometry that are clicked are chosen, to make a group of them
     const [parts, setParts] = useState<ChosenParts>({ kind: "faces", tags: [] });
-    const canMakeGroups = editable && ofCad;
+    const canMakeGroups = editable && ofGeometry;
     const [owner, setOwner] = useState<string | null>(null);
     const choosesParts = canMakeGroups && owner !== null;
     const partMarks = useMemo(() => (drawing && choosesParts ? highlightParts(drawing, parts) : null), [drawing, choosesParts, parts]);
@@ -506,13 +507,13 @@ const ModelPage: FC<ModelPageProps> = ({ groupId, digitalTwinId, model, canEdit,
     if (!drawing || !coloured || !drawnContent) return <Message>Reading the model…</Message>;
     const chosen = highlighted ? drawing.selections[highlighted] : undefined;
     const has = (supports: boolean) => drawing.symbols.some((x) => (x.kind === "supports") === supports);
-    const picking: Picking = { owner, onOwner: setOwner, parts, onParts: setParts, onChange: (cad, next) => onChange(next, cad) };
+    const picking: Picking = { owner, onOwner: setOwner, parts, onParts: setParts, onChange: (changed, next) => onChange(next, changed) };
     const shared = {
         summary,
         problems: info?.problems ?? [],
         selections: drawing.selections,
         geometry: drawing.geometry,
-        recipe: recipe.cad,
+        recipe: recipeOf(recipe, geometryKind),
         highlighted,
         onHighlight: (path: string | null) => {
             setHighlighted(path);
@@ -542,7 +543,7 @@ const ModelPage: FC<ModelPageProps> = ({ groupId, digitalTwinId, model, canEdit,
                             {!unmeshed && <option value="quality">Shape quality</option>}
                         </select>
                     </label>
-                    {ofCad ? (
+                    {ofGeometry ? (
                         <label>
                             Show
                             <select value={outline ? "geometry" : "mesh"} onChange={(e) => setLook(e.target.value as typeof look)}>
@@ -581,7 +582,7 @@ const ModelPage: FC<ModelPageProps> = ({ groupId, digitalTwinId, model, canEdit,
                         drawing={drawing}
                         coloured={coloured}
                         highlight={partMarks ?? highlight}
-                        options={{ ...options, edges: ofCad ? !outline : options.edges, outline }}
+                        options={{ ...options, edges: ofGeometry ? !outline : options.edges, outline }}
                         fitRequest={fitRequest}
                         onPick={onPick}
                         onPickFace={onPickFace}
@@ -767,9 +768,9 @@ const ModelPage: FC<ModelPageProps> = ({ groupId, digitalTwinId, model, canEdit,
                             geometry={drawing.geometry}
                             kept={shown === 0 ? summary.kept : undefined}
                             state={meshing && model.draft ? <MeshState job={model.draft.job} /> : null}
-                            groups={recipe.cad?.groups}
+                            groups={recipeOf(recipe, geometryKind).groups}
                             progress={progress}
-                            onMesh={editable && !waiting && draft.error === "" ? (recipe) => makeMesh(() => meshFemModel(groupId, model.id, recipe, revisionNow, auth)) : undefined}
+                            onMesh={editable && !waiting && draft.error === "" ? (recipe, alone) => makeMesh(() => meshFemModel(groupId, model.id, recipe, revisionNow, auth, alone)) : undefined}
                             onFile={
                                 editable && !waiting && draft.error === ""
                                     ? (file, keep) => makeMesh(() => replaceFemModelFile(groupId, model.id, file, keep, revisionNow, auth, setProgress))

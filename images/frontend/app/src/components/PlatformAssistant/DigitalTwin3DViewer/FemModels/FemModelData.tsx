@@ -215,10 +215,10 @@ const FemModelData: FC<FemModelDataProps> = (props) => {
                 </Fold>
             )}
             <Fold title={s.unmeshed ? "Geometry, without a mesh yet" : "Mesh"} open>
-                {geometry?.from === "cad" && row("Of the geometry", [...PART_KINDS].reverse().flatMap((kind) => (geometry[kind]?.length ? [partsText(geometry[kind].length, kind)] : [])).join(", "))}
+                {PART_KINDS.some((kind) => geometry?.[kind]?.length) && geometry && row("Of the geometry", [...PART_KINDS].reverse().flatMap((kind) => (geometry[kind]?.length ? [partsText(geometry[kind].length, kind)] : [])).join(", "))}
                 {!s.unmeshed && row("Nodes", s.nodes)}
                 {!s.unmeshed && row("Elements", s.elements)}
-                {Object.entries(s.types ?? {}).map(([type, n]) => row(type, n))}
+                {!s.unmeshed && Object.entries(s.types ?? {}).map(([type, n]) => row(type, n))}
                 {row("Size", sizeText(s.box, s.dim))}
                 {row("Total", measureText(s.measure))}
                 {s.quality && row("Shape quality", `${s.quality.min.toFixed(2)} worst, ${s.quality.mean.toFixed(2)} mean`)}

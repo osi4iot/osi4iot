@@ -2,13 +2,13 @@
 // model. The data stay, by their groups (FemModelGroups.tsx).
 import { FC, lazy, ReactNode, Suspense, useRef, useState } from "react";
 import styled from "styled-components";
-import { Braces, FileUp, Grid3x3 } from "lucide-react";
+import { Braces, FileUp, Grid3x3, RefreshCw } from "lucide-react";
 import { panelColors as c } from "../AssistantPanel/controls";
 import { femJobError } from "../Workspace/femJobsApi";
 import { FemModelSummary, FemModelVersion, SOURCE_FILES, sourceOf } from "./femModelsApi";
 import type { Json } from "./modelData";
 import { readQuantity } from "./modelEdit";
-import { CadMeshing, Geometry, Meshing, meshingKind, namesOfCad, PartKind, partKindOf, SceneMeshing, tellsUnit, withEntry, withOption } from "./modelMesh";
+import { CadMeshing, Geometry, Meshing, meshingKind, namesOfGeometry, PartKind, partKindOf, SceneMeshing, tellsUnit, withEntry, withOption } from "./modelMesh";
 import { Button, Form, Named } from "./parts";
 
 const JsonForm = lazy(() => import("./JsonForm"));
@@ -80,7 +80,7 @@ interface CadProps {
 }
 
 const CadForm: FC<CadProps> = ({ recipe: m, sourceName, geometry: g, onChange }) => {
-    const names = namesOfCad(g, m);
+    const names = namesOfGeometry(g, m);
     // (a group without a size yet, that the Editor asked for)
     const [opened, setOpened] = useState<string[]>([]);
     const listed = [...new Set([...Object.keys(m.sizes ?? {}), ...opened])].filter((n) => names.includes(n) || m.sizes?.[n]);
@@ -173,6 +173,7 @@ const SceneForm: FC<{ recipe: SceneMeshing; geometry: Geometry | undefined; onCh
     const objects = g?.objects ?? [];
     return (
         <>
+            <small>Each object is a bar (its line), a plate or a shell (its middle surface), a solid or a rigid block (a point with its mass). To change what one is, choose it below and update the geometry before giving it data.</small>
             <Length label="Size of the plates and shells" value={m.shellSize} onChange={(v) => onChange(withOption(m, "shellSize", v))} />
             <Check as="label" style={{ flexDirection: "row" }}>
                 <input type="checkbox" checked={m.solids ?? false} onChange={(e) => onChange(withOption(m, "solids", e.target.checked))} />
@@ -311,28 +312,29 @@ interface FemModelMeshProps {
     kept?: FemModelSummary["kept"];
     // the mesh that is being made
     state?: ReactNode;
-    // the groups of a CAD file now: they are made in the tab Groups
+    // the groups of the geometry now: they are made in the tab Groups
     groups?: CadMeshing["groups"];
     progress?: number | null;
     // without them it is only read
-    onMesh?: (meshing: Meshing) => Promise<void>;
+    // alone: the geometry is read again with other options, without a mesh
+    onMesh?: (meshing: Meshing, alone?: boolean) => Promise<void>;
     onFile?: (file: File, keep: "platform" | "file") => Promise<void>;
 }
 
 const FemModelMesh: FC<FemModelMeshProps> = ({ sourceName, meshing, geometry, kept, state, groups, progress = null, onMesh, onFile }) => {
     const kind = meshingKind(sourceName);
     const [own, setRecipe] = useState<Meshing>(meshing ?? {});
-    const recipe: Meshing = kind === "cad" ? { cad: { ...own.cad, groups: groups ?? own.cad?.groups } } : own;
+    const recipe: Meshing = kind ? { [kind]: { ...own[kind], groups: groups ?? own[kind]?.groups } } : own;
     const unmeshed = geometry?.unmeshed === true;
     const [json, setJson] = useState(false);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState("");
-    const mesh = async () => {
+    const mesh = async (alone = false) => {
         if (!onMesh || !kind || busy) return;
         setBusy(true);
         setError("");
         try {
-            await onMesh({ [kind]: recipe[kind] ?? {} });
+            await onMesh({ [kind]: recipe[kind] ?? {} }, alone);
         } catch (reason) {
             setError(femJobError(reason));
         }
@@ -370,13 +372,18 @@ const FemModelMesh: FC<FemModelMeshProps> = ({ sourceName, meshing, geometry, ke
                     )}
                     {onMesh && (
                         <>
-                            <p>{kind === "cad" && !geometry ? "Its geometry is read again." : "The materials, loads and supports stay in their groups. The mesh goes to the draft."}</p>
+                            <p>{!geometry ? "Its geometry is read again." : "The materials, loads and supports stay in their groups. The mesh goes to the draft."}</p>
                             <div>
                                 <Button type="button" onClick={() => setJson(!json)} disabled={busy}>
                                     <Braces aria-hidden="true" /> As JSON
                                 </Button>
+                                {kind === "scene" && unmeshed && (
+                                    <Button type="button" onClick={() => void mesh(true)} disabled={busy} title="Draws the geometry again with what each object is taken as here, without a mesh yet">
+                                        <RefreshCw aria-hidden="true" /> Update the geometry
+                                    </Button>
+                                )}
                                 <Button type="submit" $primary disabled={busy}>
-                                    <Grid3x3 aria-hidden="true" /> {kind === "cad" && !geometry ? "Read again" : geometry && !unmeshed ? "Mesh again" : "Mesh"}
+                                    <Grid3x3 aria-hidden="true" /> {!geometry ? "Read again" : geometry && !unmeshed ? "Mesh again" : "Mesh"}
                                 </Button>
                             </div>
                         </>

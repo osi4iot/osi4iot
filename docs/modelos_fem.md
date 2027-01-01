@@ -665,7 +665,7 @@ perfil que pasa a ser una barra conserva su línea, no sus caras.
 | **1** (programada) | CAD sin malla, botón *Mesh*, selector *Geometry / Mesh*, pestaña *Groups*, casillas *Loads* y *Supports* separadas |
 | **2** (programada) | Árbol de GiD con Properties, Constraints, Masses y Loads, y grupos automáticos |
 | **3** (programada) | El resto del árbol; barras, láminas y sólidos en un mismo modelo según Properties |
-| **4** | La escena `.glb` como geometría |
+| **4** (programada) | La escena `.glb` como geometría |
 
 ### 15.6 Entrega 1: cómo ha quedado
 
@@ -740,3 +740,25 @@ perfil que pasa a ser una barra conserva su línea, no sus caras.
 
 Comprobado en el navegador con un `.step` de un bloque, una lámina de pie sobre él, una línea suelta y otro bloque: dar las propiedades, un
 apoyo, una carga de barra y un contacto, mallar, añadir la barra y mallar otra vez.
+
+### 15.9 Entrega 4: cómo ha quedado
+
+Un `.glb` se importa como un CAD: primero la geometría, sin malla (*No mesh yet*); sobre ella, los datos y sus grupos; después, *Mesh*. No necesita
+Gmsh ni fem_runner: lo prepara pipelines.
+
+- **La geometría es la idealizada** (`FORMAT.md` §13), no las caras del objeto de Blender (`femmodel/scene.go`): de una barra, su línea y sus extremos;
+  de una placa o una lámina, su superficie media; de un sólido, su volumen y las superficies que lo limitan; de un bloque rígido, un punto con su masa.
+- **Superficies y líneas**: una superficie acaba donde los triángulos giran más de 40°; una línea, donde acaba o se corta una superficie, y en sus
+  esquinas. En los sólidos se toman del objeto dibujado, no de sus tetraedros. Las superficies de menos de dos diezmilésimas del objeto, que deja la malla en
+  los cantos redondeados, se unen a la de al lado.
+- **Qué es cada objeto** se ve y se cambia en *Mesh* (barra, lámina, sólido, bloque rígido o fuera), y *Update the geometry* la dibuja otra vez sin mallarla
+  (`POST fem_model_mesh` con `geometry: true`). Aquí el tipo de elemento sale de ahí y no de Properties, que vienen hechas con los materiales y los
+  espesores de la escena: dar *Bars* a una línea que no es de una barra, o *Shells* a una superficie de un sólido, lo dice.
+- **Los grupos** (`meshing.scene.groups`) se buscan en cada malla por su sitio, con más holgura que en un CAD, porque las partes se miden en la malla. Lo que
+  deja de existir, por ejemplo la cara de un sólido que pasa a ser un bloque rígido, se dice para dar sus datos a otro grupo.
+- Los tamaños de la malla siguen siendo por objeto. Un grupo de una escena no tiene tamaño propio.
+- Las barras se dibujan gruesas y con su color en *Geometry*, también las de un CAD. Los desfases de las uniones, elemento a elemento, van plegados en
+  *Of the mesh, element by element*.
+
+Comprobado en el navegador con una mesa de Blender: importar, pasar el bloque de encima a sólido, apoyar las cuatro patas por sus puntos, el peso, mallar
+y calcular.

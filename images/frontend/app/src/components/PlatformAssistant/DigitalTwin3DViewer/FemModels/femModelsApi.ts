@@ -9,7 +9,7 @@ import { meshingKind, type Meshing } from "./modelMesh";
 import type { ModelView } from "./modelView";
 
 // (draft: one that was changed and not checked yet)
-// geometry: a CAD file without a mesh yet, on which its data are given
+// geometry: a CAD file or a scene without a mesh yet, on which its data are given
 export type FemModelState = "draft" | "uploading" | "preparing" | "ready" | "invalid" | "geometry" | "failed";
 
 export interface FemModelProblem {
@@ -71,7 +71,7 @@ export interface FemModelVersion {
     revision: string;
     // of a geometry: how it is meshed
     meshing?: Meshing | null;
-    // what is done to prepare it: mesh or file, its mesh is made again; geometry, that of another CAD file is read
+    // what is done to prepare it: mesh or file, its mesh is made again; geometry, that of another file is read, or that of this one with other options
     task?: "source" | "mesh" | "file" | "geometry" | "data";
     // the job of fem_runner that does it (null: the service pipelines)
     job?: { state: string; startedAt: string | null } | null;
@@ -195,9 +195,10 @@ export const discardFemModelDraft = (groupId: Id, id: string, revision: string, 
 export const saveFemModelVersion = (groupId: Id, id: string, revision: string, note: string, auth: ApiAuth) =>
     request<FemModel>(auth, "post", `fem_model_version/${groupId}/${id}`, { revision, note });
 
-// Meshes again the geometry of a model, for its draft, whose revision is given ("": there is none)
-export const meshFemModel = (groupId: Id, id: string, meshing: Meshing, revision: string, auth: ApiAuth) =>
-    request<FemModel>(auth, "post", `fem_model_mesh/${groupId}/${id}`, { meshing, revision });
+// Meshes again the geometry of a model, for its draft, whose revision is given ("": there is none), or reads it again without
+// a mesh (alone)
+export const meshFemModel = (groupId: Id, id: string, meshing: Meshing, revision: string, auth: ApiAuth, alone = false) =>
+    request<FemModel>(auth, "post", `fem_model_mesh/${groupId}/${id}`, { meshing, revision, ...(alone ? { geometry: true } : {}) });
 
 const upload = (path: string, file: File, sourceName: string, auth: ApiAuth, onProgress?: (share: number) => void): Promise<FemModel> => {
     const form = new FormData();

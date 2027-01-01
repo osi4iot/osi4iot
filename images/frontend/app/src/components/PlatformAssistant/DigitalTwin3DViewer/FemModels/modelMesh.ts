@@ -39,6 +39,7 @@ export interface SceneMeshing {
     roles?: Record<string, string>;
     thicknesses?: Record<string, number>;
     meshSizes?: Record<string, number>;
+    groups?: Record<string, GeometryGroup>;
     [option: string]: unknown;
 }
 export interface Meshing {
@@ -75,6 +76,9 @@ export const isCadFile = (name: string): boolean => /\.(step|stp|brep|xao)$/i.te
 export const tellsUnit = (name: string): boolean => /\.(step|stp)$/i.test(name);
 export const meshingKind = (sourceName: string): "cad" | "scene" | null => (isCadFile(sourceName) ? "cad" : /\.glb$/i.test(sourceName) ? "scene" : null);
 
+// how a geometry of one of the two kinds is meshed (what they share, the groups, is what the tree and the tab Groups change)
+export const recipeOf = (m: Meshing, kind: "cad" | "scene" | null): CadMeshing => (kind && (m[kind] as CadMeshing | undefined)) || {};
+
 export const refOf = (e: GeometryEntity): GeometryRef => ({ tag: e.tag, at: e.at, measure: e.measure });
 
 // What can be clicked on in the drawing of a geometry, and what is chosen of it (a solid, by any of its faces)
@@ -89,8 +93,8 @@ export const tagsOf = (g: GeometryGroup): ChosenParts => ({ kind: partKindOf(g),
 export const ONE_PART: Record<PartKind, string> = { points: "point", edges: "line", faces: "surface", solids: "volume" };
 export const partsText = (n: number, kind: PartKind): string => `${n} ${ONE_PART[kind]}${n === 1 ? "" : "s"}`;
 
-// The groups of a CAD file that may have a size of their own: its solids, its other parts with a name, and those named here
-export const namesOfCad = (g: Geometry | undefined, m: CadMeshing): string[] => [
+// The groups of a geometry that may have a size of their own: its solids, its other parts with a name, and those named here
+export const namesOfGeometry = (g: Geometry | undefined, m: CadMeshing): string[] => [
     ...new Set([...(g?.solids ?? []), ...(g?.faces ?? []), ...(g?.edges ?? []), ...(g?.points ?? [])].flatMap((e) => (e.group ? [e.group] : [])).concat(Object.keys(g?.groups ?? {}).filter((name) => !g?.groups?.[name].given), Object.keys(m.groups ?? {}))),
 ];
 

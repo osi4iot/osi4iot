@@ -282,3 +282,12 @@ export const highlightOf = (d: Drawing, s: ViewSelection | undefined): Highlight
     if (triangles.length + lines.length + points.length === 0) return null;
     return { triangles: Uint32Array.from(triangles), lines: Uint32Array.from(lines), points: Float32Array.from(points) };
 };
+
+// The lines of a geometry that are not bars
+export const withoutBars = (d: Drawing): Uint32Array => {
+    const key = (list: Uint32Array, i: number) => `${Math.min(list[i], list[i + 1])} ${Math.max(list[i], list[i + 1])}`;
+    const bars = new Set<string>();
+    for (let i = 0; i < d.lines.length; i += 2) bars.add(key(d.lines, i));
+    if (bars.size === 0) return d.geometryLines;
+    return d.geometryLines.filter((_, i) => !bars.has(key(d.geometryLines, i - (i % 2))));
+};

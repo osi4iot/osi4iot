@@ -58,7 +58,7 @@ export interface IDraftRequest {
 	base: number; // 0: that of the draft there is, or the last version
 	revision: string;
 	check: boolean;
-	meshing: unknown; // with the groups of a CAD file that were named since; undefined: as they are
+	meshing: unknown; // with the groups of a geometry that were named since; undefined: as they are
 }
 
 // The body of a change of a draft: { data, meshing, revision, base, check }, revision that of the draft it was made on ("": none)

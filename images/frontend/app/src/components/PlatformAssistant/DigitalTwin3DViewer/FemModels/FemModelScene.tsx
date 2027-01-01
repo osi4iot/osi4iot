@@ -7,7 +7,7 @@ import { GizmoHelper, GizmoViewport, Line, OrbitControls } from "@react-three/dr
 import styled from "styled-components";
 import { panelColors as c } from "../AssistantPanel/controls";
 import { partsNear } from "./modelMesh";
-import { BARE, type Coloured, type Drawing, type Highlight } from "./modelView";
+import { BARE, type Coloured, type Drawing, type Highlight, withoutBars } from "./modelView";
 
 const HIGHLIGHT = "#ffd54a";
 const SYMBOL_COLOURS = { loads: "#ff6b57", suctions: "#4da3ff", supports: "#58d68d" };
@@ -113,11 +113,12 @@ const Symbols: FC<{ symbol: Drawing["symbols"][number]; onLabel: (label: string 
 };
 
 // Lines of several pixels, two points each: those of WebGL are of one, which is lost among those of the mesh
-const Thick: FC<{ drawing: Drawing; lines: Uint32Array; color: string; width: number; order: number; hidden?: boolean }> = ({ drawing: d, lines, color, width, order, hidden }) => {
+const Thick: FC<{ drawing: Drawing; lines: Uint32Array; color?: string; colours?: Float32Array; width: number; order: number; hidden?: boolean }> = ({ drawing: d, lines, color, colours, width, order, hidden }) => {
     const points = useMemo(() => Array.from(lines, (p): [number, number, number] => [d.points[3 * p], d.points[3 * p + 1], d.points[3 * p + 2]]), [d, lines]);
+    const each = useMemo(() => colours && points.map((_, i): [number, number, number] => [colours[3 * i], colours[3 * i + 1], colours[3 * i + 2]]), [colours, points]);
     if (points.length === 0) return null;
     // (transparent, so that they are drawn after the mesh; hidden: what is behind is seen too)
-    return <Line key={points.length} segments points={points} color={color} lineWidth={width} renderOrder={order} depthTest={!hidden} transparent raycast={() => null} />;
+    return <Line key={points.length} segments points={points} color={color} vertexColors={each} lineWidth={width} renderOrder={order} depthTest={!hidden} transparent raycast={() => null} />;
 };
 
 const REACH = { edges: 8, points: 12 }; // pixels
@@ -196,6 +197,8 @@ const Mesh: FC<Omit<SceneProps, "fitRequest">> = ({ drawing: d, coloured, highli
         g.computeVertexNormals();
         return g;
     }, [d]);
+    // the lines of the geometry, without those that are bars: these have the colour of their elements
+    const outlines = useMemo(() => withoutBars(d), [d]);
     const marks = useGeometry(() => geometryOf(highlight ? spread(d.points, highlight.triangles) : new Float32Array()), [d, highlight]);
     const markPoints = useGeometry(() => geometryOf(highlight?.points ?? new Float32Array()), [highlight]);
     const faded = highlight !== null || !options.solid;
@@ -232,7 +235,8 @@ const Mesh: FC<Omit<SceneProps, "fitRequest">> = ({ drawing: d, coloured, highli
                     <lineBasicMaterial color="#10141a" transparent opacity={faded ? 0.25 : 0.55} />
                 </lineSegments>
             )}
-            {options.outline && choosing !== "edges" && <Thick drawing={d} lines={d.geometryLines} color={faded ? "#9aa7b8" : "#10141a"} width={1.5} order={1} />}
+            {options.outline && choosing !== "edges" && <Thick drawing={d} lines={d.lines} colours={coloured.lines} width={3} order={1} />}
+            {options.outline && choosing !== "edges" && <Thick drawing={d} lines={outlines} color={faded ? "#9aa7b8" : "#10141a"} width={1.5} order={1} />}
             {choosing && onChoose && <Parts drawing={d} kind={choosing} onChoose={onChoose} />}
             {highlight && (
                 <>

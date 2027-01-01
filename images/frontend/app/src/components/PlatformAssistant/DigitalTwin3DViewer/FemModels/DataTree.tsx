@@ -6,7 +6,7 @@ import styled from "styled-components";
 import { Braces, ChevronDown, ChevronRight, CircleAlert, MousePointerClick, Plus, Trash2 } from "lucide-react";
 import { panelColors as c } from "../AssistantPanel/controls";
 import {
-    CONTAINERS, Container, TreeDatum, TreeField, TreeOption, Values, addDatum, besides, changeDatum, firstValues, groupsFor, isShown, kindOfGroup, nextName, notHere, partsFor, placed,
+    CONTAINERS, Container, TreeDatum, TreeField, TreeOption, Values, addDatum, besides, changeDatum, firstValues, groupsFor, isShown, kindOfGroup, nextName, notHere, partsFor, partsRefused, placed,
     removeDatum, spreadOf, surfacesOf, takenNames, targetOf, valuesOf, withGroup, withParts, OPTIONS,
 } from "./treeOptions";
 import { Place, SETTINGS, Setting, canBeParameter, changeSetting, settingsOf, unsaid } from "./treeSettings";
@@ -244,7 +244,8 @@ export const OptionForm: FC<OptionFormProps> = ({ option: o, datum, values: befo
         const to: Json = o.named ? "" : given ? given : making ? name.trim() : group === AS_IT_IS ? (target?.value ?? "") : group;
         if (chooses && entities.length === 0) return setError(`Choose the ${PLURAL[kind ?? "faces"]} in the drawing`);
         const wrongName = making ? groupNameProblem(name, taken) : needsGroup && to === "" ? "Choose its group" : "";
-        if (wrongName) return setError(wrongName);
+        const refused = chooses && kind ? partsRefused(o, kind, entities, geometry) : "";
+        if (wrongName || refused) return setError(wrongName || refused);
         const on = group === "all" ? null : kind;
         // the surfaces that were clicked make their groups
         const made: Record<string, { kind: PartKind; tags: number[] }> = {};
@@ -663,6 +664,9 @@ const DataTree: FC<{ output?: ReactNode }> = ({ output }) => {
             </Fold>
             {CONTAINERS.map((container: Container) => {
                 const options = [...of].filter(([o, list]) => o.container === container && (list.length > 0 || (onChange !== undefined && isShown(o, tree))));
+                // (the offsets of the joints of a scene)
+                const ofMesh = others[container].filter((x) => x.ofMesh);
+                const left = others[container].filter((x) => !x.ofMesh);
                 const count = options.reduce((n, [, list]) => n + list.length, others[container].length) + (container === "Combinations" ? rules || 0 : 0);
                 if (options.length === 0 && count === 0) return null;
                 const flat = options.length === 1 && OPTIONS.filter((o) => o.container === container).length === 1;
@@ -672,12 +676,17 @@ const DataTree: FC<{ output?: ReactNode }> = ({ output }) => {
                         {options.map(([option, list]) => (
                             <OptionRow key={option.title} option={option} list={list} flat={flat} />
                         ))}
-                        {others[container].length > 0 && (
+                        {ofMesh.length > 0 && (
+                            <Fold title="Of the mesh, element by element" count={ofMesh.length}>
+                                <TreeList list={ofMesh} option={null} />
+                            </Fold>
+                        )}
+                        {left.length > 0 && (
                             <>
                                 <Note $depth={0} style={indent}>
                                     Others
                                 </Note>
-                                <TreeList list={others[container]} option={null} />
+                                <TreeList list={left} option={null} />
                             </>
                         )}
                     </Fold>

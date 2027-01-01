@@ -6,7 +6,7 @@ import type { FemModelSummary } from "./femModelsApi";
 import { Json, isScalar, scalarText } from "./modelData";
 import { Data, Names, addTo, casesOf, dofsOf, heldBy, holding, nameProblem, readQuantity, removeAt, same, setAt, unitsFor } from "./modelEdit";
 import { ModelGroup, TARGETS, groupsOf } from "./modelGroups";
-import { CadMeshing, Geometry, GeometryRef, PartKind, namesOfCad, removeGroup, tagsOf, withEntry } from "./modelMesh";
+import { CadMeshing, Geometry, GeometryEntity, GeometryRef, PartKind, namesOfGeometry, removeGroup, tagsOf, withEntry } from "./modelMesh";
 import { parameterIn } from "./modelParameters";
 import { asTable, readTable, tableText } from "./timeTable";
 
@@ -188,7 +188,8 @@ export const contextOf = (data: Data, s: FemModelSummary, names: Names, geometry
     const withElements = new Set<PartKind>(!cad && families.size > 0 ? [...families].map((f) => KIND_OF[f]) : ["edges", "faces", "solids"]);
     const groups = groupsOf(s);
     const kinds = new Map(groups.map((g) => [g.name, partsOf(g, withElements)]));
-    cad?.parts.forEach(({ kind }, name) => kinds.set(name, [kind]));
+    if (geometry) Object.entries(geometry.groups ?? {}).forEach(([name, { kind }]) => kinds.set(name, [kind]));
+    Object.entries(recipe?.groups ?? {}).forEach(([name, g]) => kinds.set(name, [tagsOf(g).kind]));
     return {
         ...part, names, families, groups, kinds, withElements, cad,
         drawn: s.unmeshed === true,
@@ -1040,6 +1041,8 @@ export interface TreeDatum {
     // its name, or what it acts on
     name: string;
     item: Json;
+    // given by the number of an element: it goes with the mesh
+    ofMesh?: boolean;
 }
 
 const namesText = (v: Json): string => namesIn(v).map((name) => (name === "all" ? "The whole model" : name)).join(", ");
@@ -1066,8 +1069,10 @@ export const placed = (c: TreeContext): { of: Map<TreeOption, TreeDatum[]>; othe
             else {
                 (list as Json[]).forEach((item, i) => {
                     if (root === "combinations" && isRule(item)) return;
-                    const option = isObject(item) ? options.find((o) => o.is(item, c)) : undefined;
-                    const datum = { path: `${root}[${i}]`, name: datumName(item, i, option), item };
+                    // (the offset of a joint, which a scene gives element by element: it is of its mesh)
+                    const ofMesh = root === "properties" && isObject(item) && typeof item.elements === "number";
+                    const option = isObject(item) && !ofMesh ? options.find((o) => o.is(item, c)) : undefined;
+                    const datum = { path: `${root}[${i}]`, name: ofMesh ? `Element ${String((item as Item).elements)}` : datumName(item, i, option), item, ...(ofMesh ? { ofMesh } : {}) };
                     if (option) of.get(option)?.push(datum);
                     else others[container].push(datum);
                 });
@@ -1086,6 +1091,14 @@ export const notHere = (o: TreeOption, c: TreeContext): string =>
         ? `The elements of this model are ${[...c.families].map((f) => ({ bars: "bars", shells: "shells", membranes: "membranes", plane: "of the 2D continuum", revolution: "of a body of revolution", solids: "solids" })[f]).join(" and ")}.`
         : "";
 export const isShown = (o: TreeOption, c: TreeContext): boolean => o.show(c);
+
+// Of a scene, what its objects are taken as says which parts have elements: why some chosen ones cannot take an option
+export const partsRefused = (o: TreeOption, kind: PartKind, chosen: GeometryEntity[], geometry: Geometry | undefined): string => {
+    if (!o.ofElements || geometry?.from !== "scene") return "";
+    if (kind === "edges" && chosen.some((e) => !e.name)) return "Only the lines of the bars have elements: to make a bar of an object, change what it is taken as in the tab Mesh";
+    if (kind === "faces" && chosen.some((e) => e.solids?.length)) return "The surfaces of a solid have no elements: to make a shell of an object, change what it is taken as in the tab Mesh";
+    return "";
+};
 
 // The groups there are of a kind of parts that an option takes
 export const groupsFor = (o: TreeOption, kind: PartKind | null, c: TreeContext): string[] => {
@@ -1175,7 +1188,7 @@ export const nextName = (title: string, taken: Iterable<string>): string => {
     while (there.has(`${title} ${n}`)) n++;
     return `${title} ${n}`;
 };
-export const takenNames = (c: TreeContext, geometry: Geometry | undefined, recipe: CadMeshing): string[] => ["all", ...c.groups.map((g) => g.name), ...c.kinds.keys(), ...namesOfCad(geometry, recipe)];
+export const takenNames = (c: TreeContext, geometry: Geometry | undefined, recipe: CadMeshing): string[] => ["all", ...c.groups.map((g) => g.name), ...c.kinds.keys(), ...namesOfGeometry(geometry, recipe)];
 
 export const withGroup = (recipe: CadMeshing, name: string, kind: PartKind, refs: GeometryRef[]): CadMeshing => withEntry(recipe, "groups", name, { [kind]: refs });
 

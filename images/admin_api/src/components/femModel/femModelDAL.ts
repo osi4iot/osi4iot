@@ -17,11 +17,11 @@ export const MAX_FEM_MODEL_VERSIONS = 500;
 // the text of the data that can be edited here: those of a larger one are changed in its program
 export const MAX_DRAFT_BYTES = 8 * 1024 * 1024;
 
-// What a preparation does: reads the file of a new model (source: of a CAD file, its geometry, without a mesh); reads or meshes it again for a model that has data,
-// and keeps them (mesh) or takes those of the file (file); reads the geometry of another CAD file (geometry); or checks and draws the data that an Editor changed (data)
+// What a preparation does: reads the file of a new model (source: of a CAD file or a scene, its geometry, without a mesh); reads or meshes it again for a model that has data,
+// and keeps them (mesh) or takes those of the file (file); reads the geometry of another file, or that of the same one with other options (geometry); or checks and draws the data that an Editor changed (data)
 export type PrepareTask = "source" | "mesh" | "file" | "geometry" | "data";
 
-// geometry: a CAD file without a mesh yet, on which its data are given
+// geometry: a CAD file or a scene without a mesh yet, on which its data are given
 export type FemModelState = "draft" | "uploading" | "preparing" | "ready" | "invalid" | "geometry" | "failed";
 // those with files: a mesh (that of a geometry, only to draw it), data and a drawing
 const SEEN_STATES: FemModelState[] = ["ready", "invalid", "geometry"];
@@ -123,7 +123,7 @@ export const listFemModelVersions = async (id: Id): Promise<IFemModelVersion[]> 
 // The draft of a model, over the mesh of its version base (that of the draft there is, when it is of the same base: it may
 // have been meshed again; with the same mesh, the file and the recipe are those of the version, also after a mesh that failed):
 // false when somebody changed it meanwhile (it no longer has the revision expected, "" for none).
-// check: it is prepared. meshing: the groups of a CAD file that were named since (null: those of its mesh)
+// check: it is prepared. meshing: the groups of a geometry that were named since (null: those of its mesh)
 export const saveDraft = async (
 	id: Id,
 	draft: { base: number; expected: string; revision: string; check: boolean; login: string; meshing: Record<string, unknown> | null }

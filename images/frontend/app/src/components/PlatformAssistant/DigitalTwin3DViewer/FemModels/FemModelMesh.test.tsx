@@ -272,6 +272,36 @@ describe("the groups of a CAD file", () => {
         expect(api.meshFemModel.mock.calls[0][2]).toEqual(meshing);
     });
 
+    it("are of a scene as of a CAD file, and what its objects are is changed before", async () => {
+        const of = (kind: string, tags: number[]) => ({ kind, tags });
+        const drawn = {
+            ...unmeshed,
+            geometry: { from: "scene", unmeshed: true, faces: [face(4, { solids: undefined }), face(5)], edges: [face(4), face(9, { name: "Leg", group: "Leg" })], points: [face(2)], solids: [face(1, { name: "Block", group: "Block" })],
+                groups: { Leg: of("edges", [9]), Block: of("solids", [1]) }, objects: [{ name: "Leg", role: "frame", size: [1, 0.1, 0.1] }] },
+        };
+        const summary = { nodes: 0, elements: 0, unmeshed: true, dim: 3, types: { FRAME3D: 1, SHELL3D: 1, TETRA4: 1 }, groups: { Leg: { elements: 1, measure: { elements: 1, length: 1 } } } };
+        server = model({ version: version(1, { state: "geometry", origin: "scene", sourceName: "table.glb", meshing: { scene: { solids: true } }, summary }) });
+        api.readFemModel.mockResolvedValue({ data, view: drawn });
+        await show(true, "Data");
+        fireEvent.click(screen.getByRole("button", { name: /^Constraints/ }));
+        fireEvent.click(screen.getByRole("button", { name: /^Fix constraints/ }));
+        fireEvent.click(screen.getByRole("button", { name: "New: Fix constraints" }));
+        const form = within(screen.getByRole("form", { name: "New: Fix constraints" }));
+        act(() => scene.pick(0, 0));
+        fireEvent.click(form.getByRole("button", { name: "Ok" }));
+        await waitFor(() => expect(api.saveFemModelDraft).toHaveBeenCalledTimes(1), wait);
+        expect(sent().meshing).toEqual({ scene: { solids: true, groups: { "Fix constraints 1": { faces: [{ tag: 4, at: [0.5, 0, 0.4], measure: 4 }] } } } });
+        cleanup();
+        vi.clearAllMocks();
+        server = model({ version: version(1, { state: "geometry", origin: "scene", sourceName: "table.glb", meshing: { scene: { solids: true } }, summary }) });
+        await show(true, "Mesh");
+        fireEvent.change(screen.getByLabelText("What Leg is taken as"), { target: { value: "solid" } });
+        fireEvent.click(screen.getByRole("button", { name: "Update the geometry" }));
+        await waitFor(() => expect(api.meshFemModel).toHaveBeenCalled());
+        expect(api.meshFemModel.mock.calls[0][2]).toEqual({ scene: { solids: true, roles: { Leg: "solid" } } });
+        expect(api.meshFemModel.mock.calls[0][5]).toBe(true);
+    });
+
     it("go with the values of the analysis, which are always there", async () => {
         await show(true, "Data");
         fireEvent.change(screen.getByLabelText("Type"), { target: { value: "transient" } });

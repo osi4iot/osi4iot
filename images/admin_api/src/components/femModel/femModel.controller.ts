@@ -15,7 +15,7 @@
 //   POST /fem_model/:groupId/:digitalTwinId
 //       { name, title, sourceName } makes a model that waits for its file (an Editor). Answers 201 with it.
 //   POST /fem_model_source/:groupId/:femModelId
-//       Its file (multipart, field "file"): pipelines prepares it then (an Editor). Of a CAD file, fem_runner gives its
+//       Its file (multipart, field "file"): pipelines prepares it then (an Editor). Of a CAD file (fem_runner) or a scene it is its
 //       geometry (state geometry), which has no mesh until it is asked for.
 //   PATCH /fem_model/:groupId/:femModelId
 //       { name, title } (an Editor).
@@ -26,12 +26,13 @@
 //   PUT /fem_model_draft/:groupId/:femModelId
 //       { data, revision, base, check }: what an Editor changes, and has not saved. revision is that of the draft it was
 //       changed on ("": there was none): 409 when somebody else changed it meanwhile. base: the version whose mesh it has.
-//       pipelines checks and draws it (check: false, not yet). meshing: that of a CAD file with the groups named since,
+//       pipelines checks and draws it (check: false, not yet). meshing: that of a geometry with the groups named since,
 //       which its mesh takes without being made again. Answers with the model.
 //   DELETE /fem_model_draft/:groupId/:femModelId?revision=
 //       Leaves what was not saved (an Editor).
 //   POST /fem_model_mesh/:groupId/:femModelId
 //       { meshing, revision }: meshes again the geometry of the model (a scene or a CAD file) as meshing says, for the draft,
+//       or reads it again without a mesh (geometry: true): what its objects are taken as,
 //       with the data that the model has now (an Editor). A first version that could not be meshed is tried again.
 //   POST /fem_model_file/:groupId/:femModelId?revision=&name=&keep=platform|file
 //       Another file of the model (multipart, field "file"): a corrected geometry or project, for the draft, with the data that
@@ -68,6 +69,7 @@ import {
 	shownFiles,
 	startPreparation,
 	stopPreparation,
+	onlyGeometry,
 } from "./femModelPrepare";
 import { activeRunsOfModel, removeRunsOfModel } from "./femModelRuns";
 import {
@@ -97,7 +99,7 @@ import {
 	sourceUploaded,
 	updateFemModel,
 } from "./femModelDAL";
-import { isCadFile, meshingKind, readDraft, readMeshing, readNames, readPrepared, REVISION, SOURCE_NAME } from "./femModelRequests";
+import { meshingKind, readDraft, readMeshing, readNames, readPrepared, REVISION, SOURCE_NAME } from "./femModelRequests";
 import { draftFolder, femModelFolder, meshKey, putGzip, signFiles, sourceKey, sourceOfVersion, versionFolder } from "./femModelStore";
 
 export interface IRequestWithFemModel extends IRequestWithUserAndGroup {
@@ -376,7 +378,7 @@ class FemModelController implements IController {
 			// (each revision has files of its own: a preparation that comes late does not write over a later one)
 			let meshing: Record<string, unknown> | null = null;
 			if (asked.meshing !== undefined) {
-				const read = isCadFile(from.sourceName) ? readMeshing(asked.meshing, from.sourceName) : "Only the geometry of a CAD file takes other groups";
+				const read = meshingKind(from.sourceName) ? readMeshing(asked.meshing, from.sourceName) : "Only a geometry (a CAD file or a scene) takes other groups";
 				if (typeof read === "string") throw new HttpException(req, res, 400, read);
 				meshing = read;
 			} else if (from === draft && draft.task === "data") {
@@ -426,7 +428,7 @@ class FemModelController implements IController {
 	private meshAgain = async (req: IRequestWithFemModel, res: Response, next: NextFunction): Promise<void> => {
 		try {
 			const { id, digitalTwinId, version, draft } = req.femModel;
-			const { meshing: asked, revision: expected = "" } = (req.body ?? {}) as { meshing?: unknown; revision?: unknown };
+			const { meshing: asked, revision: expected = "", geometry } = (req.body ?? {}) as { meshing?: unknown; revision?: unknown; geometry?: unknown };
 			const meshing = readMeshing(asked, (draft ?? version).sourceName);
 			if (typeof meshing === "string") throw new HttpException(req, res, 400, meshing);
 			if (typeof expected !== "string" || (expected !== "" && !REVISION.test(expected))) throw new HttpException(req, res, 400, "revision must be that of the draft");
@@ -439,7 +441,7 @@ class FemModelController implements IController {
 			}
 			if (!(draft ?? version).meshHash) throw new HttpException(req, res, 409, "The FEM model has not been prepared yet");
 			if ((draft?.revision ?? "") !== expected) throw new HttpException(req, res, 409, CHANGED);
-			await this.newMesh(req, res, { revision: newRevision(), expected, task: "mesh", meshing, source: null });
+			await this.newMesh(req, res, { revision: newRevision(), expected, task: geometry === true ? "geometry" : "mesh", meshing, source: null });
 		} catch (error) {
 			next(error);
 		}
@@ -469,7 +471,7 @@ class FemModelController implements IController {
 				await this.newMesh(req, res, {
 					revision: req.newRevision,
 					expected: draft?.revision ?? "",
-					task: isCadFile(name) ? "geometry" : req.query.keep === "file" && meshingKind(name) === null ? "file" : "mesh",
+					task: meshingKind(name) !== null ? "geometry" : req.query.keep === "file" ? "file" : "mesh",
 					meshing: meshingKind(name) === meshingKind(sourceName) ? meshing : null,
 					source: { name, bytes: req.file.size ?? 0 },
 				});
@@ -553,6 +555,7 @@ class FemModelController implements IController {
 				revision: claimed.revision,
 				meshing: claimed.meshing ?? undefined,
 				keepFile: claimed.task === "file",
+				geometry: onlyGeometry(claimed),
 			});
 		} catch (error) {
 			next(error);
