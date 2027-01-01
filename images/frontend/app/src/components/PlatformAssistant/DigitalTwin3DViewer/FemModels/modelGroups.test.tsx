@@ -1,11 +1,10 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
-import { useState } from "react";
-import { describe, expect, it } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
 import { Groups } from "./FemModelData";
 import { ModelDataProvider } from "./modelValues";
 import type { FemModelSummary } from "./femModelsApi";
 import { Data, dofsAt, dofsOf, heldBy, holding, namesOf, optionalOf, unitIn } from "./modelEdit";
-import { alsoWith, conditionsOf, groupsAt, groupsOf } from "./modelGroups";
+import { conditionsOf, groupsAt, groupsOf } from "./modelGroups";
 
 // a tank of GiD: its walls and its base are shells, the ground is under faces and the top is of nodes
 const summary: FemModelSummary = {
@@ -57,7 +56,6 @@ describe("the groups of a FEM model", () => {
         expect(of("Ground")).toEqual(["Elastic constraint springs[0]", "Contact, slave contacts[0]"]);
         expect(of("Top")).toEqual(["Fix constraint supports[0]", "Contact, master contacts[0]"]);
         expect(of("all")).toEqual(["Self weight loads[2]"]);
-        expect(alsoWith(data, "material", "Concrete", "properties[0]")).toEqual(["Base", "Beams"]);
         expect([groupsAt(data, "loads[3].hydrostatic.gamma"), groupsAt(data, "materials.Concrete"), groupsAt(data, "loads[2]")]).toEqual(["Walls, Base", "", ""]);
     });
 
@@ -86,36 +84,15 @@ describe("the groups of a FEM model", () => {
         expect(optionalOf(held, "supports[0]", 3, ["ux", "uy", "uz"])).not.toContain("rx");
     });
 
-    it("are changed in the tab", () => {
-        let last: Data = data;
-        const Tab = () => {
-            const [now, setNow] = useState(data);
-            last = now;
-            return (
-                <ModelDataProvider data={now} summary={summary} problems={[]} selections={{ "groups.Walls": {} }} highlighted={null} onHighlight={() => undefined} onChange={setNow}>
-                    <Groups summary={summary} />
-                </ModelDataProvider>
-            );
-        };
-        render(<Tab />);
+    it("say what they are given, which is changed in the tab Data", () => {
+        render(
+            <ModelDataProvider data={data} summary={summary} problems={[]} selections={{ "groups.Walls": {} }} highlighted={null} onHighlight={() => undefined} onChange={vi.fn()}>
+                <Groups summary={summary} />
+            </ModelDataProvider>,
+        );
         fireEvent.click(screen.getByRole("button", { name: /^Walls/ }));
-        expect(screen.getByText(/Also of Base, Beams/)).toBeInTheDocument();
-        fireEvent.click(screen.getByRole("button", { name: /^Properties/ }));
-        const thickness = screen.getByLabelText("thickness (properties[0].thickness)");
-        fireEvent.change(thickness, { target: { value: "25 cm" } });
-        fireEvent.blur(thickness);
-        expect((last.properties as Data[])[0]).toEqual({ elements: "Walls", material: "Concrete", thickness: 0.25 });
-        expect(screen.queryByRole("button", { name: "Point loads" })).toBeNull();
-        fireEvent.click(screen.getByRole("button", { name: "Added masses" }));
-        const form = screen.getByRole("form", { name: "Added masses of Walls" });
-        expect(within(form).queryByLabelText("Group")).toBeNull();
-        fireEvent.change(within(form).getByLabelText("m (kg/m²)"), { target: { value: "100" } });
-        fireEvent.submit(form);
-        expect(last.masses).toEqual([{ on: "Walls", mPerArea: 100 }]);
-        fireEvent.click(screen.getByRole("button", { name: /^Walls/ }));
-        fireEvent.click(screen.getByRole("button", { name: /^Top/ }));
-        fireEvent.click(screen.getByRole("button", { name: /^Fix constraint ?nodes/ }));
-        fireEvent.click(screen.getByLabelText("uz (supports[0].fix)"));
-        expect((last.supports as Data[])[0].fix).toBe("pinned");
+        expect(screen.getByText("Properties")).toBeInTheDocument();
+        expect(screen.queryByRole("textbox")).toBeNull();
+        expect(screen.queryByRole("button", { name: /Added masses|Properties$/ })).toBeNull();
     });
 });

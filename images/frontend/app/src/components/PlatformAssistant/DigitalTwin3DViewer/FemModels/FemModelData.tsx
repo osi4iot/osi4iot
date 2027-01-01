@@ -4,13 +4,12 @@
 import { FC, ReactNode, Suspense, useContext, useMemo, useState } from "react";
 import { Braces, CircleAlert, Plus, TriangleAlert } from "lucide-react";
 import type { FemModelSummary } from "./femModelsApi";
-import DataTree, { OptionForm } from "./DataTree";
-import { OPTIONS, isShown, kindOfGroup, notHere } from "./treeOptions";
+import DataTree from "./DataTree";
 import { Json, otherData } from "./modelData";
 import { AddField, addKinds, Data, valueAt } from "./modelEdit";
 import ModelParameters from "./ModelParameters";
 import { parametersOf } from "./modelParameters";
-import { Condition, ModelGroup, alsoWith, conditionsOf, groupsOf } from "./modelGroups";
+import { ModelGroup, conditionsOf, groupsOf } from "./modelGroups";
 import { Geometry, PART_KINDS, partsText } from "./modelMesh";
 import { Bar, FemModelDataProps, Fold, HighlightContext, Item, JsonForm, ModelDataProvider, More, Note, PAGE, Problem, Row, Suggested, Value, countOfValue, measureText, rounded, sizeText } from "./modelValues";
 import { Button, Form } from "./parts";
@@ -96,40 +95,6 @@ const AddHistory: FC = () => {
     );
 };
 
-// the material or the section of a group, which is changed there; the others that have it change too, and it says which
-const OfGroup: FC<{ of: Condition; kind: "material" | "section" }> = ({ of, kind }) => {
-    const { data } = useContext(HighlightContext);
-    const name = of[kind];
-    const path = `${kind}s.${name}`;
-    const value = name === undefined ? undefined : valueAt(data, path);
-    if (name === undefined || value === undefined) return null;
-    const others = alsoWith(data, kind, name, of.path);
-    return (
-        <>
-            <Value name={`${kind === "material" ? "Material" : "Section"} ${name}`} value={value} path={path} depth={2} />
-            {others.length > 0 && <Note $depth={2}>Also of {others.join(", ")}: what is changed in it changes them.</Note>}
-        </>
-    );
-};
-
-// What can be given to a group: the options of the tree for its parts
-const GiveTo: FC<{ group: string }> = ({ group }) => {
-    const { tree } = useContext(HighlightContext);
-    const [title, setTitle] = useState<string | null>(null);
-    const options = useMemo(() => OPTIONS.filter((o) => isShown(o, tree) && !notHere(o, tree) && kindOfGroup(o, group, tree)), [tree, group]);
-    const option = options.find((o) => o.title === title);
-    if (option) return <OptionForm option={option} group={group} onDone={() => setTitle(null)} />;
-    return (
-        <Bar $depth={0}>
-            {options.map((o) => (
-                <Button key={o.title} type="button" title={o.help} onClick={() => setTitle(o.title)}>
-                    <Plus aria-hidden="true" /> {o.title}
-                </Button>
-            ))}
-        </Bar>
-    );
-};
-
 const countsOf = (g: ModelGroup): (string | false | 0)[] => [
     g.elements && `${g.elements} elements`,
     g.faces && `${g.faces} faces`,
@@ -138,7 +103,7 @@ const countsOf = (g: ModelGroup): (string | false | 0)[] => [
 ];
 
 const GroupItem: FC<{ group: ModelGroup; geometry?: Geometry; actions?: ReactNode }> = ({ group: g, geometry, actions }) => {
-    const { data, onChange } = useContext(HighlightContext);
+    const { data } = useContext(HighlightContext);
     const conditions = useMemo(() => conditionsOf(data, g.name), [data, g.name]);
     const of = geometry?.groups?.[g.name];
     const size = [
@@ -154,13 +119,11 @@ const GroupItem: FC<{ group: ModelGroup; geometry?: Geometry; actions?: ReactNod
             {actions && <Bar $depth={0}>{actions}</Bar>}
             {conditions.length === 0 && <Note $depth={0}>Nothing is given to this group.</Note>}
             {conditions.map((x) => (
-                <div key={x.path}>
-                    <Value name={x.title} value={x.value} path={x.path} depth={1} />
-                    <OfGroup of={x} kind="material" />
-                    <OfGroup of={x} kind="section" />
-                </div>
+                <Row $depth={0} key={x.path}>
+                    <span>{x.title}</span>
+                    <span>{x.summary}</span>
+                </Row>
             ))}
-            {onChange && <GiveTo group={g.name} />}
         </Item>
     );
 };
@@ -229,7 +192,7 @@ const FemModelData: FC<FemModelDataProps> = (props) => {
                 {s.noEstimate && row("Memory estimated", s.noEstimate)}
             </Fold>
             {(onChange || "parameters" in data) && (
-                <Fold title="Parameters" count={Object.keys(parametersOf(data)).length}>
+                <Fold title="Parameters" count={Object.keys(parametersOf(data)).length} told>
                     <ModelParameters data={data} onChange={onChange} />
                 </Fold>
             )}

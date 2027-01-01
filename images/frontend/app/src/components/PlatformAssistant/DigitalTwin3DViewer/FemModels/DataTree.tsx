@@ -67,7 +67,15 @@ const Small = styled.small`
 
 const Count = styled.small`
     margin-left: auto;
-    color: ${c.textMuted};
+    color: ${c.accentText};
+    font-weight: 700;
+`;
+// (an option with data stands out from the others)
+const OptionTitle = styled.b<{ $filled: boolean }>`
+    && {
+        color: ${({ $filled }) => ($filled ? c.text : c.textSecondary)};
+        font-weight: ${({ $filled }) => ($filled ? 700 : 400)};
+    }
 `;
 
 // Whether this form is the one that chooses in the drawing: only one does
@@ -184,14 +192,12 @@ interface OptionFormProps {
     // the one that is changed, with its values; none: a new one
     datum?: TreeDatum;
     values?: Values;
-    // the group to which it is given, when it is known
-    group?: string;
     onDone: () => void;
     onRaw?: () => void;
 }
 
 // The values of an option and the parts on which it is given
-export const OptionForm: FC<OptionFormProps> = ({ option: o, datum, values: before, group: given, onDone, onRaw }) => {
+export const OptionForm: FC<OptionFormProps> = ({ option: o, datum, values: before, onDone, onRaw }) => {
     const { data, tree, onChange, onHighlight, picking, geometry, recipe } = useContext(HighlightContext);
     const [values, setValues] = useState<Values>(() => before ?? firstValues(o, tree));
     const kinds = useMemo(() => partsFor(o, tree), [o, tree]);
@@ -200,9 +206,9 @@ export const OptionForm: FC<OptionFormProps> = ({ option: o, datum, values: befo
     const target = datum ? targetOf(datum.item, o) : null;
     const named = typeof target?.value === "string" ? target.value : null;
     const [kind, setKind] = useState<PartKind | null>(
-        () => (given ? kindOfGroup(o, given, tree) : datum ? (spreadOf(datum.item) ?? (named ? kindOfGroup(o, named, tree) : null)) : null) ?? (clickable.includes("faces") ? "faces" : (clickable[0] ?? kinds[0] ?? null)),
+        () => (datum ? (spreadOf(datum.item) ?? (named ? kindOfGroup(o, named, tree) : null)) : null) ?? (clickable.includes("faces") ? "faces" : (clickable[0] ?? kinds[0] ?? null)),
     );
-    const [group, setGroup] = useState<string>(given ?? (datum ? AS_IT_IS : clickable.length > 0 ? NEW : ""));
+    const [group, setGroup] = useState<string>(datum ? AS_IT_IS : clickable.length > 0 ? NEW : "");
     const [ownParts, setOwnParts] = useState(false);
     const [written, setWritten] = useState<string | null>(null);
     const [error, setError] = useState("");
@@ -237,11 +243,11 @@ export const OptionForm: FC<OptionFormProps> = ({ option: o, datum, values: befo
         picking?.onParts({ kind: next, tags });
     };
     const ofOwn = named ? recipe.groups?.[named] : undefined;
-    const needsGroup = o.on.length > 0 && !given;
+    const needsGroup = o.on.length > 0;
 
     const save = () => {
         if (!onChange) return;
-        const to: Json = o.named ? "" : given ? given : making ? name.trim() : group === AS_IT_IS ? (target?.value ?? "") : group;
+        const to: Json = o.named ? "" : making ? name.trim() : group === AS_IT_IS ? (target?.value ?? "") : group;
         if (chooses && entities.length === 0) return setError(`Choose the ${PLURAL[kind ?? "faces"]} in the drawing`);
         const wrongName = making ? groupNameProblem(name, taken) : needsGroup && to === "" ? "Choose its group" : "";
         const refused = chooses && kind ? partsRefused(o, kind, entities, geometry) : "";
@@ -272,7 +278,7 @@ export const OptionForm: FC<OptionFormProps> = ({ option: o, datum, values: befo
         if (left.recipe !== recipe && picking) picking.onChange(left.recipe, left.data);
         else onChange(left.data);
     };
-    const label = datum ? `${o.title}: ${datum.name}` : given ? `${o.title} of ${given}` : `New: ${o.title}`;
+    const label = datum ? `${o.title}: ${datum.name}` : `New: ${o.title}`;
     return (
         <Form
             ref={place}
@@ -511,7 +517,7 @@ const OptionRow: FC<{ option: TreeOption; list: TreeDatum[]; flat?: boolean }> =
                 }}
             >
                 {open ? <ChevronDown aria-hidden="true" /> : <ChevronRight aria-hidden="true" />}
-                <b>{option.title}</b>
+                <OptionTitle $filled={list.length > 0}>{option.title}</OptionTitle>
                 {list.length > 0 && <Count>{list.length}</Count>}
             </Node>}
             {open && (
@@ -671,7 +677,7 @@ const DataTree: FC<{ output?: ReactNode }> = ({ output }) => {
                 if (options.length === 0 && count === 0) return null;
                 const flat = options.length === 1 && OPTIONS.filter((o) => o.container === container).length === 1;
                 return (
-                    <Fold key={container} title={container} count={count}>
+                    <Fold key={container} title={container} count={count} told>
                         {container === "Combinations" && <Settings place="Combinations" />}
                         {options.map(([option, list]) => (
                             <OptionRow key={option.title} option={option} list={list} flat={flat} />

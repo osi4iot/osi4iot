@@ -1,5 +1,5 @@
 // The tab FEM Models of a digital twin (docs/modelos_fem.md): its models, the drawing of the one chosen and all its data.
-import { FC, FormEvent, ReactNode, useCallback, useMemo, useRef, useState } from "react";
+import { FC, FormEvent, ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import styled from "styled-components";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CircleCheck, Copy, Download, FileUp, LoaderCircle, Maximize, Pencil, Save, Trash2, Undo2 } from "lucide-react";
@@ -201,6 +201,27 @@ const Picked = styled.div`
     overflow-wrap: anywhere;
 `;
 
+// (over the drawing: a row of its own would change its size, and it would blink. It waits, as most changes arrive before)
+const Late = styled.div`
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    padding: 7px 10px;
+    border: 1px solid ${c.border};
+    border-radius: 8px;
+    background: ${c.surface};
+    color: ${c.textSecondary};
+    font-size: 12px;
+    pointer-events: none;
+    animation: fem-model-late 0.3s 2.5s both;
+
+    @keyframes fem-model-late {
+        from {
+            opacity: 0;
+        }
+    }
+`;
+
 const Tabs = styled.div`
     display: flex;
     gap: 2px;
@@ -375,7 +396,17 @@ interface ModelPageProps {
 
 const ModelPage: FC<ModelPageProps> = ({ groupId, digitalTwinId, model, canEdit, auth, slides, onNewSlide, onOpenSlide, onModel }) => {
     const last = model.version.version;
-    const draft = useModelDraft(groupId, model, auth, onModel);
+    const client = useQueryClient();
+    // what the draft has: when it is saved it is that of the new version, and it is not read again
+    const ofDraft = useRef<FemModelContent | null>(null);
+    const takeModel = useCallback(
+        async (next: FemModel) => {
+            if (next.version.version === last + 1 && ofDraft.current) client.setQueryData(["femModelContent", next.id, last + 1, ""], ofDraft.current);
+            await onModel(next);
+        },
+        [client, last, onModel],
+    );
+    const draft = useModelDraft(groupId, model, auth, takeModel);
     const [tab, setTab] = useState<keyof typeof TABS>("data");
     // null: the draft of an Editor, or the last version
     const [asked, setAsked] = useState<number | null>(null);
@@ -405,7 +436,14 @@ const ModelPage: FC<ModelPageProps> = ({ groupId, digitalTwinId, model, canEdit,
     });
     const drawnContent = drawn ?? (before.data?.view ? before.data : null);
     const drawing = useMemo(() => (drawnContent?.view ? unpackView(drawnContent.view) : null), [drawnContent]);
-    const data = (shown === 0 ? draft.data : null) ?? content.data?.data ?? null;
+    useEffect(() => {
+        ofDraft.current = shown === 0 && model.draft !== null && isPrepared(model.draft.state) && content.data?.view ? content.data : null;
+    });
+    const read = (shown === 0 ? draft.data : null) ?? content.data?.data ?? null;
+    // (while those of a new mesh or version arrive, the ones there were are seen, and not changed)
+    const [lastRead, setLastRead] = useState<Data | null>(null);
+    if (read !== null && read !== lastRead) setLastRead(read);
+    const data = read ?? (asked === null ? lastRead : null);
     const versions = useQuery({
         queryKey: ["femModelVersions", model.id, last],
         queryFn: () => listFemModelVersions(groupId, model.id, auth),
@@ -413,11 +451,15 @@ const ModelPage: FC<ModelPageProps> = ({ groupId, digitalTwinId, model, canEdit,
     });
     const info = shown === 0 ? model.draft : shown === last ? model.version : versions.data?.find((v) => v.version === shown);
     const summary = info?.summary.nodes || info?.summary.unmeshed ? info.summary : model.version.summary;
+    // (those of a draft that is being checked are not known yet: the ones there were are seen meanwhile)
+    const [lastProblems, setLastProblems] = useState(info?.problems ?? []);
+    if (info && isPrepared(info.state) && info.problems !== lastProblems) setLastProblems(info.problems);
+    const problems = info && (isPrepared(info.state) || info.state === "failed") ? info.problems : lastProblems;
     const readsGeometry = model.draft?.task === "geometry";
     const meshTask = shown === 0 && (model.draft?.task === "mesh" || model.draft?.task === "file" || readsGeometry);
     const meshing = meshTask && model.draft?.state === "preparing";
     const ofPipeline = isOfPipeline(model);
-    const editable = canEdit && !ofPipeline && !meshing && data !== null && !draft.conflict && (shown === 0 || (shown === last && !hasDraft));
+    const editable = canEdit && !ofPipeline && !meshing && read !== null && !draft.conflict && (shown === 0 || (shown === last && !hasDraft));
     const { change: changeDraft } = draft;
     // how its geometry is meshed, with the groups of now
     const recipe: Meshing = (shown === 0 ? draft.meshing : undefined) ?? (info ?? model.version).meshing ?? {};
@@ -448,7 +490,7 @@ const ModelPage: FC<ModelPageProps> = ({ groupId, digitalTwinId, model, canEdit,
     };
     // an older version as the draft, in place of what there is
     const editFrom = async () => {
-        if (!data || shown === 0) return;
+        if (!data || read === null || shown === 0) return;
         if (hasDraft) await draft.discard();
         changeDraft(data, { data, base: shown, revision: "" });
     };
@@ -478,7 +520,7 @@ const ModelPage: FC<ModelPageProps> = ({ groupId, digitalTwinId, model, canEdit,
     const ofGeometry = PART_KINDS.some((kind) => drawing?.geometry?.[kind]?.length);
     const outline = ofGeometry && (unmeshed || look === "geometry");
     // the properties ask for elements in other parts than those that were meshed
-    const remesh = ofCad && !unmeshed && (info?.problems ?? []).some((p) => p.message.includes("mesh it again"));
+    const remesh = ofCad && !unmeshed && problems.some((p) => p.message.includes("mesh it again"));
     const legend = [...(coloured?.legend ?? []), ...(outline && drawing?.bareFaces.length ? [{ label: "Without elements", color: BARE }] : [])];
     const highlight = useMemo(() => {
         if (!drawing || !highlighted) return null;
@@ -509,7 +551,7 @@ const ModelPage: FC<ModelPageProps> = ({ groupId, digitalTwinId, model, canEdit,
         [drawing, onPickFace],
     );
     const [progress, setProgress] = useState<number | null>(null);
-    const missing = useMemo(() => (data && editable ? missingGroups(data, summary, info?.problems ?? []) : []), [data, editable, summary, info]);
+    const missing = useMemo(() => (data && editable ? missingGroups(data, summary, problems) : []), [data, editable, summary, problems]);
     // the geometry is meshed again, or comes from another file, for the draft; the changes of here have arrived before
     const makeMesh = async (what: () => Promise<FemModel>) => {
         const made = await what().finally(() => setProgress(null));
@@ -527,7 +569,7 @@ const ModelPage: FC<ModelPageProps> = ({ groupId, digitalTwinId, model, canEdit,
     const picking: Picking = { owner, onOwner: setOwner, parts, onParts: setParts, onChange: (changed, next) => onChange(next, changed) };
     const shared = {
         summary,
-        problems: info?.problems ?? [],
+        problems,
         selections: drawing.selections,
         geometry: drawing.geometry,
         recipe: recipeOf(recipe, geometryKind),
@@ -593,7 +635,6 @@ const ModelPage: FC<ModelPageProps> = ({ groupId, digitalTwinId, model, canEdit,
                         <Maximize aria-hidden="true" /> Fit
                     </Button>
                 </Tools>
-                {shown === 0 && content.data?.view !== drawnContent.view && <Tools role="status">The drawing does not have the last changes yet.</Tools>}
                 <div style={{ position: "relative", flex: 1, minHeight: 0 }}>
                     <FemModelScene
                         drawing={drawing}
@@ -606,6 +647,7 @@ const ModelPage: FC<ModelPageProps> = ({ groupId, digitalTwinId, model, canEdit,
                         choosing={choosesParts && (parts.kind === "edges" || parts.kind === "points") ? parts.kind : undefined}
                         onChoose={choose}
                     />
+                    {shown === 0 && content.data?.view !== drawnContent.view && <Late role="status">The drawing does not have the last changes yet.</Late>}
                     {legend.length > 0 && (
                         <Legend aria-label="Colours">
                             {legend.map((l) => (
@@ -784,7 +826,7 @@ const ModelPage: FC<ModelPageProps> = ({ groupId, digitalTwinId, model, canEdit,
                             sourceName={info?.sourceName ?? ""}
                             meshing={info?.meshing ?? null}
                             geometry={drawing.geometry}
-                            pending={(info?.problems ?? []).some((p) => p.level === "error")}
+                            pending={problems.some((p) => p.level === "error")}
                             kept={shown === 0 ? summary.kept : undefined}
                             state={meshing && model.draft ? <MeshState job={model.draft.job} /> : null}
                             groups={recipeOf(recipe, geometryKind).groups}

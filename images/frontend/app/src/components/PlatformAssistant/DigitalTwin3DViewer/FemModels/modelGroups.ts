@@ -107,12 +107,6 @@ export const conditionsOf = (data: Data, group: string): Condition[] => {
     return out;
 };
 
-// The other groups whose elements have a material or a section: to change it changes them too
-export const alsoWith = (data: Data, key: "material" | "section", name: string, path: string): string[] =>
-    (Array.isArray(data.properties) ? data.properties : []).flatMap((p: unknown, i) =>
-        isObject(p) && p[key] === name && `properties[${i}]` !== path ? [Array.isArray(p.elements) ? p.elements.join(", ") : isObject(p.elements) ? "others" : String(p.elements)] : [],
-    );
-
 // The groups that the item of a path acts on ("loads[2].p" → "Walls"), to say what was changed; "" when it names none
 export const groupsAt = (data: unknown, path: string): string => {
     const [, root, i] = /^(\w+)\[(\d+)\]/.exec(path) ?? [];

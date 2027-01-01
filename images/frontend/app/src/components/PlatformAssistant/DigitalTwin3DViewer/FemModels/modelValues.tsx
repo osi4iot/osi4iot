@@ -24,7 +24,8 @@ export const Section = styled.section`
     }
 `;
 
-export const Heading = styled.button`
+// filled: there are data in it; undefined: it is not told
+export const Heading = styled.button<{ $filled?: boolean }>`
     width: 100%;
     display: flex;
     align-items: center;
@@ -33,7 +34,7 @@ export const Heading = styled.button`
     border: 0;
     background: transparent;
     color: ${c.text};
-    font: 500 13px Roboto, Arial, sans-serif;
+    font: ${({ $filled }) => ($filled ? 700 : $filled === undefined ? 500 : 400)} 13px Roboto, Arial, sans-serif;
     text-align: left;
     cursor: pointer;
     ${focusRing}
@@ -46,8 +47,8 @@ export const Heading = styled.button`
     }
     small {
         margin-left: auto;
-        color: ${c.textMuted};
-        font-weight: 400;
+        color: ${({ $filled }) => ($filled ? c.accentText : c.textMuted)};
+        font-weight: ${({ $filled }) => ($filled ? 700 : 400)};
     }
 `;
 
@@ -603,12 +604,13 @@ export const Inside: FC<{ value: Json; path: string; depth: number }> = ({ value
     );
 };
 
-export const Fold: FC<{ title: string; count?: number; open?: boolean; children: ReactNode }> = ({ title, count, open: first = false, children }) => {
+// told: whether it has data is seen in its title
+export const Fold: FC<{ title: string; count?: number; told?: boolean; open?: boolean; children: ReactNode }> = ({ title, count, told = false, open: first = false, children }) => {
     const [open, setOpen] = useState(first);
     return (
         <Section>
             <h3>
-                <Heading type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
+                <Heading type="button" $filled={told ? (count ?? 0) > 0 : undefined} aria-expanded={open} onClick={() => setOpen(!open)}>
                     {open ? <ChevronDown aria-hidden="true" /> : <ChevronRight aria-hidden="true" />}
                     {title}
                     {count !== undefined && <small>{count}</small>}

@@ -107,8 +107,7 @@ apoyos, muelles del terreno, masas, cargas, contactos. En `go.fem` es la clave `
 | Salome, CAD | los grupos de la geometría o de la malla (§7.3) |
 | JSON | `groups`, `sets` y `elementSets` |
 
-En la pestaña, **Groups** enseña de cada grupo todo lo que tiene, con el material y la sección que usa y qué otros grupos los comparten, y
-deja cambiarlo, quitarlo o añadirle algo sin decir dónde.
+En la pestaña, **Groups** enseña de cada grupo qué datos tiene. Se dan y se cambian en *Data* (§15.9).
 
 Un JSON puede asignar datos sin grupos, por coordenadas (`{"x": 0}`) o por números (`[0, 4, 7]`). Se admite y se ve, como *nodes with x = 0* o
 *3 nodes*, y se resalta igual. Al mallar de nuevo, los de coordenadas siguen valiendo; los de números no, y se avisa como de un grupo
@@ -698,7 +697,7 @@ perfil que pasa a ser una barra conserva su línea, no sus caras.
 - **Modelos de GiD y JSON**: el mismo árbol, sobre los grupos que traen. Un Viewer solo ve lo que hay.
 - **Las opciones que el modelo no puede usar** lo dicen: en un sólido, *Shells* avisa de que sus elementos son sólidos. El tipo sigue en
   *Mesh*, *Elements*, hasta la entrega 3.
-- **Pestaña *Groups***: bajo cada grupo están las opciones que puede tomar, con el mismo formulario. *New group* hace uno sin datos, por
+- **Pestaña *Groups***: bajo cada grupo estaban las opciones que puede tomar, con el mismo formulario (se quitaron después, §15.9). *New group* hace uno sin datos, por
   ejemplo para darle un tamaño de malla.
 - **Comparación con GiD**: `gidTree.py` saca de `femgo.spd` las opciones, sobre qué se dan y sus campos (`gidTree.json`), y una prueba falla si
   al árbol le falta alguno. Tras cambiar el problemtype se ejecuta otra vez. Aún sin formulario: rótulas plásticas, plasticidad de
@@ -776,3 +775,7 @@ y calcular.
 - **El ratón** es el del panel *3D Model* (`orbitMouseButtons`): izquierdo, desplazar; central, girar; derecho o rueda, acercar.
 - ***Save and calculate***, en *Calculations*: con un borrador, lo guarda como versión y calcula esa versión en un solo paso. Si el cálculo no se acepta (por
   ejemplo, no hay fem_runner), la versión queda guardada. Con errores o sin malla, dice qué falta.
+- ***Groups* solo enseña** los datos de cada grupo: se dan y se cambian en *Data*. Ahí se sigue haciendo el grupo, cambiando sus partes y su nombre, o borrándolo.
+- **Las opciones con datos** se ven en negrita, con su número en azul.
+- **Sin parpadeos** al cambiar un dato, mallar o guardar: el lienzo no cambia de tamaño (el aviso de que el dibujo va por detrás está encima, y solo sale si
+  tarda), los colores llegan con la malla, y los datos y los avisos de antes se ven hasta que están los nuevos.

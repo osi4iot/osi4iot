@@ -1,6 +1,6 @@
 // The 3D view of a FEM model that has not been calculated: its mesh, coloured by what is asked, the symbols of its loads and
 // supports, and what is chosen in its data.
-import { FC, useEffect, useMemo, useRef, useState } from "react";
+import { FC, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { Canvas, ThreeEvent, useThree } from "@react-three/fiber";
 import { GizmoHelper, GizmoViewport, Line, OrbitControls } from "@react-three/drei";
@@ -191,9 +191,10 @@ const Mesh: FC<Omit<SceneProps, "fitRequest">> = ({ drawing: d, coloured, highli
         return g;
     }, [d]);
     const bars = useGeometry(() => geometryOf(spread(d.points, d.lines)), [d]);
-    // (in the same effect that asks for another frame: the colours of a geometry do not change its identity)
+    // (the colours of a geometry do not change its identity: another frame is asked for. Before the next one is drawn, or the
+    // model would blink without them)
     const invalidate = useThree((s) => s.invalidate);
-    useEffect(() => {
+    useLayoutEffect(() => {
         faces.setAttribute("color", new THREE.BufferAttribute(coloured.triangles, 3));
         bars.setAttribute("color", new THREE.BufferAttribute(coloured.lines, 3));
         invalidate();
