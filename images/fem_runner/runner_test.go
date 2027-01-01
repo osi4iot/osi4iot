@@ -621,9 +621,14 @@ func TestCheckJob(t *testing.T) {
 			t.Errorf("a model, %s: no error", name)
 		}
 	}
+	// several values of its parameters
+	kept.Kind = "parametric"
+	if err := kept.check(); err != nil {
+		t.Error(err)
+	}
 	kept.Kind = "reduced"
 	if kept.check() == nil {
-		t.Error("a model kept, for a study")
+		t.Error("a model kept, for a reduced one")
 	}
 	prepare := ok
 	prepare.Kind = "prepare"

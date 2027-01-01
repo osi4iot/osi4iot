@@ -117,6 +117,8 @@ var (
 	jobIdPattern    = regexp.MustCompile(`^fj_[A-Za-z0-9]{8,60}$`)
 	groupUidPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
 	jobKinds        = map[string]bool{"viewer": true, "solve": true, "parametric": true, "reduced": true, "flood": true, "wind": true, cfdKind: true, prepareKind: true}
+	// those that take a FEM model of the digital twin: several values of its parameters make a parametric one
+	modelKinds      = map[string]bool{"viewer": true, "solve": true, "parametric": true, prepareKind: true}
 	studyKinds      = map[string]bool{"parametric": true, "reduced": true}
 	modelKeyPattern = regexp.MustCompile(`^group_[A-Za-z0-9-]+/digitalTwin_[A-Za-z0-9-]+/fem/[A-Za-z0-9-]+/(?:mesh|versions|draft)/[0-9a-f]+/(?:old_)?(mesh|data)\.json\.gz$`)
 	sourcePattern   = regexp.MustCompile(`^group_[A-Za-z0-9-]+/digitalTwin_[A-Za-z0-9-]+/fem/[A-Za-z0-9-]+/(?:versions|draft)/[0-9a-f]+/source/[A-Za-z0-9_][A-Za-z0-9_.-]*\.(?i:json|zip|glb|step|stp|brep|xao)$`)
@@ -168,7 +170,7 @@ func (j *JobMessage) check() error {
 		// in the same organization, the files of a FEM model
 		org := strings.SplitAfterN(j.Output, "/", 3)
 		file := modelKeyPattern.FindStringSubmatch(strings.TrimPrefix(key, org[0]+org[1]))
-		if j.Kind != "viewer" && j.Kind != "solve" && j.Kind != prepareKind || file == nil || file[1]+".json.gz" != name {
+		if !modelKinds[j.Kind] || file == nil || file[1]+".json.gz" != name {
 			return fmt.Errorf("%q is not the %s of a FEM model of the organization", key, name)
 		}
 	}
