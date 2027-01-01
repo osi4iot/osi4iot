@@ -756,6 +756,8 @@ Gmsh ni fem_runner: lo prepara pipelines.
   espesores de la escena: dar *Bars* a una línea que no es de una barra, o *Shells* a una superficie de un sólido, lo dice.
 - **Los grupos** (`meshing.scene.groups`) se buscan en cada malla por su sitio, con más holgura que en un CAD, porque las partes se miden en la malla. Lo que
   deja de existir, por ejemplo la cara de un sólido que pasa a ser un bloque rígido, se dice para dar sus datos a otro grupo.
+- Una escena que solo tiene bloques (el cubo con el que empieza Blender) se toma como sólidos, y lo avisa: como bloques rígidos no quedaría nada que
+  calcular. Si se pide que sean rígidos, se rechaza.
 - Los tamaños de la malla siguen siendo por objeto. Un grupo de una escena no tiene tamaño propio.
 - Las barras se dibujan gruesas y con su color en *Geometry*, también las de un CAD. Los desfases de las uniones, elemento a elemento, van plegados en
   *Of the mesh, element by element*.
