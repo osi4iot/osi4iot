@@ -131,14 +131,32 @@ describe("a datum of the tree", () => {
         fireEvent.click(form.getByRole("button", { name: "Ok" }));
         closed();
         expect(last.loads).toEqual([{ boundary: "Top", qz: -9000 }]);
-        // one of its values as a parameter
-        fireEvent.click(open().getByRole("button", { name: "Parameters" }));
-        fireEvent.click(screen.getByRole("button", { name: "Make it a parameter (loads[0].qz)" }));
-        expect(last).toMatchObject({ loads: [{ qz: "{{param.qz}}" }], parameters: { qz: { unit: "Pa", default: -9000 } } });
-        fireEvent.click(screen.getByRole("button", { name: "As in its form" }));
-        expect(screen.getByLabelText("qz (Pa)")).toHaveValue("{{param.qz}}");
-        fireEvent.click(screen.getByRole("button", { name: "Ok" }));
+        // one of its values as a parameter, which is made with Ok
+        const made = open();
+        fireEvent.click(made.getByRole("button", { name: "Make it a parameter (qz (Pa))" }));
+        expect(made.getByLabelText("qz (Pa)")).toHaveValue("{{param.qz}}");
+        expect(made.getByText(/^Parameter qz: -9000 Pa by default/)).toBeInTheDocument();
+        expect(last.parameters).toBeUndefined();
+        // a fixed value again, and a parameter with the same name
+        fireEvent.click(made.getByRole("button", { name: "A fixed value (qz (Pa))" }));
+        expect(made.getByLabelText("qz (Pa)")).toHaveValue("-9000");
+        fireEvent.change(made.getByLabelText("qz (Pa)"), { target: { value: "much" } });
+        expect(made.getByRole("button", { name: "Make it a parameter (qz (Pa))" })).toBeDisabled();
+        fireEvent.change(made.getByLabelText("qz (Pa)"), { target: { value: "-9.5 kPa" } });
+        fireEvent.click(made.getByRole("button", { name: "Make it a parameter (qz (Pa))" }));
+        fireEvent.click(made.getByRole("button", { name: "Ok" }));
         closed();
-        expect(last.loads).toEqual([{ boundary: "Top", qz: "{{param.qz}}" }]);
+        expect(last).toMatchObject({ loads: [{ boundary: "Top", qz: "{{param.qz}}" }], parameters: { qz: { unit: "Pa", default: -9500 } } });
+        // and without it there is no parameter left
+        const again = open();
+        fireEvent.click(again.getByRole("button", { name: "A fixed value (qz (Pa))" }));
+        fireEvent.click(again.getByRole("button", { name: "Ok" }));
+        closed();
+        expect(last).toEqual({ problem: "structural", loads: [{ boundary: "Top", qz: -9500 }] });
+        // what is calculated from what is written cannot be one
+        fireEvent.click(screen.getByRole("button", { name: /^Gravity/ }));
+        const gravity = within(screen.getByRole("form"));
+        expect(gravity.getByLabelText("gz (m/s²)")).toHaveValue("-9.81");
+        expect(gravity.queryByRole("button", { name: /Make it a parameter/ })).toBeNull();
     });
 });

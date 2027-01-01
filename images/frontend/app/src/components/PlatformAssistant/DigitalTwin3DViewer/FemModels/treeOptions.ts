@@ -60,6 +60,8 @@ export interface TreeField {
     free?: boolean;
     table?: "materials" | "profiles";
     show?: (v: Values, c: TreeContext, on: PartKind | null) => boolean;
+    // what is kept is calculated with it: it cannot be a parameter
+    computed?: boolean;
 }
 
 export interface TreeOption {
@@ -287,6 +289,7 @@ const vectorText = (v: Json | undefined, size = 3): string | null => (v === unde
 // ------------------------------------------------------------------ fields that several options have
 
 const number = (key: string, label: string, unit = "", first = "", show?: TreeField["show"]): TreeField => ({ key, label, kind: "number", unit, first, show });
+const computed = (field: TreeField): TreeField => ({ ...field, computed: true });
 const choice = (key: string, label: string, options: [string, string][], show?: TreeField["show"]): TreeField => ({ key, label, kind: "choice", first: options[0][0], options: () => options, show });
 const spatial = (_: Values, c: TreeContext): boolean => c.dim === 3;
 const named = (root: string) => (c: TreeContext): [string, string][] => keysOf(c.data[root]).map((name) => [name, name]);
@@ -401,7 +404,7 @@ const LIQUID = (v: Values): boolean => v.kind === "hydrostatic";
 const SURFACE: TreeField[] = [
     choice("kind", "Type", [["uniform", "Uniform"], ["hydrostatic", "Hydrostatic"]]),
     number("level", "Surface level (m)", "m", "", LIQUID),
-    number("rho", "Liquid ρ (kg/m³)", "kg/m³", "1000", LIQUID),
+    computed(number("rho", "Liquid ρ (kg/m³)", "kg/m³", "1000", LIQUID)),
     { key: "fluid", label: "Point in the liquid (x, y, z)", kind: "vector", show: LIQUID },
     number("p", "Pressure p (Pa)", "Pa", "0", UNIFORM),
     ...LOADS("Pa", UNIFORM),
@@ -441,9 +444,9 @@ const readGravity = (item: Item, c: TreeContext): Values | null => {
     return Array.isArray(g) && g.length === c.dim && g.every((x) => typeof x === "number") ? join({ gx: "0", gy: "0", ...Object.fromEntries(g.map((x, i) => [["gx", "gy", "gz"][i], String(x)])) }, readCase(item)) : null;
 };
 const GRAVITY: TreeField[] = [
-    number("gx", "gx (m/s²)", "", "0"),
-    number("gy", "gy (m/s²)", "", "0"),
-    number("gz", "gz (m/s²)", "", "-9.81", spatial),
+    computed(number("gx", "gx (m/s²)", "", "0")),
+    computed(number("gy", "gy (m/s²)", "", "0")),
+    computed(number("gz", "gz (m/s²)", "", "-9.81", spatial)),
 ];
 
 const isPlastic = (v: Values): boolean => v.plasticity === "1";
@@ -849,7 +852,7 @@ export const OPTIONS: TreeOption[] = [
     {
         n: "rotation", title: "Rotation about the axis", owns: ["spin", ...OF_LOAD], container: "Loads", root: "loads", on: ["faces"], families: ["revolution"], ofElements: true, show: (c) => c.mechanics && c.revolution && c.type === "static",
         help: "The centrifugal force of a body that turns about its axis.",
-        fields: [number("rpm", "Speed (rpm)", "", "0"), CASE, FIXED],
+        fields: [computed(number("rpm", "Speed (rpm)", "", "0")), CASE, FIXED],
         make: (v, _, elements) => {
             const rpm = positive(v, "rpm", "", "Speed");
             if (typeof rpm !== "number") throw new WrongValue("The speed cannot be a parameter");

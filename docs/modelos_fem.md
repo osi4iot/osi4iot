@@ -689,7 +689,7 @@ perfil que pasa a ser una barra conserva su línea, no sus caras.
 - **Un dato nuevo**: se abre la opción, se eligen *Points*, *Lines*, *Surfaces* o *Volumes* (solo lo que GiD admite en ella y tiene la
   geometría), se pulsan en el dibujo y *Ok*. El grupo se llama como la opción con el primer número libre (*Fix constraints 1*) y se puede
   renombrar, o elegir uno que ya hay. El dato y su grupo van en el mismo cambio, y *Undo* quita los dos.
-- **Cambiar un dato**: el mismo formulario; *Its surfaces* cambia las partes de su grupo. *Parameters* enseña cada valor por separado, para
+- **Cambiar un dato**: el mismo formulario; *Its surfaces* cambia las partes de su grupo. *All values* enseña cada valor por separado, para
   ponerle un parámetro o verlo como JSON.
 - **No se pierde nada**: un dato solo se abre con su formulario si al guardarlo sin cambios queda igual. Si tiene algo que los campos no dicen, se
   conserva, y si no se puede, se enseña por sus valores. Lo que ninguna opción toma está en *Others*.
@@ -780,3 +780,6 @@ y calcular.
 - **Sin parpadeos** al cambiar un dato, mallar o guardar: el lienzo no cambia de tamaño (el aviso de que el dibujo va por detrás está encima, y solo sale si
   tarda), los colores llegan con la malla, y los datos y los avisos de antes se ven hasta que están los nuevos.
 - ***Ok*, *Cancel* y borrar cierran el dato** y deja de resaltarse en el dibujo.
+- **El botón `{ }` junto a cada número de los formularios** lo hace parámetro, con lo escrito como valor por defecto, o lo vuelve a dejar fijo. El parámetro se
+  crea con *Ok*, y se borra cuando ningún valor lo usa. No lo tienen la gravedad, las rpm ni la densidad del líquido: lo que se guarda se calcula con ellos. El
+  botón que enseña los valores uno a uno se llama *All values* (antes *Parameters*, que parecía crear uno).

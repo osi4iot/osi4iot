@@ -234,6 +234,10 @@ export const IconButton = styled.button`
         background: ${c.hover};
         color: ${c.text};
     }
+    &:disabled {
+        opacity: 0.35;
+        cursor: default;
+    }
     svg {
         width: 13px;
         height: 13px;

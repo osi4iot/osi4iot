@@ -28,7 +28,7 @@ export const parametersOf = (data: Data): Parameters => {
     return typeof given === "object" && given !== null && !Array.isArray(given) ? (given as unknown as Parameters) : {};
 };
 
-const withParameters = (data: Data, parameters: Parameters): Data => {
+export const withParameters = (data: Data, parameters: Parameters): Data => {
     const { parameters: _before, ...rest } = data;
     return Object.keys(parameters).length > 0 ? { ...rest, parameters } : rest;
 };
@@ -77,7 +77,11 @@ const nameFor = (data: Data, path: string): string => {
     const item = valueAt(data, /^\w+\[\d+\]/.exec(path)?.[0] ?? "");
     const ofCase = item && typeof item === "object" && !Array.isArray(item) && typeof item.case === "string" ? item.case : "";
     const of = ofCase || (["materials", "sections", "loadCases"].includes(String(steps[0])) ? steps[1] : "");
-    const text = [of, last]
+    return nameOf(data, [of, last]);
+};
+
+const nameOf = (data: Data, words: unknown[]): string => {
+    const text = words
         .filter((x) => x !== "" && x !== undefined)
         .join("_")
         .replace(/[^A-Za-z0-9_]+/g, "_")
@@ -102,6 +106,16 @@ export const makeParameter = (data: Data, path: string, names?: Names): Data => 
     const unit = unitIn(data, path, names);
     return setAt(withParameters(data, { ...parameters, [name]: { ...(unit ? { unit } : {}), default: value } }), path, placeOf(name));
 };
+
+// The parameter for a number that is still being written in a form (null: it is not a number, or there are too many)
+export const parameterFor = (data: Data, words: string[], text: string, unit: string): { name: string; of: Parameter } | null => {
+    const value = readQuantity(text, unit);
+    if (value === null || Object.keys(parametersOf(data)).length >= MAX_PARAMETERS) return null;
+    return { name: nameOf(data, words), of: { ...(unit ? { unit } : {}), default: value } };
+};
+
+// The data without those of some parameters that no value has
+export const withoutUnused = (data: Data, names: Iterable<string>): Data => [...names].reduce((left, name) => (placesOf(left, name).length === 0 ? removeParameter(left, name) : left), data);
 
 // The value at a path is a fixed one again; its parameter goes when nothing else has it
 export const fixValue = (data: Data, path: string): Data => {

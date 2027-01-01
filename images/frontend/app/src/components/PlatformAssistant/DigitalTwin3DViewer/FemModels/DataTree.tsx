@@ -3,7 +3,7 @@
 // the drawing, which make its group, or a group that there is.
 import { CSSProperties, FC, ReactNode, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 import styled from "styled-components";
-import { Braces, ChevronDown, ChevronRight, CircleAlert, MousePointerClick, Plus, Trash2 } from "lucide-react";
+import { Braces, ChevronDown, ChevronRight, CircleAlert, List as ListIcon, MousePointerClick, Plus, Trash2 } from "lucide-react";
 import { panelColors as c } from "../AssistantPanel/controls";
 import {
     CONTAINERS, Container, TreeDatum, TreeField, TreeOption, Values, addDatum, besides, changeDatum, firstValues, groupsFor, isShown, kindOfGroup, nextName, notHere, partsFor, partsRefused, placed,
@@ -11,9 +11,9 @@ import {
 } from "./treeOptions";
 import { Place, SETTINGS, Setting, canBeParameter, changeSetting, settingsOf, unsaid } from "./treeSettings";
 import { addTo, optionalOf } from "./modelEdit";
-import { makeParameter } from "./modelParameters";
+import { Parameter, Parameters, makeParameter, parameterFor, parameterIn, parametersOf, placeOf, withParameters, withoutUnused } from "./modelParameters";
 import TableField from "./TableField";
-import { Json, isScalar, itemSummary } from "./modelData";
+import { Json, isScalar, itemSummary, scalarText } from "./modelData";
 import { PART_KINDS, PartKind, groupNameProblem, partKindOf, partsText, refOf, tagsOf } from "./modelMesh";
 import { Bar, Fold, HighlightContext, IconButton, Inside, Item, ItemBar, More, Node, Note, PAGE, Problem, Row, Suggested, Value } from "./modelValues";
 import { Button, Form } from "./parts";
@@ -139,20 +139,66 @@ const SurfaceInput: FC<{ field: TreeField; value: string; chosen: number[]; onCh
     );
 };
 
-const FieldInput: FC<{ field: TreeField; values: Values; onChange: (values: Values) => void }> = ({ field: f, values, onChange }) => {
+// A number of a form, and the button that makes it a parameter or a fixed value again
+const NumberInput: FC<{ field: TreeField; text: string; label?: string; onChange: (text: string) => void; parameters: FormParameters }> = ({ field: f, text, label, onChange, parameters }) => {
+    const input = <input aria-label={label} value={text} onChange={(e) => onChange(e.target.value)} />;
+    if (f.computed) return input;
+    const name = parameterIn(text);
+    const title = name ? "Parameter: click for a fixed value again" : "Make it a parameter: a value that is given in each calculation";
+    return (
+        <span>
+            {input}
+            <IconButton
+                type="button"
+                aria-label={`${name ? "A fixed value" : "Make it a parameter"} (${f.label})`}
+                aria-pressed={name !== null}
+                title={title}
+                disabled={name ? !(name in parameters.all) || typeof parameters.all[name].default !== "number" : parameters.of(f, text) === null}
+                style={name ? { color: c.accentText } : undefined}
+                onClick={() => (name ? parameters.fix(f, name) : parameters.make(f, text))}
+            >
+                <Braces aria-hidden="true" />
+            </IconButton>
+        </span>
+    );
+};
+
+// what is said under a number that is a parameter
+const ParameterHint: FC<{ text: string; all: Parameters }> = ({ text, all }) => {
+    const name = parameterIn(text);
+    const of = name ? all[name] : undefined;
+    return of && typeof of.default === "number" ? (
+        <Small>
+            Parameter {name}: {scalarText(of.default)} {of.unit} by default. Its name, limits and default are changed in the section Parameters.
+        </Small>
+    ) : null;
+};
+
+interface FormParameters {
+    // those of the model and those made in the form
+    all: Parameters;
+    of: (field: TreeField, text: string) => { name: string; of: Parameter } | null;
+    make: (field: TreeField, text: string) => void;
+    fix: (field: TreeField, name: string) => void;
+}
+
+const FieldInput: FC<{ field: TreeField; values: Values; onChange: (values: Values) => void; parameters: FormParameters }> = ({ field: f, values, onChange, parameters }) => {
     const { tree } = useContext(HighlightContext);
     const value = values[f.key] ?? "";
     const set = (text: string) => onChange({ ...values, [f.key]: text });
     const options = f.options?.(tree) ?? [];
     if (f.kind === "held") {
         return (
-            <label>
-                <span>
-                    <input type="checkbox" aria-label={`Hold ${f.key}`} checked={value !== ""} onChange={(e) => set(e.target.checked ? "0" : "")} />
-                    {f.label}
-                </span>
-                {value !== "" && <input aria-label={f.label} value={value} onChange={(e) => set(e.target.value)} />}
-            </label>
+            <>
+                <label>
+                    <span>
+                        <input type="checkbox" aria-label={`Hold ${f.key}`} checked={value !== ""} onChange={(e) => set(e.target.checked ? "0" : "")} />
+                        {f.label}
+                    </span>
+                    {value !== "" && <NumberInput field={f} label={f.label} text={value} onChange={set} parameters={parameters} />}
+                </label>
+                <ParameterHint text={value} all={parameters.all} />
+            </>
         );
     }
     if (f.kind === "table") {
@@ -164,24 +210,29 @@ const FieldInput: FC<{ field: TreeField; values: Values; onChange: (values: Valu
         );
     }
     return (
-        <label>
-            {f.label}
-            {f.kind === "flag" ? (
-                <input type="checkbox" checked={value !== ""} onChange={(e) => set(e.target.checked ? "1" : "")} />
-            ) : f.free ? (
-                <Suggested label={f.label} value={value} options={options.map(([x]) => x)} table={f.table} onChange={set} />
-            ) : f.kind === "choice" ? (
-                <select value={value} onChange={(e) => set(e.target.value)}>
-                    {[...(options.some(([x]) => x === value) ? [] : [[value, value || "Choose it…"]]), ...options].map(([x, text]) => (
-                        <option key={x} value={x}>
-                            {text}
-                        </option>
-                    ))}
-                </select>
-            ) : (
-                <input value={value} onChange={(e) => set(e.target.value)} />
-            )}
-        </label>
+        <>
+            <label>
+                {f.label}
+                {f.kind === "flag" ? (
+                    <input type="checkbox" checked={value !== ""} onChange={(e) => set(e.target.checked ? "1" : "")} />
+                ) : f.free ? (
+                    <Suggested label={f.label} value={value} options={options.map(([x]) => x)} table={f.table} onChange={set} />
+                ) : f.kind === "choice" ? (
+                    <select value={value} onChange={(e) => set(e.target.value)}>
+                        {[...(options.some(([x]) => x === value) ? [] : [[value, value || "Choose it…"]]), ...options].map(([x, text]) => (
+                            <option key={x} value={x}>
+                                {text}
+                            </option>
+                        ))}
+                    </select>
+                ) : f.kind === "number" ? (
+                    <NumberInput field={f} text={value} onChange={set} parameters={parameters} />
+                ) : (
+                    <input value={value} onChange={(e) => set(e.target.value)} />
+                )}
+            </label>
+            {f.kind === "number" && <ParameterHint text={value} all={parameters.all} />}
+        </>
     );
 };
 
@@ -214,6 +265,10 @@ export const OptionForm: FC<OptionFormProps> = ({ option: o, datum, values: befo
     const [error, setError] = useState("");
     // the surfaces that are clicked for each field that is one
     const [surfaces, setSurfaces] = useState<Record<string, number[]>>({});
+    // the parameters made here, which are kept with Ok, and those that stopped being used here
+    const [made, setMade] = useState<Parameters>({});
+    const [freed, setFreed] = useState<string[]>([]);
+    const withMade = useMemo(() => withParameters(data, { ...parametersOf(data), ...made }), [data, made]);
     const making = group === NEW;
     const chooses = making || ownParts;
     const picker = usePicker(chooses);
@@ -245,6 +300,28 @@ export const OptionForm: FC<OptionFormProps> = ({ option: o, datum, values: befo
     const ofOwn = named ? recipe.groups?.[named] : undefined;
     const needsGroup = o.on.length > 0;
 
+    const put = (key: string, text: string) => {
+        setValues({ ...values, [key]: text });
+        setError("");
+    };
+    const parameterOf = (f: TreeField, text: string) => parameterFor(withMade, [o.named ? (datum?.name ?? written ?? "") : (values.case ?? ""), f.key], text, f.unit ?? "");
+    const parameters: FormParameters = {
+        all: parametersOf(withMade),
+        of: parameterOf,
+        make: (f, text) => {
+            const one = parameterOf(f, text);
+            if (!one) return;
+            setMade({ ...made, [one.name]: one.of });
+            put(f.key, placeOf(one.name));
+        },
+        fix: (f, name) => {
+            setFreed([...freed, name]);
+            // (one made here goes at once, and leaves its name free)
+            if (!Object.entries(values).some(([key, text]) => key !== f.key && parameterIn(text) === name)) setMade(Object.fromEntries(Object.entries(made).filter(([key]) => key !== name)));
+            put(f.key, scalarText(parametersOf(withMade)[name].default));
+        },
+    };
+
     const save = () => {
         if (!onChange) return;
         const to: Json = o.named ? "" : making ? name.trim() : group === AS_IT_IS ? (target?.value ?? "") : group;
@@ -254,19 +331,20 @@ export const OptionForm: FC<OptionFormProps> = ({ option: o, datum, values: befo
         if (wrongName || refused) return setError(wrongName || refused);
         const on = group === "all" ? null : kind;
         // the surfaces that were clicked make their groups
-        const made: Record<string, { kind: PartKind; tags: number[] }> = {};
+        const clicked: Record<string, { kind: PartKind; tags: number[] }> = {};
         const filled = { ...values };
         let groups = recipe;
         for (const f of o.fields.filter((x) => x.kind === "surface" && values[x.key] === NEW && (x.show?.(values, tree, kind) ?? true))) {
             const entities = (geometry?.faces ?? []).filter((e) => surfaces[f.key]?.includes(e.tag));
             if (entities.length === 0) return setError(`${f.label}: click on its surfaces in the drawing`);
-            filled[f.key] = nextName(o.groupTitle ?? o.title, [...taken, ...Object.keys(made)]);
-            made[filled[f.key]] = { kind: "faces", tags: entities.map((e) => e.tag) };
+            filled[f.key] = nextName(o.groupTitle ?? o.title, [...taken, ...Object.keys(clicked)]);
+            clicked[filled[f.key]] = { kind: "faces", tags: entities.map((e) => e.tag) };
             groups = withGroup(groups, filled[f.key], "faces", entities.map(refOf));
         }
-        const context = withParts(tree, made);
-        const next = datum ? changeDatum(o, datum, filled, context, to, on) : addDatum(o, filled, context, to, on, written?.trim() ?? "");
-        if (typeof next === "string") return setError(next);
+        const context = withParts({ ...tree, data: withMade }, clicked);
+        const changed = datum ? changeDatum(o, datum, filled, context, to, on) : addDatum(o, filled, context, to, on, written?.trim() ?? "");
+        if (typeof changed === "string") return setError(changed);
+        const next = withoutUnused(changed, [...Object.keys(made), ...freed]);
         if (chooses && kind && picking) picking.onChange(withGroup(recipe, making ? name.trim() : (named as string), kind, entities.map(refOf)), next);
         else if (groups !== recipe && picking) picking.onChange(groups, next);
         else onChange(next);
@@ -404,6 +482,7 @@ export const OptionForm: FC<OptionFormProps> = ({ option: o, datum, values: befo
                             key={f.key}
                             field={f}
                             values={values}
+                            parameters={parameters}
                             onChange={(next) => {
                                 setValues(next);
                                 setError("");
@@ -423,8 +502,8 @@ export const OptionForm: FC<OptionFormProps> = ({ option: o, datum, values: befo
                     </Button>
                 )}
                 {onRaw && (
-                    <Button type="button" title="Each value by itself, to make it a parameter, and as JSON" onClick={onRaw}>
-                        <Braces aria-hidden="true" /> Parameters
+                    <Button type="button" title="Each value by itself, and as JSON" onClick={onRaw}>
+                        <ListIcon aria-hidden="true" /> All values
                     </Button>
                 )}
                 <Button type="button" onClick={onDone}>
@@ -473,7 +552,7 @@ const TreeItem: FC<{ datum: TreeDatum; option: TreeOption | null }> = ({ datum, 
                     ) : (
                         <>
                             <OptionForm key={JSON.stringify(item)} option={option} datum={datum} values={values} onDone={close} onRaw={isScalar(item) ? undefined : () => setRaw(true)} />
-                            {more.length > 0 && <Note $depth={1}>It also has {more.join(", ")}: see Parameters.</Note>}
+                            {more.length > 0 && <Note $depth={1}>It also has {more.join(", ")}: see All values.</Note>}
                         </>
                     )}
                 </>
