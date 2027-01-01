@@ -108,10 +108,13 @@ function meshReport(p) {
     return lines.join("\n");
 }
 
+// (the directions whose mean is steady are no warning: the report says it)
+const STEADY = /directions did not converge .* that of the pressures is steady/;
+
 // the mesh reached the most cells, or the memory allows few directions at a time: told while it is calculated and at the end
 const warningsOf = (p, r) => {
     const all = (p.warnings || []).concat((r || {}).warnings || []);
-    return all.filter((w, k) => all.indexOf(w) === k).map((w) => "\n\n⚠️ " + w.charAt(0).toUpperCase() + w.slice(1) + ".").join("");
+    return all.filter((w, k) => all.indexOf(w) === k && !STEADY.test(w)).map((w) => "\n\n⚠️ " + w.charAt(0).toUpperCase() + w.slice(1) + ".").join("");
 };
 
 function process(msg) {
@@ -180,8 +183,8 @@ function process(msg) {
     ];
     if (changes.length > 0) {
         const most = changes.reduce((a, c) => (c.cpChange > a.cpChange ? c : a));
-        lines.push("| The mean pressures still move | up to " + fmt(most.cpChange, 3) + " of Cp (" + fmt(most.direction, 0) + "°, mean of " +
-            most.averaged + " iterations): " + (most.cpChange <= 0.05 ? "steady" : "not steady yet") + " |");
+        lines.push("| Mean pressures | " + (most.cpChange <= 0.05 ? "✓ steady" : "not steady yet") + ": the mean of the last " + most.averaged +
+            " iterations moves up to " + fmt(most.cpChange, 3) + " of Cp (" + fmt(most.direction, 0) + "°) |");
     }
     if (worst) {
         lines.push("| At the door of the warehouse | " + fmt(worst.speed, 1) + " m/s from the " + compass(worst.from) + " (" +

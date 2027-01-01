@@ -307,11 +307,19 @@ func main() {
 		"start": "2026-12-23T10:00:00Z", "times": []any{0.0, 3600.0}, "heights": []any{1.75, 10.0}, "maxSpeed": []any{9.4, 14.2},
 		"cases": []any{map[string]any{"direction": 0.0, "converged": true, "cached": true},
 			map[string]any{"direction": 30.0, "cached": true, "converged": false, "averaged": 500.0, "cpChange": 0.012, "cpSwing": 0.2}},
+		"warnings": []any{"1 of 2 directions did not converge in 1000 iterations (30°): they give the mean of the last 500, as is usual between buildings, and that of the pressures is steady: it moves up to 0.012 of Cp (a single iteration swings up to 0.20)"},
 		"probes": []any{map[string]any{"name": "door", "speed": []any{[]any{4.1, 6.0}, []any{nil, nil}},
 			"direction": []any{[]any{280.0, 285.0}, []any{nil, nil}}}}}})
 	fmt.Println(text(out, "buildings", "cfd"))
 	check(strings.Contains(text(out, "buildings", "cfd"), "2 already calculated, 1 converged, 1 with the mean of their iterations;") &&
-		strings.Contains(text(out, "buildings", "cfd"), "up to 0.012 of Cp (30°, mean of 500 iterations): steady"), "the convergence: %s", text(out, "buildings", "cfd"))
+		strings.Contains(text(out, "buildings", "cfd"), "✓ steady: the mean of the last 500 iterations moves up to 0.012 of Cp (30°)") &&
+		!strings.Contains(text(out, "buildings", "cfd"), "did not converge"), "the convergence: %s", text(out, "buildings", "cfd"))
+	// one that still moves is warned of
+	moving := r.call("cfd", cfd, map[string]any{"jobId": "j3", "state": "done", "attempts": 1, "cpuSeconds": 9000, "result": map[string]any{
+		"cases":    []any{map[string]any{"direction": 30.0, "converged": false, "averaged": 500.0, "cpChange": 0.09}},
+		"warnings": []any{"1 of 1 directions did not converge in 1000 iterations (30°): they give the mean of the last 500, and that of the pressures still moves up to 0.09 of Cp; raise iterations"}}})
+	check(strings.Contains(text(moving, "buildings", "cfd"), "| Mean pressures | not steady yet") && strings.Contains(text(moving, "buildings", "cfd"), "⚠️ 1 of 1 directions did not"),
+		"what still moves: %s", text(moving, "buildings", "cfd"))
 	door := payloadOf(out, 1)
 	check(door["door"] == 4.1, "the wind at the door: %v", door)
 	check(strings.Contains(text(out, "buildings", "cfd"), "12-23 10:00 UTC"), "the hour of the strongest wind")
