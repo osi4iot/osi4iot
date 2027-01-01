@@ -1,6 +1,7 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { Groups } from "./FemModelData";
+import FemModelData, { Groups } from "./FemModelData";
 import { ModelDataProvider } from "./modelValues";
 import type { FemModelSummary } from "./femModelsApi";
 import { Data, dofsAt, dofsOf, heldBy, holding, namesOf, optionalOf, unitIn } from "./modelEdit";
@@ -94,5 +95,50 @@ describe("the groups of a FEM model", () => {
         expect(screen.getByText("Properties")).toBeInTheDocument();
         expect(screen.queryByRole("textbox")).toBeNull();
         expect(screen.queryByRole("button", { name: /Added masses|Properties$/ })).toBeNull();
+    });
+});
+
+describe("a datum of the tree", () => {
+    it("is closed and no longer highlighted with Ok and Cancel, and keeps its parameters", () => {
+        let last: Data = {};
+        const Tab = () => {
+            const [now, setNow] = useState<Data>({ problem: "structural", loads: [{ boundary: "Top", qz: -8000 }] });
+            const [on, setOn] = useState<string | null>(null);
+            last = now;
+            return (
+                <>
+                    <output>{on ?? "nothing"}</output>
+                    <FemModelData data={now} summary={{ dim: 3, types: { TETRA4: 5 }, modelGroups: { Top: { elements: 0, faces: 2, nodes: 4 } } }} problems={[]} selections={{ "loads[0]": {} }} highlighted={on} onHighlight={setOn} onChange={setNow} />
+                </>
+            );
+        };
+        render(<Tab />);
+        fireEvent.click(screen.getByRole("button", { name: /^Loads/ }));
+        fireEvent.click(screen.getByRole("button", { name: /^Pressures on solids/ }));
+        const open = () => {
+            fireEvent.click(screen.getByRole("button", { name: /^Top/ }));
+            expect(screen.getByRole("status")).toHaveTextContent("loads[0]");
+            return within(screen.getByRole("form"));
+        };
+        const closed = () => {
+            expect(screen.queryByRole("form")).toBeNull();
+            expect(screen.getByRole("status")).toHaveTextContent("nothing");
+        };
+        fireEvent.click(open().getByRole("button", { name: "Cancel" }));
+        closed();
+        const form = open();
+        fireEvent.change(form.getByLabelText("qz (Pa)"), { target: { value: "-9000" } });
+        fireEvent.click(form.getByRole("button", { name: "Ok" }));
+        closed();
+        expect(last.loads).toEqual([{ boundary: "Top", qz: -9000 }]);
+        // one of its values as a parameter
+        fireEvent.click(open().getByRole("button", { name: "Parameters" }));
+        fireEvent.click(screen.getByRole("button", { name: "Make it a parameter (loads[0].qz)" }));
+        expect(last).toMatchObject({ loads: [{ qz: "{{param.qz}}" }], parameters: { qz: { unit: "Pa", default: -9000 } } });
+        fireEvent.click(screen.getByRole("button", { name: "As in its form" }));
+        expect(screen.getByLabelText("qz (Pa)")).toHaveValue("{{param.qz}}");
+        fireEvent.click(screen.getByRole("button", { name: "Ok" }));
+        closed();
+        expect(last.loads).toEqual([{ boundary: "Top", qz: "{{param.qz}}" }]);
     });
 });

@@ -290,7 +290,7 @@ export const without = (data: Data, path: string): Data => {
 export const PAGE = 50;
 
 // one that opens, and that highlights its part of the mesh
-export const Item: FC<{ path: string; name: string; summary?: string; depth: number; of?: string[]; children?: ReactNode }> = ({ path, name, summary, depth, of = [path], children }) => {
+export const Item: FC<{ path: string; name: string; summary?: string; depth: number; of?: string[]; children?: ReactNode | ((close: () => void) => ReactNode) }> = ({ path, name, summary, depth, of = [path], children }) => {
     const { selections, highlighted, onHighlight, wrong } = useContext(HighlightContext);
     const [open, setOpen] = useState(false);
     const selects = path in selections;
@@ -317,7 +317,14 @@ export const Item: FC<{ path: string; name: string; summary?: string; depth: num
                 {faulty && <CircleAlert className="faulty" aria-label="With errors" />}
                 {selects && <Crosshair className="target" aria-hidden="true" />}
             </Node>
-            {open && children}
+            {open &&
+                (typeof children === "function"
+                    ? // (closed, and no longer highlighted)
+                      children(() => {
+                          setOpen(false);
+                          onHighlight(null);
+                      })
+                    : children)}
         </>
     );
 };

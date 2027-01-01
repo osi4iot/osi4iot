@@ -779,3 +779,4 @@ y calcular.
 - **Las opciones con datos** se ven en negrita, con su número en azul.
 - **Sin parpadeos** al cambiar un dato, mallar o guardar: el lienzo no cambia de tamaño (el aviso de que el dibujo va por detrás está encima, y solo sale si
   tarda), los colores llegan con la malla, y los datos y los avisos de antes se ven hasta que están los nuevos.
+- ***Ok*, *Cancel* y borrar cierran el dato** y deja de resaltarse en el dibujo.

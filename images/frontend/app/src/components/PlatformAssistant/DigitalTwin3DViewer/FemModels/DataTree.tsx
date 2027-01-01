@@ -277,6 +277,7 @@ export const OptionForm: FC<OptionFormProps> = ({ option: o, datum, values: befo
         const left = removeDatum(o, datum, data, recipe);
         if (left.recipe !== recipe && picking) picking.onChange(left.recipe, left.data);
         else onChange(left.data);
+        onDone();
     };
     const label = datum ? `${o.title}: ${datum.name}` : `New: ${o.title}`;
     return (
@@ -441,8 +442,6 @@ export const OptionForm: FC<OptionFormProps> = ({ option: o, datum, values: befo
 const TreeItem: FC<{ datum: TreeDatum; option: TreeOption | null }> = ({ datum, option }) => {
     const { tree, wrong, onChange } = useContext(HighlightContext);
     const [raw, setRaw] = useState(false);
-    // (the form starts again with what there is)
-    const [round, setRound] = useState(0);
     const values = useMemo(() => (option && onChange ? valuesOf(option, datum.item, tree) : null), [option, datum.item, tree, onChange]);
     const target = option ? targetOf(datum.item, option) : null;
     const { item, path, name } = datum;
@@ -451,27 +450,32 @@ const TreeItem: FC<{ datum: TreeDatum; option: TreeOption | null }> = ({ datum, 
     const more = besides(option, item).filter((key) => key !== "elemType");
     return (
         <Item path={path} name={name} summary={itemSummary(rest)} depth={1}>
-            {[...wrong]
-                .filter(([at]) => at === path || (at.startsWith(path) && /^[.[]/.test(at.slice(path.length))))
-                .map(([at, problem]) => (
-                    <Problem key={at} $error={problem.level === "error"}>
-                        <CircleAlert aria-hidden="true" /> {problem.message}
-                    </Problem>
-                ))}
-            {raw ? (
+            {(close) => (
                 <>
-                    <Inside value={item} path={path} depth={2} />
-                    <Bar $depth={1}>
-                        <Button type="button" onClick={() => setRaw(false)}>
-                            As in its form
-                        </Button>
-                    </Bar>
-                    <ItemBar path={path} name={name} value={item} depth={1} />
-                </>
-            ) : (
-                <>
-                    <OptionForm key={`${round} ${JSON.stringify(item)}`} option={option} datum={datum} values={values} onDone={() => setRound(round + 1)} onRaw={isScalar(item) ? undefined : () => setRaw(true)} />
-                    {more.length > 0 && <Note $depth={1}>It also has {more.join(", ")}: see Parameters.</Note>}
+                    {[...wrong]
+                        .filter(([at]) => at === path || (at.startsWith(path) && /^[.[]/.test(at.slice(path.length))))
+                        .map(([at, problem]) => (
+                            <Problem key={at} $error={problem.level === "error"}>
+                                <CircleAlert aria-hidden="true" /> {problem.message}
+                            </Problem>
+                        ))}
+                    {raw ? (
+                        <>
+                            <Note $depth={1}>The button {"{ }"} beside a number makes it a parameter: a value that is given in each calculation.</Note>
+                            <Inside value={item} path={path} depth={2} />
+                            <Bar $depth={1}>
+                                <Button type="button" onClick={() => setRaw(false)}>
+                                    As in its form
+                                </Button>
+                            </Bar>
+                            <ItemBar path={path} name={name} value={item} depth={1} />
+                        </>
+                    ) : (
+                        <>
+                            <OptionForm key={JSON.stringify(item)} option={option} datum={datum} values={values} onDone={close} onRaw={isScalar(item) ? undefined : () => setRaw(true)} />
+                            {more.length > 0 && <Note $depth={1}>It also has {more.join(", ")}: see Parameters.</Note>}
+                        </>
+                    )}
                 </>
             )}
         </Item>
