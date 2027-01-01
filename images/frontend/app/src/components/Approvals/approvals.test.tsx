@@ -18,8 +18,8 @@ const DTS = [
         id: "1", groupId: "10", assetId: "100", digitalTwinUid: "dtA", description: "Pump twin",
         pipelineFileData: pipeline([
             { nodeUid: "LISTEN", type: "Listen", name: "Listen", settings: {} },
-            { nodeUid: "APV1", type: "Approval", name: "Setpoint approval", settings: { channel: "viewer", title: "Setpoint" } },
-            { nodeUid: "APV2", type: "Approval", name: "Telegram only", settings: { channel: "telegram" } },
+            { nodeUid: "APV1", type: "Approval", name: "Setpoint approval", settings: JSON.stringify({ channel: "viewer", title: "Setpoint" }) },
+            { nodeUid: "APV2", type: "Approval", name: "Telegram only", settings: JSON.stringify({ channel: "telegram" }) },
         ]),
     },
     {

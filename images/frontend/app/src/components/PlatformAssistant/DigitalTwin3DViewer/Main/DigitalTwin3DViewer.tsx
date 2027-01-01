@@ -2375,7 +2375,8 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                     slides,
                     // the twin's own format (those of the slides are in the layout of the configuration)
                     simulator: (digitalTwinGltfData.twinSimulationFormat ?? digitalTwinGltfData.digitalTwinSimulationFormat) as unknown as Record<string, unknown>,
-                    pipelineYaml: pipelineYamlOf(digitalTwinSelected.pipelineFileData),
+                    // (a Viewer does not have it)
+                    pipelineYaml: canSaveLayout ? pipelineYamlOf(digitalTwinSelected.pipelineFileData) : null,
                 },
                 { digitalTwinUid: digitalTwinSelected.digitalTwinUid, description: digitalTwinSelected.description, now },
                 (f) => setViewerDataBusy(`Preparing the zip… ${percent(f)}`),

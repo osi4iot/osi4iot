@@ -88,6 +88,29 @@ const settingsOf = (node: PipelineNodeDto): Record<string, unknown> => {
 	}
 };
 
+// What a Viewer receives of a pipeline (README, "Permissions"), in the same format: which tabs there are and, of those that
+// run, the nodes that its pages look for, with only these settings. The others may have scripts, prompts and passwords.
+const VIEWER_SETTINGS = new Map<string, string[]>([
+	["Listen", ["topic"]], // whether the simulators reach a View tab
+	["Alarm", ["description"]], // the Alarms and Approvals pages
+	["Approval", ["channel", "title"]],
+]);
+
+export const pipelineForViewer = (data: string): string => {
+	if (!data) return "";
+	const tabs = (parsePipelineTabs(data) ?? []).map((tab) => ({
+		...tab,
+		nodes: (tab.enabled ? tab.nodes : []).flatMap(({ nodeUid, name, type, settings, ...rest }) => {
+			const keys = VIEWER_SETTINGS.get(type);
+			if (!keys) return [];
+			const all = settingsOf({ nodeUid, name, type, settings, ...rest });
+			const shown = Object.fromEntries(keys.filter((key) => key in all).map((key) => [key, all[key]]));
+			return [{ nodeUid, name, type, x: 0, y: 0, numOutputs: 0, settings: JSON.stringify(shown), wires: [] as PipelineNodeDto["wires"] }];
+		}),
+	}));
+	return JSON.stringify({ version: 2, tabs });
+};
+
 export const linkNameOf = (node: PipelineNodeDto): string => {
 	const name = settingsOf(node).linkName;
 	return typeof name === "string" ? name.trim() : "";

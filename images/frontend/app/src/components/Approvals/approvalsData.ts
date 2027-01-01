@@ -3,7 +3,7 @@
 // "approval" NATS subject (both kinds of node answer on it) and the names of its group and asset. The requests
 // and the alarms themselves are asked to pipelines (approvalRequests.ts, alarmCommands.ts).
 import { mqttTopicToNatsSubject } from "../PlatformAssistant/DigitalTwin3DViewer/NatsHook/tools";
-import { storedNodes } from "../PlatformAssistant/DigitalTwin3DViewer/Pipeline/pipelineFile";
+import { settingsObject, storedNodes } from "../PlatformAssistant/DigitalTwin3DViewer/Pipeline/pipelineFile";
 import { APPROVAL_TOPIC_REF } from "../PlatformAssistant/DigitalTwin3DViewer/Pipeline/approvalRequests";
 
 export interface ApprovalNodeRef {
@@ -52,7 +52,11 @@ export type DigitalTwinMqttTopics = Record<string, Record<string, string>>;
 
 export type NodesOfPipeline = (pipelineFileData: string | null | undefined) => ApprovalNodeRef[];
 
-const pipelineNodes = (pipelineFileData: string | null | undefined): any[] => storedNodes(pipelineFileData).filter((n) => n && n.nodeUid);
+// (in what is stored the settings of a node are JSON text)
+const pipelineNodes = (pipelineFileData: string | null | undefined): any[] =>
+    storedNodes(pipelineFileData)
+        .filter((n) => n && n.nodeUid)
+        .map((n) => ({ ...n, settings: settingsObject(n.settings) }));
 
 // The Approval nodes of a stored pipeline that are decided from the platform
 export const approvalNodesOfPipeline: NodesOfPipeline = (pipelineFileData) =>

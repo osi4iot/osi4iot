@@ -45,8 +45,9 @@ import {
 	updateDigitalTwinViewerSettings,
 } from "./digitalTwinDAL";
 import IDigitalTwin from "./digitalTwin.interface";
+import { pipelineForViewer } from "./pipelineTabs";
 import HttpException from "../../exceptions/HttpException";
-import { IRequestWithGroupRole } from "../../middleware/auth.middleware";
+import { GroupRole, groupRoleRank, IRequestWithGroupRole } from "../../middleware/auth.middleware";
 import { checkDeletion, expensiveResourcesOfDigitalTwin, topicsOfDigitalTwin } from "../../utils/permissions/deletePolicy";
 import s3Client from "../../config/s3Config";
 import process_env from "../../config/api_config";
@@ -143,6 +144,11 @@ export const viewerImageContentType = (fileName: string): string => {
 	if (ext === "jpg" || ext === "jpeg") return "image/jpeg";
 	return `image/${ext}`;
 };
+
+// A Viewer does not receive the pipeline of a digital twin, but what its pages need of it
+const twinForViewer = (twin: IDigitalTwin): IDigitalTwin => ({ ...twin, pipelineFileData: pipelineForViewer(twin.pipelineFileData) });
+const twinForRole = (twin: IDigitalTwin, role: GroupRole | null | undefined): IDigitalTwin =>
+	groupRoleRank(role) >= groupRoleRank("Editor") ? twin : twinForViewer(twin);
 
 // the folders of a slide's 3D model (slideModels.ts); the others are the twin's. femGltfFile and femResJson take the FEM
 // model (?fem=<name>; femResJson without it: the results of the FEM objects of the scene)
@@ -678,7 +684,9 @@ class DigitalTwinController implements IController {
 		try {
 			const groupIds = await groupIdsOfUser(req);
 			const digitalTwins = groupIds === null ? await getAllDigitalTwins() : await getDigitalTwinsByGroupsIdArray(groupIds);
-			res.status(200).send(digitalTwins);
+			// (null: all of them, a platform administrator)
+			const edited = await groupIdsOfUser(req, true);
+			res.status(200).send(digitalTwins.map((twin) => (edited === null || edited.includes(twin.groupId) ? twin : twinForViewer(twin))));
 		} catch (error) {
 			next(error);
 		}
@@ -712,13 +720,13 @@ class DigitalTwinController implements IController {
 	};
 
 	private getDigitalTwinsInGroup = async (
-		req: IRequestWithGroup,
+		req: IRequestWithGroupRole,
 		res: Response,
 		next: NextFunction
 	): Promise<void> => {
 		try {
 			const digitalTwins = await getDigitalTwinsByGroupId(req.group.id);
-			res.status(200).send(digitalTwins);
+			res.status(200).send(digitalTwins.map((twin) => twinForRole(twin, req.groupRole)));
 		} catch (error) {
 			next(error);
 		}
@@ -742,13 +750,13 @@ class DigitalTwinController implements IController {
 		}
 	};
 
-	private getDigitalTwinByProp = async (req: IRequestWithGroup, res: Response, next: NextFunction): Promise<void> => {
+	private getDigitalTwinByProp = async (req: IRequestWithGroupRole, res: Response, next: NextFunction): Promise<void> => {
 		try {
 			const { propName, propValue } = req.params;
 			if (!this.isValidTopicPropName(propName)) throw new InvalidPropNameExeception(req, res, propName);
 			const digitalTwin = await getDigitalTwinByProp(propName, propValue);
 			if (!digitalTwin) throw new ItemNotFoundException(req, res, "The digital twin", propName, propValue);
-			res.status(200).json(digitalTwin);
+			res.status(200).json(twinForRole(digitalTwin, req.groupRole));
 		} catch (error) {
 			next(error);
 		}

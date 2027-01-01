@@ -214,6 +214,20 @@ const pipelineTabs = async (a: Account, b: Account): Promise<void> => {
 	check("nothing is saved by checking it", (await read()).find((t) => t.tabUid === "maps").revision === 2);
 	check("nor is the pipeline of another account checked", (await ask({ tabs: [] }, b.token)).status >= 400);
 
+	// a Viewer receives of the pipeline what its pages need, by each of the ways
+	await must("nodes with secrets", save({ tabs: [tab("forecast", "Operate", [node("o1", "Function", { onMessageScript: "s3cret" }), node("o2", "Alarm", { description: "Hot", token: "s3cret" })], { revision: 1 })] }));
+	const viewer = await login(a.logins.viewer);
+	const ways = ["/digital_twins/user_managed/", `/digital_twins_in_group/${a.group.id}`, `/digital_twin/${a.group.id}/id/${twin.id}`];
+	for (const way of ways) {
+		const pipelineOf = async (token: string): Promise<string> => [await json(token, way)].flat().find((t: any) => t.id === twin.id).pipelineFileData;
+		const [seen, whole] = [await pipelineOf(viewer), await pipelineOf(await login(a.logins.editor))];
+		const nodes = JSON.parse(seen).tabs.flatMap((t: any) => t.nodes);
+		check(`a Viewer does not receive the nodes (${way.split("/")[1]})`, !seen.includes("s3cret") && nodes.length === 1 && nodes[0].settings === '{"description":"Hot"}', seen);
+		check("an Editor does", whole.includes("s3cret"), whole);
+	}
+	await refused("nor reads the tabs", call(viewer, "GET", path));
+	await must("(the tab as it was)", save({ tabs: [tab("forecast", "Operate", [node("o1")])] }));
+
 	const link = (uid: string, type: string) => node(uid, type, { linkName: "go" });
 	const wrong = async (name: string, body: object, why: RegExp) => {
 		const got = await save(body);

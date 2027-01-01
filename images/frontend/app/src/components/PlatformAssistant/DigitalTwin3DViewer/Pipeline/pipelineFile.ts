@@ -54,10 +54,10 @@ export const simulatorHasViewTab = (pipelineFileData: string | null | undefined)
         (tab) =>
             tab.class === "View" &&
             tab.enabled &&
-            tab.nodes.some((node) => node.type === "Listen" && (settingsObject(node.settings) as any)?.topic === "sim2dtm"),
+            tab.nodes.some((node) => node.type === "Listen" && settingsObject(node.settings)?.topic === "sim2dtm"),
     );
 
-const settingsObject = (settings: unknown): unknown => {
+export const settingsObject = (settings: unknown): any => {
     if (typeof settings !== "string") return settings;
     try {
         return JSON.parse(settings);

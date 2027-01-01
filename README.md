@@ -609,6 +609,7 @@ Each member of a group has a role in it (`roleInGroup`):
 | See the indicators of the organization overview (only the administrators of the organization, of its account and of the platform, whatever their role in the default group) | – | – | – |
 | **Edit what is built** | | | |
 | The layout of the viewer for the whole group (a Viewer changes it only for itself) and its images | – | ✓ | ✓ |
+| The nodes of the pipeline, with their settings, scripts and keys (admin_api gives a Viewer only the names of the tabs and of the alarm, approval and simulator nodes, which its pages need) | – | ✓ | ✓ |
 | Pipelines: edit, deploy, stop, with the nodes of the services the Admin enabled | – | ✓ | ✓ |
 | Create and edit sensors, topics (also the `dtm2pdb_n` topics of computed sensors), assets and digital twins; their files (3D models, FEM results); the group's skills | – | ✓ | ✓ |
 | Delete them, when they hold no expensive resources (see below) | – | ✓ | ✓ |

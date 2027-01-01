@@ -301,7 +301,18 @@ crear los dos extremos de un enlace, cambia dos pestañas a la vez, y lo que se 
 
 ## 9. Roles (más adelante)
 
-No se programa con las pestañas, pero estas dejan preparado sobre qué se dan los permisos.
+**Decidido el 2027-01-01.** Los roles son **de cada grupo**, con un botón para copiarlos a otro; cada persona tiene **uno** en cada grupo; un rol basado en
+Viewer puede lanzar acciones de Editor de una lista, nunca las de Admin. Cambia lo que se dice abajo en dos puntos:
+
+- **Sin nivel *Use* por diapositiva**: el servidor no puede comprobar desde cuál se mueve un simulador. Los simuladores y el chat se permiten o no en todo el
+  gemelo.
+- **Un rol basado en Editor ve todas las diapositivas**: la presentación se guarda entera, y al guardarla podría borrar las que no ve.
+
+Entregas: **P5a**, el pipeline deja de llegar al Viewer (programada); **P5b**, roles basados en Viewer y *View as…*; **P5c**, roles basados en Editor.
+
+*P5a.* Hasta ahora admin_api enviaba a un Viewer el pipeline entero, con sus scripts y claves, aunque la pantalla no lo enseñara. Ahora, por las tres rutas que
+lo dan, solo recibe los nombres de las pestañas y, de las activas, los nodos *Listen*, *Alarm* y *Approval* con los ajustes que usan sus páginas
+(`pipelineForViewer`, en `pipelineTabs.ts`). Quien solo pueda *ver* una pestaña (P5c) la recibirá sin sus claves.
 
 - Los tres roles de hoy (Viewer, Editor, Admin) **siguen existiendo** y son el punto de partida. Un grupo puede definir roles propios
   (*Operator*, *Structural engineer*, *Visitor*), cada uno **basado** en uno de los tres y que solo puede **restringirlo**, salvo el permiso de lanzar
