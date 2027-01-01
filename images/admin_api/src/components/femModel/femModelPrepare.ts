@@ -12,7 +12,7 @@ import { getGroupByProp } from "../group/groupDAL";
 import { FEM_JOB_END_STATES, getFemJobById, IFemJobRow } from "../femJob/femJobDAL";
 import { cancelFemJob, FemJobRefused, femJobFolder, submitFemJob } from "../femJob/femJobService";
 import { finishFemJob } from "../femJob/femJobEvents";
-import { getFemModelVersion, IFemModelVersion, savePrepared, setPrepareJob, unheardPreparations, usedMeshes } from "./femModelDAL";
+import { getFemModelVersion, IFemModelVersion, isPrepared, savePrepared, setPrepareJob, unheardPreparations, usedMeshes } from "./femModelDAL";
 import { isCadFile, readPrepared } from "./femModelRequests";
 import { draftFolder, femModelFolder, meshKey, sourceOfVersion, versionFolder } from "./femModelStore";
 
@@ -24,8 +24,7 @@ export interface IModelTwin {
 
 const PREPARE_SECONDS = 900;
 
-export const isMeshTask = (v: IFemModelVersion): boolean => v.task === "mesh" || v.task === "file";
-const isPrepared = (v: IFemModelVersion): boolean => v.state === "ready" || v.state === "invalid";
+export const isMeshTask = (v: IFemModelVersion): boolean => v.task === "mesh" || v.task === "file" || v.task === "geometry";
 
 // The data of a version, and its drawing if there is one: of a draft whose mesh is being made again, those of before
 export const shownFiles = async (twin: IModelTwin, femModelId: Id, v: IFemModelVersion): Promise<{ data: string; view?: string }> => {
@@ -72,6 +71,8 @@ const submitPreparation = async (twin: IModelTwin, femModelId: Id, v: IFemModelV
 				source: files.source ? `source${path.extname(files.source).toLowerCase()}` : undefined,
 				meshing: v.meshing ?? undefined,
 				keepFile: v.task === "file",
+				// (a CAD file is meshed when an Editor asks for it, once it has its data)
+				geometry: isCadFile(v.sourceName) && v.task !== "mesh" && files.source !== undefined,
 				origin: v.origin,
 			},
 			digitalTwinId: twin.id,
@@ -117,7 +118,7 @@ export const startPreparation = async (twin: IModelTwin, femModelId: Id, version
 		await submitPreparation(twin, femModelId, v);
 	} catch (error) {
 		if (!(error instanceof FemJobRefused)) throw error;
-		const why = cad ? "A CAD file is meshed by fem_runner" : "The model is too large for the service pipelines: fem_runner has to prepare it";
+		const why = cad ? "A CAD file is read and meshed by fem_runner" : "The model is too large for the service pipelines: fem_runner has to prepare it";
 		await saveFailed(femModelId, version, v.revision, `${why}. ${error.message}`);
 	}
 };

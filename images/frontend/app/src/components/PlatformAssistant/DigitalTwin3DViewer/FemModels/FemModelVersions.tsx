@@ -132,6 +132,7 @@ const FemModelVersions: FC<FemModelVersionsProps> = ({ groupId, model, auth, sho
                     {new Date(v.created).toLocaleString()}
                     {v.createdBy && ` · ${v.createdBy}`}
                     {v.state === "invalid" && " · with errors"}
+                    {v.state === "geometry" && " · without a mesh"}
                 </p>
             )}
             <div className="actions">

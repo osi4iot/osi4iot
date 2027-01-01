@@ -2,7 +2,7 @@
 import { FC, FormEvent, ReactNode, useCallback, useMemo, useRef, useState } from "react";
 import styled from "styled-components";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CircleCheck, Copy, Download, FileUp, LoaderCircle, Maximize, MousePointerClick, Pencil, Save, Trash2, Undo2 } from "lucide-react";
+import { CircleCheck, Copy, Download, FileUp, LoaderCircle, Maximize, Pencil, Save, Trash2, Undo2 } from "lucide-react";
 import { focusRing, panelColors as c } from "../AssistantPanel/controls";
 import type { ApiAuth } from "../Workspace/viewerLayoutApi";
 import { femJobError } from "../Workspace/femJobsApi";
@@ -16,6 +16,7 @@ import {
     FemModelContent,
     isMoving,
     isPending,
+    isPrepared,
     isRunning,
     listFemModels,
     listFemModelVersions,
@@ -28,13 +29,14 @@ import {
     SOURCE_FILES,
     sourceOf,
 } from "./femModelsApi";
-import FemModelData, { sizeText } from "./FemModelData";
+import FemModelData, { ModelDataProvider, sizeText } from "./FemModelData";
+import FemModelGroups from "./FemModelGroups";
 import FemModelMesh, { MeshState } from "./FemModelMesh";
 import FemModelRuns, { ModelSlide } from "./FemModelRuns";
 import FemModelScene from "./FemModelScene";
 import FemModelVersions from "./FemModelVersions";
 import type { Data } from "./modelEdit";
-import { ChosenParts, highlightParts, Meshing, meshingKind, missingGroups, partKindOf } from "./modelMesh";
+import { CadMeshing, ChosenParts, highlightParts, Meshing, meshingKind, missingGroups, namesAt, partsNamed } from "./modelMesh";
 import MissingGroups from "./MissingGroups";
 import { Button, Form, Panel, PanelTitle, Scroll } from "./parts";
 import { useModelDraft } from "./useModelDraft";
@@ -260,6 +262,7 @@ const STATES = {
     preparing: { text: "Preparing", colour: c.accentText },
     ready: { text: "Ready", colour: c.okText },
     invalid: { text: "With errors", colour: "#f6bd16" },
+    geometry: { text: "No mesh yet", colour: c.accentText },
     failed: { text: "Not read", colour: c.danger },
 };
 const ORIGINS: Record<string, string> = { gid: "GiD", json: "JSON", cad: "CAD", scene: "3D scene" };
@@ -353,8 +356,7 @@ const TaskForm: FC<{ task: Task; taken: string[]; run: (names: { name: string; t
     );
 };
 
-const TABS = { data: "Data", mesh: "Mesh", versions: "Versions", runs: "Calculations" };
-const PREPARED = ["ready", "invalid"];
+const TABS = { data: "Data", groups: "Groups", mesh: "Mesh", versions: "Versions", runs: "Calculations" };
 
 interface ModelPageProps {
     groupId: Id;
@@ -380,7 +382,7 @@ const ModelPage: FC<ModelPageProps> = ({ groupId, digitalTwinId, model, canEdit,
     const shown = asked === null || (asked === 0 && !hasDraft) ? (hasDraft ? 0 : last) : asked;
     const revision = shown === 0 ? (model.draft?.revision ?? "") : "";
     const revisionNow = model.draft?.revision ?? "";
-    const drawnAlready = shown !== 0 || (model.draft !== null && PREPARED.includes(model.draft.state));
+    const drawnAlready = shown !== 0 || (model.draft !== null && isPrepared(model.draft.state));
     const content = useQuery({
         // (a version does not change, nor a revision of the draft, but for its drawing, which comes later)
         queryKey: ["femModelContent", model.id, shown, revision, ...(shown === 0 ? [drawnAlready] : [])],
@@ -409,15 +411,19 @@ const ModelPage: FC<ModelPageProps> = ({ groupId, digitalTwinId, model, canEdit,
         staleTime: Infinity,
     });
     const info = shown === 0 ? model.draft : shown === last ? model.version : versions.data?.find((v) => v.version === shown);
-    const summary = info?.summary.nodes ? info.summary : model.version.summary;
-    const meshTask = shown === 0 && (model.draft?.task === "mesh" || model.draft?.task === "file");
+    const summary = info?.summary.nodes || info?.summary.unmeshed ? info.summary : model.version.summary;
+    const readsGeometry = model.draft?.task === "geometry";
+    const meshTask = shown === 0 && (model.draft?.task === "mesh" || model.draft?.task === "file" || readsGeometry);
     const meshing = meshTask && model.draft?.state === "preparing";
     const ofPipeline = isOfPipeline(model);
     const editable = canEdit && !ofPipeline && !meshing && data !== null && !draft.conflict && (shown === 0 || (shown === last && !hasDraft));
     const { change: changeDraft } = draft;
-    const onChange = (next: Data) => {
+    // how its geometry is meshed, with the groups of now
+    const recipe: Meshing = (shown === 0 ? draft.meshing : undefined) ?? (info ?? model.version).meshing ?? {};
+    const isCad = meshingKind((info ?? model.version).sourceName) === "cad";
+    const onChange = (next: Data, cad?: CadMeshing) => {
         if (!data) return;
-        changeDraft(next, { data, base: shown === 0 ? model.draft?.base || last : shown, revision });
+        changeDraft(next, { data, base: shown === 0 ? model.draft?.base || last : shown, revision, ...(isCad ? { meshing: recipe } : {}) }, cad && { cad });
         setAsked(null);
     };
     const [asking, setAsking] = useState<"save" | "discard" | "from" | null>(null);
@@ -441,29 +447,39 @@ const ModelPage: FC<ModelPageProps> = ({ groupId, digitalTwinId, model, canEdit,
         changeDraft(data, { data, base: shown, revision: "" });
     };
     const waiting = draft.sending || (draft.data !== null && draft.error === "" && model.draft === null);
-    const draftState = draft.conflict ? "" : waiting ? "Saving…" : meshing ? "Making the mesh…" : model.draft?.state === "preparing" ? "Checking…" : STATES[model.draft?.state ?? "draft"].text;
+    const draftState = draft.conflict ? "" : waiting ? "Saving…" : meshing ? (readsGeometry ? "Reading the geometry…" : "Making the mesh…") : model.draft?.state === "preparing" ? "Checking…" : STATES[model.draft?.state ?? "draft"].text;
     const [colourBy, setColourBy] = useState<ColourBy>("group");
-    const [options, setOptions] = useState({ edges: true, symbols: true, solid: true, loadCase: null as string | null });
+    const [options, setOptions] = useState({ edges: true, loads: true, supports: true, solid: true, loadCase: null as string | null });
+    // of a CAD file, its geometry or its mesh
+    const [look, setLook] = useState<"geometry" | "mesh">("mesh");
     const [highlighted, setHighlighted] = useState<string | null>(null);
     const [picked, setPicked] = useState<number | null>(null);
     const [fitRequest, setFitRequest] = useState(0);
     const coloured = useMemo(() => (drawing && drawnContent ? colourOf(drawing, drawnContent.data, colourBy) : null), [drawing, drawnContent, colourBy]);
-    const highlight = useMemo(() => (drawing && highlighted ? highlightOf(drawing, drawing.selections[highlighted]) : null), [drawing, highlighted]);
-    // with the tab Mesh, the faces, edges or points of the geometry that are clicked are chosen, to give them a name
+    const unmeshed = drawing?.geometry?.unmeshed === true;
+    const ofCad = drawing?.geometry?.from === "cad";
+    const outline = ofCad && (unmeshed || look === "geometry");
+    const highlight = useMemo(() => {
+        if (!drawing || !highlighted) return null;
+        const named = partsNamed(drawing.geometry, namesAt(data ?? {}, highlighted));
+        return (named && highlightParts(drawing, named)) ?? highlightOf(drawing, drawing.selections[highlighted]);
+    }, [drawing, highlighted, data]);
+    // with the tab Groups, the parts of the geometry that are clicked are chosen, to make a group of them
     const [parts, setParts] = useState<ChosenParts>({ kind: "faces", tags: [] });
-    const canNameParts = editable && (drawing?.triangleFaces.length ?? 0) > 0;
-    const choosesParts = tab === "mesh" && canNameParts;
+    const canMakeGroups = editable && ofCad;
+    const choosesParts = tab === "groups" && canMakeGroups;
     // (of the file, or given here)
-    const hasNamedParts =
-        [drawing?.geometry?.faces, drawing?.geometry?.edges, drawing?.geometry?.points].some((list) => list?.some((e) => e.group)) ||
-        Object.values(info?.meshing?.cad?.groups ?? {}).some((g) => partKindOf(g));
+    const hasGroups = Object.values(drawing?.geometry?.groups ?? {}).some((g) => g.kind !== "solids") || Object.keys(recipe.cad?.groups ?? {}).length > 0;
     const partMarks = useMemo(() => (drawing && choosesParts ? highlightParts(drawing, parts) : null), [drawing, choosesParts, parts]);
     const choose = useCallback((tag: number) => setParts((old) => ({ ...old, tags: old.tags.includes(tag) ? old.tags.filter((t) => t !== tag) : [...old.tags, tag] })), []);
     const onPick = useCallback(
         (element: number | null, triangle?: number) => {
             setPicked(element);
-            const face = choosesParts && parts.kind === "faces" && triangle !== undefined ? drawing?.triangleFaces[triangle] : 0;
-            if (face) choose(face);
+            const face = choosesParts && triangle !== undefined ? drawing?.triangleFaces[triangle] : 0;
+            if (!face) return;
+            const solid = drawing?.geometry?.faces?.find((f) => f.tag === face)?.solids?.[0];
+            if (parts.kind === "faces") choose(face);
+            else if (parts.kind === "solids" && solid !== undefined) choose(solid);
         },
         [choosesParts, parts.kind, drawing, choose],
     );
@@ -481,8 +497,9 @@ const ModelPage: FC<ModelPageProps> = ({ groupId, digitalTwinId, model, canEdit,
     if (!drawing && (content.isError || before.isError)) return <Message>{femJobError(content.error ?? before.error)}</Message>;
     if (!drawing || !coloured || !drawnContent) return <Message>Reading the model…</Message>;
     const chosen = highlighted ? drawing.selections[highlighted] : undefined;
+    const has = (supports: boolean) => drawing.symbols.some((x) => (x.kind === "supports") === supports);
     const cases = [...new Set(drawing.symbols.filter((s) => s.kind !== "supports").map((s) => s.case))];
-    const check = (key: "edges" | "symbols" | "solid", label: string) => (
+    const check = (key: "edges" | "loads" | "supports" | "solid", label: string) => (
         <label>
             <input type="checkbox" checked={options[key]} onChange={(e) => setOptions({ ...options, [key]: e.target.checked })} />
             {label}
@@ -499,13 +516,26 @@ const ModelPage: FC<ModelPageProps> = ({ groupId, digitalTwinId, model, canEdit,
                             <option value="group">Group</option>
                             <option value="material">Material</option>
                             <option value="section">Section</option>
-                            <option value="quality">Shape quality</option>
+                            {!unmeshed && <option value="quality">Shape quality</option>}
                         </select>
                     </label>
-                    {check("edges", "Mesh")}
+                    {ofCad ? (
+                        <label>
+                            Show
+                            <select value={outline ? "geometry" : "mesh"} onChange={(e) => setLook(e.target.value as typeof look)}>
+                                <option value="geometry">Geometry</option>
+                                <option value="mesh" disabled={unmeshed}>
+                                    {unmeshed ? "Mesh (not made yet)" : "Mesh"}
+                                </option>
+                            </select>
+                        </label>
+                    ) : (
+                        check("edges", "Mesh")
+                    )}
                     {check("solid", "Opaque")}
-                    {drawing.symbols.length > 0 && check("symbols", "Loads and supports")}
-                    {cases.length > 1 && (
+                    {has(false) && check("loads", "Loads")}
+                    {has(true) && check("supports", "Supports")}
+                    {options.loads && cases.length > 1 && (
                         <label>
                             Load case
                             <select value={options.loadCase ?? "*"} onChange={(e) => setOptions({ ...options, loadCase: e.target.value === "*" ? null : e.target.value })}>
@@ -521,11 +551,6 @@ const ModelPage: FC<ModelPageProps> = ({ groupId, digitalTwinId, model, canEdit,
                     <Button type="button" onClick={() => setFitRequest(fitRequest + 1)}>
                         <Maximize aria-hidden="true" /> Fit
                     </Button>
-                    {canNameParts && (
-                        <Button type="button" title="Choose faces, solids, edges or points in the drawing and name them: each name is a group" aria-pressed={choosesParts} onClick={() => setTab("mesh")}>
-                            <MousePointerClick aria-hidden="true" /> Make groups
-                        </Button>
-                    )}
                 </Tools>
                 {shown === 0 && content.data?.view !== drawnContent.view && <Tools role="status">The drawing does not have the last changes yet.</Tools>}
                 <div style={{ position: "relative", flex: 1, minHeight: 0 }}>
@@ -533,10 +558,10 @@ const ModelPage: FC<ModelPageProps> = ({ groupId, digitalTwinId, model, canEdit,
                         drawing={drawing}
                         coloured={coloured}
                         highlight={partMarks ?? highlight}
-                        options={options}
+                        options={{ ...options, edges: ofCad ? !outline : options.edges, outline }}
                         fitRequest={fitRequest}
                         onPick={onPick}
-                        choosing={choosesParts && parts.kind !== "faces" ? parts.kind : undefined}
+                        choosing={choosesParts && (parts.kind === "edges" || parts.kind === "points") ? parts.kind : undefined}
                         onChoose={choose}
                     />
                     {coloured.legend.length > 0 && (
@@ -551,14 +576,14 @@ const ModelPage: FC<ModelPageProps> = ({ groupId, digitalTwinId, model, canEdit,
                     )}
                     {chosen ? (
                         <Picked role="status">
-                            {highlighted}
-                            {chosen.elements && ` · ${countOf(chosen.elements)} elements`}
-                            {chosen.nodes && ` · ${countOf(chosen.nodes)} nodes`}
-                            {chosen.boundary && ` · sides between ${countOf(chosen.boundary)} nodes`}
+                            {highlighted?.replace(/^(groups|sets|elementSets)\./, "")}
+                            {chosen.elements && !unmeshed && ` · ${countOf(chosen.elements)} elements`}
+                            {chosen.nodes && !unmeshed && ` · ${countOf(chosen.nodes)} nodes`}
+                            {chosen.boundary && !unmeshed && ` · sides between ${countOf(chosen.boundary)} nodes`}
                             {!highlight && " · inside the solid, not in the drawing"}
                         </Picked>
                     ) : (
-                        picked !== null && <Picked role="status">{describeElement(drawing, drawnContent.data, picked).join(" · ")}</Picked>
+                        picked !== null && <Picked role="status">{describeElement(drawing, drawnContent.data, picked).slice(unmeshed ? 1 : 0).join(" · ")}</Picked>
                     )}
                 </div>
             </Panel>
@@ -594,7 +619,7 @@ const ModelPage: FC<ModelPageProps> = ({ groupId, digitalTwinId, model, canEdit,
                                 type="button"
                                 $primary
                                 onClick={() => setAsking("save")}
-                                disabled={waiting || draft.conflict || draft.error !== "" || !PREPARED.includes(model.draft?.state ?? "")}
+                                disabled={waiting || draft.conflict || draft.error !== "" || !isPrepared(model.draft?.state)}
                             >
                                 <Save aria-hidden="true" /> Save version
                             </Button>
@@ -618,7 +643,7 @@ const ModelPage: FC<ModelPageProps> = ({ groupId, digitalTwinId, model, canEdit,
                             )}
                         </>
                     )}
-                    {model.draft?.state === "failed" && shown === 0 && <p className="error">{meshTask ? "The mesh could not be made" : "It could not be checked"}: {model.draft.error}</p>}
+                    {model.draft?.state === "failed" && shown === 0 && <p className="error">{readsGeometry ? "The geometry could not be read" : meshTask ? "The mesh could not be made" : "It could not be checked"}: {model.draft.error}</p>}
                     {draft.conflict && (
                         <>
                             <p className="error" role="alert">
@@ -680,18 +705,55 @@ const ModelPage: FC<ModelPageProps> = ({ groupId, digitalTwinId, model, canEdit,
                     )}
                 </DraftBar>
                 <Scroll>
-                    {tab === "data" && data && missing.length > 0 && <MissingGroups missing={missing} summary={summary} onReassign={(change) => onChange(change(data))} />}
-                    {tab === "data" && canNameParts && !hasNamedParts && (
-                        <Form as="section" aria-label="Geometry without groups">
+                    {(tab === "data" || tab === "groups") && data && missing.length > 0 && <MissingGroups missing={missing} summary={summary} onReassign={(change) => onChange(change(data))} />}
+                    {tab === "data" && editable && ofCad && (unmeshed || !hasGroups) && (
+                        <Form as="section" aria-label={unmeshed ? "Geometry without a mesh" : "Geometry without groups"}>
                             <p>
-                                <b>No face, edge or point of this geometry has a name yet.</b> Supports and loads are given to groups: name the parts they act on, and mesh again.
+                                {unmeshed ? (
+                                    <>
+                                        <b>This is the geometry: it has no mesh yet.</b> Make groups of its surfaces, lines, points or volumes, give them their supports, loads and properties, and mesh it to calculate it.
+                                    </>
+                                ) : (
+                                    <>
+                                        <b>No surface, line or point of this geometry is in a group yet.</b> Supports and loads are given to groups.
+                                    </>
+                                )}
                             </p>
                             <div>
-                                <Button type="button" onClick={() => setTab("mesh")}>
-                                    Choose them
+                                <Button type="button" onClick={() => setTab("groups")}>
+                                    Make groups
                                 </Button>
+                                {unmeshed && (
+                                    <Button type="button" $primary={hasGroups} onClick={() => setTab("mesh")}>
+                                        Mesh it
+                                    </Button>
+                                )}
                             </div>
                         </Form>
+                    )}
+                    {tab === "groups" && data && (
+                        <ModelDataProvider
+                            data={data}
+                            summary={summary}
+                            problems={info?.problems ?? []}
+                            selections={drawing.selections}
+                            highlighted={highlighted}
+                            onHighlight={(path) => {
+                                setHighlighted(path);
+                                setParts((old) => ({ ...old, tags: [] }));
+                            }}
+                            onChange={editable ? onChange : undefined}
+                        >
+                            <FemModelGroups
+                                summary={summary}
+                                data={data}
+                                geometry={drawing.geometry}
+                                recipe={recipe.cad ?? {}}
+                                parts={parts}
+                                onParts={setParts}
+                                onChange={canMakeGroups ? (cad, next) => onChange(next, cad) : undefined}
+                            />
+                        </ModelDataProvider>
                     )}
                     {tab === "mesh" && (
                         <FemModelMesh
@@ -701,8 +763,7 @@ const ModelPage: FC<ModelPageProps> = ({ groupId, digitalTwinId, model, canEdit,
                             geometry={drawing.geometry}
                             kept={shown === 0 ? summary.kept : undefined}
                             state={meshing && model.draft ? <MeshState job={model.draft.job} /> : null}
-                            parts={choosesParts ? parts : { ...parts, tags: [] }}
-                            onParts={setParts}
+                            groups={recipe.cad?.groups}
                             progress={progress}
                             onMesh={editable && !waiting && draft.error === "" ? (recipe) => makeMesh(() => meshFemModel(groupId, model.id, recipe, revisionNow, auth)) : undefined}
                             onFile={
@@ -721,6 +782,7 @@ const ModelPage: FC<ModelPageProps> = ({ groupId, digitalTwinId, model, canEdit,
                                 summary={summary}
                                 problems={info?.problems ?? []}
                                 selections={drawing.selections}
+                                geometry={drawing.geometry}
                                 highlighted={highlighted}
                                 onHighlight={setHighlighted}
                                 onChange={editable ? onChange : undefined}
@@ -746,6 +808,7 @@ const ModelPage: FC<ModelPageProps> = ({ groupId, digitalTwinId, model, canEdit,
                             version={shown}
                             parameters={summary.parameters}
                             canEdit={canEdit}
+                            unmeshed={summary.unmeshed === true}
                             auth={auth}
                             slides={slides}
                             onNewSlide={onNewSlide}

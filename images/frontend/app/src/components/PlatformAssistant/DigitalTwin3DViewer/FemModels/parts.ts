@@ -106,3 +106,24 @@ export const Form = styled.form`
         gap: 6px;
     }
 `;
+
+// some fields of a form that are of one thing, with its name
+export const Named = styled.fieldset`
+    margin: 0;
+    padding: 6px 8px 8px;
+    border: 1px solid ${c.border};
+    border-radius: 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+
+    legend {
+        padding: 0 4px;
+        color: ${c.text};
+        overflow-wrap: anywhere;
+    }
+    small {
+        color: ${c.textMuted};
+        overflow-wrap: anywhere;
+    }
+`;

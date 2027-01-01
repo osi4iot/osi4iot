@@ -1,4 +1,4 @@
-// All the data of a FEM model: its mesh and its groups, and each of its data. What selects a part of the mesh is highlighted
+// All the data of a FEM model: its mesh and each of its data, and its groups (for FemModelGroups.tsx). What selects a part of the mesh is highlighted
 // in the 3D view when it is clicked. An Editor changes the data there: each value in its field, with its units, what is
 // added with a form, and anything as JSON. The mesh only changes in the program that made it.
 import { FC, KeyboardEvent, ReactNode, Suspense, createContext, lazy, useContext, useId, useMemo, useState } from "react";
@@ -12,6 +12,7 @@ import ModelParameters from "./ModelParameters";
 import TableField from "./TableField";
 import { fixValue, makeParameter, parameterIn, parametersOf, isTable, placeOf } from "./modelParameters";
 import { Condition, ModelGroup, alsoWith, conditionsOf, groupsOf } from "./modelGroups";
+import { Geometry, PART_KINDS, partsText } from "./modelMesh";
 import type { ViewSelection } from "./modelView";
 import { Button, Form } from "./parts";
 
@@ -728,20 +729,28 @@ const OfGroup: FC<{ of: Condition; kind: "material" | "section" }> = ({ of, kind
     );
 };
 
-const GroupItem: FC<{ group: ModelGroup }> = ({ group: g }) => {
+const countsOf = (g: ModelGroup): (string | false | 0)[] => [
+    g.elements && `${g.elements} elements`,
+    g.faces && `${g.faces} faces`,
+    g.lines && `${g.lines} lines`,
+    !g.elements && !g.faces && !g.lines && g.nodes && `${g.nodes} nodes`,
+];
+
+const GroupItem: FC<{ group: ModelGroup; geometry?: Geometry; actions?: ReactNode }> = ({ group: g, geometry, actions }) => {
     const { data, onChange } = useContext(HighlightContext);
     const conditions = useMemo(() => conditionsOf(data, g.name), [data, g.name]);
+    const of = geometry?.groups?.[g.name];
     const size = [
-        g.elements && `${g.elements} elements`,
-        g.faces && `${g.faces} faces`,
-        g.lines && `${g.lines} lines`,
-        !g.elements && !g.faces && !g.lines && g.nodes && `${g.nodes} nodes`,
+        of && partsText(of.tags.length, of.kind),
+        // (the elements of a geometry are only to draw it)
+        ...(geometry?.unmeshed ? [] : countsOf(g)),
         measureText(g.measure),
     ].filter(Boolean);
     const given = [...new Set(conditions.map((x) => x.title))].join(", ");
     return (
         <Item path={g.path} name={g.name === "all" ? "The whole model" : g.name} depth={0} of={conditions.map((x) => x.path)} summary={[given || "without data", ...size].join(" · ")}>
             {size.length > 0 && <Note $depth={0}>{size.join(" · ")}</Note>}
+            {actions && <Bar $depth={0}>{actions}</Bar>}
             {conditions.length === 0 && <Note $depth={0}>Nothing is given to this group.</Note>}
             {conditions.map((x) => (
                 <div key={x.path}>
@@ -758,15 +767,15 @@ const GroupItem: FC<{ group: ModelGroup }> = ({ group: g }) => {
 const WHOLE: ModelGroup = { name: "all", path: "", nodes: 0, elements: 0, lines: 0, faces: 0, measure: undefined };
 
 // The groups of the model, each with everything it is given
-const Groups: FC<{ summary: FemModelSummary }> = ({ summary }) => {
+export const Groups: FC<{ summary: FemModelSummary; geometry?: Geometry; actions?: (name: string) => ReactNode }> = ({ summary, geometry, actions }) => {
     const { data } = useContext(HighlightContext);
     const [shown, setShown] = useState(PAGE);
     const groups = useMemo(() => [...(conditionsOf(data, "all").length > 0 ? [WHOLE] : []), ...groupsOf(summary)], [data, summary]);
-    if (groups.length === 0) return null;
+    if (groups.length === 0) return <Note $depth={-1}>This model has no groups.</Note>;
     return (
         <Fold title="Groups" count={groups.length} open>
             {groups.slice(0, shown).map((g) => (
-                <GroupItem key={g.name} group={g} />
+                <GroupItem key={g.name} group={g} geometry={geometry} actions={actions?.(g.name)} />
             ))}
             {groups.length > shown && (
                 <More type="button" onClick={() => setShown(shown + 4 * PAGE)}>
@@ -785,13 +794,19 @@ interface FemModelDataProps extends Highlighting {
     onChange?: (data: Data) => void;
 }
 
-const FemModelData: FC<FemModelDataProps> = ({ data, summary: s, problems, selections, highlighted, onHighlight, onChange }) => {
-    const sections = useMemo(() => sectionsOf(data, onChange !== undefined), [data, onChange]);
+// What the values of a model need, in any of its tabs
+export const ModelDataProvider: FC<FemModelDataProps & { children: ReactNode }> = ({ data, summary: s, problems, selections, highlighted, onHighlight, onChange, children }) => {
     const highlighting = useMemo(() => {
         const names = namesOf(s);
         const wrong = new Map([...problems].reverse().flatMap((p) => (p.path ? [[p.path, p] as const] : [])));
         return { selections, highlighted, onHighlight, data, names, dim: s.dim ?? 3, wrong, onChange };
     }, [selections, highlighted, onHighlight, data, s, problems, onChange]);
+    return <HighlightContext.Provider value={highlighting}>{children}</HighlightContext.Provider>;
+};
+
+const FemModelData: FC<FemModelDataProps & { geometry?: Geometry }> = ({ geometry, ...props }) => {
+    const { data, summary: s, problems, onChange } = props;
+    const sections = useMemo(() => sectionsOf(data, onChange !== undefined), [data, onChange]);
     const [json, setJson] = useState(false);
     const row = (name: string, value: ReactNode) =>
         value !== undefined && value !== "" && (
@@ -802,7 +817,7 @@ const FemModelData: FC<FemModelDataProps> = ({ data, summary: s, problems, selec
         );
     const estimate = s.estimate;
     return (
-        <HighlightContext.Provider value={highlighting}>
+        <ModelDataProvider {...props}>
             {problems.length > 0 && (
                 <Fold title={problems.some((p) => p.level === "error") ? "Problems: it cannot be calculated" : "Warnings"} count={problems.length} open>
                     {problems.map((p, i) => (
@@ -816,9 +831,10 @@ const FemModelData: FC<FemModelDataProps> = ({ data, summary: s, problems, selec
                     ))}
                 </Fold>
             )}
-            <Fold title="Mesh" open>
-                {row("Nodes", s.nodes)}
-                {row("Elements", s.elements)}
+            <Fold title={s.unmeshed ? "Geometry, without a mesh yet" : "Mesh"} open>
+                {geometry?.from === "cad" && row("Of the geometry", [...PART_KINDS].reverse().flatMap((kind) => (geometry[kind]?.length ? [partsText(geometry[kind].length, kind)] : [])).join(", "))}
+                {!s.unmeshed && row("Nodes", s.nodes)}
+                {!s.unmeshed && row("Elements", s.elements)}
                 {Object.entries(s.types ?? {}).map(([type, n]) => row(type, n))}
                 {row("Size", sizeText(s.box, s.dim))}
                 {row("Total", measureText(s.measure))}
@@ -829,7 +845,6 @@ const FemModelData: FC<FemModelDataProps> = ({ data, summary: s, problems, selec
                 {estimate && row("Memory estimated", `${rounded(estimate.memoryMB)} MB`)}
                 {s.noEstimate && row("Memory estimated", s.noEstimate)}
             </Fold>
-            <Groups summary={s} />
             {(onChange || "parameters" in data) && (
                 <Fold title="Parameters" count={Object.keys(parametersOf(data)).length}>
                     <ModelParameters data={data} onChange={onChange} />
@@ -887,7 +902,7 @@ const FemModelData: FC<FemModelDataProps> = ({ data, summary: s, problems, selec
                     />
                 </Suspense>
             )}
-        </HighlightContext.Provider>
+        </ModelDataProvider>
     );
 };
 

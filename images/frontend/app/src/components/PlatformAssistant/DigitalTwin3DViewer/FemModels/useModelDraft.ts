@@ -7,6 +7,7 @@ import { femJobError } from "../Workspace/femJobsApi";
 import type { ApiAuth } from "../Workspace/viewerLayoutApi";
 import { FemModel, discardFemModelDraft, readFemModelInfo, saveFemModelDraft, saveFemModelVersion } from "./femModelsApi";
 import type { Data } from "./modelEdit";
+import type { Meshing } from "./modelMesh";
 
 export const SEND_AFTER_MS = 1000;
 // larger ones are checked when they are asked to: it takes a while
@@ -16,19 +17,23 @@ const UNDO = 50;
 interface Pending {
     data: Data;
     base: number;
+    // with the groups of a geometry, once they were changed here
+    meshing?: Meshing;
 }
 
 export interface ModelDraft {
     // what was changed here (null: nothing, or somebody else's is shown)
     data: Data | null;
+    meshing: Meshing | undefined;
     // some change has not arrived yet
     sending: boolean;
     // somebody else changed or saved it meanwhile
     conflict: boolean;
     error: string;
     canUndo: boolean;
-    // changes the data `from`, those of a version (base) or of the draft of a revision
-    change: (data: Data, from: { data: Data; base: number; revision: string }) => void;
+    // changes the data `from`, those of a version (base) or of the draft of a revision, and with meshing the groups of its
+    // geometry too
+    change: (data: Data, from: { data: Data; base: number; revision: string; meshing?: Meshing }, meshing?: Meshing) => void;
     undo: () => void;
     check: () => void;
     retry: () => void;
@@ -42,7 +47,8 @@ export interface ModelDraft {
 
 export const useModelDraft = (groupId: Id, model: FemModel, auth: ApiAuth, onModel: (model: FemModel) => Promise<void>): ModelDraft => {
     const [data, setData] = useState<Data | null>(null);
-    const [past, setPast] = useState<Data[]>([]);
+    const [meshing, setMeshing] = useState<Meshing | undefined>(undefined);
+    const [past, setPast] = useState<{ data: Data; meshing?: Meshing }[]>([]);
     const [sending, setSending] = useState(false);
     const [conflict, setConflict] = useState(false);
     const [error, setError] = useState("");
@@ -65,6 +71,7 @@ export const useModelDraft = (groupId: Id, model: FemModel, auth: ApiAuth, onMod
         sent.current = null;
         stopped.current = false;
         setData(null);
+        setMeshing(undefined);
         setPast([]);
         setSending(false);
         setConflict(false);
@@ -103,9 +110,10 @@ export const useModelDraft = (groupId: Id, model: FemModel, auth: ApiAuth, onMod
     }, []);
 
     const put = useCallback(
-        (next: Data, base: number) => {
-            latest.current = { data: next, base };
+        (next: Data, base: number, groups: Meshing | undefined) => {
+            latest.current = { data: next, base, ...(groups ? { meshing: groups } : {}) };
             setData(next);
+            setMeshing(groups);
             setSending(true);
             clearTimeout(timer.current);
             timer.current = setTimeout(() => void send(), SEND_AFTER_MS);
@@ -132,20 +140,22 @@ export const useModelDraft = (groupId: Id, model: FemModel, auth: ApiAuth, onMod
 
     return {
         data,
+        meshing,
         reset: drop,
         sending,
         conflict,
         error,
         canUndo: past.length > 0,
-        change: (next, from) => {
+        change: (next, from, groups) => {
             if (!latest.current) revision.current = from.revision;
-            setPast([...past, from.data].slice(-UNDO));
-            put(next, from.base);
+            setPast([...past, { data: from.data, meshing: from.meshing }].slice(-UNDO));
+            put(next, from.base, groups ?? latest.current?.meshing);
         },
         undo: () => {
             if (past.length === 0) return;
             setPast(past.slice(0, -1));
-            put(past[past.length - 1], latest.current?.base ?? model.draft?.base ?? model.version.version);
+            const { data: before, meshing: groups } = past[past.length - 1];
+            put(before, latest.current?.base ?? model.draft?.base ?? model.version.version, latest.current?.meshing ? groups : undefined);
         },
         check: () => {
             checkAsked.current = true;

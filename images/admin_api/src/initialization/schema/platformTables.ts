@@ -606,7 +606,7 @@ CREATE INDEX idx_digital_twin_knowledge_document_file ON platform.digital_twin_k
 
 -- the FEM models of a digital twin (components/femModel, docs/modelos_fem.md) and their versions, which do not change. Their
 -- files are in the bucket (femModelStore.ts). state: uploading, preparing (pipelines reads its file), ready, invalid (it is
--- seen, but cannot be calculated) or failed (its file has no model). Version 0 is the draft, what an Editor has not saved
+-- seen, but cannot be calculated), geometry (a CAD file without a mesh yet) or failed (its file has no model). Version 0 is the draft, what an Editor has not saved
 -- yet, one a model: it may also be 'draft' (not checked), revision changes with each change, and base is the version it
 -- comes from, whose mesh it has. source_version: the version with the file that its mesh comes from
 CREATE TABLE platform.fem_model (

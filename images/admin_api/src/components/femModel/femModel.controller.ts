@@ -15,7 +15,8 @@
 //   POST /fem_model/:groupId/:digitalTwinId
 //       { name, title, sourceName } makes a model that waits for its file (an Editor). Answers 201 with it.
 //   POST /fem_model_source/:groupId/:femModelId
-//       Its file (multipart, field "file"): pipelines prepares it then (an Editor).
+//       Its file (multipart, field "file"): pipelines prepares it then (an Editor). Of a CAD file, fem_runner gives its
+//       geometry (state geometry), which has no mesh until it is asked for.
 //   PATCH /fem_model/:groupId/:femModelId
 //       { name, title } (an Editor).
 //   POST /fem_model_copy/:groupId/:femModelId
@@ -25,7 +26,8 @@
 //   PUT /fem_model_draft/:groupId/:femModelId
 //       { data, revision, base, check }: what an Editor changes, and has not saved. revision is that of the draft it was
 //       changed on ("": there was none): 409 when somebody else changed it meanwhile. base: the version whose mesh it has.
-//       pipelines checks and draws it (check: false, not yet). Answers with the model.
+//       pipelines checks and draws it (check: false, not yet). meshing: that of a CAD file with the groups named since,
+//       which its mesh takes without being made again. Answers with the model.
 //   DELETE /fem_model_draft/:groupId/:femModelId?revision=
 //       Leaves what was not saved (an Editor).
 //   POST /fem_model_mesh/:groupId/:femModelId
@@ -79,13 +81,13 @@ import {
 	IFemModelVersion,
 	insertFemModel,
 	isNameTaken,
+	isPrepared,
 	listFemModels,
 	listFemModelVersions,
 	lostPreparations,
 	MAX_FEM_MODEL_VERSIONS,
 	MAX_FEM_MODELS_OF_TWIN,
 	MAX_SOURCE_BYTES,
-	PREPARED_STATES,
 	PrepareTask,
 	retrySource,
 	saveDraft,
@@ -95,7 +97,7 @@ import {
 	sourceUploaded,
 	updateFemModel,
 } from "./femModelDAL";
-import { meshingKind, readDraft, readMeshing, readNames, readPrepared, REVISION, SOURCE_NAME } from "./femModelRequests";
+import { isCadFile, meshingKind, readDraft, readMeshing, readNames, readPrepared, REVISION, SOURCE_NAME } from "./femModelRequests";
 import { draftFolder, femModelFolder, meshKey, putGzip, signFiles, sourceKey, sourceOfVersion, versionFolder } from "./femModelStore";
 
 export interface IRequestWithFemModel extends IRequestWithUserAndGroup {
@@ -221,7 +223,7 @@ class FemModelController implements IController {
 	private preparedVersion = async (req: IRequestWithFemModel, res: Response): Promise<IFemModelVersion> => {
 		const version = await getFemModelVersion(req.femModel.id, versionOf(req, res));
 		if (!version) throw new HttpException(req, res, 404, "The version of the FEM model was not found");
-		if (version.state !== "ready" && version.state !== "invalid") {
+		if (!isPrepared(version)) {
 			throw new HttpException(req, res, 409, "This version of the FEM model has not been prepared");
 		}
 		return version;
@@ -337,7 +339,7 @@ class FemModelController implements IController {
 	private copy = async (req: IRequestWithFemModel, res: Response, next: NextFunction): Promise<void> => {
 		try {
 			const { id: from, digitalTwinId, version } = req.femModel;
-			if (!PREPARED_STATES.includes(version.state)) throw new HttpException(req, res, 409, "The FEM model has not been prepared yet");
+			if (!isPrepared(version) && version.state !== "failed") throw new HttpException(req, res, 409, "The FEM model has not been prepared yet");
 			const twin = twinOf(req, digitalTwinId);
 			const id = await this.insert(req, res, digitalTwinId, version.sourceName);
 			try {
@@ -372,12 +374,21 @@ class FemModelController implements IController {
 			if ((draft?.revision ?? "") !== asked.revision) throw new HttpException(req, res, 409, CHANGED);
 			if (draft?.state === "preparing" && isMeshTask(draft)) throw new HttpException(req, res, 409, "The mesh of the FEM model is being made: wait until it ends");
 			// (each revision has files of its own: a preparation that comes late does not write over a later one)
+			let meshing: Record<string, unknown> | null = null;
+			if (asked.meshing !== undefined) {
+				const read = isCadFile(from.sourceName) ? readMeshing(asked.meshing, from.sourceName) : "Only the geometry of a CAD file takes other groups";
+				if (typeof read === "string") throw new HttpException(req, res, 400, read);
+				meshing = read;
+			} else if (from === draft && draft.task === "data") {
+				// (those named before, which its mesh may not have yet)
+				meshing = draft.meshing;
+			}
 			const revision = newRevision();
 			const twin = twinOf(req, digitalTwinId);
 			const folder = draftFolder(twin, id);
 			await putGzip(`${folder}/${revision}/data.json.gz`, asked.text);
 			if (from === draft) await copyOwnSource(twin, id, draft, revision);
-			const saved = await saveDraft(id, { base, expected: asked.revision, revision, check: asked.check, login: req.user?.login ?? "" });
+			const saved = await saveDraft(id, { base, expected: asked.revision, revision, check: asked.check, login: req.user?.login ?? "", meshing });
 			if (saved) await stopPreparation(draft);
 			const left = saved ? asked.revision : revision;
 			if (left) await removePrefix(`${folder}/${left}`);
@@ -458,7 +469,7 @@ class FemModelController implements IController {
 				await this.newMesh(req, res, {
 					revision: req.newRevision,
 					expected: draft?.revision ?? "",
-					task: req.query.keep === "file" && meshingKind(name) === null ? "file" : "mesh",
+					task: isCadFile(name) ? "geometry" : req.query.keep === "file" && meshingKind(name) === null ? "file" : "mesh",
 					meshing: meshingKind(name) === meshingKind(sourceName) ? meshing : null,
 					source: { name, bytes: req.file.size ?? 0 },
 				});

@@ -1,55 +1,17 @@
-// The mesh of a FEM model: how the geometry it comes from (a CAD file or a 3D scene) is meshed, the names of its solids,
-// faces, edges and points, which are groups of the model as those of GiD, and another file for the model. The data stay, by their groups.
+// The mesh of a FEM model: how the geometry it comes from (a CAD file or a 3D scene) is meshed, and another file for the
+// model. The data stay, by their groups (FemModelGroups.tsx).
 import { FC, lazy, ReactNode, Suspense, useRef, useState } from "react";
 import styled from "styled-components";
-import { Braces, FileUp, Grid3x3, Plus, Trash2 } from "lucide-react";
+import { Braces, FileUp, Grid3x3 } from "lucide-react";
 import { panelColors as c } from "../AssistantPanel/controls";
 import { femJobError } from "../Workspace/femJobsApi";
 import { FemModelSummary, FemModelVersion, SOURCE_FILES, sourceOf } from "./femModelsApi";
 import type { Json } from "./modelData";
 import { readQuantity } from "./modelEdit";
-import {
-    CadMeshing,
-    ChosenParts,
-    Geometry,
-    GeometryEntity,
-    groupNameProblem,
-    Meshing,
-    meshingKind,
-    namesOfCad,
-    PART_KINDS,
-    PartKind,
-    partKindOf,
-    refOf,
-    removeGroup,
-    SceneMeshing,
-    tellsUnit,
-    withEntry,
-    withOption,
-} from "./modelMesh";
-import { Button, Form } from "./parts";
+import { CadMeshing, Geometry, Meshing, meshingKind, namesOfCad, PartKind, partKindOf, SceneMeshing, tellsUnit, withEntry, withOption } from "./modelMesh";
+import { Button, Form, Named } from "./parts";
 
 const JsonForm = lazy(() => import("./JsonForm"));
-
-const Named = styled.fieldset`
-    margin: 0;
-    padding: 6px 8px 8px;
-    border: 1px solid ${c.border};
-    border-radius: 6px;
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-
-    legend {
-        padding: 0 4px;
-        color: ${c.text};
-        overflow-wrap: anywhere;
-    }
-    small {
-        color: ${c.textMuted};
-        overflow-wrap: anywhere;
-    }
-`;
 
 const Check = styled.span`
     display: flex;
@@ -68,6 +30,8 @@ export const MeshState: FC<{ job: FemModelVersion["job"] }> = ({ job }) => (
               : `fem_runner is preparing the model${job.startedAt ? ` since ${new Date(job.startedAt).toLocaleTimeString()}` : ""}…`}
     </span>
 );
+
+const plural = (n: number, what: string) => `${n} ${what}${n === 1 ? "" : "s"}`;
 
 // A length (m), which may be written in another unit; empty: the one by default
 const Length: FC<{ label: string; name?: string; value: number | undefined; placeholder?: string; onChange: (value: number | undefined) => void }> = ({
@@ -108,46 +72,20 @@ const Length: FC<{ label: string; name?: string; value: number | undefined; plac
     );
 };
 
-const plural = (n: number, what: string) => `${n} ${what}${n === 1 ? "" : "s"}`;
-
-const NO_PARTS: ChosenParts = { kind: "faces", tags: [] };
-const KIND_TITLES: Record<PartKind, string> = { faces: "Faces and solids", edges: "Edges", points: "Points" };
-const ONE: Record<PartKind | "solids", string> = { faces: "face", edges: "edge", points: "point", solids: "solid" };
-
 interface CadProps {
     recipe: CadMeshing;
     sourceName: string;
     geometry: Geometry | undefined;
-    parts: ChosenParts;
-    onParts: (parts: ChosenParts) => void;
     onChange: (recipe: CadMeshing) => void;
 }
 
-const CadForm: FC<CadProps> = ({ recipe: m, sourceName, geometry: g, parts, onParts, onChange }) => {
-    const [name, setName] = useState("");
+const CadForm: FC<CadProps> = ({ recipe: m, sourceName, geometry: g, onChange }) => {
     const names = namesOfCad(g, m);
-    const { kind } = parts;
-    const chosen = (g?.[kind] ?? []).filter((e) => parts.tags.includes(e.tag));
-    const none = () => onParts({ kind, tags: [] });
-    // (a solid is chosen by any of its faces)
-    const solidTags = new Set(kind === "faces" ? chosen.flatMap((f) => f.solids ?? []) : []);
-    const solids = (g?.solids ?? []).filter((s) => solidTags.has(s.tag));
-    const problem = name === "" ? "" : groupNameProblem(name, names);
-    const give = (what: PartKind | "solids", entities: GeometryEntity[]) => {
-        onChange(withEntry(m, "groups", name.trim(), { [what]: entities.map(refOf) }));
-        setName("");
-        none();
-    };
-    const extend = (group: string) => {
-        const old = m.groups?.[group]?.[kind] ?? [];
-        const more = chosen.filter((f) => !old.some((x) => x.tag === f.tag)).map(refOf);
-        onChange(withEntry(m, "groups", group, { [kind]: [...old, ...more] }));
-        none();
-    };
-    const listed = [...new Set([...Object.keys(m.groups ?? {}), ...Object.keys(m.sizes ?? {})])];
-    const others = names.filter((n) => !listed.includes(n));
     // (a group without a size yet, that the Editor asked for)
     const [opened, setOpened] = useState<string[]>([]);
+    const listed = [...new Set([...Object.keys(m.sizes ?? {}), ...opened])].filter((n) => names.includes(n) || m.sizes?.[n]);
+    const others = names.filter((n) => !listed.includes(n));
+    const kindOf = (group: string): PartKind | undefined => (m.groups?.[group] ? partKindOf(m.groups[group]) : g?.groups?.[group]?.kind);
     return (
         <>
             <label>
@@ -185,61 +123,11 @@ const CadForm: FC<CadProps> = ({ recipe: m, sourceName, geometry: g, parts, onPa
                     Keep apart the solids that touch
                 </Check>
             )}
-            {g && (
-                <Named aria-label="Names of the geometry">
-                    <legend>New group</legend>
-                    <label>
-                        Choose in the drawing
-                        <select value={kind} onChange={(e) => onParts({ kind: e.target.value as PartKind, tags: [] })}>
-                            {PART_KINDS.map((k) => (
-                                <option key={k} value={k}>
-                                    {KIND_TITLES[k]}
-                                </option>
-                            ))}
-                        </select>
-                    </label>
-                    <small>
-                        {(g[kind]?.length ?? 0) === 0
-                            ? `The ${kind} of this geometry are not known: mesh again to choose them.`
-                            : chosen.length === 0
-                              ? `Click on the ${kind} in the drawing to choose them. The geometry has ${plural(g[kind]?.length ?? 0, ONE[kind])}${kind === "faces" ? ` and ${plural(g.solids?.length ?? 0, "solid")}` : ""}.`
-                              : `Chosen: ${plural(chosen.length, ONE[kind])} (${chosen.map((e) => e.group ?? e.tag).join(", ")})${kind === "faces" ? `, of ${plural(solids.length, "solid")}` : ""}.`}
-                    </small>
-                    {chosen.length > 0 && (
-                        <>
-                            <input aria-label="Name of the group" placeholder="Name: support, load…" value={name} maxLength={100} onChange={(e) => setName(e.target.value)} />
-                            {problem && (
-                                <span className="error" role="alert">
-                                    {problem}
-                                </span>
-                            )}
-                            <div>
-                                <Button type="button" onClick={none}>
-                                    None
-                                </Button>
-                                {solids.length > 0 && (
-                                    <Button type="button" disabled={!name.trim() || problem !== ""} onClick={() => give("solids", solids)}>
-                                        Name {solids.length === 1 ? "its solid" : "their solids"}
-                                    </Button>
-                                )}
-                                <Button type="button" $primary disabled={!name.trim() || problem !== ""} onClick={() => give(kind, chosen)}>
-                                    Name the {chosen.length === 1 ? ONE[kind] : kind}
-                                </Button>
-                            </div>
-                        </>
-                    )}
-                </Named>
-            )}
-            {[...listed, ...opened.filter((n) => !listed.includes(n))].map((group) => {
-                const own = m.groups?.[group];
+            {listed.map((group) => {
                 const size = m.sizes?.[group];
-                const ownKind = own && partKindOf(own);
-                const what = !own ? "of the file" : ownKind ? plural(own[ownKind]?.length ?? 0, ONE[ownKind]) : plural(own.solids?.length ?? 0, "solid");
                 return (
                     <Named key={group} aria-label={group}>
-                        <legend>
-                            {group} · {what}
-                        </legend>
+                        <legend>{group}</legend>
                         <Length
                             label="Size of its elements"
                             name={`Size of the elements of ${group}`}
@@ -247,7 +135,7 @@ const CadForm: FC<CadProps> = ({ recipe: m, sourceName, geometry: g, parts, onPa
                             placeholder="The general one"
                             onChange={(v) => onChange(withEntry(m, "sizes", group, v ? { ...size, size: v } : undefined))}
                         />
-                        {size && !own?.solids && (
+                        {size && kindOf(group) !== "solids" && (
                             <Length
                                 label="It grows to the general size over"
                                 name={`Distance of the size of ${group}`}
@@ -255,23 +143,6 @@ const CadForm: FC<CadProps> = ({ recipe: m, sourceName, geometry: g, parts, onPa
                                 placeholder="10 times the size"
                                 onChange={(v) => onChange(withEntry(m, "sizes", group, { size: size.size, ...(v ? { distance: v } : {}) }))}
                             />
-                        )}
-                        {own && (
-                            <div>
-                                {ownKind && g && (
-                                    <Button type="button" onClick={() => onParts({ kind: ownKind, tags: own[ownKind]?.map((e) => e.tag) ?? [] })}>
-                                        Show
-                                    </Button>
-                                )}
-                                {ownKind === kind && chosen.length > 0 && (
-                                    <Button type="button" onClick={() => extend(group)}>
-                                        <Plus aria-hidden="true" /> The chosen ones
-                                    </Button>
-                                )}
-                                <Button type="button" aria-label={`Remove the group ${group}`} title="Remove the group" onClick={() => onChange(removeGroup(m, group))}>
-                                    <Trash2 aria-hidden="true" />
-                                </Button>
-                            </div>
                         )}
                     </Named>
                 );
@@ -437,18 +308,19 @@ interface FemModelMeshProps {
     kept?: FemModelSummary["kept"];
     // the mesh that is being made
     state?: ReactNode;
-    // what is chosen in the drawing
-    parts?: ChosenParts;
-    onParts?: (parts: ChosenParts) => void;
+    // the groups of a CAD file now: they are made in the tab Groups
+    groups?: CadMeshing["groups"];
     progress?: number | null;
     // without them it is only read
     onMesh?: (meshing: Meshing) => Promise<void>;
     onFile?: (file: File, keep: "platform" | "file") => Promise<void>;
 }
 
-const FemModelMesh: FC<FemModelMeshProps> = ({ sourceName, meshing, geometry, kept, state, parts = NO_PARTS, onParts = () => undefined, progress = null, onMesh, onFile }) => {
+const FemModelMesh: FC<FemModelMeshProps> = ({ sourceName, meshing, geometry, kept, state, groups, progress = null, onMesh, onFile }) => {
     const kind = meshingKind(sourceName);
-    const [recipe, setRecipe] = useState<Meshing>(meshing ?? {});
+    const [own, setRecipe] = useState<Meshing>(meshing ?? {});
+    const recipe: Meshing = kind === "cad" ? { cad: { ...own.cad, groups: groups ?? own.cad?.groups } } : own;
+    const unmeshed = geometry?.unmeshed === true;
     const [json, setJson] = useState(false);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState("");
@@ -469,6 +341,7 @@ const FemModelMesh: FC<FemModelMeshProps> = ({ sourceName, meshing, geometry, ke
                 <p>File: {sourceName}</p>
                 {state && <p>{state}</p>}
                 {!kind && <p>The mesh comes in the file. To change it, correct it in its program and import it again.</p>}
+                {unmeshed && <p>It is not meshed yet. The groups and their data are given on the geometry; then it is meshed here, and calculated.</p>}
                 {kept?.missing && kept.missing.length > 0 && <p>Groups that are no longer in the mesh, and have data: {kept.missing.map((m) => m.name).join(", ")}. Say where their data go in Data.</p>}
                 {kept?.added && kept.added.length > 0 && <p>New groups: {kept.added.join(", ")}.</p>}
             </Form>
@@ -482,7 +355,7 @@ const FemModelMesh: FC<FemModelMeshProps> = ({ sourceName, meshing, geometry, ke
                 >
                     <fieldset disabled={!onMesh || busy} style={{ display: "contents" }}>
                         {kind === "cad" ? (
-                            <CadForm recipe={recipe.cad ?? {}} sourceName={sourceName} geometry={geometry} parts={parts} onParts={onParts} onChange={(cad) => setRecipe({ cad })} />
+                            <CadForm recipe={recipe.cad ?? {}} sourceName={sourceName} geometry={geometry} onChange={(cad) => setRecipe({ cad })} />
                         ) : (
                             <SceneForm recipe={recipe.scene ?? {}} geometry={geometry} onChange={(scene) => setRecipe({ scene })} />
                         )}
@@ -494,13 +367,13 @@ const FemModelMesh: FC<FemModelMeshProps> = ({ sourceName, meshing, geometry, ke
                     )}
                     {onMesh && (
                         <>
-                            <p>The materials, loads and supports stay in the groups with the same name. The new mesh goes to the draft.</p>
+                            <p>{kind === "cad" && !geometry ? "Its geometry is read again." : "The materials, loads and supports stay in their groups. The mesh goes to the draft."}</p>
                             <div>
                                 <Button type="button" onClick={() => setJson(!json)} disabled={busy}>
                                     <Braces aria-hidden="true" /> As JSON
                                 </Button>
                                 <Button type="submit" $primary disabled={busy}>
-                                    <Grid3x3 aria-hidden="true" /> {geometry ? "Mesh again" : "Mesh"}
+                                    <Grid3x3 aria-hidden="true" /> {kind === "cad" && !geometry ? "Read again" : geometry && !unmeshed ? "Mesh again" : "Mesh"}
                                 </Button>
                             </div>
                         </>

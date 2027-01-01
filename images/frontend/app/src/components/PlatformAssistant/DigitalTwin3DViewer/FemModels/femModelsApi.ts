@@ -9,7 +9,8 @@ import { meshingKind, type Meshing } from "./modelMesh";
 import type { ModelView } from "./modelView";
 
 // (draft: one that was changed and not checked yet)
-export type FemModelState = "draft" | "uploading" | "preparing" | "ready" | "invalid" | "failed";
+// geometry: a CAD file without a mesh yet, on which its data are given
+export type FemModelState = "draft" | "uploading" | "preparing" | "ready" | "invalid" | "geometry" | "failed";
 
 export interface FemModelProblem {
     level: "error" | "warning";
@@ -26,6 +27,8 @@ export interface Measure {
 
 // fem.ModelSummary of fem_go_lib, with where the model comes from
 export interface FemModelSummary {
+    // it has no mesh yet, only its geometry
+    unmeshed?: boolean;
     problem?: string;
     analysis?: string;
     dim?: number;
@@ -68,8 +71,8 @@ export interface FemModelVersion {
     revision: string;
     // of a geometry: how it is meshed
     meshing?: Meshing | null;
-    // what is done to prepare it: mesh or file, its mesh is made again
-    task?: "source" | "mesh" | "file" | "data";
+    // what is done to prepare it: mesh or file, its mesh is made again; geometry, that of another CAD file is read
+    task?: "source" | "mesh" | "file" | "geometry" | "data";
     // the job of fem_runner that does it (null: the service pipelines)
     job?: { state: string; startedAt: string | null } | null;
 }
@@ -147,7 +150,9 @@ export const isPending = (model: FemModel): boolean => model.version.state === "
 export const isRunning = (state: string | undefined): boolean => state === "queued" || state === "running";
 // whether the list has to be asked for again soon
 export const isMoving = (model: FemModel): boolean => isPending(model) || model.draft?.state === "preparing" || isRunning(model.run?.state);
-export const canBeSeen = (model: FemModel): boolean => model.version.state === "ready" || model.version.state === "invalid";
+// with a drawing and data
+export const isPrepared = (state: FemModelState | undefined): boolean => state === "ready" || state === "invalid" || state === "geometry";
+export const canBeSeen = (model: FemModel): boolean => isPrepared(model.version.state);
 
 const base = `${PROTOCOL}://${DOMAIN_NAME}/admin_api`;
 const request = async <T>(auth: ApiAuth, method: "get" | "post" | "put" | "patch" | "delete", path: string, body?: unknown, config: object = {}): Promise<T> => {
@@ -177,6 +182,8 @@ export const listFemModelVersions = (groupId: Id, id: string, auth: ApiAuth) => 
 // one there is any more
 export interface DraftChange {
     data: Record<string, unknown>;
+    // of a CAD file, with the groups made since: its mesh takes them without being made again
+    meshing?: Meshing;
     revision: string;
     base: number;
     check: boolean;

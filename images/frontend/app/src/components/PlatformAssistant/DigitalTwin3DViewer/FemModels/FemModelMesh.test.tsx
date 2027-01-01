@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import FemModelsView from "./FemModelsView";
-import { highlightParts, missingGroups, partsNear, reassign } from "./modelMesh";
+import { highlightParts, missingGroups, namesAt, partsNamed, partsNear, reassign, renameGroup, renameInData } from "./modelMesh";
 import { highlightOf, unpackView } from "./modelView";
 
 const api = vi.hoisted(() =>
@@ -24,8 +24,10 @@ const view = {
     version: 1, dim: 3, points: pack(new Float32Array(12)), nodes: pack(new Uint32Array([0, 1, 2, 3])),
     triangles: pack(new Uint32Array([0, 1, 2, 0, 1, 3, 1, 2, 3])), triangleElements: pack(new Uint32Array([0, 0, 0])), triangleQuality: pack(new Float32Array([1, 1, 1])),
     triangleFaces: pack(new Uint32Array([4, 5, 0])), selections: {}, symbols: [],
-    geometry: { from: "cad", size: 0.05, solids: [{ ...face(1), group: "plate" }], faces: [face(4), face(5), face(6, { group: "hole" })], edges: [face(4), face(9)], points: [face(2)] },
+    geometry: { from: "cad", size: 0.05, solids: [{ ...face(1), group: "plate" }], faces: [face(4), face(5), face(6, { group: "hole" })], edges: [face(4), face(9)], points: [face(2)],
+        groups: { plate: { kind: "solids", tags: [1] }, hole: { kind: "faces", tags: [6] } } },
 };
+const unmeshed = { ...view, geometry: { ...view.geometry, unmeshed: true } };
 const data = { problem: "structural", supports: [{ nodes: "base", fix: "fixed" }], loads: [{ boundary: ["top", "base"], p: 1000 }] };
 const version = (n: number, more = {}) => ({
     version: n, state: "ready", origin: "cad", sourceName: "plate.step", sourceBytes: 1, problems: [], error: "", createdBy: "ann", created: "2026-12-31T10:00:00Z",
@@ -61,27 +63,18 @@ const write = (label: string, text: string) => {
 };
 
 describe("the mesh of a FEM model", () => {
-    it("is made again with the names and the sizes that an Editor gives", async () => {
+    it("is made again with the groups and the sizes that an Editor gives", async () => {
+        const support = { faces: [{ tag: 4 }] };
+        server = model({ version: version(2, { meshing: { cad: { groups: { support } } } }) });
         await show();
         write("Size of the elements", "20 mm");
-        await waitFor(() => scene.pick(0, 0));
-        await waitFor(() => expect(screen.getByText(/Chosen: 1 face \(4\)/)).toBeInTheDocument());
-        scene.pick(0, 1);
-        await screen.findByText(/Chosen: 2 faces/);
-        fireEvent.change(screen.getByLabelText("Name of the group"), { target: { value: "hole" } });
-        expect(screen.getByRole("alert")).toHaveTextContent("There is already a group hole");
-        fireEvent.change(screen.getByLabelText("Name of the group"), { target: { value: "support" } });
-        fireEvent.click(screen.getByRole("button", { name: "Name the faces" }));
+        fireEvent.change(screen.getByLabelText("Another size for a group"), { target: { value: "support" } });
         write("Size of the elements of support", "5 mm");
         fireEvent.click(screen.getByRole("button", { name: "Mesh again" }));
         await waitFor(() => expect(api.meshFemModel).toHaveBeenCalled());
         const [, , meshing, revision] = api.meshFemModel.mock.calls[0];
         expect(revision).toBe("");
-        expect(meshing.cad).toMatchObject({
-            size: 0.02,
-            sizes: { support: { size: 0.005 } },
-            groups: { support: { faces: [{ tag: 4, at: [0.5, 0, 0.4], measure: 4 }, { tag: 5, at: [0.5, 0, 0.5], measure: 5 }] } },
-        });
+        expect(meshing.cad).toMatchObject({ size: 0.02, sizes: { support: { size: 0.005 } }, groups: { support } });
         expect(await screen.findByText(/fem_runner is preparing the model/)).toBeInTheDocument();
         // nothing is changed under the mesh that is being made
         expect(screen.queryByRole("button", { name: "Mesh again" })).toBeNull();
@@ -123,7 +116,7 @@ describe("the mesh of a FEM model", () => {
         );
         await screen.findByText(/9 million/);
         write("Size of the elements", "0.1");
-        fireEvent.click(screen.getByRole("button", { name: "Mesh" }));
+        fireEvent.click(screen.getByRole("button", { name: "Read again" }));
         await waitFor(() => expect(api.meshFemModel.mock.calls[0]?.[2]).toEqual({ cad: { size: 0.1 } }));
     });
 });
@@ -157,55 +150,95 @@ describe("the faces and the groups", () => {
     });
 });
 
-describe("the names of the faces of a CAD file", () => {
-    it("may be of edges and of points too", async () => {
-        api.meshFemModel.mockResolvedValue(server);
-        await show(true, "Mesh");
-        const choose = (kind: string) => fireEvent.change(screen.getByLabelText("Choose in the drawing"), { target: { value: kind } });
+describe("the groups of a CAD file", () => {
+    const choose = (kind: string) => fireEvent.change(screen.getByLabelText("Choose in the drawing"), { target: { value: kind } });
+    const name = (text: string) => fireEvent.change(screen.getByLabelText("Name of the group"), { target: { value: text } });
+    const sent = () => api.saveFemModelDraft.mock.calls.at(-1)![2];
+    const wait = { timeout: 3000 };
+
+    it("are of its surfaces, lines, points or volumes, and its mesh is not made again", async () => {
+        await show(true, "Groups");
+        await screen.findByRole("group", { name: "New group" });
         act(() => scene.pick(0, 0));
+        act(() => scene.pick(0, 1));
         expect(scene.choosing).toBeUndefined();
+        expect(screen.getByText("Chosen: 2 surfaces (4, 5).")).toBeInTheDocument();
+        name("hole");
+        expect(screen.getByRole("alert")).toHaveTextContent("There is already a group hole");
+        name("support");
+        fireEvent.click(screen.getByRole("button", { name: "Make the group with the surfaces" }));
+        await waitFor(() => expect(api.saveFemModelDraft).toHaveBeenCalledTimes(1), wait);
+        expect(sent().meshing.cad.groups).toEqual({ support: { faces: [{ tag: 4, at: [0.5, 0, 0.4], measure: 4 }, { tag: 5, at: [0.5, 0, 0.5], measure: 5 }] } });
+        expect(sent().data).toEqual(data);
         choose("edges");
         expect(scene.choosing).toBe("edges");
-        expect(screen.getByText(/The geometry has 2 edges/)).toBeInTheDocument();
-        act(() => scene.pick(0, 0)); // (a face is not an edge)
+        expect(screen.getByText(/The geometry has 2 lines/)).toBeInTheDocument();
+        act(() => scene.pick(0, 0)); // (a surface is not a line)
         expect(screen.queryByText(/^Chosen/)).toBeNull();
-        act(() => scene.choose(4));
         act(() => scene.choose(9));
-        fireEvent.change(screen.getByLabelText("Name of the group"), { target: { value: "rim" } });
-        fireEvent.click(screen.getByRole("button", { name: "Name the edges" }));
-        choose("points");
-        act(() => scene.choose(2));
-        fireEvent.change(screen.getByLabelText("Name of the group"), { target: { value: "corner" } });
-        fireEvent.click(screen.getByRole("button", { name: "Name the point" }));
-        const rim = within(screen.getByRole("group", { name: "rim" }));
-        expect(rim.getByText(/2 edges/)).toBeInTheDocument();
-        fireEvent.click(rim.getByRole("button", { name: "Show" }));
-        expect(screen.getByText("Chosen: 2 edges (4, 9).")).toBeInTheDocument();
-        fireEvent.click(screen.getByRole("button", { name: /Mesh again|^ ?Mesh$/ }));
-        await waitFor(() => expect(api.meshFemModel).toHaveBeenCalled());
-        const { groups } = api.meshFemModel.mock.calls[0][2].cad;
-        expect([groups.rim.edges.map((e: any) => e.tag), groups.corner.points.map((e: any) => e.tag), groups.rim.faces]).toEqual([[4, 9], [2], undefined]);
+        name("rim");
+        fireEvent.click(screen.getByRole("button", { name: "Make the group with the line" }));
+        choose("solids");
+        act(() => scene.pick(0, 0));
+        expect(screen.getByText("Chosen: 1 volume (plate).")).toBeInTheDocument();
+        await waitFor(() => expect(Object.keys(sent().meshing.cad.groups)).toEqual(["support", "rim"]), wait);
+        expect(api.meshFemModel).not.toHaveBeenCalled();
+        // what was done last is undone, its group too
+        fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+        await waitFor(() => expect(Object.keys(sent().meshing.cad.groups)).toEqual(["support"]), wait);
     });
 
-    const unnamed = { ...view, geometry: { ...view.geometry, faces: [face(4), face(5)] } };
+    it("take other parts and another name, with their data, and are removed", async () => {
+        const groups = { base: { faces: [{ tag: 4 }] } };
+        const summary = { nodes: 4, elements: 1, dim: 3, modelGroups: { base: { nodes: 3, elements: 0, faces: 1 }, plate: { nodes: 4, elements: 1 } } };
+        server = model({ version: version(2, { summary, meshing: { cad: { groups, sizes: { base: { size: 0.1 } } } } }) });
+        await show(true, "Groups");
+        fireEvent.click(await screen.findByRole("button", { name: /^base/ }));
+        fireEvent.click(screen.getByRole("button", { name: "Change the parts of base" }));
+        expect(screen.getByText("Chosen: 1 surface (4).")).toBeInTheDocument();
+        act(() => scene.pick(0, 1));
+        fireEvent.click(screen.getByRole("button", { name: "Ok" }));
+        fireEvent.click(screen.getByRole("button", { name: "Rename the group base" }));
+        fireEvent.change(screen.getByLabelText("New name of base"), { target: { value: "foot" } });
+        fireEvent.click(screen.getByRole("button", { name: "Ok" }));
+        await waitFor(() => expect(api.saveFemModelDraft).toHaveBeenCalled(), wait);
+        expect(sent().meshing.cad.groups.foot.faces.map((f: any) => f.tag)).toEqual([4, 5]);
+        expect(sent().meshing.cad.sizes).toEqual({ foot: { size: 0.1 } });
+        expect(sent().data).toMatchObject({ supports: [{ nodes: "foot" }], loads: [{ boundary: ["top", "foot"] }] });
+        // (those of the file are not removed here)
+        fireEvent.click(screen.getByRole("button", { name: /^plate.*(Properties|without data)/ }));
+        expect(screen.queryByRole("button", { name: "Remove the group plate" })).toBeNull();
+    });
 
-    it("are found from the data, which say when no face has one", async () => {
-        api.readFemModel.mockResolvedValue({ data, view: unnamed });
+    it("are made before there is a mesh, which is asked for then", async () => {
+        server = model({ version: version(1, { state: "geometry", summary: { nodes: 0, elements: 0, unmeshed: true, dim: 3 } }) });
+        api.readFemModel.mockResolvedValue({ data, view: unmeshed });
         await show(true, "Data");
-        expect(screen.getByRole("region", { name: "Geometry without groups" })).toBeInTheDocument();
+        expect(screen.getByText("No mesh yet")).toBeInTheDocument();
+        expect(screen.getByLabelText("Show")).toHaveValue("geometry");
+        expect(screen.getByRole("region", { name: "Geometry without a mesh" })).toBeInTheDocument();
         fireEvent.click(screen.getByRole("button", { name: "Make groups" }));
-        expect(screen.getByRole("tab", { name: "Mesh" })).toHaveAttribute("aria-selected", "true");
-        expect(screen.getByRole("group", { name: "Names of the geometry" })).toBeInTheDocument();
+        expect(screen.getByRole("tab", { name: "Groups" })).toHaveAttribute("aria-selected", "true");
+        fireEvent.click(screen.getByRole("tab", { name: "Calculations" }));
+        expect(await screen.findByText(/It has no mesh yet/)).toBeInTheDocument();
+        expect(screen.getByRole("button", { name: /Calculate version 1/ })).toBeDisabled();
+        fireEvent.click(screen.getByRole("tab", { name: "Mesh" }));
+        fireEvent.click(screen.getByRole("button", { name: "Mesh" }));
+        await waitFor(() => expect(api.meshFemModel).toHaveBeenCalled());
     });
 
-    it("are not asked for when there are, nor from a Viewer", async () => {
-        await show(true, "Data");
-        expect(screen.getByRole("button", { name: "Make groups" })).toBeInTheDocument();
-        expect(screen.queryByRole("region", { name: "Geometry without groups" })).toBeNull();
-        cleanup();
-        api.readFemModel.mockResolvedValue({ data, view: unnamed });
-        await show(false, "Data");
-        expect(screen.queryByRole("button", { name: "Make groups" })).toBeNull();
-        expect(screen.queryByRole("region", { name: "Geometry without groups" })).toBeNull();
+    it("are only seen by a Viewer", async () => {
+        await show(false, "Groups");
+        expect(await screen.findByRole("button", { name: /^plate.*(Properties|without data)/ })).toBeInTheDocument();
+        expect(screen.queryByRole("group", { name: "New group" })).toBeNull();
+    });
+
+    it("are found by the data that name them, and renamed in them", () => {
+        const g = { ...view.geometry, groups: { a: { kind: "faces", tags: [4] }, b: { kind: "faces", tags: [5] }, c: { kind: "edges", tags: [9] } } } as any;
+        const d = { materials: { a: { E: 1 } }, supports: [{ nodes: ["a", "b"], fix: "fixed" }], loads: [{ elements: { nodes: "a" }, p: 1, case: "a" }, { on: ["a", "c"] }], analysis: { monitor: { nodes: "a" } } };
+        expect(partsNamed(g, namesAt(d, "supports[0]"))).toEqual({ kind: "faces", tags: [4, 5] });
+        expect([partsNamed(g, namesAt(d, "loads[0]")), partsNamed(g, namesAt(d, "loads[1]")), partsNamed(g, namesAt(d, "groups.x"))]).toEqual([null, null, null]);
+        expect(renameInData(d, "a", "z")).toEqual({ ...d, supports: [{ nodes: ["z", "b"], fix: "fixed" }], loads: [{ elements: { nodes: "z" }, p: 1, case: "a" }, { on: ["z", "c"] }], analysis: { monitor: { nodes: "z" } } });
+        expect(renameGroup({ size: 1, groups: { a: { faces: [] } }, sizes: { a: { size: 2 } } }, "a", "z")).toMatchObject({ size: 1, groups: { z: { faces: [] } }, sizes: { z: { size: 2 } } });
     });
 });

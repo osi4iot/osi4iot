@@ -87,7 +87,7 @@ type femModelClaim struct {
 	Folder        string          `json:"folder"`
 	VersionFolder string          `json:"versionFolder"`
 	Source        string          `json:"source"`
-	Meshing       json.RawMessage `json:"meshing"`  // of a scene
+	Meshing       json.RawMessage `json:"meshing"`  // of a scene, or the groups of a CAD file that people named
 	KeepFile      bool            `json:"keepFile"` // the data of the file, and not those of the model
 	Mesh          string          `json:"mesh"`
 	Data          string          `json:"data"`
@@ -192,11 +192,22 @@ func (fm *FlowsManager) makeFemModel(ctx context.Context, claim *femModelClaim) 
 		files[claim.Folder+"/mesh/"+result.MeshHash+"/mesh.json.gz"] = p.Mesh
 		files[claim.VersionFolder+"/data.json.gz"] = p.Data
 	} else {
-		if p, err = readFemDraft(mesh, data, claim.Origin, limits); err != nil {
+		// (of a CAD file, the groups that were named since: the mesh is the same, with others)
+		var meshing *femmodel.Meshing
+		if len(claim.Meshing) > 0 {
+			if meshing, err = femmodel.ReadMeshing(claim.Meshing); err != nil {
+				return nil, err
+			}
+		}
+		if p, err = readFemDraft(mesh, data, meshing, claim.Origin, limits); err != nil {
 			return nil, err
 		}
 		result = p.Result()
-		result.MeshHash = path.Base(path.Dir(claim.Mesh))
+		if p.MeshChanged {
+			files[claim.Folder+"/mesh/"+result.MeshHash+"/mesh.json.gz"] = p.Mesh
+		} else {
+			result.MeshHash = path.Base(path.Dir(claim.Mesh))
+		}
 	}
 	files[claim.VersionFolder+"/view.json.gz"] = p.View
 	for key, data := range files {
@@ -224,17 +235,9 @@ func caughtInModel(err *error) {
 }
 
 // readFemDraft prepares the data that an Editor changed, over the mesh they are of.
-func readFemDraft(mesh, data, origin string, limits femmodel.Limits) (p *femmodel.Prepared, err error) {
+func readFemDraft(mesh, data string, meshing *femmodel.Meshing, origin string, limits femmodel.Limits) (p *femmodel.Prepared, err error) {
 	defer caughtInModel(&err)
-	text, err := femmodel.JoinFiles(mesh, data, 2*maxFemModelBytes)
-	if err != nil {
-		return nil, err
-	}
-	var model map[string]any
-	if err := json.Unmarshal(text, &model); err != nil {
-		return nil, &femmodel.SourceError{Message: fmt.Sprintf("the data are not those of a FEM model: %v", err)}
-	}
-	return femmodel.Prepare(model, origin, nil, limits)
+	return femmodel.PrepareData(mesh, data, meshing, origin, 2*maxFemModelBytes, limits)
 }
 
 // readFemModel reads or meshes a file and prepares it.
@@ -311,7 +314,7 @@ func (fm *FlowsManager) CheckFemModel(ctx context.Context, meshKey string, data 
 	if err := os.WriteFile(changed, packed, 0o600); err != nil {
 		return nil, err
 	}
-	p, err := readFemDraft(mesh, changed, origin, femModelLimits(debug.SetMemoryLimit(-1)))
+	p, err := readFemDraft(mesh, changed, nil, origin, femModelLimits(debug.SetMemoryLimit(-1)))
 	if refused, ok := femmodel.Refused(err); ok {
 		return refused, nil
 	}

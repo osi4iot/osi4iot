@@ -20,7 +20,7 @@ Acordadas con el usuario el 2026-12-31:
 
 | # | Decisión |
 |---|---|
-| 1 | La **geometría y los datos asignados sobre ella** se hacen en un programa especializado: GiD, Salome, Blender. La plataforma no es un preprocesador. |
+| 1 | La **geometría y los datos asignados sobre ella** se hacen en un programa especializado: GiD, Salome, Blender. La plataforma no es un preprocesador. **Cambiado el 2027-01-01** (§15): la geometría se sigue dibujando fuera, pero sus datos también se pueden dar en la plataforma, sobre la geometría y antes de mallar. |
 | 2 | En la plataforma se editan los **datos sencillos** (§5.3). |
 | 3 | La malla se puede **generar en la plataforma** a partir de una geometría sin mallar (§7). |
 | 4 | **Todos los datos del modelo se ven** en la plataforma, también los que no se pueden editar. Es lo más importante. |
@@ -280,6 +280,7 @@ una malla que siga la superficie hace falta Gmsh.
 tamaño general y otro por grupo, que crece con la distancia. Su licencia es GPL: se ejecuta como proceso, sin enlazarlo, igual que Blender y
 OpenFOAM.
 
+- **No se malla al importar** (desde el 2027-01-01, §15): primero se ve la geometría y se le dan sus datos; *Mesh* es otro paso.
 - **Los nombres en STEP**, comprobado con dos piezas reales: los sólidos a veces lo traen y las caras casi nunca (del 99 al 100 % no lo
   tienen). Por eso **se da nombre a las caras en la vista 3D**. El `.xao` de Salome sí trae sus grupos, y se leen.
 - **Versión**: la 4.14 de Ubuntu (GPL, amd64 y arm64, con OpenCASCADE), unos 410 MB más de imagen. La 5.0 de pip lleva módulos AGPL y no
@@ -455,6 +456,7 @@ Cada una se puede publicar y usar por sí sola.
 | **2. Editar y calcular** | Borrador, formularios, versiones, *Check*, *Calculate*, historial, *Show in slide*, aviso de resultados anteriores | Un modelo calculado desde la pestaña da lo mismo que enviado por mensaje. Dos Editores a la vez no se pisan |
 | **3. Pipeline** | Parámetros (también tablas), FEM Runner con el modelo del gemelo, cálculos periódicos (§8.1), FEM Results, *Keep as FEM model* | La nave de `riverside_estate` pasa a este esquema y da las mismas cargas y tensiones |
 | **4. Mallar** (programada) | Escena `.glb`; CAD con Gmsh; importar de nuevo conservando los datos | Un depósito y una pieza maciza, mallados con dos tamaños, conservan sus datos y convergen al mismo valor |
+| **6. Datos sobre la geometría** (§15) | Geometría sin malla, pestaña *Groups*, árbol como el de GiD, escena `.glb` como geometría | §15.5 |
 | **5. Más** | Salome `.med`, comparar ejecuciones, herramientas del asistente | Un caso de Salome con grupos, comparado con su solución |
 
 El orden de los programas es GiD, después Blender (escena `.glb`) y por último Salome.
@@ -621,3 +623,61 @@ el modelo del mensaje.
 
 Dibujar o modificar geometría; asignar datos seleccionando nodos sueltos; optimización; el preproceso del CFD en la pestaña (§8); parámetros que
 cambian la geometría.
+
+## 15. Los datos sobre la geometría, como en GiD (2027-01-01)
+
+Pedido por el usuario tras probar la importación de un `.step`: que no se malle solo y que los datos se den como en el problemtype `femgo`.
+
+### 15.1 El recorrido
+
+1. **Importar** la geometría: se ve la del archivo, sin malla.
+2. **Dar los datos** sobre ella: puntos, líneas, superficies y volúmenes. Cada dato nuevo crea su grupo.
+3. **Mallar**, con un botón.
+4. **Calcular**, que solo se puede con malla.
+
+Cambiar un dato después de mallar no obliga a mallar otra vez: el grupo se busca en la malla que hay. Cambiar los tamaños o el tipo de
+elemento, sí. Lo que llega mallado (GiD, JSON) no tiene geometría: usa el mismo árbol sobre sus grupos.
+
+### 15.2 El árbol
+
+Como el del problemtype, con sus nombres: **Properties** (Bars, Shells, Membranes, Line hinges, Solids, Materials, Sections), **Constraints** (Fix,
+Elastic), **Masses** y **Loads** (Point, Bar, Shell, Pressure on solids, Temperature change, Self weight…). En cada opción: se rellenan los
+valores, se elige entre puntos, líneas, superficies o volúmenes (solo lo que GiD admite ahí), se seleccionan en el dibujo y *Ok*. El grupo se
+llama como la opción, con un número (*Fix constraints 1*), y se puede renombrar; también se puede elegir uno que ya existe. Una prueba compara
+el árbol con el del problemtype.
+
+El **tipo de elemento sale de Properties**: una superficie en *Shells* se malla con láminas y un volumen en *Solids* con tetraedros. En *Mesh*
+quedan solo los tamaños. Una lámina unida a un sólido por una arista queda articulada ahí: se avisa.
+
+### 15.3 La pestaña *Groups*
+
+La lista de los grupos, cada uno con sus datos. Al pulsar uno se ve en el dibujo. Los grupos se crean y cambian desde las opciones del árbol.
+
+### 15.4 Escenas `.glb`
+
+La malla de Blender hace de geometría: las superficies y las líneas se deducen por el ángulo entre triángulos. En formas suaves salen peor, y un
+perfil que pasa a ser una barra conserva su línea, no sus caras.
+
+### 15.5 Entregas
+
+| # | Contenido |
+|---|---|
+| **1** (programada) | CAD sin malla, botón *Mesh*, selector *Geometry / Mesh*, pestaña *Groups*, casillas *Loads* y *Supports* separadas |
+| **2** | Árbol de GiD con Properties, Constraints, Masses y Loads, y grupos automáticos |
+| **3** | El resto del árbol; barras, láminas y sólidos en un mismo modelo según Properties |
+| **4** | La escena `.glb` como geometría |
+
+### 15.6 Entrega 1: cómo ha quedado
+
+- **Estado `geometry`** (*No mesh yet*) de una versión. `prepare` con `"geometry": true` lee el CAD y solo lo dibuja: los triángulos de sus
+  superficies y, bajo los de un sólido, una costra muy fina de tetraedros, para que los grupos, los apoyos y las presiones se dibujen con el
+  mismo código y con su sentido. La malla guardada lleva `geometry.unmeshed`, y `go.fem` no la calcula; admin_api tampoco la encola.
+- **Grupos sin Gmsh**: `geometry.groups` dice de qué partes es cada grupo. Hacer, cambiar, renombrar o quitar uno los busca en la malla que
+  hay (la dibujada o la de verdad) y no la hace de nuevo. Va en el borrador (`PUT fem_model_draft` con `meshing`), con sus datos y su *Undo*.
+- **Pestaña *Groups***: *New group* (superficies, líneas, puntos o volúmenes), *Its parts*, renombrar (también en los datos y en los tamaños que lo nombran) y
+  quitar. Aquí se siguen haciendo los grupos hasta que la entrega 2 los haga desde el árbol. Los grupos que trae un `.xao` no se quitan ni
+  se renombran.
+- **Selector *Geometry / Mesh*** en los modelos de un CAD; *Mesh* no se puede elegir hasta que la haya. *Mesh* conserva todos los datos.
+- *Import again* de un CAD vuelve a la geometría, con los datos en sus grupos. Se puede guardar una versión sin malla.
+- Los modelos de CAD mallados antes no tienen `geometry.groups`: se ven y se calculan igual, y lo tienen al mallarlos otra vez.
+- Comprobado en el navegador con un `.step` y Gmsh: importar, dar un apoyo y una presión sobre la geometría, y mallar.

@@ -103,6 +103,8 @@ interface FemModelRunsProps {
     // those of that version
     parameters?: Parameters;
     canEdit: boolean;
+    // the version shown is a geometry without a mesh yet
+    unmeshed?: boolean;
     auth: ApiAuth;
     slides: ModelSlide[];
     // makes a slide with a 3D Model panel, and returns its scope
@@ -113,7 +115,7 @@ interface FemModelRunsProps {
 const NONE: Parameters = {};
 const NAME_PROBLEM = "The name of the results must have from 1 to 40 letters, digits, _ and -";
 
-const FemModelRuns: FC<FemModelRunsProps> = ({ groupId, digitalTwinId, model, version, parameters = NONE, canEdit, auth, slides, onNewSlide, onOpenSlide }) => {
+const FemModelRuns: FC<FemModelRunsProps> = ({ groupId, digitalTwinId, model, version, parameters = NONE, canEdit, unmeshed = false, auth, slides, onNewSlide, onOpenSlide }) => {
     const client = useQueryClient();
     const queryKey = ["femModelRuns", model.id];
     const list = useQuery({
@@ -162,7 +164,7 @@ const FemModelRuns: FC<FemModelRunsProps> = ({ groupId, digitalTwinId, model, ve
         typeof run === "string" ? run : where.slide && !MODEL_NAME.test(where.fem) ? NAME_PROBLEM : Number.isFinite(limit) && limit >= 0 ? "" : "The time is a number of minutes";
     // (the summary of the last version and that of the one shown have the same mesh, and so nearly the same estimate)
     const estimate = model.version.summary.estimate;
-    const refused = version === 0 ? "Save the draft as a version to calculate it." : "";
+    const refused = unmeshed ? "It has no mesh yet: mesh it, in the tab Mesh, and save it as a version." : version === 0 ? "Save the draft as a version to calculate it." : "";
     const calculate = (e: FormEvent) => {
         e.preventDefault();
         if (wrong || refused || typeof run === "string") return;

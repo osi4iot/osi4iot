@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { strToU8 } from "fflate";
 import { describe, expect, it, vi } from "vitest";
-import FemModelData from "./FemModelData";
+import FemModelData, { Groups, ModelDataProvider } from "./FemModelData";
 import { fileNameOf, joinModel, modelNameOf, sourceOf } from "./femModelsApi";
 import { itemSummary, numberText, sectionsOf, unitOf } from "./modelData";
 import { colourOf, describeElement, highlightOf, inRuns, ModelView, unpackView } from "./modelView";
@@ -83,15 +83,21 @@ describe("the data of a FEM model", () => {
         const onHighlight = vi.fn();
         const many = Array.from({ length: 60 }, (_, i) => ({ nodes: i, fx: 1000 + i }));
         const whole = { ...data, loads: many, rare: { deep: [{ er: "treasure" }] } };
+        const props = {
+            data: whole,
+            summary: { nodes: 4, elements: 3, groups: { bar: { elements: 1, length: 1 } }, sets: { base: 2 } },
+            problems: [{ level: "error" as const, path: "materials.wood", message: "nu is missing" }],
+            selections: { "loads[0]": { nodes: [0, 1] }, "elementSets.bar": { elements: [2, 1] } },
+            highlighted: null,
+            onHighlight,
+        };
         const { container } = render(
-            <FemModelData
-                data={whole}
-                summary={{ nodes: 4, elements: 3, groups: { bar: { elements: 1, length: 1 } }, sets: { base: 2 } }}
-                problems={[{ level: "error", path: "materials.wood", message: "nu is missing" }]}
-                selections={{ "loads[0]": { nodes: [0, 1] }, "elementSets.bar": { elements: [2, 1] } }}
-                highlighted={null}
-                onHighlight={onHighlight}
-            />,
+            <>
+                <FemModelData {...props} />
+                <ModelDataProvider {...props}>
+                    <Groups summary={props.summary} />
+                </ModelDataProvider>
+            </>,
         );
         expect(screen.getByText("Problems: it cannot be calculated")).toBeInTheDocument();
         fireEvent.click(screen.getByRole("button", { name: /Show more|Loads/ }));

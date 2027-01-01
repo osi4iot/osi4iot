@@ -743,6 +743,11 @@ func changeFemData(data map[string]any, changes []femChange) (map[string]any, []
 	return v.(map[string]any), told, nil
 }
 
+// femModelPrepared tells of a state with data: geometry is that of a model that has no mesh yet.
+func femModelPrepared(state string) bool {
+	return state == "ready" || state == "invalid" || state == "geometry"
+}
+
 // femModelNow is what an Editor changes of a model: its draft or, without one, its last version.
 func femModelNow(m *twinFemModel) (v *twinFemVersion, base int, err error) {
 	if m.Draft != nil {
@@ -751,7 +756,7 @@ func femModelNow(m *twinFemModel) (v *twinFemVersion, base int, err error) {
 		}
 		return m.Draft, m.Draft.Base, nil
 	}
-	if m.Version.State != "ready" && m.Version.State != "invalid" {
+	if !femModelPrepared(m.Version.State) {
 		return nil, 0, fmt.Errorf("the model %s is %q: it has no data yet", m.Name, m.Version.State)
 	}
 	return &m.Version, m.Version.Version, nil
@@ -767,7 +772,7 @@ func (n *AiAgentNode) femModelData(ctx context.Context, m *twinFemModel) (map[st
 	file := fmt.Sprintf("%s/versions/%d/data.json.gz", folder, v.Version)
 	if m.Draft != nil {
 		file = fmt.Sprintf("%s/draft/%s/data.json.gz", folder, v.Revision)
-		if (v.Task == "mesh" || v.Task == "file") && v.State != "ready" && v.State != "invalid" {
+		if (v.Task == "mesh" || v.Task == "file") && !femModelPrepared(v.State) {
 			file = fmt.Sprintf("%s/draft/%s/old_data.json.gz", folder, v.Revision) // (its mesh failed: admin_api's shownFiles)
 		}
 	}
@@ -863,8 +868,11 @@ func (n *AiAgentNode) twinProposeFemChange(ctx context.Context, args map[string]
 		if err != nil {
 			return nil, fmt.Errorf("the changes could not be checked: %w", err)
 		}
+		if result.State == "geometry" {
+			card.Description = strings.TrimSpace(card.Description + " The model has no mesh yet: it is meshed before it is calculated.")
+		}
+		wrong := []string{}
 		if result.State != "ready" {
-			wrong := []string{}
 			if result.Error != "" {
 				wrong = append(wrong, result.Error)
 			}
@@ -873,8 +881,11 @@ func (n *AiAgentNode) twinProposeFemChange(ctx context.Context, args map[string]
 					wrong = append(wrong, strings.TrimPrefix(p.Path+": "+p.Message, ": "))
 				}
 			}
+		}
+		if len(wrong) > 0 || result.State == "invalid" || result.State == "failed" {
 			// (one that could not be calculated before may be mended little by little)
-			if result.State == "failed" || now.State != "invalid" {
+			wasWrong := now.State == "invalid" || slices.ContainsFunc(now.Problems, func(p map[string]any) bool { return p["level"] == "error" })
+			if result.State == "failed" || !wasWrong {
 				return nil, fmt.Errorf("it was not proposed, as the model could not be calculated. Correct it and propose it again: %s", strings.Join(wrong, "; "))
 			}
 			card.Description = strings.TrimSpace(card.Description + " The model still cannot be calculated: " + strings.Join(wrong, "; "))

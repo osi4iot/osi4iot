@@ -424,6 +424,33 @@ const femModels = async (root: string, a: Account, b: Account): Promise<void> =>
 		check("over the file of its mesh", kept.sourceName === "beam.json" && kept.task === "data" && kept.meshHash === hash, kept);
 		await must("it is left", call(one.token, "DELETE", `/fem_model_draft/${of}?revision=${kept.revision}`));
 
+		// a CAD file is a geometry without a mesh until it is asked for (what fem_runner does is done here by hand)
+		await refused("groups of a geometry in the draft of a JSON", call(one.token, "PUT", `/fem_model_draft/${of}`, { data: { problem: "structural" }, revision: "", meshing: { cad: {} } }));
+		const plate = JSON.parse((await must("a CAD file as a model", create("plate", "plate.step"))).text);
+		check("its file is uploaded", (await send(one, plate.id)) === 200);
+		const ofPlate = `${one.group.id}/${plate.id}`;
+		const readAgain = (version: number) => db.query("UPDATE platform.fem_model_version SET state = 'preparing', job_id = '', attempts = 0, attempted = NULL WHERE fem_model_id = $1 AND version = $2", [plate.id, version]);
+		await readAgain(1);
+		const geometry = { ...done, state: "geometry", origin: "cad", problems: [], meshing: { cad: {} } };
+		await must("its geometry is read", call(root, "POST", `/fem_model_prepared/${ofPlate}/1`, geometry));
+		const noMesh = await call(one.token, "POST", `/fem_model_run/${ofPlate}`, { version: 1, slide: "" });
+		check("it is not calculated without a mesh", noMesh.status === 409 && noMesh.text.includes("no mesh yet"), noMesh.text);
+		const groups = { cad: { groups: { Foot: { faces: [{ tag: 3 }] } } } };
+		const give = (revision: string, more = {}) => call(one.token, "PUT", `/fem_model_draft/${ofPlate}`, { data: { problem: "structural", supports: [{ nodes: "Foot", fix: "fixed" }] }, revision, ...more });
+		await refused("groups that are not of a CAD file", give("", { meshing: { scene: {} } }));
+		const named = JSON.parse((await must("a support on a new group of its faces", give("", { meshing: groups }))).text).draft;
+		check("the draft has the group", named.state === "preparing" && named.task === "data" && named.meshing.cad.groups.Foot.faces[0].tag === 3, named);
+		const next = JSON.parse((await must("another change before it is prepared", give(named.revision))).text).draft;
+		check("keeps it", next.meshing.cad.groups?.Foot !== undefined, next);
+		const takenPlate = JSON.parse((await must("pipelines takes it", call(root, "POST", `/fem_model_claim/${ofPlate}/0`))).text);
+		check("with the groups, and no file to read", takenPlate.meshing.cad.groups.Foot !== undefined && takenPlate.source === undefined, takenPlate);
+		await must("and gives its mesh the group", call(root, "POST", `/fem_model_prepared/${ofPlate}/0`, { ...geometry, meshHash: hash.replace("0", "1"), meshing: groups, revision: next.revision }));
+		const savedPlate = JSON.parse((await must("it is saved without a mesh", call(one.token, "POST", `/fem_model_version/${ofPlate}`, { revision: next.revision, note: "" }))).text);
+		check("as its version 2", savedPlate.version.version === 2 && savedPlate.version.state === "geometry", savedPlate);
+		const byNode = await call(one.token, "POST", `/fem_job/${one.group.id}`, { kind: "viewer", femModel: { name: "plate" }, digitalTwinId: one.twin.id });
+		check("nor is it calculated by a node", byNode.status === 409, byNode.text);
+		await must("it is deleted", call(one.token, "DELETE", `/fem_model/${ofPlate}`));
+
 		// its runs (fem_runner is not here)
 		const calculate = (version: number, slide = "", token = one.token) => call(token, "POST", `/fem_model_run/${of}`, { version, slide });
 		await refused("a version with errors is calculated", calculate(1));

@@ -21,7 +21,7 @@ const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "obj
 export const readPrepared = (body: unknown): IPrepared | string => {
 	if (!isObject(body)) return "The body must be an object";
 	const { revision = "", state, origin = "", meshHash = "", summary = {}, problems = [], error = "" } = body;
-	if (state !== "ready" && state !== "invalid" && state !== "failed") return "state must be ready, invalid or failed";
+	if (state !== "ready" && state !== "invalid" && state !== "geometry" && state !== "failed") return "state must be ready, invalid, geometry or failed";
 	if (typeof origin !== "string" || origin.length > 20) return "origin must be a text of at most 20 characters";
 	if (typeof meshHash !== "string" || (state !== "failed" && !MESH_HASH.test(meshHash))) return "meshHash is not a hash";
 	if (!isObject(summary) || !Array.isArray(problems) || typeof error !== "string") return "summary, problems or error are not valid";
@@ -58,11 +58,12 @@ export interface IDraftRequest {
 	base: number; // 0: that of the draft there is, or the last version
 	revision: string;
 	check: boolean;
+	meshing: unknown; // with the groups of a CAD file that were named since; undefined: as they are
 }
 
-// The body of a change of a draft: { data, revision, base, check }, revision that of the draft it was made on ("": none)
+// The body of a change of a draft: { data, meshing, revision, base, check }, revision that of the draft it was made on ("": none)
 export const readDraft = (body: unknown): IDraftRequest | string => {
-	const { data, revision = "", base = 0, check = true } = (isObject(body) ? body : {});
+	const { data, meshing, revision = "", base = 0, check = true } = (isObject(body) ? body : {});
 	if (!isObject(data)) return "data must be the data of the model, an object";
 	const mesh = MESH_KEYS.filter((key) => key in data);
 	if (mesh.length > 0) return `data has not the mesh of the model, which does not change here: ${mesh.join(", ")}`;
@@ -71,7 +72,7 @@ export const readDraft = (body: unknown): IDraftRequest | string => {
 	if (typeof check !== "boolean") return "check must be true or false";
 	const text = JSON.stringify(data);
 	if (Buffer.byteLength(text) > MAX_DRAFT_BYTES) return `The data have more than ${MAX_DRAFT_BYTES / 1024 / 1024} MB: change them in the program of the model and import it`;
-	return { text, revision, base: base as number, check };
+	return { text, revision, base: base as number, check, meshing };
 };
 
 // How a geometry is meshed (femmodel.Meshing of fem_go_lib, which checks what is in it): { scene } or { cad }

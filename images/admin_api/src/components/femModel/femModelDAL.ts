@@ -17,12 +17,15 @@ export const MAX_FEM_MODEL_VERSIONS = 500;
 // the text of the data that can be edited here: those of a larger one are changed in its program
 export const MAX_DRAFT_BYTES = 8 * 1024 * 1024;
 
-// What a preparation does: reads the file of a new model (source); reads or meshes it again for a model that has data,
-// and keeps them (mesh) or takes those of the file (file); or checks and draws the data that an Editor changed (data)
-export type PrepareTask = "source" | "mesh" | "file" | "data";
+// What a preparation does: reads the file of a new model (source: of a CAD file, its geometry, without a mesh); reads or meshes it again for a model that has data,
+// and keeps them (mesh) or takes those of the file (file); reads the geometry of another CAD file (geometry); or checks and draws the data that an Editor changed (data)
+export type PrepareTask = "source" | "mesh" | "file" | "geometry" | "data";
 
-export type FemModelState = "draft" | "uploading" | "preparing" | "ready" | "invalid" | "failed";
-export const PREPARED_STATES = ["ready", "invalid", "failed"];
+// geometry: a CAD file without a mesh yet, on which its data are given
+export type FemModelState = "draft" | "uploading" | "preparing" | "ready" | "invalid" | "geometry" | "failed";
+// those with files: a mesh (that of a geometry, only to draw it), data and a drawing
+const SEEN_STATES: FemModelState[] = ["ready", "invalid", "geometry"];
+export const isPrepared = (v: { state: FemModelState }): boolean => SEEN_STATES.includes(v.state);
 
 export interface IFemModelProblem {
 	level: "error" | "warning";
@@ -120,16 +123,16 @@ export const listFemModelVersions = async (id: Id): Promise<IFemModelVersion[]> 
 // The draft of a model, over the mesh of its version base (that of the draft there is, when it is of the same base: it may
 // have been meshed again; with the same mesh, the file and the recipe are those of the version, also after a mesh that failed):
 // false when somebody changed it meanwhile (it no longer has the revision expected, "" for none).
-// check: it is prepared
+// check: it is prepared. meshing: the groups of a CAD file that were named since (null: those of its mesh)
 export const saveDraft = async (
 	id: Id,
-	draft: { base: number; expected: string; revision: string; check: boolean; login: string }
+	draft: { base: number; expected: string; revision: string; check: boolean; login: string; meshing: Record<string, unknown> | null }
 ): Promise<boolean> =>
 	(
 		await pool.query(
 			`INSERT INTO platform.fem_model_version AS d (fem_model_id, version, state, origin, source_name, source_bytes, source_version,
 				mesh_hash, meshing, task, base, revision, created_by, summary)
-			SELECT fem_model_id, 0, $5, origin, source_name, source_bytes, source_version, mesh_hash, meshing, 'data', $2, $4, $6, summary
+			SELECT fem_model_id, 0, $5, origin, source_name, source_bytes, source_version, mesh_hash, COALESCE($7::jsonb, meshing), 'data', $2, $4, $6, summary
 				FROM platform.fem_model_version v WHERE fem_model_id = $1 AND mesh_hash <> '' AND (version = $2 OR version = 0 AND base = $2
 					AND mesh_hash <> (SELECT b.mesh_hash FROM platform.fem_model_version b WHERE b.fem_model_id = $1 AND b.version = $2))
 					AND ($3 = '' OR EXISTS (SELECT 1 FROM platform.fem_model_version WHERE fem_model_id = $1 AND version = 0))
@@ -139,7 +142,7 @@ export const saveDraft = async (
 				meshing = EXCLUDED.meshing, task = EXCLUDED.task, job_id = '',
 				revision = EXCLUDED.revision, created_by = EXCLUDED.created_by, attempts = 0, attempted = NULL, error = '', updated = now()
 				WHERE d.revision = $3`,
-			[id, draft.base, draft.expected, draft.revision, draft.check ? "preparing" : "draft", draft.login]
+			[id, draft.base, draft.expected, draft.revision, draft.check ? "preparing" : "draft", draft.login, draft.meshing ? JSON.stringify(draft.meshing) : null]
 		)
 	).rowCount > 0;
 
@@ -217,8 +220,8 @@ export const saveVersion = async (
 		await client.query("BEGIN");
 		await client.query("SELECT id FROM platform.fem_model WHERE id = $1 FOR UPDATE", [id]);
 		const draft = await client.query(
-			`SELECT 1 FROM platform.fem_model_version WHERE fem_model_id = $1 AND version = 0 AND revision = $2 AND state IN ('ready', 'invalid') FOR UPDATE`,
-			[id, revision]
+			`SELECT 1 FROM platform.fem_model_version WHERE fem_model_id = $1 AND version = 0 AND revision = $2 AND state = ANY($3) FOR UPDATE`,
+			[id, revision, SEEN_STATES]
 		);
 		if (draft.rowCount === 0) {
 			await client.query("ROLLBACK");
@@ -302,7 +305,7 @@ export const claimPreparation = async (id: Id, version: number): Promise<IFemMod
 export interface IPrepared {
 	// of a draft, the one that was prepared: another one may have come meanwhile
 	revision: string;
-	state: "ready" | "invalid" | "failed";
+	state: "ready" | "invalid" | "geometry" | "failed";
 	origin: string;
 	meshHash: string;
 	summary: Record<string, unknown>;

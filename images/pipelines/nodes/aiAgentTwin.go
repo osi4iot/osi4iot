@@ -279,6 +279,9 @@ func femModelBrief(m twinFemModel) map[string]any {
 	if p, ok := m.Version.Summary["parameters"].(map[string]any); ok && len(p) > 0 {
 		out["parameters"] = p
 	}
+	if m.Version.State == "geometry" {
+		out["note"] = "it is a geometry without a mesh yet: an Editor meshes it in the tab FEM Models, and then it can be calculated"
+	}
 	if m.MadeBy == "pipeline" {
 		out["made_by"] = "the pipeline"
 	}

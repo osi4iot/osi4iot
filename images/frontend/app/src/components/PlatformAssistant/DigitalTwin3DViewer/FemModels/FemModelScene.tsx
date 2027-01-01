@@ -55,7 +55,10 @@ const Fit: FC<{ box: THREE.Box3; dim: number; request: number }> = ({ box, dim, 
 
 export interface SceneOptions {
     edges: boolean;
-    symbols: boolean;
+    // the lines of the geometry, in place of the mesh
+    outline?: boolean;
+    loads: boolean;
+    supports: boolean;
     // the load case whose loads are drawn; null: all
     loadCase: string | null;
     solid: boolean;
@@ -217,6 +220,7 @@ const Mesh: FC<Omit<SceneProps, "fitRequest">> = ({ drawing: d, coloured, highli
                     <lineBasicMaterial color="#10141a" transparent opacity={faded ? 0.25 : 0.55} />
                 </lineSegments>
             )}
+            {options.outline && choosing !== "edges" && <Thick drawing={d} lines={d.geometryLines} color={faded ? "#9aa7b8" : "#10141a"} width={1.5} order={1} />}
             {choosing && onChoose && <Parts drawing={d} kind={choosing} onChoose={onChoose} />}
             {highlight && (
                 <>
@@ -238,7 +242,7 @@ const FemModelScene: FC<SceneProps> = (props) => {
     const [label, setLabel] = useState<string | null>(null);
     const shown = useRef(label);
     const box = useMemo(() => new THREE.Box3().setFromBufferAttribute(new THREE.BufferAttribute(d.points, 3)), [d]);
-    const symbols = options.symbols ? d.symbols.filter((s) => s.kind === "supports" || options.loadCase === null || s.case === options.loadCase) : [];
+    const symbols = d.symbols.filter((s) => (s.kind === "supports" ? options.supports : options.loads && (options.loadCase === null || s.case === options.loadCase)));
     const say = (next: string | null) => {
         if (shown.current === next) return;
         shown.current = next;

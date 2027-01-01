@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { useState } from "react";
 import { describe, expect, it } from "vitest";
-import FemModelData from "./FemModelData";
+import { Groups, ModelDataProvider } from "./FemModelData";
 import type { FemModelSummary } from "./femModelsApi";
 import { Data, addKindsOf, dofsAt, dofsOf, heldBy, holding, namesOf, optionalOf, unitIn } from "./modelEdit";
 import { alsoWith, conditionsOf, groupsAt, groupsOf } from "./modelGroups";
@@ -112,7 +112,11 @@ describe("the groups of a FEM model", () => {
         const Tab = () => {
             const [now, setNow] = useState(data);
             last = now;
-            return <FemModelData data={now} summary={summary} problems={[]} selections={{ "groups.Walls": {} }} highlighted={null} onHighlight={() => undefined} onChange={setNow} />;
+            return (
+                <ModelDataProvider data={now} summary={summary} problems={[]} selections={{ "groups.Walls": {} }} highlighted={null} onHighlight={() => undefined} onChange={setNow}>
+                    <Groups summary={summary} />
+                </ModelDataProvider>
+            );
         };
         render(<Tab />);
         fireEvent.click(screen.getByRole("button", { name: /^Walls/ }));

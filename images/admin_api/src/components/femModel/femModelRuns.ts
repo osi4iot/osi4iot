@@ -31,6 +31,7 @@ export const jobOfVersion = (
 	parameters: unknown
 ): { kind: "viewer" | "solve" | "parametric"; femModel: IFemModelRef; parameters: IRunParameters } => {
 	if (!version) throw new RunRefused(`The version of the FEM model ${model.name} was not found`, 404);
+	if (version.state === "geometry") throw new RunRefused(`The FEM model ${model.name} has no mesh yet: mesh it, in its tab Mesh, and save it`, 409);
 	if (version.state !== "ready") throw new RunRefused("A version with errors cannot be calculated", 409);
 	const values = readParameters(version.summary.parameters, parameters, kind === "viewer");
 	if (typeof values === "string") throw new RunRefused(values, 400);
@@ -54,7 +55,7 @@ export const jobOfAskedModel = async (twin: IModelTwin, kind: "viewer" | "solve"
 	);
 	const model = found.rows[0];
 	if (!model) throw new RunRefused(`The digital twin has no FEM model ${asked.name}`, 404);
-	if (asked.version === 0 && model.last === null) throw new RunRefused(`The FEM model ${asked.name} has no version without errors`, 409);
+	if (asked.version === 0 && model.last === null) throw new RunRefused(`The FEM model ${asked.name} has no version with a mesh and without errors`, 409);
 	return jobOfVersion(twin, { id: model.id, name: asked.name }, await getFemModelVersion(model.id, asked.version || Number(model.last)), kind, asked.parameters);
 };
 
