@@ -11,13 +11,14 @@ import { getDigitalTwinMqttTopicsInfoFromByDTIdsArray } from "../digitalTwin/dig
 export const ACTION_RETENTION_DAYS = 90;
 export const ACTION_LIST_MAX_ROWS = 500;
 
-// The latest actions of a digital twin, newest first: an execution is one row, with its end if it has it
+// The latest actions of a digital twin, newest first: an execution is one row, with its end if it has it. question: what was
+// asked in the chat, when an agent launched it (pipelines keeps it beside the parameters: nodes/actionLogic.go)
 export const getActionRuns = async (groupId: Id, digitalTwinId: Id, limit: number): Promise<any[]> => {
 	const result = await timescaledbReadQuery(
 		`SELECT * FROM (
 			SELECT DISTINCT ON (CASE WHEN run_id = '' THEN event_id::text ELSE run_id END)
 				time, run_id AS "runId", node_uid AS "nodeUid", action, event, launched_by AS "launchedBy", via,
-				approved_by AS "approvedBy", parameters, error, COALESCE(started_at, time) AS "startedAt", seconds
+				approved_by AS "approvedBy", parameters - '$question' AS parameters, parameters->>'$question' AS question, error, COALESCE(started_at, time) AS "startedAt", seconds
 			FROM iot_data.action_run
 			WHERE group_id = $1 AND digital_twin_id = $2 AND time >= NOW() - make_interval(days => $3)
 			ORDER BY CASE WHEN run_id = '' THEN event_id::text ELSE run_id END, time DESC, (event = 'started')

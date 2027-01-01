@@ -129,6 +129,8 @@ import Flow from "../Pipeline/Flow";
 import ActionRunsDialog, { loadActionRuns } from "../Pipeline/ActionRunsDialog";
 import { pipelineActions as actionsOfPipeline } from "../Pipeline/actionNode";
 import { ActionContext, type ActionContextValue } from "../Workspace/ActionButton";
+import { createConfirmationService } from "../ChatAssitant/confirmationRequests";
+import type { ConfirmationService } from "../ChatAssitant/ChatConfirmations";
 import { ACTION_TOPIC_REF, type ActionClient, createActionClient } from "../Workspace/actionRequests";
 import PipelineTabBar, { TAB_BAR_HEIGHT, TabAction } from "../Pipeline/PipelineTabBar";
 import { usePipelineTabs } from "../Pipeline/usePipelineTabs";
@@ -1831,6 +1833,28 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
             return ownSimulation.window;
         },
     });
+    // The cards of what the AI agent wants to launch: the answer goes as the questions of the chat, on the user's own copy of
+    // its topic, which says who it is
+    const chatSubject = digitalTwinModelChatAssistantTopic?.natsSubject ?? "";
+    const prepareAction = actionContextOf({} as WorkspacePanel).prepare;
+    const prepareActionRef = useRef(prepareAction);
+    prepareActionRef.current = prepareAction;
+    const slidesRef = useRef(workspaceLayout.slides);
+    slidesRef.current = workspaceLayout.slides;
+    const chatConfirmationService = useMemo(
+        (): ConfirmationService | null =>
+            natsClient && promptUserName && chatSubject
+                ? createConfirmationService(
+                      natsClient,
+                      promptUserName,
+                      chatSubject,
+                      actionClient,
+                      () => prepareActionRef.current?.(),
+                      (slide) => slidesRef.current.find((s) => s.id === slide.split(":")[0])?.title ?? "",
+                  )
+                : null,
+        [natsClient, promptUserName, chatSubject, actionClient],
+    );
     const { press: pressSimulatorButton } = useSimulatorValues({
         scope: simulatorScope,
         format: simulatorFormat,
@@ -4284,6 +4308,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                                 onStop={handleStopChat}
                                 voiceService={chatVoiceService}
                                 attachmentService={chatAttachmentService}
+                                confirmationService={chatConfirmationService}
                             />
                         }
                         chatActive

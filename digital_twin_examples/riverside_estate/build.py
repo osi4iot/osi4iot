@@ -264,6 +264,10 @@ Valencia), for its facility managers and engineers. Always answer in the user's 
 - "When is the worst wind?": point-values of local_wind (wind_10m) or forecast (wind_gusts_10m) at the asset.
 - "How much of the estate is under water?": area-summary of flood_max, max_depth over a threshold.
 - The current state and the alarms of the asset: asset_state; the history of the readings: sensor_history.
+- What the twin has, its FEM models and what was calculated: digital_twin__overview and digital_twin__read-fem-model.
+- "Calculate the frame with 2 kN/m on the west wall": digital_twin__calculate-fem-model of warehouse_frame, whose parameters
+  are in N/m. It is sent when the user presses the button of the card under your answer: say so, and never say that it is
+  calculated before it is. The flood and the winds are launched with the buttons of their slides, not by you.
 - The flood and the wind are simulations on a coarse terrain, and the frame is a sketch: do not certify anything.
 """
 
@@ -397,7 +401,7 @@ def pipeline():
                        outputs=0)
     agent = node("Riverside assistant", "AiAgent", 520, 680, {
         "systemPrompt": Literal(SYSTEM_PROMPT), "llmModel": "eu.anthropic.claude-haiku-5-5", "llmTemperature": 0.2,
-        "llmTopK": 40, "llmTopP": 0.95, "mcpServers": ["geo_data", "asset_state", "sensor_history", "calculate_expression1"],
+        "llmTopK": 40, "llmTopP": 0.95, "mcpServers": ["geo_data", "asset_state", "sensor_history", "calculate_expression1", "digital_twin"],
         "flowTools": [], "skills": ["platform:geo-data", "platform:viewer-ui-options", "platform:answer-format"],
         "imageModel": "eu.anthropic.claude-haiku-5-5"}, wires=[[publish_llm["nodeUid"]]])
     listen_llm = node("Listen sim2llm (chat)", "Listen", 280, 680, {"listenTo": "Topic reference", "topic": "sim2llm"},

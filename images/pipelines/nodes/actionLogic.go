@@ -27,6 +27,7 @@ const (
 	actionViaButton   = "button"
 	actionViaPipeline = "pipeline"
 	actionViaApi      = "api"
+	actionViaAgent    = "agent"      // the agent of the chat, for who asked it (aiAgentConfirm.go)
 	actionViaHeader   = "Action-Via" // (admin_api: only how it is told in the history)
 
 	actionHoldTTL      = 45 * time.Second // of a replica that does not renew it
@@ -155,6 +156,9 @@ type actionRequest struct {
 	Via    string `json:"via,omitempty"`
 	Own    bool   `json:"own,omitempty"` // its answers are only for who launched it
 	Window string `json:"window,omitempty"`
+	// of the agent of the chat: who confirmed it there, and what was asked
+	ApprovedBy string `json:"approvedBy,omitempty"`
+	Question   string `json:"question,omitempty"`
 }
 
 // readActionRequest reads the message of a button. What pipelines knows by itself is not taken from it.
@@ -165,8 +169,23 @@ func readActionRequest(data []byte) (*actionRequest, error) {
 	if err := dec.Decode(&r); err != nil {
 		return nil, errors.New("invalid request")
 	}
-	r.By, r.Via, r.Own, r.Window = "", "", false, ""
+	r.By, r.Via, r.Own, r.Window, r.ApprovedBy, r.Question = "", "", false, "", "", ""
 	return &r, nil
+}
+
+// the question that an agent launched an action for, beside its parameters in the history (admin_api gives it apart:
+// pipelineActionDAL.ts). No parameter can have this name
+const actionQuestionField = "$question"
+
+func (r *actionRequest) recorded() map[string]any {
+	if r.Question == "" {
+		return r.Values
+	}
+	out := map[string]any{actionQuestionField: r.Question}
+	for k, v := range r.Values {
+		out[k] = v
+	}
+	return out
 }
 
 // sender is who the messages of the action are of.

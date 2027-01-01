@@ -320,6 +320,7 @@ export const useChatMessages = (
                 time: new Date().toLocaleTimeString(),
                 mcpToolCalls: newLlmMessage.mcpToolCalls,
                 charts: newLlmMessage.charts,
+                ...(newLlmMessage.confirmations ? { confirmations: newLlmMessage.confirmations } : {}),
                 ...(newLlmMessage.stopped ? { stopped: true } : {}),
                 ...(newLlmMessage.translation ? { translation: newLlmMessage.translation } : {}),
             };

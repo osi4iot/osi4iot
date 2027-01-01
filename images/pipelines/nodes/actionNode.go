@@ -116,7 +116,7 @@ func (n *ActionNode) processRequest(msg *nats.Msg, log *logger.Logger) error {
 		r.Via = actionViaApi
 	}
 	if !allowed {
-		why := fmt.Sprintf("only the members of the group with the role %s, or a higher one, can launch %s", n.cfg.MinRole, n.cfg.Name)
+		why := n.roleRefusal()
 		n.record(r, "", "refused", why, time.Time{}, time.Now())
 		refuse(why)
 		return nil
@@ -139,6 +139,10 @@ func (n *ActionNode) processRequest(msg *nats.Msg, log *logger.Logger) error {
 	answer["ok"] = true
 	reply(answer)
 	return nil
+}
+
+func (n *ActionNode) roleRefusal() string {
+	return fmt.Sprintf("only the members of the group with the role %s, or a higher one, can launch %s", n.cfg.MinRole, n.cfg.Name)
 }
 
 func (n *ActionNode) executionKey() string { return n.state.key(actionExecutionKey) }
@@ -328,7 +332,7 @@ func (n *ActionNode) record(r *actionRequest, runId, event, failure string, star
 		return
 	}
 	rec := iotdb.ActionRecord{Ctx: n.historyContext(), Time: now, EventId: iotdb.NewEventId(), RunId: runId, Action: n.cfg.Name,
-		Event: event, LaunchedBy: r.By, Via: r.Via, Parameters: r.Values, Error: failure}
+		Event: event, LaunchedBy: r.By, Via: r.Via, ApprovedBy: r.ApprovedBy, Parameters: r.recorded(), Error: failure}
 	if !started.IsZero() {
 		rec.StartedAt = &started
 		if event == "done" || event == "failed" {

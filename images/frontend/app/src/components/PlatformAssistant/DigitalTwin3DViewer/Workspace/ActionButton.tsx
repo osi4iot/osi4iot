@@ -161,7 +161,7 @@ export const elapsed = (ms: number): string => {
     return `${Math.floor(s / 3600)} h ${Math.floor((s % 3600) / 60)} min`;
 };
 
-const EFFECTS: Record<string, string> = { costly: "It is costly", changes: "It changes data", sends: "It sends something outside" };
+export const EFFECTS: Record<string, string> = { costly: "It is costly", changes: "It changes data", sends: "It sends something outside" };
 
 export interface ActionButtonProps {
     action: string;

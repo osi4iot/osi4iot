@@ -87,6 +87,10 @@ type AiAgentNode struct {
 	// to it (to the user's inbox for the web chat, see PublishNode).
 	pendingSender *common.Sender
 	pendingAt     time.Time // zero when no prompt is waiting for an answer
+	// what the agent proposes to launch in this answer, and what was asked (aiAgentConfirm.go)
+	pendingCards    []proposalCard
+	pendingQuestion string
+	largeJobs       map[string]largeJob
 
 	// flowToolsSelected: the "flowTools" setting, the AI Tool nodes of the pipeline it may call; nil: all
 	flowToolsSelected map[string]bool
@@ -119,11 +123,12 @@ var aiAgentMcpServers = []string{
 	"current_date", "calculate_expression1", "fem_results", "documents", "sensor_history", "asset_state", "asset_graph", "geo_data", "chat_data",
 	femSolverServer, // in this process, and only for the nodes that choose it (aiAgentFem.go)
 	blenderServer,   // only for the nodes that choose it, and with the platform's Blender service (aiAgentBlender.go)
+	twinServer,      // in this process, and only for the nodes that choose it (aiAgentTwin.go)
 }
 
 // aiAgentOptInServer: a server that a node without the setting (all the servers) does not have; only when chosen
 func aiAgentOptInServer(name string) bool {
-	return name == femSolverServer || name == blenderServer
+	return name == femSolverServer || name == blenderServer || name == twinServer
 }
 
 // parseAiAgentMcpServers reads the node's "mcpServers" setting: nil when
@@ -716,6 +721,7 @@ func (n *AiAgentNode) Start(ctx context.Context, log *logger.Logger, needReiniti
 	n.handleInputWires(log, n.sendPrompt)
 	n.handleAgentAnswers(log)
 	n.listenStops(log)
+	n.listenConfirmations(log)
 	n.watchPendingPrompt(log)
 }
 
@@ -750,6 +756,7 @@ func (n *AiAgentNode) deliver(prompt llmagent.Prompt, sender *common.Sender, log
 		case in <- prompt:
 			n.pendingMu.Lock()
 			n.pendingUser, n.pendingAt, n.pendingSender = prompt.UserName, time.Now(), sender
+			n.pendingCards, n.pendingQuestion = nil, prompt.Text
 			n.pendingMu.Unlock()
 			if waited := time.Since(waitingSince); waited > time.Second {
 				log.Infof("AiAgentNode %s: prompt from %s accepted by the agent after %s", n.NodeUid, prompt.UserName, waited.Round(time.Second))
@@ -952,6 +959,7 @@ func (n *AiAgentNode) handleAgentAnswers(log *logger.Logger) {
 // still working, so the user gets the error as the answer and the
 // pipeline log records it.
 func (n *AiAgentNode) handleAgentAnswer(answer llmagent.Answer, log *logger.Logger) {
+	cards := n.takeCards()
 	user, sender, took := n.answered()
 	providerType, modelID := splitAgentModel(n.agentConfig.Model)
 	n.recordLlmUsage(llmusage.SourceAIAgent, user, providerType, modelID, answer.Metered)
@@ -987,6 +995,9 @@ func (n *AiAgentNode) handleAgentAnswer(answer llmagent.Answer, log *logger.Logg
 	payload := utils.CreateCommonMessage(parsed, calls)
 	if charts := n.answerCharts(answer.ToolCalls, log); len(charts) > 0 {
 		payload["charts"] = charts
+	}
+	if len(cards) > 0 && answer.OK {
+		payload["confirmations"] = cards
 	}
 	if tr, ok := n.takeTranslation(user); ok && answer.OK {
 		if tr.Answer != nil {

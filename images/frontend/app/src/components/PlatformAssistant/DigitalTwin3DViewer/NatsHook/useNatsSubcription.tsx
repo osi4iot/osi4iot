@@ -16,6 +16,7 @@ import { IThreeMesh } from "../Types/threeInterfaces";
 import formatDateString from "../../../../tools/formatDate";
 import { ChatChart, ChatMessage, LlmMessage } from "../ChatAssitant/ChatAssistant";
 import { sanitizeCharts } from "../ChatAssitant/chatCharts";
+import { sanitizeConfirmations } from "../ChatAssitant/ChatConfirmations";
 import { PipelineLog } from "../Pipeline/PipelineLogs";
 import { IMessage } from "./interfaces";
 import { natsInboxPrefix, natsUserInboxSubject, USER_PRIVATE_TOPIC_REFS } from "../../../../tools/natsInbox";
@@ -458,6 +459,7 @@ const updateObjectsState = (
                     uiOpts: natsMessage.uiOpts,
                     mcpToolCalls: natsMessage.mcpToolCalls,
                     charts: sanitizeCharts(natsMessage.charts),
+                    confirmations: sanitizeConfirmations(natsMessage.confirmations),
                     sender: "assistant",
                     // chat bilingüe: la respuesta y la pregunta en el otro idioma
                     translation: sanitizeTranslation(natsMessage.translation),

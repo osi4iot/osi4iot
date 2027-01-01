@@ -182,7 +182,7 @@ nombre, permisos, confirmación y registro. **Approval** sigue igual: pide permi
 - **Registro.** Va a `iot_data.action_run` (TimescaleDB, 90 días), y no a una tabla de `platform`: son históricos que escribe pipelines. Se ve con
   *History* en el nodo.
 - **La lista de funciones de View se comprueba también al llamarlas** (`function_library/view_tab.go`). `fem.Check` sale de la lista: con cargas, calcula.
-- **El agente** todavía no las lanza (P4), aunque *Confirm* ya tiene su opción.
+- **El agente** las lanza desde P4 (§10.1).
 
 ### 6.1 Un simulador, varias personas a la vez
 
@@ -289,7 +289,7 @@ crear los dos extremos de un enlace, cambia dos pestañas a la vez, y lo que se 
 | `DELETE` | Editor | el pipeline entero |
 | `POST _action` | Editor | `{action, reinitialize, tabs?}`: start, stop o restart |
 
-Comprobar sin guardar (`_check`) llega con el agente (P4). Las acciones tienen su ruta: `GET /pipeline_action_run/:groupId/:digitalTwinId` da el registro y
+Comprobar sin guardar (`_check`) llega con las propuestas del agente (P4b). Las acciones tienen su ruta: `GET /pipeline_action_run/:groupId/:digitalTwinId` da el registro y
 `POST …/:name` lanza una sin NATS.
 
 - **Dos Editores** pueden trabajar a la vez en pestañas distintas. Hoy, el último que guarda pisa al otro.
@@ -344,6 +344,24 @@ el del Editor que lo configuró. Un mensaje sin usuario comprobado (Telegram sin
 - **Límites.** Un máximo de acciones por conversación y hora, y el límite de tokens del grupo de hoy. Todo queda en el registro de §6, con la pregunta que
   lo originó.
 - El agente está en una pestaña Operate, porque gasta tokens. Lo que puede tocar lo dan los permisos, no la pestaña donde está.
+
+### 10.1 Cómo quedó programado (P4a: saber y lanzar)
+
+- **Servidor `digital_twin`**, que el nodo AiAgent tiene que elegir (`nodes/aiAgentTwin.go`). Sus nombres siguen la norma `<servidor>__<herramienta>`, en
+  lugar de los de la tabla: `overview`, `read-tab`, `read-fem-model`, `list-action-runs`, `run-action` y `calculate-fem-model`.
+- **La tarjeta** la escribe pipelines y llega con la respuesta (`payload.confirmations`). El botón envía `{confirm, accept}` en `user.<login>.sim2llm…`, el
+  mismo canal que *Stop*: el usuario lo da el subject. El modelo no conoce el identificador de la tarjeta.
+- **Cuándo la pide.** Siempre que la acción tiene un efecto, aunque su *Confirm* sea *never*; y cualquier cálculo FEM que vaya al servidor, también
+  `fem_solver__submit`, que antes lo enviaba sin preguntar. Solo se lanza sin tarjeta una acción sin efectos y con *never*.
+- **Vale** para ese usuario, esos valores, una vez y 10 minutos. El rol se comprueba al proponerla y otra vez al pulsar.
+- **Límites.** 3 tarjetas por respuesta y 20 peticiones por usuario y hora.
+- **Un usuario sin comprobar** solo lee. Tampoco se lanza nada desde Telegram, tampoco vinculado: no hay dónde mostrar la tarjeta.
+- **Registro.** Origen *agent*, quién lo aprobó y la pregunta, que se ve en *History*. Los cálculos FEM están además en sus listas de siempre.
+- **`read-tab`** es solo para un Editor y oculta los ajustes que parecen secretos (claves, contraseñas, tokens).
+- Enseñar (ir a una diapositiva, mover un simulador) ya lo hacía el agente con `uiOpts`.
+- La tarjeta no se guarda en la conversación: al recargar la página hay que volver a pedirla.
+
+Queda para P4b: `pipeline__propose_tab` con su `_check`, y `fem_models__propose_change`.
 
 **Regla para lo que venga:** cada función nueva de la plataforma dice, en su diseño, qué puede leer de ella el agente, qué puede proponer, qué puede
 lanzar y con qué confirmación. En `docs/modelos_fem.md`: leer modelos y ejecuciones, libre; cambiar datos, en un borrador; calcular, con confirmación.
@@ -411,7 +429,7 @@ De sus 92 Functions, **91 llamaban a `fem.Solve`**: cada movimiento de un slider
 | **P1. Pestañas** (hecha) | Tabla, API, archivo v2, barra de pestañas, Link, despliegue por pestaña, `revision` | Desplegar una pestaña no pierde ningún mensaje de otra. Los pipelines de ejemplo antiguos se importan y funcionan igual. `utils/test_platform/run.sh` |
 | **P2. Clases y simulación por persona** (hecha) | Reglas de nodos y de funciones, `tabStore`, *Change class* y mover nodos; simuladores privados para cualquier rol (§6.1), *Only me / Everyone*; los ejemplos repartidos en pestañas, con los que calculan en Operate tal como están | Un nodo y cada función prohibidos se rechazan en las tres partes; la prueba común de §4.3. Dos Viewers en la misma diapositiva ven cada uno lo suyo; un Viewer no llega a una pestaña Operate, tampoco publicando a mano. Prueba con 50 personas |
 | **P3. Acciones** (hecha) | Nodo Action, botones, topic `action`, registro; `examples_fem` reconstruido (§11.1) | Un Viewer no lanza una acción de Editor, tampoco publicando a mano. Cada ejemplo cumple su tolerancia por su camino nuevo |
-| **P4. Agente** | Herramientas de leer, lanzar con tarjeta de confirmación y proponer pestañas | Con un Viewer, ninguna herramienta cambia nada. Un documento con órdenes escondidas no lanza ninguna acción |
+| **P4. Agente** (P4a hecha: leer y lanzar; P4b: proponer) | Herramientas de leer, lanzar con tarjeta de confirmación y proponer pestañas | Con un Viewer, ninguna herramienta cambia nada. Un documento con órdenes escondidas no lanza ninguna acción |
 | **P5. Roles** | Roles del grupo, permisos por tag, pestaña y acción | Cada nivel, en las cuatro partes que lo hacen cumplir |
 
 Orden con los modelos FEM (`docs/modelos_fem.md`): **P1 y P2, entrega 2 de modelos (editar y calcular), P3, entrega 3 de modelos (pipeline)**, P4 y P5. Así

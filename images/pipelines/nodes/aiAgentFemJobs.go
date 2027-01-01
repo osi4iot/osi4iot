@@ -1,12 +1,14 @@
 package nodes
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
 	"regexp"
+	"strconv"
 
 	"pipelines/function_library"
 	"pipelines/utils"
@@ -22,6 +24,8 @@ import (
 type femJobAccess interface {
 	submitFemJob(ctx context.Context, model map[string]any, kind string, maxSeconds int) (map[string]any, error)
 	femJob(ctx context.Context, jobId string) (map[string]any, error)
+	// the last one that the user confirmed; "" none
+	lastFemJob(ctx context.Context) (string, error)
 }
 
 var femJobIdPattern = regexp.MustCompile(`^fj_[A-Za-z0-9]{8,60}$`)
@@ -40,10 +44,10 @@ func (f *femTools) jobTools() []interfaces.Tool {
 			"max_seconds": {Type: "integer", Description: "The longest it may take; omitted: the limit of the server (1 h)."},
 		}, description: "Sends a model to the FEM calculation server, for a model too large or too slow for fem_solver__solve " +
 			"(it said so, or it timed out). Check the model first with fem_solver__solve on a coarse mesh, then send the fine one. " +
-			"Returns a job_id at once: the calculation goes on in the server (minutes or hours), and its results appear in the slide by themselves. " +
-			"Only for an Editor of the group. Tell the user it was sent; do not wait for it."},
+			"It is not sent until the user presses the button of the card that the chat shows with your answer. Then it goes on in the server " +
+			"(minutes or hours), and its results appear in the slide by themselves. Only for an Editor of the group."},
 		&femTool{name: "job", run: f.job, params: map[string]interfaces.ParameterSpec{
-			"job_id": {Type: "string", Required: true, Description: "The job_id that fem_solver__submit returned."},
+			"job_id": {Type: "string", Description: "The job; omitted: the last one that the user sent from the chat."},
 		}, description: "How a FEM job sent with fem_solver__submit goes: queued, running, done, failed, cancelled or timeout, its CPU time and, " +
 			"for a job of kind solve that is done, the summary of its result."},
 	}
@@ -89,8 +93,18 @@ func (f *femTools) job(ctx context.Context, args map[string]any) (any, error) {
 		return nil, errors.New("the FEM calculation server is not available to this agent")
 	}
 	jobId, _ := args["job_id"].(string)
+	if jobId == "" {
+		last, err := f.jobs.lastFemJob(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if last == "" {
+			return nil, errors.New("the user has sent no calculation from this chat: if there is a card waiting, its button was not pressed")
+		}
+		jobId = last
+	}
 	if !femJobIdPattern.MatchString(jobId) {
-		return nil, errors.New("job_id is the one fem_solver__submit returned (fj_…)")
+		return nil, errors.New("job_id is that of a job (fj_…), or none: the last one")
 	}
 	out, err := f.jobs.femJob(ctx, jobId)
 	if err != nil {
@@ -99,24 +113,16 @@ func (f *femTools) job(ctx context.Context, args map[string]any) (any, error) {
 	return rounded(out)
 }
 
-// submitFemJob sends a model of the agent to fem_runner for the user who asked (an Editor of the group).
+// submitFemJob proposes to send a model of the agent to fem_runner, for the user who asked (an Editor of the group), who
+// confirms it in the chat (aiAgentConfirm.go).
 func (n *AiAgentNode) submitFemJob(ctx context.Context, model map[string]any, kind string, maxSeconds int) (map[string]any, error) {
-	user, _ := n.currentPromptUser()
-	if user == "" {
-		return nil, errors.New("only a user of the platform can send calculations to the server")
-	}
-	if editor, err := n.Fm.CanOperateGroup(ctx, n.GetGroupId(), user); err != nil || !editor {
-		return nil, errors.New("only an Editor of the group can send calculations to the server: tell the user")
-	}
-	body := map[string]any{"kind": kind, "model": model, "digitalTwinId": n.GetDigitalTwinId(), "source": "agent",
-		"nodeUid": n.NodeUid, "userName": user, "byEditor": true}
+	body := map[string]any{"kind": kind, "model": model}
 	if maxSeconds > 0 {
 		body["maxSeconds"] = maxSeconds
 	}
 	slide := ""
 	if kind == "viewer" {
-		slide = femShowSlide(n.femModelSlideOf(), n.femSlideOf())
-		if slide != "" {
+		if slide = femShowSlide(n.femModelSlideOf(), n.femSlideOf()); slide != "" {
 			fem, err := function_library.AgentTarget(ctx, n, n.Fm, slide)
 			if err != nil {
 				return nil, err
@@ -124,24 +130,39 @@ func (n *AiAgentNode) submitFemJob(ctx context.Context, model map[string]any, ki
 			body["slide"], body["fem"] = slide, fem
 		}
 	}
-	status, answer, err := n.Fm.FemJobRequest(ctx, http.MethodPost, fmt.Sprintf("/fem_job/%s", n.GetGroupId()), body)
-	if err != nil {
-		return nil, fmt.Errorf("the job could not be sent: %w", err)
+	card := proposalCard{Title: "Calculate a finite element model", Description: "The model made in this conversation, on the calculation server.", Slide: slide}
+	problem, _ := model["problem"].(string)
+	card.Values = []proposalValue{{Name: "problem", Value: cmp.Or(cardText(problem), "structural")}}
+	if maxSeconds > 0 {
+		card.Values = append(card.Values, proposalValue{Name: "at most", Value: strconv.Itoa(maxSeconds), Unit: "s"})
 	}
-	accepted := acceptedPayload(status, answer)
-	if accepted["accepted"] != true {
-		return nil, fmt.Errorf("the server refused the job: %v. Tell the user", accepted["error"])
+	if kind == "solve" {
+		card.Description += " It gives only its numbers, for this chat."
 	}
-	out := map[string]any{"job_id": accepted["jobId"], "kind": kind, "state": accepted["state"]}
-	switch {
-	case kind == "solve":
-		out["note"] = "Sent. When it is done, fem_solver__job gives the summary of its result."
-	case slide != "":
-		out["note"] = fmt.Sprintf("Sent. Its results will appear in slide %s by themselves when it ends (the viewer loads them): the user does not need to do anything. fem_solver__job tells how it goes.", slide)
-	default:
-		out["note"] = "Sent, but the user sees no slide: its results stay in the server. fem_solver__job tells how it goes."
+	if err := n.proposeJob(ctx, card, body); err != nil {
+		return nil, err
+	}
+	out := waiting("The calculation")
+	out["kind"] = kind
+	if slide != "" {
+		out["slide"] = slide
 	}
 	return out, nil
+}
+
+// proposeJob proposes a FEM job (the body of POST /fem_job) to the user who asks.
+func (n *AiAgentNode) proposeJob(ctx context.Context, card proposalCard, body map[string]any) error {
+	sender, err := n.promptPerson()
+	if err != nil {
+		return err
+	}
+	if editor, err := n.Fm.CanOperateGroup(ctx, n.GetGroupId(), sender.User); err != nil || !editor {
+		return errors.New("only an Editor of the group can send calculations to the server: tell the user")
+	}
+	body["digitalTwinId"], body["source"], body["nodeUid"], body["nodeName"] = n.GetDigitalTwinId(), "agent", n.NodeUid, n.Name
+	body["userName"], body["byEditor"] = sender.User, true
+	card.Kind, card.Effects = proposalJob, []string{"costly"}
+	return n.propose(ctx, &agentProposal{Card: card}, body)
 }
 
 // femJob is a job of the group as admin_api keeps it, with the summary of the result of a job solve that is done.

@@ -20,6 +20,8 @@ export interface ActionRun {
     via: string;
     approvedBy?: string;
     parameters?: Record<string, unknown>;
+    // what was asked in the chat, when its agent launched it
+    question?: string;
     error?: string;
     startedAt: string;
     seconds?: number;
@@ -200,6 +202,7 @@ const ActionRunsDialog: FC<Props> = ({ load, onClose }) => {
                                         <time dateTime={run.startedAt}>{new Date(run.startedAt).toLocaleString()}</time>
                                     </div>
                                     {values && <div className="muted">{values}</div>}
+                                    {run.question && <div className="muted">{`Asked in the chat: “${run.question}”`}</div>}
                                     {run.error && <div className="error">{run.error}</div>}
                                 </li>
                             );

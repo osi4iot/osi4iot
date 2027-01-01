@@ -11,12 +11,15 @@ type fakeFemJobs struct {
 	model map[string]any
 	kind  string
 	max   int
+	last  string
 }
 
 func (j *fakeFemJobs) submitFemJob(_ context.Context, model map[string]any, kind string, maxSeconds int) (map[string]any, error) {
 	j.model, j.kind, j.max = model, kind, maxSeconds
 	return map[string]any{"job_id": "fj_abcdefgh123", "kind": kind, "state": "queued"}, nil
 }
+
+func (j *fakeFemJobs) lastFemJob(context.Context) (string, error) { return j.last, nil }
 
 func (j *fakeFemJobs) femJob(_ context.Context, jobId string) (map[string]any, error) {
 	return map[string]any{"job_id": jobId, "state": "running", "cpu_seconds": 12.3456789}, nil
@@ -47,6 +50,13 @@ func TestFemJobTools(t *testing.T) {
 	}
 	if _, err := call("job", map[string]any{"job_id": "123"}); err == nil {
 		t.Error("a wrong job_id accepted")
+	}
+	if _, err := call("job", nil); err == nil || !strings.Contains(err.Error(), "button") {
+		t.Errorf("no job was sent: %v", err)
+	}
+	jobs.last = "fj_last1234567"
+	if r, err := call("job", nil); err != nil || r["job_id"] != jobs.last {
+		t.Errorf("the last job: %v %v", r, err)
 	}
 	r, err = call("job", map[string]any{"job_id": "fj_abcdefgh123"})
 	if err != nil || r["state"] != "running" || r["cpu_seconds"] != 12.346 {

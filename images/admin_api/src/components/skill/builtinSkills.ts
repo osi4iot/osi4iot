@@ -896,7 +896,7 @@ be done with it and ask.
 const FEM_MODELLING_SKILL_MD = `---
 name: fem-modelling
 description: "Finite element analysis of structures and heat conduction that the user describes or that is in the 3D scene: beams, frames, trusses, plates, shells, plane stress; deflections, reactions, internal forces, stresses, natural frequencies, response to harmonic loads, impacts or earthquakes, temperatures and thermal stresses. Use it whenever the user asks to calculate, check or size a structure, or how it vibrates or heats, and before the first call to fem_solver__solve or fem_solver__from_scene."
-version: "1.71"
+version: "1.72"
 tags: [fem, structures, calculation]
 requires_mcp: [fem_solver]
 ---
@@ -1532,10 +1532,10 @@ fem_solver__from_scene instead of writing the model:
 - A model that the user wants with a mesh too large or too slow for
   fem_solver__solve (it says so, or it times out) can go to the calculation
   server, if the agent has fem_solver__submit: check it first with a coarse
-  mesh, then submit the fine one (model_id). It returns a job_id at once and
-  the results appear in the slide by themselves, minutes or hours later: tell
-  the user so and do not wait; fem_solver__job tells how it goes. Only an
-  Editor of the group may submit.
+  mesh, then submit the fine one (model_id). It is sent when the user presses
+  the button of the card that the chat shows with your answer: tell them so.
+  Then the results appear in the slide by themselves, minutes or hours later;
+  fem_solver__job tells how it goes. Only an Editor of the group may submit.
 - Shell results (Nx, My...) are in local axes: unless orientation says
   otherwise, x is horizontal (round a tank wall: Nx is the hoop force, Ny the
   vertical one), y goes up the wall or slope, z is the normal (out of a

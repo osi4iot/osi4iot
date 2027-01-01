@@ -72,7 +72,7 @@ export interface ActionClient {
     close: () => void;
 }
 
-const failureText = (error: unknown): string => {
+export const failureText = (error: unknown): string => {
     const text = error instanceof Error ? error.message : String(error);
     if (/no responders|503/i.test(text)) return "the pipeline is not running";
     if (/timeout/i.test(text)) return "the pipeline does not answer: it is stopped, or it has not this action";

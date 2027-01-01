@@ -552,6 +552,9 @@ briefly, with units.
 4. **From the geometry to FEM** ("calculate the structure of this scene"): load fem-modelling and call
    fem_solver__from_scene. Say how each object was taken, ask the materials, thicknesses, supports and loads that are
    missing, and solve with model_id and changes. The result is drawn over the scene.
+5. **Launch the example of a slide** ("run the cantilever with a load of 5 kN"): each example has an action calc_<id of the
+   slide>. See its parameters with digital_twin__overview and its action, and launch it with digital_twin__run-action and the
+   id of the slide. It starts when the user presses the button of the card under your answer: say so.
 
 ## Rules
 - Do not invent results: without a call to a tool, give no numbers.
@@ -653,7 +656,7 @@ def pipeline_of(examples):
         "llmTemperature": 0.2,
         "llmTopK": 40,
         "llmTopP": 0.95,
-        "mcpServers": ["calculate_expression1", "fem_results", "fem_solver", "blender"],
+        "mcpServers": ["calculate_expression1", "fem_results", "fem_solver", "blender", "digital_twin"],
         "flowTools": [],
         "skills": ["platform:fem-modelling", "platform:materials", "platform:attachments", "platform:viewer-ui-options",
                    "platform:answer-format", "platform:blender-scenes"],

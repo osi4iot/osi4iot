@@ -229,8 +229,8 @@ func (n *ListenNode) processNatsMessage(msg *nats.Msg, log *logger.Logger) error
 		if m, ok := outMsg.(*message.Message); ok {
 			m.Topic = topic
 		}
-		// the Stop button of the chat: the AI agents read it apart (aiAgentStop.go)
-		if sender != nil && strings.HasPrefix(topic, "sim2llm.") && isChatStop(outMsg.GetPayload()) {
+		// the Stop button of the chat and the answers to the cards: the AI agents read them apart (aiAgentStop.go, aiAgentConfirm.go)
+		if sender != nil && strings.HasPrefix(topic, "sim2llm.") && (isChatStop(outMsg.GetPayload()) || isChatConfirm(outMsg.GetPayload())) {
 			return nil
 		}
 		outMsg.SetSender(sender)

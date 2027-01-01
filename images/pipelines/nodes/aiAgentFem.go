@@ -1,6 +1,7 @@
 package nodes
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -148,12 +149,13 @@ func (f *femTools) tools() []interfaces.Tool {
 
 type femTool struct {
 	name, description string
+	prefix            string // of the name: "" femToolPrefix
 	params            map[string]interfaces.ParameterSpec
 	limit             time.Duration // 0: femToolTimeout
 	run               func(ctx context.Context, args map[string]any) (any, error)
 }
 
-func (t *femTool) Name() string                                    { return femToolPrefix + t.name }
+func (t *femTool) Name() string                                    { return cmp.Or(t.prefix, femToolPrefix) + t.name }
 func (t *femTool) DisplayName() string                             { return t.Name() }
 func (t *femTool) Internal() bool                                  { return false }
 func (t *femTool) Description() string                             { return t.description }
@@ -1319,6 +1321,9 @@ func (n *AiAgentNode) localTools() []interfaces.Tool {
 	tools := n.flowTools()
 	if n.femTools != nil {
 		tools = append(tools, n.femTools.tools()...)
+	}
+	if n.mcpChosen(twinServer) {
+		tools = append(tools, n.twinTools()...)
 	}
 	return append(tools, n.blenderTools()...)
 }

@@ -520,8 +520,9 @@ Herramientas de los agentes (9.2), en los nodos que eligen `fem_solver` (`images
 - `fem_solver__submit`: un modelo (`model`, `model_id`, `changes`, como `solve`), `kind` `viewer` o `solve`,
   `max_seconds`. Solo para un Editor del grupo que pregunta en el chat. Un `viewer` va a la diapositiva que el usuario ve,
   al modelo FEM que elegiría `fem_solver__solve` (`function_library.AgentTarget`: el de la diapositiva o
-  `AgentFemModel` junto a uno que no guardó un agente). Devuelve el `job_id` al momento.
-- `fem_solver__job`: el estado, la CPU y, de un `solve` terminado, el `summary` de su `result.json`.
+  `AgentFemModel` junto a uno que no guardó un agente). Desde P4a no se envía hasta que el usuario pulsa la tarjeta del chat
+  (`docs/pestanas_pipeline.md` §10.1).
+- `fem_solver__job`: de un trabajo, o del último que el usuario envió desde el chat, el estado, la CPU y, de un `solve` terminado, el `summary` de su `result.json`.
 - `fem_solver__solve` las sugiere cuando el modelo es demasiado grande o se agota su tiempo, con el `model_id`; la
   skill fem-modelling (1.70) lo explica.
 

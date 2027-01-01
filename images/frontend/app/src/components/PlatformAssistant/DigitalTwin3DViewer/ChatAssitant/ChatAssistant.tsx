@@ -11,6 +11,7 @@ import { useLoggedUserLogin } from "../../../../contexts/authContext/authContext
 import { normalizeForTTS } from "./ttsNormalizer";
 import { containsLatex, MathMessage } from "./MathMessage";
 import { ChatChart, ChatCharts } from "./chatCharts";
+import ChatConfirmations, { type ChatConfirmation, type ConfirmationService } from "./ChatConfirmations";
 import { asIcon } from "../../../../tools/icons";
 import { panelColors as ic } from "../AssistantPanel/controls";
 import { canRecordAudio, Recording, startRecording } from "../../../../tools/audioRecorder";
@@ -98,6 +99,8 @@ export interface LlmMessage {
     mcpToolCalls: McpToolCall[];
     // gráficas dibujadas por pipelines para la respuesta (sensor-chart)
     charts?: ChatChart[];
+    // lo que el agente quiere lanzar y espera la confirmación del usuario (ChatConfirmations.tsx)
+    confirmations?: ChatConfirmation[];
     sender: "user" | "assistant" | "system";
     // pregunta de voz transcrita en el pipeline: quién la hizo
     userName?: string;
@@ -119,6 +122,7 @@ export interface ChatMessage {
     time: string;
     mcpToolCalls: McpToolCall[];
     charts?: ChatChart[];
+    confirmations?: ChatConfirmation[];
     // "pipeline": pregunta de voz (sensor "Mobile audio", nota de voz de Telegram) transcrita en el pipeline, que
     // ya la ha enviado al AI Agent: el visor solo la muestra
     source?: "pipeline";
@@ -727,6 +731,8 @@ interface ChatAssistantProps {
     voiceService?: PipelineVoiceService | null;
     // adjuntar imágenes a las preguntas y verlas en los mensajes (null: sin adjuntos)
     attachmentService?: ChatAttachmentService | null;
+    // las tarjetas de lo que el agente quiere lanzar (null: no se pueden contestar)
+    confirmationService?: ConfirmationService | null;
     // pestaña del panel del asistente en lugar de panel flotante; visible: si la pestaña está a la vista
     embedded?: boolean;
     visible?: boolean;
@@ -754,6 +760,7 @@ const ChatAssistant: React.FC<ChatAssistantProps> = ({
     onStop,
     voiceService = null,
     attachmentService = null,
+    confirmationService = null,
     embedded = false,
     visible = true,
 }) => {
@@ -1832,6 +1839,7 @@ const ChatAssistant: React.FC<ChatAssistantProps> = ({
                             </TranslationBlock>
                         )}
                         <ChatCharts charts={msg.charts} />
+                        <ChatConfirmations cards={msg.confirmations} service={confirmationService} />
                         {renderMcpToolCalls(msg.mcpToolCalls)}
                     </MessageBubble>
                 ))}
