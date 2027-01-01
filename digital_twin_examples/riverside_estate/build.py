@@ -533,7 +533,8 @@ OpenFOAM's log, the jobs waiting and, for the Editors, Cancel. The map shows the
 10 m in a square of 300 m around the warehouse, at the time of the bar: the wake behind each
 building, the speed-up at the corners and in the passages.
 
-*Transient (LES), this wind* calculates only the direction of the wind chosen, in time and with its eddies (some hours):
+*Transient (LES), this wind* calculates only the direction of the wind chosen, in time and with its eddies (cells of 1.5 m
+instead of 1 m, about five hours with 8 CPUs; with 1 m it would take about a day):
 its mean wind replaces that of the map, and the slide **Loads** plays its pressures.
 
 *Calculate the comfort* takes the hourly wind of ERA5 at the warehouse over the last 10 years (Open-Meteo) and mixes

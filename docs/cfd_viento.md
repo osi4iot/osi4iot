@@ -652,6 +652,14 @@ El nodo FEM Runner de tipo `cfd_wind` tiene **Method**: *Steady (RANS)*, el de s
   mismos tiempos de cálculo. En ocho casos del AIJ, el Courant máximo de los pasos 20 a 60 predice el medio de todo el cálculo
   con un 25 % de error. El resultado de cada dirección lleva `step`, `courant`, `courantPeak` y `averageTime`. No se usa
   `adjustTimeStep`: unas pocas celdas pequeñas frenarían todo el caso.
+- **Arranque** (2027-01-01, fem_go_lib v0.60.3, `startLES`): antes del ensayo, 10 pasos de un cuarto del primero, de primer orden
+  (Euler y upwind); el viento y el flujo que dejan son los iniciales. El perfil de partida atraviesa los edificios, y en las celdas
+  pequeñas pegadas a sus paredes entra aire que no sale: con LUST la diagonal de la ecuación de U podía anularse, y pimpleFoam se
+  paraba en su primer paso (SIGFPE, `exit status 136`). Pasó en riverside_estate a 270° con 3,9 M de celdas. El error dice ahora el
+  paso en que se paró, y el registro, tras el ensayo, las horas que llevará.
+- **Duración en riverside_estate** (una dirección, 8 CPU; estimada con los primeros pasos): con celdas de 1 m, 3,9 M de celdas y
+  unas 24 h, el límite del pool; con 1,5 m, 1,5 M de celdas, 13 800 pasos de 1,25–1,6 s y 5 a 6 h. El botón *Transient (LES), this
+  wind* pide 1,5 m (`payload.cfd.cellSize`); los casos estacionarios siguen con 1 m.
 - **Presiones** (`cfd/lespressure.go`): las de cada punto cada 5 pasos del promedio (o más, para no pasar de 2000 muestras). Quedan
   su media, su rms y su mayor y menor valor; en el archivo del caso van detrás de los puntos (`pressure.peaks`).
 - **Entrada de turbulencia nueva**. La de antes, `turbulentDigitalFilterInlet`, hace oscilar el caudal en cada paso, y como el aire es

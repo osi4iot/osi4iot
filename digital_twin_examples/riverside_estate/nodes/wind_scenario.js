@@ -42,16 +42,17 @@ function process(msg) {
         return [{ topic: msg.topic, payload: out }, { topic: msg.topic, payload: { cfd: { times: times, probes: [DOOR] } } }];
     }
     if (pressed("transient_wind_les")) {
-        // only the direction of this wind, or the two around it, of the 12: each one takes hours
+        // only the direction of this wind, or the two around it, of the 12. With cells of 1.5 m each one takes about five
+        // hours with 8 CPUs; with those of 1 m of the node, about a day
         const now = new Date();
         now.setMilliseconds(0);
         const times = [{ time: now.toISOString().replace(".000Z", "Z"), speed: speed, direction: direction }];
         const only = [Math.floor(direction / 30) * 30 % 360, Math.ceil(direction / 30) * 30 % 360];
         if (only[0] === only[1]) only.pop();
         panel.cfd = "🚀 **Sent:** the transient calculation (LES) of " + speed + " m/s at 10 m from the " + compass(direction) + " (" +
-            only.join("° and ") + "°). It takes some hours; the pressures along the time are then in the slide **Loads**.";
+            only.join("° and ") + "°). It takes about five hours a direction; the pressures along the time are then in the slide **Loads**.";
         return [{ topic: msg.topic, payload: out },
-            { topic: msg.topic, payload: { cfd: { times: times, method: "les", only: only, probes: [DOOR] } } }];
+            { topic: msg.topic, payload: { cfd: { times: times, method: "les", cellSize: 1.5, only: only, probes: [DOOR] } } }];
     }
     if (pressed("pedestrian_comfort")) {
         panel.cfd = "🚀 **Sent:** the comfort of the pedestrians with the winds of ERA5 of the last 10 years.";
