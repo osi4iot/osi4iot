@@ -6,8 +6,8 @@
 // (x to the east, y to the north, its corner at the south-west; open to the ground) and the wind in payload.windLoad:
 // the node places the skin among the
 // pressures that OpenFOAM calculated on the walls and roof of the warehouse (the FEM Runner node of type cfd_wind keeps
-// them, cfdLoadBuildings = Warehouse) and loads each of its elements with q · (Cp − Cp inside). The texts go to
-// dtm2sim (output 1).
+// them, cfdLoadBuildings = Warehouse) and loads each of its elements with q · (Cp − Cp inside). What it calculates is kept in the
+// tab FEM Models (warehouse_openfoam), with those loads. The texts go to dtm2sim (output 1).
 const SLIDE = "loads";
 const SPAN = 20, LENGTH = 42, EAVES = 8, RIDGE = 10; // m: as the GeoJSON of the warehouse in the node of type cfd_wind
 const COMPASS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
@@ -16,7 +16,7 @@ const compass = (deg) => COMPASS[Math.round(((deg % 360) + 360) % 360 / 45) % 8]
 // the walls and the gabled roof as a skin of concrete 25 cm thick, fixed at the ground: a sketch to see where the wind
 // pushes and pulls, not a design of the warehouse. Its triangles of about 1.5 m, the nodes shared along the edges.
 function skin() {
-    const nodes = [], elements = [], index = {};
+    const nodes = [], elements = [], index = {}, groups = {};
     const roof = (x) => EAVES + (RIDGE - EAVES) * (1 - Math.abs(x - SPAN / 2) / (SPAN / 2));
     const at = (p) => {
         const key = p.map((c) => c.toFixed(3)).join(",");
@@ -26,8 +26,9 @@ function skin() {
         }
         return index[key];
     };
-    // a patch of nu × nv quads, each two triangles, through point(u, v) with u, v from 0 to 1
-    const patch = (nu, nv, point) => {
+    // a patch of nu × nv quads, each two triangles, through point(u, v) with u, v from 0 to 1, in a group
+    const patch = (group, nu, nv, point) => {
+        const first = elements.length;
         for (let i = 0; i < nu; i++) {
             for (let j = 0; j < nv; j++) {
                 const a = at(point(i / nu, j / nv)), b = at(point((i + 1) / nu, j / nv));
@@ -35,16 +36,19 @@ function skin() {
                 elements.push([a, b, c], [a, c, d]);
             }
         }
+        const made = (groups[group] = groups[group] || { elements: [] }).elements;
+        for (let e = first; e < elements.length; e++) made.push(e);
     };
     const nx = 14, ny = 28, nz = 6; // across, along, up the walls
-    for (const y of [0, LENGTH]) patch(nx, nz, (u, v) => [u * SPAN, y, v * roof(u * SPAN)]); // the gables
-    for (const x of [0, SPAN]) patch(ny, nz, (u, v) => [x, u * LENGTH, v * EAVES]); // the long walls
-    patch(nx, ny, (u, v) => [u * SPAN, v * LENGTH, roof(u * SPAN)]); // the two slopes (the ridge at u = ½)
+    for (const y of [0, LENGTH]) patch("walls", nx, nz, (u, v) => [u * SPAN, y, v * roof(u * SPAN)]); // the gables
+    for (const x of [0, SPAN]) patch("walls", ny, nz, (u, v) => [x, u * LENGTH, v * EAVES]); // the long walls
+    patch("roof", nx, ny, (u, v) => [u * SPAN, v * LENGTH, roof(u * SPAN)]); // the two slopes (the ridge at u = ½)
     return {
         problem: "structural",
         elemType: "SHELL3D",
         nodes: nodes,
         elements: elements,
+        groups: groups,
         materials: { concrete: { E: 3e10, nu: 0.2, rho: 2500 } },
         sections: { skin: { t: 0.25 } },
         properties: [{ elements: "all", material: "concrete", section: "skin" }],

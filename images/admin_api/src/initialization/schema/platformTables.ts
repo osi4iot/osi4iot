@@ -615,6 +615,8 @@ CREATE TABLE platform.fem_model (
 	account_id      uuid         NOT NULL REFERENCES platform.account(id),
 	name            varchar(40)  NOT NULL,
 	title           varchar(190) NOT NULL DEFAULT '',
+	-- 'pipeline': a FEM Runner node keeps here the models that it is sent, which are only read (femModelKept.ts)
+	made_by         varchar(20)  NOT NULL DEFAULT '',
 	created_by      varchar(190) NOT NULL DEFAULT '',
 	created         timestamptz  NOT NULL DEFAULT now(),
 	updated         timestamptz  NOT NULL DEFAULT now(),
@@ -634,6 +636,7 @@ CREATE TABLE platform.fem_model_version (
 	revision     varchar(32)  NOT NULL DEFAULT '',
 	note         varchar(500) NOT NULL DEFAULT '',
 	mesh_hash    varchar(64)  NOT NULL DEFAULT '',
+	source_hash  varchar(64)  NOT NULL DEFAULT '', -- of a model made by the pipeline
 	summary      jsonb        NOT NULL DEFAULT '{}'::jsonb,
 	problems     jsonb        NOT NULL DEFAULT '[]'::jsonb,
 	error        text         NOT NULL DEFAULT '',

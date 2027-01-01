@@ -224,14 +224,11 @@ func (n *FemRunnerNode) submit(from common.Message, topic string, state map[stri
 	if mesh != nil {
 		out["mesh"] = true
 	}
-	twinModel := ""
-	if n.cfg.ModelSource == femRunnerModelTwin {
-		twinModel = n.cfg.TwinModel
-	}
 	if out["accepted"] == true {
+		var a femJobAnswer
+		_ = json.Unmarshal(answer, &a)
+		twinModel := n.cfg.modelOf(a)
 		if twinModel != "" {
-			var a femJobAnswer
-			_ = json.Unmarshal(answer, &a)
 			out["run"] = a.run(twinModel)
 		}
 		job := &femRunnerJob{Model: twinModel, JobId: out["jobId"].(string), Kind: fmt.Sprint(out["fem_runner_type"]), Topic: topic,

@@ -264,6 +264,9 @@ const STATES = {
 };
 const ORIGINS: Record<string, string> = { gid: "GiD", json: "JSON", cad: "CAD", scene: "3D scene" };
 
+// (it is changed in the pipeline, which makes it)
+const isOfPipeline = (model: FemModel): boolean => model.madeBy === "pipeline";
+
 export const modelLine = ({ version: { summary: s, origin } }: FemModel): string =>
     [ORIGINS[origin] ?? origin, s.problem, s.analysis, s.elements ? `${s.elements.toLocaleString("en")} elements` : "", sizeText(s.box, s.dim)].filter(Boolean).join(" · ");
 
@@ -407,7 +410,8 @@ const ModelPage: FC<ModelPageProps> = ({ groupId, digitalTwinId, model, canEdit,
     const summary = info?.summary.nodes ? info.summary : model.version.summary;
     const meshTask = shown === 0 && (model.draft?.task === "mesh" || model.draft?.task === "file");
     const meshing = meshTask && model.draft?.state === "preparing";
-    const editable = canEdit && !meshing && data !== null && !draft.conflict && (shown === 0 || (shown === last && !hasDraft));
+    const ofPipeline = isOfPipeline(model);
+    const editable = canEdit && !ofPipeline && !meshing && data !== null && !draft.conflict && (shown === 0 || (shown === last && !hasDraft));
     const { change: changeDraft } = draft;
     const onChange = (next: Data) => {
         if (!data) return;
@@ -599,7 +603,8 @@ const ModelPage: FC<ModelPageProps> = ({ groupId, digitalTwinId, model, canEdit,
                                 Version {shown}
                                 {shown === last ? ", the last one" : ` of ${last}`}
                             </span>
-                            {canEdit && (shown !== last || hasDraft) && (
+                            {ofPipeline && <p>Made by the pipeline: it is changed there. To change it here, duplicate it.</p>}
+                            {canEdit && !ofPipeline && (shown !== last || hasDraft) && (
                                 <Button type="button" onClick={() => (hasDraft ? setAsking("from") : void act(editFrom))} disabled={data === null}>
                                     Edit from this version
                                 </Button>
@@ -865,6 +870,7 @@ const FemModelsView: FC<FemModelsViewProps> = ({ groupId, digitalTwinId, canEdit
                                     <strong>{model.name}</strong>
                                     {model.title && <p>{model.title}</p>}
                                     <p>{modelLine(model) || model.version.sourceName}</p>
+                                    {isOfPipeline(model) && <p>Made by the pipeline</p>}
                                     <p>
                                         <State $colour={state.colour}>
                                             {isPending(model) && <LoaderCircle aria-hidden="true" />}
@@ -887,7 +893,7 @@ const FemModelsView: FC<FemModelsViewProps> = ({ groupId, digitalTwinId, canEdit
                                     <div className="actions">
                                         {canBeSeen(model) && action("Download as JSON", <Download aria-hidden="true" />, () => void download(model), downloading !== null)}
                                         {canBeSeen(model) && action("Duplicate", <Copy aria-hidden="true" />, () => setTask({ kind: "copy", model }))}
-                                        {action("Rename", <Pencil aria-hidden="true" />, () => setTask({ kind: "rename", model }))}
+                                        {!isOfPipeline(model) && action("Rename", <Pencil aria-hidden="true" />, () => setTask({ kind: "rename", model }))}
                                         {action("Delete", <Trash2 aria-hidden="true" />, () => setTask({ kind: "delete", model }))}
                                     </div>
                                 )}

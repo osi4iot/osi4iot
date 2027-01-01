@@ -13,7 +13,10 @@ package nodes
 // model is the FEM JSON of the settings, its placeholders filled with the last values of their topics
 // (femRunnerTemplate.go), and any message sends it. With a FEM model of the digital twin (modelSource "twin", its tab FEM
 // Models), the settings give the values of its parameters, with the same placeholders, and payload.parameters those of the
-// message: {wind_speed: 25}, or {wind_speed: [10, 20, 30]} for a study. payload.cancel = true cancels the node's jobs that have not ended.
+// message: {wind_speed: 25}, or {wind_speed: [10, 20, 30]} for a study. A model of the message may have parameters too, whose values are then payload.parameters. With keepModel, a name,
+// the model that is sent is kept as a FEM model of the digital twin, which its tab FEM Models shows and does not change; a
+// version is made only when the model is another one, and not when only the values of its parameters are.
+// payload.cancel = true cancels the node's jobs that have not ended.
 //
 // Outputs: 0 accepted (jobId, or why it was refused), 1 progress (when enabled), 2 end (state, CPU, error and, for
 // solve, reduced, flood, wind and cfd_wind, the result).
@@ -73,6 +76,7 @@ type femRunnerConfig struct {
 	// a FEM model of the digital twin: its name, its version (0: the last one without errors) and the values of its
 	// parameters, a JSON object with placeholders
 	TwinModel    string
+	KeepModel    string // the FEM model of the digital twin where the model that is sent is kept ("": nowhere)
 	TwinVersion  int
 	TwinValues   string
 	MinInterval  time.Duration // between two jobs of the FEM JSON: the last values wait for it
@@ -99,6 +103,7 @@ func parseFemRunnerConfig(settings map[string]any) (*femRunnerConfig, error) {
 		FemJson:     settingString(settings, "femJson", ""),
 		MinInterval: time.Duration(settingNumber(settings, "minInterval", 0) * float64(time.Second)),
 		TwinModel:   settingString(settings, "twinModel", ""),
+		KeepModel:   strings.TrimSpace(settingString(settings, "keepModel", "")),
 		TwinVersion: int(settingNumber(settings, "twinVersion", 0)),
 	}
 	if cfg.ModelSource == femRunnerModelTwin { // (it is calculated now and then: one at a time)
@@ -127,6 +132,12 @@ func parseFemRunnerConfig(settings map[string]any) (*femRunnerConfig, error) {
 	}
 	if femRunnerGeoKind(cfg.Kind) && cfg.Slide == "" {
 		return nil, fmt.Errorf("a %s needs the slide: its results are geo sets there", cfg.Kind)
+	}
+	if cfg.ModelSource == femRunnerModelTwin || femRunnerGeoKind(cfg.Kind) {
+		cfg.KeepModel = "" // (left by a change of the other settings)
+	}
+	if cfg.KeepModel != "" && !common.FemModelName.MatchString(cfg.KeepModel) {
+		return nil, fmt.Errorf("keep as FEM model is a name: letters, digits, _ and -, at most 40")
 	}
 	switch cfg.ModelSource {
 	case femRunnerModelMessage:
@@ -278,6 +289,12 @@ func (cfg *femRunnerConfig) femJobBody(payload map[string]any, digitalTwinId str
 			return nil, fmt.Errorf("a job %s needs payload.model, a FEM model (as fem.Solve takes it)", kind)
 		}
 		body["model"] = model
+		if payload["parameters"] != nil && model["parameters"] != nil {
+			body["parameters"] = payload["parameters"]
+		}
+		if cfg.KeepModel != "" {
+			body["keepModel"] = cfg.KeepModel
+		}
 	case "parametric":
 		study, ok := payload["study"].(map[string]any)
 		points, okPoints := payload["points"].([]any)
@@ -390,6 +407,17 @@ type femJobAnswer struct {
 	FemModelVersion int            `json:"femModelVersion"`
 	Parameters      map[string]any `json:"parameters"`
 	CreatedAt       string         `json:"createdAt"` // when it was asked for: the date of those values
+}
+
+// modelOf is the FEM model of the digital twin of a job: the one of the settings, or that where its model was kept
+func (cfg *femRunnerConfig) modelOf(a femJobAnswer) string {
+	if cfg.ModelSource == femRunnerModelTwin {
+		return cfg.TwinModel
+	}
+	if a.FemModelVersion > 0 {
+		return cfg.KeepModel
+	}
+	return ""
 }
 
 // run is what the messages say of the FEM model that a job calculated.

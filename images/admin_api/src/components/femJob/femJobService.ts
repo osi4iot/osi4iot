@@ -93,6 +93,9 @@ export interface IFemJobRequest {
 	parameters?: IRunParameters;
 	// the one that a FEM Runner node asks for, by its name (version 0: the last one without errors)
 	askedModel?: IAskedModel;
+	// model is kept in the tab FEM Models of the digital twin with this name (femModelKept.ts), and the values of its parameters
+	keepModel?: string;
+	givenParameters?: unknown;
 	// prepare: what is done with its files (femgo job, prepare)
 	prepare?: Record<string, unknown>;
 }
@@ -124,6 +127,7 @@ export const readFemJobRequest = (body: unknown, trusted: boolean, userName: str
 		"geo",
 		"femModel",
 		"parameters",
+		"keepModel",
 		"digitalTwinId",
 		"slide",
 		"fem",
@@ -151,8 +155,13 @@ export const readFemJobRequest = (body: unknown, trusted: boolean, userName: str
 		if (body.model !== undefined) return "A job has either model or femModel";
 		if (body.digitalTwinId === undefined || body.digitalTwinId === null) return "femModel needs the digitalTwinId of its digital twin";
 		askedModel = { name: asked.name, version: version as number, parameters: body.parameters };
-	} else if (body.parameters !== undefined) {
-		return "parameters are those of a femModel";
+	} else if (body.parameters !== undefined && !(isObject(body.model) && (kind === "viewer" || kind === "solve"))) {
+		return "parameters are those of a femModel, or of the model of a job viewer or solve";
+	}
+	if (body.keepModel !== undefined) {
+		if (typeof body.keepModel !== "string" || !FEM_MODEL_NAME.test(body.keepModel)) return "keepModel is the name of a FEM model: letters, digits, _ and -, at most 40";
+		if (!isObject(body.model) || (kind !== "viewer" && kind !== "solve")) return "keepModel keeps the model of a job viewer or solve";
+		if (body.digitalTwinId === undefined || body.digitalTwinId === null) return "keepModel needs the digitalTwinId of its digital twin";
 	}
 	if (kind === "flood") {
 		if (!isObject(body.flood) || !isObject(body.geo))
@@ -276,6 +285,8 @@ export const readFemJobRequest = (body: unknown, trusted: boolean, userName: str
 		userName,
 		byEditor,
 		askedModel,
+		keepModel: body.keepModel as string | undefined,
+		givenParameters: askedModel ? undefined : body.parameters,
 	};
 };
 

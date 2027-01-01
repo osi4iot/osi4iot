@@ -70,6 +70,7 @@ export interface IFemModel {
 	digitalTwinId: Id;
 	name: string;
 	title: string;
+	madeBy: string; // "pipeline": a FEM Runner node keeps it (femModelKept.ts), and it is only read here
 	createdBy: string;
 	created: string;
 	updated: string;
@@ -85,7 +86,7 @@ const VERSION_JSON = `json_build_object('version', v.version, 'state', v.state, 
 	'meshing', v.meshing, 'task', v.task, 'jobId', v.job_id, 'createdBy', v.created_by, 'created', v.created,
 	'job', (SELECT json_build_object('state', j.state, 'startedAt', j.started_at) FROM platform.fem_job j WHERE j.id = v.job_id))`;
 
-const MODELS = `SELECT m.id, m.digital_twin_id AS "digitalTwinId", m.name, m.title, m.created_by AS "createdBy", m.created, m.updated,
+const MODELS = `SELECT m.id, m.digital_twin_id AS "digitalTwinId", m.name, m.title, m.made_by AS "madeBy", m.created_by AS "createdBy", m.created, m.updated,
 	${VERSION_JSON} AS version,
 	(SELECT ${VERSION_JSON} FROM platform.fem_model_version v WHERE v.fem_model_id = m.id AND v.version = 0) AS draft,
 	(SELECT json_build_object('id', j.id, 'version', j.fem_model_version, 'state', j.state, 'percent', j.percent, 'createdAt', j.created_at,

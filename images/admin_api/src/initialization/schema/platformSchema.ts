@@ -119,6 +119,12 @@ export const SCHEMA_CHANGES: { version: number; name: string; sql: string }[] = 
 		name: "the values of the parameters of a run of a FEM model",
 		sql: `ALTER TABLE platform.fem_job ADD COLUMN IF NOT EXISTS parameters jsonb NOT NULL DEFAULT '{}'::jsonb`,
 	},
+	{
+		version: 7,
+		name: "the FEM models that the pipeline makes",
+		sql: `ALTER TABLE platform.fem_model ADD COLUMN IF NOT EXISTS made_by varchar(20) NOT NULL DEFAULT '';
+			ALTER TABLE platform.fem_model_version ADD COLUMN IF NOT EXISTS source_hash varchar(64) NOT NULL DEFAULT ''`,
+	},
 ];
 
 export const FIRST_VERSION = 1;

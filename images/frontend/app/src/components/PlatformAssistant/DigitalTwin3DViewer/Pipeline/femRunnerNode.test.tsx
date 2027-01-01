@@ -224,4 +224,11 @@ describe("FEM Runner node", () => {
         expect(twinParameterProblem("wind", "fast", [])).toMatch(/^wind: write a number/);
         expect(twinParameterProblem("wind", "{{dev2pdb_9.speed}}", [])).toMatch(/not a topic reference/);
     });
+
+    it("keeps the model that it sends with a name", () => {
+        expect(femRunnerProblems({ keepModel: "frame" })).toEqual([]);
+        expect(femRunnerProblems({ keepModel: "my frame" })[0]).toMatch(/Keep as FEM model is a name/);
+        // (left by a change of the other settings)
+        expect(femRunnerProblems({ keepModel: "my frame", kind: "parametric" })).toEqual([]);
+    });
 });

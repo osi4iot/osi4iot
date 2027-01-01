@@ -418,6 +418,44 @@ const femModels = async (root: string, a: Account, b: Account): Promise<void> =>
 		check("not another model, a version that is not there nor one with errors", (await Promise.all([{ name: "other" }, { name: "beam", version: 9 }, { name: "beam", version: 1 }].map(async (m) => (await byName(m)).status))).join() === "404,404,409");
 		await refused("a list of values for a result of numbers", byName({ name: "beam" }, { wind: [10, 20] }, "solve"));
 		await refused("a Viewer calculates it by its name", byName({ name: "beam" }, {}, "viewer", viewer));
+		// the model of a FEM Runner node, kept (the calculation itself is refused: fem_runner is not here)
+		const sentModel = (load: number) => ({ problem: "structural", loads: [{ nodes: "tip", fy: load, fx: "{{param.wind}}" }], parameters: { wind: { default: 5, max: 60 } } });
+		const keep = async (model: unknown, more = {}, token = root) => (await call(token, "POST", `/fem_job/${one.group.id}`, { kind: "viewer", model, keepModel: "kept", digitalTwinId: one.twin.id, source: "pipeline", ...more })).status;
+		const keptModel = async () => (await json(one.token, `/fem_models/${one.group.id}/${one.twin.id}`)).find((m: any) => m.name === "kept");
+		check("a Viewer keeps no model", (await keep(sentModel(1), { source: undefined }, viewer)) === 403 && !(await keptModel()));
+		check("nor one with a name that is not valid, without its digital twin or for a study", (await Promise.all([{ keepModel: "a b" }, { digitalTwinId: undefined }, { kind: "parametric" }].map((m) => keep(sentModel(1), m)))).every((s) => s === 400));
+		check("values out of the limits of the model sent, and a list", (await Promise.all([{ wind: 61 }, { rain: 1 }, { wind: [1, 2] }].map((parameters) => keep(sentModel(1), { parameters })))).every((s) => s === 400) && !(await keptModel()));
+		for (const [load, wind] of [[1, 5], [1, 30], [2, 30], [2, 40]]) await keep(sentModel(load), { parameters: { wind } });
+		const madeHere = await keptModel();
+		check("a version for each model, not for each calculation", madeHere?.version.version === 2 && madeHere.madeBy === "pipeline" && madeHere.version.state === "preparing", madeHere);
+		check("two at once make one", (await Promise.all([keep(sentModel(3)), keep(sentModel(3))])).every((s) => s === 503) && (await keptModel()).version.version === 3);
+		check("not over the model of an Editor", (await keep(sentModel(1), { keepModel: "beam" })) === 409);
+		const keptClaim = await call(root, "POST", `/fem_model_claim/${one.group.id}/${madeHere.id}/3`);
+		check("pipelines reads the model that was sent", keptClaim.status === 200 && JSON.parse(keptClaim.text).source.endsWith("/versions/3/source/model.json"), keptClaim.text);
+		await must("and prepares it", call(root, "POST", `/fem_model_prepared/${one.group.id}/${madeHere.id}/3`, { ...done, state: "ready", problems: [] }));
+		await refused("it is not changed here", call(one.token, "PUT", `/fem_model_draft/${one.group.id}/${madeHere.id}`, { data: { problem: "structural" }, revision: "" }));
+		await refused("nor its name", call(one.token, "PATCH", `/fem_model/${one.group.id}/${madeHere.id}`, { name: "mine" }));
+		await must("its title is", call(one.token, "PATCH", `/fem_model/${one.group.id}/${madeHere.id}`, { title: "Made by a node" }));
+		const copied = JSON.parse((await must("it is duplicated", call(one.token, "POST", `/fem_model_copy/${one.group.id}/${madeHere.id}`, { name: "mine" }))).text);
+		check("and the copy is of who copies it", copied.madeBy === "" && copied.version.version === 1 && copied.version.state === "ready", copied);
+		await must("the copy changes", call(one.token, "PUT", `/fem_model_draft/${one.group.id}/${copied.id}`, { data: { problem: "structural" }, revision: "" }));
+		await db.query(
+			`INSERT INTO platform.fem_model_version (fem_model_id, version, state, mesh_hash) SELECT $1, n, 'ready', $2 FROM generate_series(4, 14) n`,
+			[madeHere.id, hash]
+		);
+		const keptJobs = ["done", "queued"].map((state) => `fj_${one.mark.replace(/[^A-Za-z0-9]/g, "")}${run}keep${state}`);
+		for (const [i, id] of keptJobs.entries()) {
+			await db.query(
+				`INSERT INTO platform.fem_job (id, org_id, group_id, digital_twin_id, kind, source, state, fem_model_id, fem_model_version, dispatch)
+				VALUES ($1, $2, $3, $4, 'viewer', 'pipeline', $5, $6, $7, 'waiting')`,
+				[id, one.org.id, one.group.id, one.twin.id, i === 0 ? "done" : "queued", madeHere.id, i === 0 ? 3 : 14]
+			);
+		}
+		await db.query("UPDATE platform.fem_model_version SET state = 'failed' WHERE fem_model_id = $1 AND state = 'preparing'", [madeHere.id]);
+		await must("a calculation ends", call(one.token, "POST", `/fem_job_cancel/${one.group.id}/${keptJobs[1]}`));
+		const keptVersions = (await json(one.token, `/fem_model_versions/${one.group.id}/${madeHere.id}`)).map((v: any) => v.version).join();
+		check("the last ten versions stay, and the one with results", keptVersions === "14,13,12,11,10,9,8,7,6,5,3", keptVersions);
+		for (const id of [copied.id, madeHere.id]) await must("it is deleted", call(one.token, "DELETE", `/fem_model/${one.group.id}/${id}`));
 		const runs = [`fj_${one.mark.replace(/[^A-Za-z0-9]/g, "")}${run}done0`, `fj_${one.mark.replace(/[^A-Za-z0-9]/g, "")}${run}busy0`];
 		for (const [i, id] of runs.entries()) {
 			await db.query(
@@ -451,6 +489,7 @@ const femModels = async (root: string, a: Account, b: Account): Promise<void> =>
 	await refused("a run of B in the group of A", call(a.token, "DELETE", `/fem_model_run/${a.group.id}/${b.femRun}`));
 	await refused("the last calculation of the FEM model of B", call(a.token, "GET", `/fem_model_last_run/${a.group.id}/${b.twin.id}?model=beam`));
 	await refused("the FEM model of B by its name", call(a.token, "POST", `/fem_job/${a.group.id}`, { kind: "viewer", femModel: { name: "beam" }, digitalTwinId: b.twin.id }));
+	await refused("a model kept in the twin of B", call(a.token, "POST", `/fem_job/${a.group.id}`, { kind: "viewer", model: { problem: "structural" }, keepModel: "x", digitalTwinId: b.twin.id }));
 	await refused("a FEM model in the twin of B", call(a.token, "POST", `/fem_model/${a.group.id}/${b.twin.id}`, { name: "x", sourceName: "x.json" }));
 	const sent = await send(a, b.femModel.id);
 	check("nor its file", sent === 404, sent);

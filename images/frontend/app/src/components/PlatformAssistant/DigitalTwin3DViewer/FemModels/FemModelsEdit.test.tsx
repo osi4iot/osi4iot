@@ -249,3 +249,21 @@ describe("the calculations of a FEM model", () => {
         expect(api.runFemModel.mock.calls[0][2]).toMatchObject({ version: 2, parameters: { wind: [20, 30] } });
     });
 });
+
+describe("a model made by the pipeline", () => {
+    it("is calculated and duplicated, but not changed", async () => {
+        server = model({ madeBy: "pipeline" });
+        await show();
+        expect(screen.getByText("Made by the pipeline")).toBeTruthy();
+        expect(screen.getByText(/to change it here, duplicate it/i)).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: /^Sections/ }));
+        expect(screen.queryByRole("textbox", { name: /wall/ })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Rename" })).toBeNull();
+        expect(screen.getByRole("button", { name: "Duplicate" })).toBeTruthy();
+        fireEvent.click(screen.getByRole("tab", { name: "Versions" }));
+        fireEvent.click(await screen.findByRole("button", { name: "Show Version 1" }));
+        expect(screen.queryByRole("button", { name: "Edit from this version" })).toBeNull();
+        fireEvent.click(screen.getByRole("tab", { name: "Calculations" }));
+        expect(await screen.findByRole("button", { name: /^Calculate/ })).toBeTruthy();
+    });
+});

@@ -66,6 +66,19 @@ def warehouse_geojson():
         "geometry": {"type": "Polygon", "coordinates": [warehouse_footprint()]}}]}
 
 
+# what the nodes FEM Results give of the frame and of the skin of the warehouse (runner/ takes them from the same reports)
+FRAME_MODEL, LOADS_MODEL = "warehouse_frame", "warehouse_openfoam"
+FRAME_VALUES = [
+    {"name": "moment_kNm", "field": "Mz", "group": "", "statistic": "abs", "scale": 0.001, "check": "", "limit": ""},
+    {"name": "drift_mm", "field": "ux", "group": "eaves", "statistic": "abs", "scale": 1000, "check": "<", "limit": 53.3},
+    {"name": "west_foot_kN", "field": "reaction fy", "group": "west_foot", "statistic": "min", "scale": 0.001, "check": "", "limit": ""},
+    {"name": "east_foot_kN", "field": "reaction fy", "group": "east_foot", "statistic": "min", "scale": 0.001, "check": "", "limit": ""},
+]
+LOADS_VALUES = [
+    *({"name": f"{u}_mm", "field": u, "group": "", "statistic": "abs", "scale": 1000, "check": "", "limit": ""} for u in ("ux", "uy", "uz")),
+    *({"name": f"{g}_MPa", "field": "vonMises", "group": g, "statistic": "max", "scale": 0.000001, "check": "", "limit": ""}
+      for g in ("walls", "roof")),
+]
 # the yard: a 3D scene (scenes/yard.glb, the slide yard) placed 30 m east of the centre of the warehouse, its y axis to
 # the north: two concrete tanks of 8 m across and 10 m high on the ground, and a steel canopy of 12 × 8 m, 1.5 m deep (trusses
 # clad above and below), at 4.25 m on four columns, between them and the warehouse (whose east wall is at x = −20)
@@ -240,7 +253,7 @@ Valencia), for its facility managers and engineers. Always answer in the user's 
   local_wind: wind_10m and wind_30m) and the last flood simulated (geo sets flood: depth and velocity in time;
   flood_max: max_depth, max_speed, arrival in hours). Its simulator sets a flood scenario (peak discharge of the
   ravine, duration, rain) and runs it.
-- The slide warehouse: a portal frame of the warehouse solved under the peak of the local wind.
+- The slide warehouse: a portal frame of the warehouse solved under the peak of the local wind (FEM model warehouse_frame).
 - The asset of the twin is the warehouse.
 
 ## How to answer
@@ -311,9 +324,19 @@ def pipeline():
                        "The rain of the next 24 h (Open-Meteo)")
     pressure_alarm = alarm("Wind on the warehouse", 1200, 160, "payload.pressure", 0.6, 0.9, "kN/m²",
                            "The peak pressure of the local wind at the ridge")
+    # its frame: the Function makes the model, FEM Runner calculates, draws and keeps it, and FEM Results reads what it gave
+    frame_report = node("Frame report", "Function", 1640, 40, {"onMessageScript": Literal(node_script("frame_report.js"))},
+                        wires=[[publish_forecast["nodeUid"]]])
+    frame_results = node("FEM Results: the frame", "FemResults", 1420, 0,
+                         {"source": "message", "model": "", "version": 0, "values": FRAME_VALUES},
+                         wires=[[frame_report["nodeUid"]], []], outputs=2)
+    frame = node("FEM Runner: the frame of the warehouse", "FemRunner", 1200, 0, {
+        "kind": "viewer", "slide": WAREHOUSE_SLIDE, "fem": "", "maxSeconds": 0, "onNew": "cancel", "progress": False,
+        "modelSource": "message", "keepModel": FRAME_MODEL, "femJson": "", "minInterval": 0, "onlyOnChange": False},
+        wires=[[frame_report["nodeUid"]], [], [frame_report["nodeUid"], frame_results["nodeUid"]]], outputs=3)
     warehouse = node("Warehouse under the wind", "Function", 980, 80,
                      {"onMessageScript": Literal(node_script("warehouse_wind.js"))},
-                     wires=[[publish_forecast["nodeUid"]], [pressure_alarm["nodeUid"]]], outputs=2)
+                     wires=[[publish_forecast["nodeUid"]], [pressure_alarm["nodeUid"]], [frame["nodeUid"]]], outputs=3)
     wind = node("FEM Runner: the local wind", "FemRunner", 760, 80, {
         "kind": "wind", "slide": SITE, "fem": "", "maxSeconds": 0, "onNew": "cancel", "progress": True,
         "modelSource": "message", "femJson": "", "minInterval": 0, "onlyOnChange": False, "terrainSet": "terrain",
@@ -383,12 +406,15 @@ def pipeline():
     # to a FEM Runner node of type viewer that places it on the warehouse and loads it (cfdLoads)
     loads_report = node("Warehouse loads report", "Function", 980, 560,
                         {"onMessageScript": Literal(node_script("loads_report.js"))}, wires=[[publish_loads["nodeUid"]]])
+    loads_results = node("FEM Results: the warehouse", "FemResults", 980, 500,
+                         {"source": "message", "model": "", "version": 0, "values": LOADS_VALUES},
+                         wires=[[loads_report["nodeUid"]], []], outputs=2)
     fem_loads = node("FEM Runner: the warehouse under OpenFOAM", "FemRunner", 760, 560, {
         "kind": "viewer", "slide": LOADS_SLIDE, "fem": "", "maxSeconds": 0, "onNew": "cancel", "progress": False,
-        "modelSource": "message", "femJson": "", "minInterval": 0, "onlyOnChange": True, "cfdLoads": True,
+        "modelSource": "message", "keepModel": LOADS_MODEL, "femJson": "", "minInterval": 0, "onlyOnChange": True, "cfdLoads": True,
         "cfdLoadLon": WAREHOUSE_SW[0], "cfdLoadLat": WAREHOUSE_SW[1], "cfdLoadBearing": 0, "cfdLoadZ": 0,
         "cfdLoadGust": 1.5, "cfdLoadInternal": 0.2, "cfdLoadElements": "", "cfdLoadKey": ""},
-        wires=[[loads_report["nodeUid"]]] * 3, outputs=3)
+        wires=[[loads_report["nodeUid"]], [], [loads_report["nodeUid"], loads_results["nodeUid"]]], outputs=3)
     load_scenario = node("Warehouse loads scenario", "Function", 520, 560,
                          {"onMessageScript": Literal(node_script("load_scenario.js"))},
                          wires=[[publish_loads["nodeUid"]], [fem_loads["nodeUid"]]], outputs=2)
@@ -411,7 +437,7 @@ def pipeline():
         tab(uid(), "Flood scenario", "View", view("Flood scenario", "flood_view.js")),
         # the forecast and the local wind over the terrain, with the warehouse under it
         tab(uid(), "Forecast", "Operate", [terrain, weather, *button_actions(node, SIMULATOR, local_wind, 280, 80, LOCAL_WIND_ACTIONS), local_wind, forecast_fn, wind,
-                                           warehouse, gust_alarm, rain_alarm, pressure_alarm, publish_forecast]),
+                                           warehouse, frame, frame_results, frame_report, gust_alarm, rain_alarm, pressure_alarm, publish_forecast]),
         tab(uid(), "Wind (CFD)", "Operate", [buildings_terrain,
                                              *button_actions(node, WIND_SIMULATOR, wind_scenario, 280, 340, WIND_ACTIONS),
                                              *button_actions(node, GEOMETRY_SIMULATOR, wind_scenario, 280, 580, GEOMETRY_ACTIONS), wind_scenario, cfd,
@@ -419,7 +445,7 @@ def pipeline():
         tab(uid(), "Flood", "Operate", [*button_actions(node, SIMULATOR, scenario, 280, 440, SITE_ACTIONS), scenario, flood, report, water_alarm, publish_flood]),
         tab(uid(), "Warehouse and yard", "Operate", [
             *button_actions(node, LOADS_SIMULATOR, load_scenario, 280, 560, LOADS_ACTIONS),
-            *button_actions(node, YARD_SIMULATOR, yard_scenario, 280, 680, YARD_ACTIONS), load_scenario, fem_loads, loads_report, yard_scenario, fem_yard,
+            *button_actions(node, YARD_SIMULATOR, yard_scenario, 280, 680, YARD_ACTIONS), load_scenario, fem_loads, loads_results, loads_report, yard_scenario, fem_yard,
             yard_report, publish_loads]),
         tab(uid(), "Assistant", "Operate", [listen_llm, agent, publish_llm]),
     ])
@@ -466,7 +492,11 @@ the ridge, frames every 6 m, IPE 400 columns and IPE 360 rafters, pinned at the 
 calculated, the node *Warehouse under the wind* takes its strongest hour at the warehouse, turns it into a peak
 pressure at the ridge (`geo.WindPressure`: the logarithmic profile with z₀ = 0.3 m and a gust factor of 1.7) and loads
 the frame with the coefficients of EN 1991-1-4 for a roof at about 10°, rounded (walls +0.8 / −0.5, roof −0.9 / −0.5),
-over 0.3 kN/m² of dead load. The frame and its bending moments are drawn here.
+over 0.3 kN/m² of dead load. `fem_runner` solves it, and the node *FEM Results: the frame* gives the values of the table and checks the
+drift. The frame and its bending moments are drawn here.
+
+Its model is in the tab **FEM Models** (`warehouse_frame`, *Made by the pipeline*): its supports, its sections and its
+loads, which are four parameters. Each wind is a calculation of the same version, and *Calculate* there takes other loads.
 
 A sketch to see the order of the effects, not a design."""
 
@@ -528,6 +558,7 @@ south-west corner, mixes the two directions next to the wind's own, and loads
 each element with q · (Cp − 0.2), q = ½ ρ (gust · speed)², the inside of the warehouse at +0.2. The windward wall is
 pushed (red arrows), the others and the roof are pulled (blue), most at the windward edge of the roof; the result
 *Load_Pressure* shows the same as colours, and the table gives q, the range of the pressures and the force of the wind. A Function node does the same with `geo.CfdPressureLoads`.
+What was calculated, with the load of each element, is in the tab **FEM Models** (`warehouse_openfoam`): a version for each wind, the last ten.
 
 *Play the pressures* loads the skin with the pressures along the time, 10 s around the instant with the greatest force,
 and draws each instant: choose *Load_Pressure* and press play in the bar. The speed is the mean one, without a gust
@@ -697,7 +728,7 @@ def loads_slide():
         {"id": f"{s}-sim", "type": "simulator", "x": 8, "y": 0, "w": 4, "h": 6, "title": "A wind on the warehouse",
          "format": with_actions(LOADS_SIMULATOR, **names_of(LOADS_ACTIONS))},
         {"id": f"{s}-loads", "type": "markdown", "title": "The loads", "x": 8, "y": 6, "w": 4, "h": 3,
-         "text": f"{{{{dtm2sim.{s}.state}}}}\n\n{{{{dtm2sim.{s}.loads}}}}"},
+         "text": f"{{{{dtm2sim.{s}.state}}}}\n\n{{{{dtm2sim.{s}.results}}}}\n\n{{{{dtm2sim.{s}.loads}}}}"},
         {"id": f"{s}-about", "type": "markdown", "title": "How it is loaded", "x": 8, "y": 9, "w": 4, "h": 3,
          "text": prose(LOADS_ABOUT)},
     ]}

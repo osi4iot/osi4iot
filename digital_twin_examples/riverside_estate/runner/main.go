@@ -34,6 +34,7 @@ func fail(format string, a ...any) {
 
 // the store of the twin, fem (SaveToSlide keeps what it is given) and geo (ReadFromSlide from the sets above)
 const shared = `var KV = {};
+var WIND_FROM = 285; // from the west-north-west
 var STORE = { GetStringValue: (k) => (k in KV ? KV[k] : ""), SetValue: (k, v) => { KV[k] = v; }, DeleteEntry: (k) => { delete KV[k]; } };
 var SAVED = null;
 var READS = [];
@@ -50,7 +51,7 @@ function SETS(o) {
 		for (let h = 0; h < 24; h++) {
 			times.push("2026-12-23T" + String(h).padStart(2, "0") + ":00:00Z");
 			const s = 6 + 12 * Math.exp(-Math.pow((h - 15) / 3, 2)); // 18 m/s at 15:00
-			speed.push(s); direction.push(285); // from the west-north-west
+			speed.push(s); direction.push(WIND_FROM);
 			u.push(s * Math.sin(105 * Math.PI / 180)); v.push(s * Math.cos(105 * Math.PI / 180));
 		}
 		return { slide: o.slide, set: o.set, source: "wind", issued: "", lon: o.lon, lat: o.lat, times: times,
@@ -187,6 +188,97 @@ func solved(model any, what string) {
 	check(err == nil && res != nil, "%s under its weight: %v", what, err)
 }
 
+// calculated solves a job of a Function node as fem_runner does, with the values of its parameters, and gives its report
+func calculated(job map[string]any, what string) *fem.Report {
+	values, _ := job["parameters"].(map[string]any)
+	filled, _, err := fem.FillParameters(job["model"].(map[string]any), values)
+	check(err == nil, "%s: %v", what, err)
+	model, err := fem.Parse(filled)
+	check(err == nil, "%s: %v", what, err)
+	res, err := fem.Solve(context.Background(), model, fem.Options{})
+	check(err == nil, "%s: %v", what, err)
+	return model.Report(res)
+}
+
+// resultValue is a value of a node FEM Results (build.py: FRAME_VALUES, LOADS_VALUES)
+type resultValue struct {
+	Name, Field, Group, Statistic string
+	Scale                         float64
+}
+
+// resultsOf gives payload.values of a node FEM Results
+func resultsOf(r *fem.Report, values []resultValue) map[string]any {
+	out := map[string]any{}
+	for _, v := range values {
+		fields := r.Fields
+		if v.Group != "" {
+			check(r.Groups[v.Group] != nil, "the group %s is not in the report", v.Group)
+			fields = r.Groups[v.Group].Fields
+		}
+		f, ok := fields[v.Field]
+		if !ok { // the von Mises stress of the shells is a field of its own, which the node looks for too
+			f, ok = fields["shell "+v.Field]
+		}
+		check(ok, "%s: the report has no %s in %q", v.Name, v.Field, v.Group)
+		value := f.Max.Value
+		if v.Statistic == "min" {
+			value = f.Min.Value
+		} else if v.Statistic == "abs" {
+			value = math.Max(math.Abs(f.Min.Value), math.Abs(f.Max.Value))
+		}
+		out[v.Name] = value * v.Scale
+	}
+	return out
+}
+
+// sameFrame checks the results of the frame with those of one whose loads are numbers, written here apart
+func sameFrame(got map[string]any, q float64, fromEast bool) {
+	k := q * 1000 * 6 // N/m: a frame every 6 m
+	sign, windward, leeward, up, down := 1.0, 0, 3, 1, 2
+	if fromEast {
+		sign, windward, leeward, up, down = -1, 3, 0, 2, 1
+	}
+	text, _ := json.Marshal(map[string]any{
+		"problem": "structural", "elemType": "FRAME2D",
+		"nodes":      [][]float64{{0, 0}, {0, 8}, {10, 10}, {20, 8}, {20, 0}},
+		"elements":   [][]int{{0, 1}, {1, 2}, {2, 3}, {3, 4}},
+		"materials":  map[string]any{"S275": map[string]any{"E": 2.1e11, "nu": 0.3}},
+		"sections":   map[string]any{"column": map[string]any{"shape": map[string]any{"profile": "IPE 400"}}, "rafter": map[string]any{"shape": map[string]any{"profile": "IPE 360"}}},
+		"properties": []any{map[string]any{"elements": []int{0, 3}, "material": "S275", "section": "column"}, map[string]any{"elements": []int{1, 2}, "material": "S275", "section": "rafter"}},
+		"supports":   []any{map[string]any{"nodes": []int{0, 4}, "fix": "pinned"}},
+		"loads": []any{
+			map[string]any{"elements": []int{1, 2}, "qy": -0.3 * 1000 * 6},
+			map[string]any{"elements": windward, "qx": sign * 0.8 * k}, map[string]any{"elements": leeward, "qx": sign * 0.5 * k},
+			map[string]any{"elements": up, "qy": 0.9 * k, "axes": "local"}, map[string]any{"elements": down, "qy": 0.5 * k, "axes": "local"},
+		},
+	})
+	model, err := fem.ParseJSON(text)
+	check(err == nil, "the frame with numbers: %v", err)
+	res, err := fem.Solve(context.Background(), model, fem.Options{})
+	check(err == nil, "the frame with numbers: %v", err)
+	// the report has the greatest moment along the bars, which may be inside one: the ends alone give a little less
+	r := model.Report(res).Fields["Mz"]
+	most := r.Max
+	if -r.Min.Value > most.Value {
+		most = r.Min
+	}
+	moment := 0.0
+	for _, e := range res.Elements.Mz {
+		for _, m := range e {
+			moment = math.Max(moment, math.Abs(m))
+		}
+	}
+	fmt.Printf("the greatest moment: %.3f kN·m at %.2f m of the bar %d; at the ends of the bars, %.3f\n", most.Value/1e3, *most.X, *most.Element, moment/1e3)
+	check(math.Abs(most.Value) >= moment*(1-1e-9) && math.Abs(most.Value) < moment*1.01, "the moment along the bars %v, and at their ends %v", most.Value, moment)
+	want := map[string]float64{"moment_kNm": math.Abs(most.Value) / 1e3, "drift_mm": math.Max(math.Abs(res.Nodes["ux"][1]), math.Abs(res.Nodes["ux"][3])) * 1e3,
+		"west_foot_kN": res.Reactions["fy"]["0"] / 1e3, "east_foot_kN": res.Reactions["fy"]["4"] / 1e3}
+	for name, w := range want {
+		v, _ := got[name].(float64)
+		check(math.Abs(v-w) <= 1e-9*math.Abs(w), "%s of the frame: %v, and %v with its loads as numbers", name, v, w)
+	}
+	fmt.Printf("the same frame (from the east: %v): %v\n", fromEast, want)
+}
+
 func main() {
 	if len(os.Args) != 2 {
 		fail("go run . <nodes dir>")
@@ -248,16 +340,37 @@ func main() {
 	out = r.call("warehouse", warehouse, map[string]any{"jobId": "j1", "state": "done", "attempts": 1, "set": "local_wind",
 		"result": map[string]any{"probes": []any{}}})
 	fmt.Println("wind: " + text(out, "site", "wind"))
-	frame := text(out, "warehouse", "frame")
-	fmt.Println(frame)
 	pressure := payloadOf(out, 1)
 	q, _ := pressure["pressure"].(float64)
 	// 18 m/s at 10 m, to the ridge (10 m) with z0 = 0.3 and a gust of 1.7: ½·1.25·(1.7·18)² = 0.585 kN/m²
 	check(math.Abs(q-0.59) < 0.011, "the pressure %v", pressure)
-	saved := vm.Get("SAVED").Export()
-	check(saved != nil, "the frame was not saved")
-	opts := saved.(map[string]any)["options"].(map[string]any)
-	check(opts["slide"] == "warehouse", "saved in %v", opts)
+	// the frame that goes to fem_runner, and what the node FEM Results reads of it
+	job := payloadOf(out, 2)
+	check(job["fem_runner_type"] == "viewer" && vm.Get("SAVED").Export() == nil, "the frame is calculated by fem_runner: %v", job)
+	frameValues := []resultValue{{"moment_kNm", "Mz", "", "abs", 1e-3}, {"drift_mm", "ux", "eaves", "abs", 1e3},
+		{"west_foot_kN", "reaction fy", "west_foot", "min", 1e-3}, {"east_foot_kN", "reaction fy", "east_foot", "min", 1e-3}}
+	values := resultsOf(calculated(job, "the frame"), frameValues)
+	// the loads of the parameters are those of EN 1991-1-4 put on a frame without them, from the west and from the east
+	windOf := func() float64 {
+		var w struct{ Q float64 }
+		check(json.Unmarshal([]byte(vm.Get("KV").ToObject(vm).Get("riverside_frame_wind").String()), &w) == nil && w.Q > 0, "the wind of the frame")
+		return w.Q
+	}
+	sameFrame(values, windOf(), false)
+	model, _ := json.Marshal(job["model"])
+	_, _ = vm.RunString("WIND_FROM = 80")
+	east := payloadOf(r.call("warehouse", warehouse, map[string]any{"jobId": "j1", "state": "done", "attempts": 1, "set": "local_wind"}), 2)
+	sameFrame(resultsOf(calculated(east, "the frame from the east"), frameValues), windOf(), true)
+	again, _ := json.Marshal(east["model"])
+	check(string(again) == string(model), "another wind is another version of the model of the frame: only its values must change")
+	_, _ = vm.RunString("WIND_FROM = 285")
+	r.call("warehouse", warehouse, map[string]any{"jobId": "j1", "state": "done", "attempts": 1, "set": "local_wind"})
+	frameReport := r.load(filepath.Join(dir, "frame_report.js"))
+	check(strings.Contains(text(r.callOne("frame", frameReport, map[string]any{"accepted": false, "error": "no turn"}), "warehouse", "frame"), "no turn"), "a frame refused")
+	check(r.callOne("frame", frameReport, map[string]any{"jobId": "f1", "state": "done", "attempts": 1}) == nil, "FEM Results says the end")
+	frame := text(r.callOne("frame", frameReport, map[string]any{"jobId": "f1", "values": values, "ok": values["drift_mm"].(float64) < 53.3,
+		"run": map[string]any{"model": "warehouse_frame", "version": 1.0}}), "warehouse", "frame")
+	fmt.Println(frame)
 	check(strings.Contains(frame, "uplift"), "a suction of 0.9 on the roof lifts a light frame: %s", frame)
 
 	// the buttons of the slide buildings: a wind chosen, and the forecast kept by the node Forecast
@@ -416,6 +529,15 @@ func main() {
 	}
 	check(ridge > 9.5 && ridge < 10, "the ridge of the warehouse at 10 m: %.2f", ridge)
 	solved(sent["model"], "the warehouse")
+	// what FEM Results reads of it, here under its weight
+	pushed := map[string]any{}
+	for k, v := range sent["model"].(map[string]any) {
+		pushed[k] = v
+	}
+	pushed["loads"] = []any{map[string]any{"gravity": []any{0.0, 0.0, -9.81}}}
+	skin := calculated(map[string]any{"model": pushed}, "the skin")
+	skinValues := resultsOf(skin, []resultValue{{"ux_mm", "ux", "", "abs", 1e3}, {"uy_mm", "uy", "", "abs", 1e3}, {"uz_mm", "uz", "", "abs", 1e3},
+		{"walls_MPa", "vonMises", "walls", "max", 1e-6}, {"roof_MPa", "vonMises", "roof", "max", 1e-6}})
 	// the pressures along the time: without the gust factor of the slider
 	out = r.call("load scenario", loadScenario, map[string]any{"$slide": "loads", "speed": 30, "direction": 240, "gust": 1.4, "play": 1})
 	fmt.Println("load scenario: " + text(out, "loads", "state"))
@@ -441,6 +563,9 @@ func main() {
 	check(strings.Contains(text(out, "loads", "loads"), "| Vertical force | 540 kN (uplift) |"), "the uplift")
 	check(r.callOne("loads", loads, map[string]any{"jobId": "j5", "state": "running"}) == nil, "a progress message")
 	fmt.Println(text(r.callOne("loads", loads, map[string]any{"jobId": "j5", "state": "done", "attempts": 1}), "loads", "state"))
+	out = r.callOne("loads", loads, map[string]any{"jobId": "j5", "values": skinValues, "run": map[string]any{"model": "warehouse_openfoam", "version": 4.0}})
+	fmt.Println(text(out, "loads", "results"))
+	check(strings.Contains(text(out, "loads", "results"), "version 4"), "the results of the warehouse")
 	// the yard: its scene as the node cfd_wind reads it, and the structure that fem.FromScene makes of it
 	meshes, err := fem.ReadSceneMeshes(yard)
 	check(err == nil, "the scene of the yard: %v", err)

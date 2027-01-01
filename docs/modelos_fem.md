@@ -584,7 +584,28 @@ las historias de un transitorio, que son las que FEM Results da como serie.
 FEM Results (una historia) → Rainflow (`payload.series.<nombre>`) → Alarm. Con un modelo del gemelo, lo que propone el nodo es no calcular el
 nuevo mientras sigue el anterior. `payload.run.at` dice cuándo se pidió el cálculo, y `payload.run.parameters` con qué valores.
 
-Queda de esta entrega: *Keep as FEM model* y la nave de `riverside_estate`.
+### 12.7 Entrega 3, tercera parte: cómo ha quedado
+
+***Keep as FEM model*** (§4.4; `femModelKept.ts`, ajuste `keepModel` del FEM Runner). Con un nombre en ese ajuste, el modelo que el nodo envía (del
+mensaje o del FEM JSON del nodo, tipos *viewer* y *solve*) se guarda en la pestaña, marcado *Made by the pipeline*.
+
+- Solo se lee: ni borrador, ni otra malla, ni otro nombre (409 en admin_api, y la pestaña no lo ofrece). Se puede calcular, descargar,
+  duplicar (la copia ya es editable) y borrar; si se borra, el siguiente mensaje lo crea otra vez.
+- Hay versión nueva solo cuando el modelo no es el de la última, por su hash. Quedan las 10 últimas y las de los cálculos que conservan sus
+  resultados; las demás se borran al terminar un cálculo.
+- Un modelo del mensaje puede declarar **parámetros**, con sus valores en `payload.parameters`: la versión no cambia y cada mensaje es un
+  cálculo de ella. Aquí un valor por parámetro: una lista (estudio) solo la admite un modelo del gemelo.
+- Un nombre que ya tiene un modelo de un Editor rechaza el trabajo: no se escribe encima.
+- Un estudio (`payload.study` y `payload.points`, o la evolución de las presiones de un LES) tiene un modelo por punto y no se guarda.
+
+**La nave de `riverside_estate`.** El pórtico, que resolvía un Function con `fem.Solve`, es ahora Function → FEM Runner (*Keep as FEM model*
+`warehouse_frame`, con sus cuatro cargas como parámetros) → FEM Results → informe. La piel de láminas con las presiones de OpenFOAM se guarda como
+`warehouse_openfoam`, con la carga de cada elemento, y FEM Results da sus desplazamientos y tensiones. `runner/` comprueba que el pórtico da lo mismo
+que con las cargas escritas como números, con viento del oeste y del este. El momento máximo sale un 0,1 % mayor que antes porque el informe
+lo busca a lo largo de la barra (está a 7,48 m del pie) y el Function solo miraba los extremos.
+
+Con esto termina la entrega 3. Queda para después que un modelo de la pestaña lleve las cargas de un `cfd_wind` (§8): hoy se ponen sobre
+el modelo del mensaje.
 
 ## 13. Decidido el 2026-12-31
 

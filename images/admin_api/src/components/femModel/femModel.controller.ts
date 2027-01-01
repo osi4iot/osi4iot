@@ -149,6 +149,12 @@ export const femModelExists = async (req: IRequestWithFemModel, res: Response, n
 	}
 };
 
+// (a model made by the pipeline is changed where it is made: here it is duplicated)
+const isEdited = (req: IRequestWithFemModel, res: Response, next: NextFunction): void => {
+	if (req.femModel.madeBy !== "pipeline") next();
+	else next(new HttpException(req, res, 409, "The pipeline makes this FEM model: change it there, or duplicate it and change the copy"));
+};
+
 const CHANGED = "Somebody else changed the FEM model meanwhile";
 
 class FemModelController implements IController {
@@ -166,14 +172,14 @@ class FemModelController implements IController {
 			.get(`${this.path}/:groupId/:femModelId`, groupExists, groupViewerAuth, femModelExists, this.getOne)
 			.get(`${this.path}_data/:groupId/:femModelId/:version`, groupExists, groupViewerAuth, femModelExists, this.getData)
 			.get(`${this.path}_versions/:groupId/:femModelId`, groupExists, groupViewerAuth, femModelExists, this.versions)
-			.put(`${this.path}_draft/:groupId/:femModelId`, groupExists, groupEditorAuth, femModelExists, this.changeDraft)
-			.delete(`${this.path}_draft/:groupId/:femModelId`, groupExists, groupEditorAuth, femModelExists, this.discardDraft)
-			.post(`${this.path}_mesh/:groupId/:femModelId`, groupExists, groupEditorAuth, femModelExists, this.meshAgain)
-			.post(`${this.path}_file/:groupId/:femModelId`, groupExists, groupEditorAuth, femModelExists, this.takesFile, this.receiveWith(uploadOther), this.otherFile)
-			.post(`${this.path}_version/:groupId/:femModelId`, groupExists, groupEditorAuth, femModelExists, this.save)
+			.put(`${this.path}_draft/:groupId/:femModelId`, groupExists, groupEditorAuth, femModelExists, isEdited, this.changeDraft)
+			.delete(`${this.path}_draft/:groupId/:femModelId`, groupExists, groupEditorAuth, femModelExists, isEdited, this.discardDraft)
+			.post(`${this.path}_mesh/:groupId/:femModelId`, groupExists, groupEditorAuth, femModelExists, isEdited, this.meshAgain)
+			.post(`${this.path}_file/:groupId/:femModelId`, groupExists, groupEditorAuth, femModelExists, isEdited, this.takesFile, this.receiveWith(uploadOther), this.otherFile)
+			.post(`${this.path}_version/:groupId/:femModelId`, groupExists, groupEditorAuth, femModelExists, isEdited, this.save)
 			.get(`${this.path}_download/:groupId/:femModelId/:version`, groupExists, groupEditorAuth, femModelExists, this.getDownload)
 			.post(`${this.path}/:groupId/:digitalTwinId`, groupExists, groupEditorAuth, this.create)
-			.post(`${this.path}_source/:groupId/:femModelId`, groupExists, groupEditorAuth, femModelExists, this.waitsForFile, this.receiveWith(upload), this.uploaded)
+			.post(`${this.path}_source/:groupId/:femModelId`, groupExists, groupEditorAuth, femModelExists, isEdited, this.waitsForFile, this.receiveWith(upload), this.uploaded)
 			.patch(`${this.path}/:groupId/:femModelId`, groupExists, groupEditorAuth, femModelExists, this.update)
 			.post(`${this.path}_copy/:groupId/:femModelId`, groupExists, groupEditorAuth, femModelExists, this.copy)
 			.delete(`${this.path}/:groupId/:femModelId`, groupExists, groupEditorAuth, femModelExists, this.remove)
@@ -318,6 +324,9 @@ class FemModelController implements IController {
 		try {
 			const names = readNames({ name: req.femModel.name, title: req.femModel.title, ...req.body });
 			if (typeof names === "string") throw new HttpException(req, res, 400, names);
+			if (req.femModel.madeBy === "pipeline" && names.name !== req.femModel.name) {
+				throw new HttpException(req, res, 409, "The name of this FEM model is that of the setting Keep as FEM model of its FEM Runner node: change it there");
+			}
 			await updateFemModel(req.femModel.id, names.name, names.title);
 			res.status(200).json(await getFemModel(req.femModel.id));
 		} catch (error) {

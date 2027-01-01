@@ -2902,6 +2902,26 @@ export const FemRunnerSettingsEditor: FC<{
                 />
             )}
             {!geoJob && !ofTwin && ["viewer", "solve"].includes(settings.kind ?? "viewer") && (
+                <FormGroup>
+                    <Label>
+                        Keep as FEM model <Hint>(its name in the tab FEM Models; empty: it is not kept)</Hint>
+                    </Label>
+                    <Input
+                        type="text"
+                        aria-label="Keep as FEM model"
+                        value={settings.keepModel ?? ""}
+                        placeholder="warehouse"
+                        onChange={(e: { target: { value: string } }) => onChange("keepModel", e.target.value)}
+                    />
+                    {(settings.keepModel ?? "").trim() !== "" && (
+                        <Note>
+                            The model of each message is seen in the tab FEM Models, where it is only read. A version is made when the model is another one, and the last 10 are kept.
+                            {!inNode && " With parameters in the model and their values in payload.parameters, the calculations of a simulator are of the same version."}
+                        </Note>
+                    )}
+                </FormGroup>
+            )}
+            {!geoJob && !ofTwin && ["viewer", "solve"].includes(settings.kind ?? "viewer") && (
                 <CheckLabel>
                     <CheckboxInput
                         type="checkbox"

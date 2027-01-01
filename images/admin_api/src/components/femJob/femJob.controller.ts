@@ -7,7 +7,8 @@
 //       a wind is { kind: "wind", wind, geo, … }: its result is the geo set geo.name of the slide; a wind around buildings
 //       is { kind: "cfd_wind", cfd, geo, … } (docs/cfd_viento.md), calculated with OpenFOAM.
 //       With femModel { name, version } in place of model, and parameters, it calculates a version (0: the last one
-//       without errors) of a FEM model of the digital twin (../femModel).
+//       without errors) of a FEM model of the digital twin (../femModel). With keepModel, a name, its model is kept as a
+//       FEM model of the digital twin that is only read there; a model with parameters may have parameters too.
 //       Answers 201 with the job, which waits for its turn (docs/fem_runner.md, 6.3), or 429 (the quota of the month,
 //       too many waiting), 403 (the slide does not take the models, or a cfd_wind in a group without cfdEnabled) or 503 (no fem_runner).
 //   GET /fem_jobs/:groupId?digitalTwinId=&limit=
@@ -60,6 +61,7 @@ import {
 } from "./femJobDAL";
 import { cancelFemJob, FemJobRefused, isGeoJob, readFemJobRequest, submitFemJob } from "./femJobService";
 import { cancelFemJobsOfDigitalTwin, finishFemJob } from "./femJobEvents";
+import { jobOfSentModel } from "../femModel/femModelKept";
 import { jobOfAskedModel, RunRefused } from "../femModel/femModelRuns";
 import { getFemUsageSummary } from "./femJobUsage";
 import { usageRange } from "../llmUsage/llmUsage.controller";
@@ -116,6 +118,10 @@ class FemJobController implements IController {
 				if (request.askedModel) {
 					const twin = { orgId: req.group.orgId, groupId: req.group.id, id: request.digitalTwinId };
 					Object.assign(request, await jobOfAskedModel(twin, request.kind as "viewer" | "solve", request.askedModel));
+				}
+				if (request.model && (request.keepModel || request.givenParameters !== undefined)) {
+					const twin = { orgId: req.group.orgId, groupId: req.group.id, id: request.digitalTwinId };
+					Object.assign(request, await jobOfSentModel(twin, request.model, request.givenParameters, request.keepModel, request.userName || request.nodeName));
 				}
 				const job = await submitFemJob(request, {
 					orgId: req.group.orgId,

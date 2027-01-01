@@ -88,6 +88,7 @@ export interface FemModel {
     id: string;
     name: string;
     title: string;
+    madeBy?: string; // "pipeline": a FEM Runner node keeps it, and it is only read here
     createdBy: string;
     created: string;
     updated: string;

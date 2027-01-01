@@ -744,10 +744,16 @@ export interface FemRunnerSettings {
     twinVersion?: number; // 0: the latest without errors
     // of each parameter: JSON, or the field of a topic ({{dev2pdb_1.speed|0}})
     twinParameters?: Record<string, string>;
+    // the name of the FEM model of the twin where the model that is sent is kept ("": nowhere)
+    keepModel?: string;
     femJson?: string;
     minInterval?: number;
     onlyOnChange?: boolean;
 }
+
+// whether the model that the node sends is kept in the tab FEM Models
+export const keepsModel = (s: FemRunnerSettings): boolean =>
+    (s.keepModel ?? "").trim() !== "" && s.modelSource !== "twin" && ["viewer", "solve"].includes(s.kind ?? "viewer");
 
 export const FEM_JSON_EXAMPLE = `{
     "problem": "structural",
@@ -1128,6 +1134,7 @@ export const femRunnerProblems = (s: FemRunnerSettings): string[] => {
         if (s.kind === "parametric" || s.kind === "reduced") problems.push("With a FEM model of the twin the type is viewer or solve: several values of a parameter make a study.");
         if ((s.twinModel ?? "") === "") problems.push("Choose the FEM model of the twin.");
     }
+    if (keepsModel(s) && !/^[A-Za-z0-9_-]{1,40}$/.test((s.keepModel ?? "").trim())) problems.push("Keep as FEM model is a name: letters, digits, _ and - (40 at most).");
     if ((s.minInterval ?? 0) < 0) problems.push("The minimum interval cannot be negative.");
     return problems;
 };
@@ -1730,6 +1737,7 @@ export const SIGNAL_DEFAULT_SETTINGS: Record<SignalNodeType, Record<string, unkn
         progress: false,
         modelSource: "message",
         femJson: "",
+        keepModel: "",
         twinModel: "",
         twinVersion: 0,
         twinParameters: {},

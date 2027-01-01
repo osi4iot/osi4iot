@@ -39,6 +39,7 @@ import {
 	withFemJobLock,
 } from "./femJobDAL";
 import { cancelFemJob, FEM_RUNNER_CANCEL_SUBJECT, femJobFolder, femJobVersion, isGeoJob } from "./femJobService";
+import { removeOldVersions } from "../femModel/femModelKept";
 import { finishPreparation } from "../femModel/femModelPrepare";
 import { removeOldResults, runOfJob } from "../femModel/femModelRuns";
 import { kickFemDispatcher, setFemJobEndHandler, setFemJobOrphansHandler, startFemDispatcher } from "./femJobDispatcher";
@@ -312,6 +313,7 @@ export const finishFemJob = async (job: IFemJobRow): Promise<void> => {
 	if (job.femModelId && job.kind !== "prepare") {
 		try {
 			await removeOldResults(job.femModelId);
+			await removeOldVersions(job.femModelId);
 		} catch (error) {
 			logger.log("warn", `The old results of the FEM model ${job.femModelId} could not be removed: ${(error as Error).message}`);
 		}

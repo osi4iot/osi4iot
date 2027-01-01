@@ -2,6 +2,8 @@
 // The three outputs of the FEM Runner node "the warehouse under OpenFOAM" come here: accepted, progress and the end.
 // The message of the job accepted has payload.windLoad: what the node loaded (the faces near the walls and roof of the
 // warehouse, q, the least and greatest pressure, the force of the wind in the axes of the box: x east, y north, z up).
+// The node "FEM Results: the warehouse" gives then its greatest displacement and stresses (payload.values), and the model that
+// was calculated (payload.run), which is in the tab FEM Models with its loads.
 // The texts go to dtm2sim (output 1); the box, its displacements and stresses are drawn in the 3D panel of the slide.
 const SLIDE = "loads";
 
@@ -32,12 +34,29 @@ function loadsTable(w) {
     return lines.join("\n");
 }
 
+function resultsTable(p) {
+    const v = p.values;
+    return [
+        "| Results | |",
+        "|---|---|",
+        "| Greatest displacement, x / y / z | " + fmt(v.ux_mm, 2) + " / " + fmt(v.uy_mm, 2) + " / " + fmt(v.uz_mm, 2) + " mm |",
+        "| Von Mises stress, walls / roof | " + fmt(v.walls_MPa, 2) + " / " + fmt(v.roof_MPa, 2) + " MPa |",
+        "",
+        (p.points ? "_The greatest of all the instants._" : "") + (p.run ? "_Model `" + p.run.model + "`, version " + p.run.version + ", in the tab FEM Models._" : ""),
+    ].join("\n");
+}
+
 function process(msg) {
     const p = msg.payload || {};
     const out = {}; // no $slide: the values of the other nodes stay
     const panel = {};
     out[SLIDE] = panel;
+    if (p.values) {
+        panel.results = resultsTable(p);
+        return { topic: msg.topic, payload: out };
+    }
     if ("accepted" in p) {
+        if (p.accepted) panel.results = "";
         if (!p.accepted) {
             panel.state = "❌ The warehouse was not loaded: " + p.error +
                 (String(p.error).includes("no cases of OpenFOAM")
