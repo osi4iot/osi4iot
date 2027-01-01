@@ -10,6 +10,7 @@ import {
     Copy,
     Download,
     Eye,
+    GitCompare,
     MoreVertical,
     Pencil,
     Play,
@@ -45,6 +46,7 @@ export type TabAction =
     | "stop"
     | "deploy"
     | "discard"
+    | "changes"
     | "download"
     | "delete";
 
@@ -392,6 +394,7 @@ const PipelineTabBar: FC<Props> = ({ pipeline, status, top, left, right, onShow,
                             {item("enabled", <Power />, of.enabled ? "Disable" : "Enable")}
                             <hr />
                             {item("download", <Download />, "Download YAML")}
+                            {item("changes", <GitCompare />, "Changes…", of.changes === 0)}
                             {item("discard", <Undo2 />, "Discard changes", of.changes === 0)}
                             {item("delete", <Trash2 />, "Delete")}
                         </>

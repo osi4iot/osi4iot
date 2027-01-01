@@ -1,16 +1,20 @@
 // The cards of what the AI agent wants to launch (pipelines' nodes/aiAgentConfirm.go, docs/pestanas_pipeline.md §10): an action
 // of the pipeline or a FEM calculation, with its values and two buttons. The platform writes them, not the model, and nothing
-// is launched until the user presses: the answer goes on the user's own copy of the sim2llm topic.
+// is launched until the user presses: the answer goes on the user's own copy of the sim2llm topic. Also what the agent proposes
+// to change, a tab of the pipeline or a FEM model (pipelines' nodes/aiAgentDraft.go), which the browser opens as a draft.
 import { FC, useEffect, useReducer, useState } from "react";
 import styled from "styled-components";
-import { CircleAlert, CircleCheck, Clock, LoaderCircle, Play } from "lucide-react";
+import { CircleAlert, CircleCheck, Clock, LoaderCircle, PencilRuler, Play } from "lucide-react";
 import { focusRing, panelColors as c } from "../AssistantPanel/controls";
 import { EFFECTS, elapsed } from "../Workspace/ActionButton";
 import type { ActionClient } from "../Workspace/actionRequests";
+import { type FemProposal, sanitizeFemProposal } from "../FemModels/femProposal";
+import TabChanges from "../Pipeline/TabChanges";
+import { type TabChange, type TabProposal, sanitizeTabProposal } from "../Pipeline/tabProposal";
 
 export interface ChatConfirmation {
     id: string;
-    kind: "action" | "fem_job";
+    kind: "action" | "fem_job" | "pipeline_tab" | "fem_draft";
     action?: string;
     title: string;
     description?: string;
@@ -19,7 +23,13 @@ export interface ChatConfirmation {
     values?: { name: string; value: string; unit?: string }[];
     slide?: string;
     expires: number;
+    // of a draft: why, in the words of the model, and what changes
+    note?: string;
+    tab?: TabProposal;
+    fem?: FemProposal;
 }
+
+export const isDraft = (card: ChatConfirmation): boolean => card.kind === "pipeline_tab" || card.kind === "fem_draft";
 
 export interface ConfirmationAnswer {
     ok: boolean;
@@ -30,6 +40,8 @@ export interface ConfirmationAnswer {
     skipped?: boolean;
     queued?: boolean;
     jobId?: string;
+    // a draft: it is open in its editor
+    opened?: boolean;
 }
 
 export interface ConfirmationService {
@@ -37,6 +49,8 @@ export interface ConfirmationService {
     // how the actions go
     actions: ActionClient | null;
     slideTitle: (slide: string) => string;
+    // what a proposal changes in the tab that is stored, or why it cannot be opened
+    tabChanges?: (tab: TabProposal) => TabChange[] | string;
 }
 
 const text = (v: unknown): string => (typeof v === "string" ? v : "");
@@ -50,7 +64,10 @@ export const sanitizeConfirmations = (value: unknown): ChatConfirmation[] | unde
         .map(
             (v): ChatConfirmation => ({
                 id: v.id,
-                kind: v.kind === "action" ? "action" : "fem_job",
+                kind: ["action", "pipeline_tab", "fem_draft"].includes(v.kind) ? v.kind : "fem_job",
+                note: text(v.note),
+                tab: v.kind === "pipeline_tab" ? sanitizeTabProposal(v.tab) : undefined,
+                fem: v.kind === "fem_draft" ? sanitizeFemProposal(v.fem) : undefined,
                 action: text(v.action) || undefined,
                 title: v.title,
                 description: text(v.description),
@@ -62,7 +79,8 @@ export const sanitizeConfirmations = (value: unknown): ChatConfirmation[] | unde
                 slide: text(v.slide),
                 expires: v.expires,
             }),
-        );
+        )
+        .filter((card) => (card.kind !== "pipeline_tab" || card.tab) && (card.kind !== "fem_draft" || card.fem));
     return cards.length > 0 ? cards : undefined;
 };
 
@@ -189,6 +207,8 @@ const Confirmation: FC<{ card: ChatConfirmation; service: ConfirmationService | 
     const said = ((): { kind?: "ok" | "error"; text: string } | null => {
         if (now?.state === "answered") {
             const a = now.answer;
+            if (a.opened) return { kind: "ok", text: card.tab ? "It is open in the pipeline editor, and not deployed." : "It is the draft of the model in FEM Models, and not saved as a version." };
+            if (a.rejected && isDraft(card)) return { text: "Left out: nothing was changed." };
             if (a.used) return { text: "It was already answered." };
             if (!a.ok) return { kind: "error", text: `Not launched: ${a.error || "the pipeline refused it"}` };
             if (a.rejected) return { text: "Cancelled: nothing was launched." };
@@ -203,6 +223,8 @@ const Confirmation: FC<{ card: ChatConfirmation; service: ConfirmationService | 
         return now?.state === "error" ? { kind: "error", text: now.error } : null;
     })();
     const open = now?.state !== "answered" && !expired;
+    const draft = isDraft(card);
+    const changes = card.tab && open ? service?.tabChanges?.(card.tab) : undefined;
     return (
         <Card aria-label={`Confirm: ${card.title}`}>
             <h3>{card.title}</h3>
@@ -223,15 +245,23 @@ const Confirmation: FC<{ card: ChatConfirmation; service: ConfirmationService | 
                     )}
                 </dl>
             )}
+            {card.note && <p>{`The assistant says: ${card.note}`}</p>}
+            {Array.isArray(changes) && <TabChanges changes={changes} />}
+            {typeof changes === "string" && (
+                <State $kind="error">
+                    <CircleAlert aria-hidden="true" />
+                    {changes}
+                </State>
+            )}
             {facts.length > 0 && <p>{facts.join(". ")}.</p>}
             {open && (
                 <Buttons>
-                    <button type="button" disabled={!service || now?.state === "sending"} onClick={() => void answer(true)}>
-                        {now?.state === "sending" ? <LoaderCircle aria-hidden="true" /> : <Play aria-hidden="true" />}
-                        {card.kind === "action" ? "Launch" : "Calculate"}
+                    <button type="button" disabled={!service || now?.state === "sending" || typeof changes === "string"} onClick={() => void answer(true)}>
+                        {now?.state === "sending" ? <LoaderCircle aria-hidden="true" /> : draft ? <PencilRuler aria-hidden="true" /> : <Play aria-hidden="true" />}
+                        {draft ? "Open as a draft" : card.kind === "action" ? "Launch" : "Calculate"}
                     </button>
                     <button type="button" disabled={!service || now?.state === "sending"} onClick={() => void answer(false)}>
-                        Cancel
+                        {draft ? "Leave out" : "Cancel"}
                     </button>
                 </Buttons>
             )}

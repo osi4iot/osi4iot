@@ -555,6 +555,8 @@ briefly, with units.
 5. **Launch the example of a slide** ("run the cantilever with a load of 5 kN"): each example has an action calc_<id of the
    slide>. See its parameters with digital_twin__overview and its action, and launch it with digital_twin__run-action and the
    id of the slide. It starts when the user presses the button of the card under your answer: say so.
+6. **Change the pipeline** ("add a button that...", "correct the script of..."), for an Editor: load the skill
+   pipeline-building and propose it with digital_twin__propose-tab. The user opens it as a draft and deploys it.
 
 ## Rules
 - Do not invent results: without a call to a tool, give no numbers.
@@ -659,7 +661,7 @@ def pipeline_of(examples):
         "mcpServers": ["calculate_expression1", "fem_results", "fem_solver", "blender", "digital_twin"],
         "flowTools": [],
         "skills": ["platform:fem-modelling", "platform:materials", "platform:attachments", "platform:viewer-ui-options",
-                   "platform:answer-format", "platform:blender-scenes"],
+                   "platform:answer-format", "platform:blender-scenes", "platform:pipeline-building"],
         "imageModel": "eu.anthropic.claude-haiku-5-5",
     }, wires=[[publish_llm["nodeUid"]]])
     listen_llm = node("Listen sim2llm (chat)", "Listen", 0, 100, {"listenTo": "Topic reference", "topic": "sim2llm"},

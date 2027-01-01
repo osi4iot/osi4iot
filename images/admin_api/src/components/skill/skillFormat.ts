@@ -113,7 +113,7 @@ export const AI_AGENT_MCP_SERVERS: IMcpServerInfo[] = [
 		name: "digital_twin",
 		label: "Digital twin",
 		description:
-			"The digital twin itself: its slides, the tabs of its pipeline, its FEM models and its actions, and what was launched (digital_twin__overview, digital_twin__read-tab, digital_twin__read-fem-model, digital_twin__list-action-runs); and, when the user asks, launches an action or calculates a FEM model (digital_twin__run-action, digital_twin__calculate-fem-model). What is costly, changes data or sends something outside waits until the user presses the button of a card in the chat. It can never do more than the user who asks.",
+			"The digital twin itself: its slides, the tabs of its pipeline, its FEM models and its actions, and what was launched (digital_twin__overview, digital_twin__read-tab, digital_twin__read-fem-model, digital_twin__list-action-runs); and, when the user asks, launches an action or calculates a FEM model (digital_twin__run-action, digital_twin__calculate-fem-model), or proposes a tab of the pipeline or changes to a FEM model (digital_twin__propose-tab, digital_twin__propose-fem-change), which the user opens as a draft. What is costly, changes data or sends something outside waits until the user presses the button of a card in the chat. It can never do more than the user who asks.",
 		condition: "Only in the nodes that choose it.",
 		optIn: true,
 	},

@@ -18,6 +18,7 @@
 // tool (pipelines' mcp_servers/sensor_history): keep it in step with them.
 
 import { MATERIALS_ADDITIONAL_MD, MATERIALS_SKILL_MD, MATERIALS_TABLE_MD } from "./builtinMaterialsSkill";
+import { PIPELINE_BUILDING_SKILL_MD, PIPELINE_REFERENCE } from "./builtinPipelineSkill";
 
 export interface IBuiltinSkill {
 	name: string;
@@ -1896,6 +1897,7 @@ export const BUILTIN_SKILLS: IBuiltinSkill[] = [
 	{ name: "blender-scenes", files: { "SKILL.md": BLENDER_SCENES_SKILL_MD } },
 	{ name: "geo-data", files: { "SKILL.md": GEO_DATA_SKILL_MD } },
 	{ name: "asset-graph", files: { "SKILL.md": ASSET_GRAPH_SKILL_MD } },
+	{ name: "pipeline-building", files: { "SKILL.md": PIPELINE_BUILDING_SKILL_MD, ...PIPELINE_REFERENCE } },
 ];
 
 export const BUILTIN_SKILL_NAMES = BUILTIN_SKILLS.map((s) => s.name);

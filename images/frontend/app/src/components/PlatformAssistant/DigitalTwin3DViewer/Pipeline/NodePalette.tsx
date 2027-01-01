@@ -927,6 +927,8 @@ const nodeTypes = [
 ];
 
 export const NODE_TYPES: string[] = nodeTypes.map((node) => node.type);
+// what each one is dropped with
+export const NODE_DEFAULTS = nodeTypes.map(({ type, label, numOutputs, settings }) => ({ type, label, numOutputs, settings: settings as Record<string, unknown> }));
 
 interface NodePaletteProps {
     // the types that a View tab may not have are grey, and cannot be dragged

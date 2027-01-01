@@ -13,6 +13,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
+
+	"github.com/osi4iot/fem_go_lib/femmodel"
 )
 
 type Manager interface {
@@ -176,6 +178,10 @@ type Manager interface {
 	SaveSlideGeoSet(ctx context.Context, groupId, digitalTwinId string, slideId, name, version, dir string) (bool, error)
 	// RemoveSlideGeoSet removes a geo set of a slide (geo.RemoveFromSlide); false: it had none of that name.
 	RemoveSlideGeoSet(ctx context.Context, groupId, digitalTwinId string, slideId, name string) (bool, error)
+	// FemModelData reads the data of a FEM model of the tab FEM Models from the bucket (data.json.gz).
+	FemModelData(ctx context.Context, key string) (map[string]any, error)
+	// CheckFemModel checks some data over the mesh of a model (mesh.json.gz), and keeps nothing.
+	CheckFemModel(ctx context.Context, meshKey string, data map[string]any, origin string) (*femmodel.Result, error)
 	// FemJobRequest calls admin_api's FEM jobs (docs/fem_runner.md; the FEM Runner nodes): method and path after its
 	// base URL, such as "/fem_job/<groupId>". The status and body of the answer, also when admin_api refuses.
 	FemJobRequest(ctx context.Context, method, path string, body any) (int, []byte, error)

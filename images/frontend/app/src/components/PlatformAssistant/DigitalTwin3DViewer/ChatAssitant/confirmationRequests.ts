@@ -3,7 +3,7 @@ import { headers, type NatsConnection } from "@nats-io/nats-core";
 import { natsUserChatSubject } from "../../../../tools/natsInbox";
 import { StringCodec } from "../../../../tools/natsCodec";
 import { type ActionClient, failureText } from "../Workspace/actionRequests";
-import type { ConfirmationAnswer, ConfirmationService } from "./ChatConfirmations";
+import { type ChatConfirmation, type ConfirmationAnswer, type ConfirmationService, isDraft } from "./ChatConfirmations";
 
 const sc = StringCodec();
 // sending a large model to the calculation server takes its time
@@ -17,10 +17,19 @@ export const createConfirmationService = (
     // the window of who launches it, when only it sees the results (Workspace/ownSimulation.ts)
     prepare: () => string | undefined,
     slideTitle: (slide: string) => string,
+    // what the agent proposes to change is opened here, with the permissions of the user: an error says why it is not
+    drafts: { open: (card: ChatConfirmation) => Promise<void>; tabChanges: ConfirmationService["tabChanges"] } | null = null,
 ): ConfirmationService => ({
     actions,
     slideTitle,
+    tabChanges: drafts?.tabChanges,
     answer: async (card, accept) => {
+        if (isDraft(card)) {
+            if (!accept) return { ok: true, rejected: true };
+            if (!drafts) throw new Error("Only an Editor of the group can open it.");
+            await drafts.open(card);
+            return { ok: true, opened: true };
+        }
         const h = headers();
         h.set("Content-Type", "application/json");
         h.set("Json-Structure", "object");

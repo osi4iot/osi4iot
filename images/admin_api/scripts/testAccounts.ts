@@ -206,6 +206,14 @@ const pipelineTabs = async (a: Account, b: Account): Promise<void> => {
 	tabs = await read();
 	check("in that order", tabs.map((t) => t.name).join() === "forecast,The motions,maps" && tabs[1].nodes.length === 1, tabs);
 
+	const ask = (body: object, token = a.token) => call(token, "POST", `/digital_twin_pipeline_check/${a.group.id}/${twin.id}`, { pipelineFileName: "-", pipelineFileLastModifDate: "-", ...body });
+	const good = await ask({ tabs: [tab("maps", "View", [node("v9")], { revision: 2 })] });
+	check("a tab is checked", good.status === 200 && JSON.parse(good.text).problem === null, good);
+	const bad = await ask({ tabs: [tab("maps", "View", [node("v9", "Alarm")], { revision: 2 })] });
+	check("and it says why it cannot be saved", bad.status === 200 && /Alarm/.test(JSON.parse(bad.text).problem), bad);
+	check("nothing is saved by checking it", (await read()).find((t) => t.tabUid === "maps").revision === 2);
+	check("nor is the pipeline of another account checked", (await ask({ tabs: [] }, b.token)).status >= 400);
+
 	const link = (uid: string, type: string) => node(uid, type, { linkName: "go" });
 	const wrong = async (name: string, body: object, why: RegExp) => {
 		const got = await save(body);

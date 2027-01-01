@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"path"
@@ -47,6 +48,9 @@ const (
 	maxFemModelBytes        = 256 << 20
 	maxFemModelElements     = 1_000_000
 )
+
+// of the data of a model that an AI agent reads (admin_api takes drafts of 8 MB)
+const maxFemDataBytes = 16 << 20
 
 // one at a time in each replica, for its memory
 var femModelTurn sync.Mutex
@@ -249,4 +253,70 @@ func gzipped(data []byte) ([]byte, error) {
 		return nil, err
 	}
 	return b.Bytes(), nil
+}
+
+// FemModelData reads the data of a FEM model: what an AI agent shows of it, and starts a proposal from.
+func (fm *FlowsManager) FemModelData(ctx context.Context, key string) (map[string]any, error) {
+	if fm.S3Client == nil || fm.S3BucketName == "" {
+		return nil, errors.New("no S3 client")
+	}
+	packed, found, err := utils.GetS3Object(ctx, fm.S3Client, fm.S3BucketName, key)
+	if err != nil {
+		return nil, err
+	}
+	if !found {
+		return nil, errors.New("the data of the model are not there")
+	}
+	z, err := gzip.NewReader(bytes.NewReader(packed))
+	if err != nil {
+		return nil, err
+	}
+	text, err := io.ReadAll(io.LimitReader(z, maxFemDataBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(text) > maxFemDataBytes {
+		return nil, fmt.Errorf("the data of the model have more than %d MB", maxFemDataBytes>>20)
+	}
+	var data map[string]any
+	return data, json.Unmarshal(text, &data)
+}
+
+// CheckFemModel prepares some data over the mesh of a model, as if they were its draft, and keeps nothing.
+func (fm *FlowsManager) CheckFemModel(ctx context.Context, meshKey string, data map[string]any, origin string) (*femmodel.Result, error) {
+	if fm.S3Client == nil || fm.S3BucketName == "" {
+		return nil, errors.New("no S3 client")
+	}
+	if !femModelTurn.TryLock() {
+		return nil, errors.New("another FEM model is being prepared now: try again in a minute")
+	}
+	defer femModelTurn.Unlock()
+	dir, err := os.MkdirTemp("", "femmodel_")
+	if err != nil {
+		return nil, err
+	}
+	defer os.RemoveAll(dir)
+	mesh, changed := filepath.Join(dir, "mesh"), filepath.Join(dir, "data")
+	if err := utils.DownloadS3File(ctx, fm.S3Client, fm.S3BucketName, meshKey, mesh); err != nil {
+		return nil, err
+	}
+	text, err := json.Marshal(data)
+	if err != nil {
+		return nil, err
+	}
+	packed, err := gzipped(text)
+	if err != nil {
+		return nil, err
+	}
+	if err := os.WriteFile(changed, packed, 0o600); err != nil {
+		return nil, err
+	}
+	p, err := readFemDraft(mesh, changed, origin, femModelLimits(debug.SetMemoryLimit(-1)))
+	if refused, ok := femmodel.Refused(err); ok {
+		return refused, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return p.Result(), nil
 }

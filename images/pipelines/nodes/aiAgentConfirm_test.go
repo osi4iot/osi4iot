@@ -96,6 +96,9 @@ type twinManager struct {
 	roles   map[string]string
 	answers map[string]string // of admin_api, by path
 	jobs    []map[string]any  // sent to it
+	checked []string          // the bodies of the routes of answers that are not read
+	data    map[string]string // of the FEM models, by key
+	invalid string            // why CheckFemModel says that a model cannot be calculated
 	log     *logger.Logger
 }
 
@@ -109,6 +112,11 @@ func (m *twinManager) CanOperateGroup(_ context.Context, _ string, login string)
 	return isEditor(m.roles[login]), nil
 }
 func (m *twinManager) FemJobRequest(_ context.Context, method, path string, body any) (int, []byte, error) {
+	if a, ok := m.answers[method+" "+path]; ok {
+		data, _ := json.Marshal(body)
+		m.checked = append(m.checked, string(data))
+		return 200, []byte(a), nil
+	}
 	if method == "POST" {
 		var job map[string]any
 		data, _ := json.Marshal(body)

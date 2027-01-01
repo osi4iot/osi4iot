@@ -61,6 +61,7 @@ import { getAssetByPropName, getAssetTopicsInfoFromByDTIdsArray } from "../asset
 import type { Readable } from "stream";
 import {
 	applyPipelineAction,
+	checkPipeline,
 	getPipelineTabs,
 	deleteDigitalTwinPipeline,
 	savePipeline,
@@ -281,6 +282,13 @@ class DigitalTwinController implements IController {
 				groupEditorAuth,
 				validationMiddleware<PipelineDto>(PipelineDto, true),
 				this.savePipeline
+			)
+			.post(
+				`${this.path}_pipeline_check/:groupId/:digitalTwinId`,
+				digitalTwinAndGroupExist,
+				groupEditorAuth,
+				validationMiddleware<PipelineDto>(PipelineDto, true),
+				this.checkPipeline
 			)
 			.delete(
 				`${this.path}_pipeline/:groupId/:digitalTwinId`,
@@ -1127,6 +1135,15 @@ class DigitalTwinController implements IController {
 			const user = (req as unknown as IRequestWithUser).user?.login ?? "";
 			const tabs = await savePipeline(req.digitalTwin.id, req.body as PipelineDto, req.group.id, { user });
 			res.status(200).send({ message: "The pipeline has been saved", tabs });
+		} catch (error) {
+			next(error);
+		}
+	};
+
+	// { problem }: why the tabs could not be saved, or null. Nothing is saved
+	private checkPipeline = async (req: IRequestWithDigitalTwinAndGroup, res: Response, next: NextFunction): Promise<void> => {
+		try {
+			res.status(200).send({ problem: await checkPipeline(req.digitalTwin, req.body as PipelineDto, req.group.id) });
 		} catch (error) {
 			next(error);
 		}

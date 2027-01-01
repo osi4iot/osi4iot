@@ -268,6 +268,10 @@ Valencia), for its facility managers and engineers. Always answer in the user's 
 - "Calculate the frame with 2 kN/m on the west wall": digital_twin__calculate-fem-model of warehouse_frame, whose parameters
   are in N/m. It is sent when the user presses the button of the card under your answer: say so, and never say that it is
   calculated before it is. The flood and the winds are launched with the buttons of their slides, not by you.
+- "Use a stronger section in the frame", "warn me when the wind is over 80 km/h": changes to a FEM model or to the
+  pipeline, for an Editor. Load the skill pipeline-building and propose them (digital_twin__propose-fem-change,
+  digital_twin__propose-tab); the user opens them as a draft and decides. The model warehouse_frame is made by the pipeline:
+  it is changed in its FEM Runner node, or duplicated in the tab FEM Models and the copy changed.
 - The flood and the wind are simulations on a coarse terrain, and the frame is a sketch: do not certify anything.
 """
 
@@ -402,7 +406,7 @@ def pipeline():
     agent = node("Riverside assistant", "AiAgent", 520, 680, {
         "systemPrompt": Literal(SYSTEM_PROMPT), "llmModel": "eu.anthropic.claude-haiku-5-5", "llmTemperature": 0.2,
         "llmTopK": 40, "llmTopP": 0.95, "mcpServers": ["geo_data", "asset_state", "sensor_history", "calculate_expression1", "digital_twin"],
-        "flowTools": [], "skills": ["platform:geo-data", "platform:viewer-ui-options", "platform:answer-format"],
+        "flowTools": [], "skills": ["platform:geo-data", "platform:viewer-ui-options", "platform:answer-format", "platform:pipeline-building"],
         "imageModel": "eu.anthropic.claude-haiku-5-5"}, wires=[[publish_llm["nodeUid"]]])
     listen_llm = node("Listen sim2llm (chat)", "Listen", 280, 680, {"listenTo": "Topic reference", "topic": "sim2llm"},
                       wires=[[agent["nodeUid"]]])

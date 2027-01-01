@@ -285,6 +285,8 @@ interface FemModelsViewProps {
     // makes one more, and returns its scope
     onNewSlide: (title: string) => Promise<string>;
     onOpenSlide: (scope: string) => void;
+    // the model to show: each object is a request, as another view may have been looked at since
+    opened?: { id: string } | null;
 }
 
 const TaskForm: FC<{ task: Task; taken: string[]; run: (names: { name: string; title: string }) => Promise<void>; onCancel: () => void; progress: number | null }> = ({
@@ -762,7 +764,7 @@ const Message: FC<{ children: ReactNode }> = ({ children }) => (
     </Panel>
 );
 
-const FemModelsView: FC<FemModelsViewProps> = ({ groupId, digitalTwinId, canEdit, auth, top, slides, onNewSlide, onOpenSlide }) => {
+const FemModelsView: FC<FemModelsViewProps> = ({ groupId, digitalTwinId, canEdit, auth, top, slides, onNewSlide, onOpenSlide, opened = null }) => {
     const client = useQueryClient();
     const queryKey = ["femModels", digitalTwinId];
     const list = useQuery({
@@ -780,7 +782,12 @@ const FemModelsView: FC<FemModelsViewProps> = ({ groupId, digitalTwinId, canEdit
         [client, digitalTwinId],
     );
     const models = list.data ?? [];
-    const [selectedId, setSelectedId] = useState<string | null>(null);
+    const [selectedId, setSelectedId] = useState<string | null>(opened?.id ?? null);
+    const [lastOpened, setLastOpened] = useState(opened);
+    if (opened !== lastOpened) {
+        setLastOpened(opened);
+        if (opened) setSelectedId(opened.id);
+    }
     const selected = models.find((m) => m.id === selectedId) ?? models[0];
     const [task, setTask] = useState<Task | null>(null);
     const [progress, setProgress] = useState<number | null>(null);

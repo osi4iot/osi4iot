@@ -98,4 +98,31 @@ describe("the cards of what the agent wants to launch", () => {
         await s.answer(card(), false);
         await waitFor(() => expect(prepare).toHaveBeenCalledTimes(1));
     });
+
+    it("opens what the agent proposes to change as a draft, and sends nothing", async () => {
+        const request = vi.fn();
+        const open = vi.fn(async () => {});
+        const tab = { tabUid: "t1", revision: 0, name: "New", class: "View" as const, nodes: [], removed: [] };
+        const draft = () => card({ kind: "pipeline_tab", action: undefined, title: 'New View tab "New"', effects: [], estimatedTime: "", values: [], slide: "", note: "It filters", tab });
+        const change = { kind: "new" as const, name: "Limit", type: "Switch", fields: [{ name: "property", before: "", after: "payload.value" }] };
+        const editor = createConfirmationService({ request } as any, "ana", "s", null, () => undefined, () => "", { open, tabChanges: () => [change] });
+        const { rerender } = render(<ChatConfirmations cards={[draft()]} service={editor} />);
+        for (const text of ["The assistant says: It filters", "Limit", "+ payload.value"]) expect(screen.getByText(text)).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: "Open as a draft" }));
+        await screen.findByText("It is open in the pipeline editor, and not deployed.");
+        expect(open).toHaveBeenCalledTimes(1);
+        // one who is not an Editor
+        rerender(<ChatConfirmations cards={[draft()]} service={createConfirmationService({ request } as any, "vic", "s", null, () => undefined, () => "")} />);
+        fireEvent.click(screen.getByRole("button", { name: "Open as a draft" }));
+        await screen.findByText("Only an Editor of the group can open it.");
+        // it does not fit what there is
+        rerender(<ChatConfirmations cards={[draft()]} service={createConfirmationService({ request } as any, "ana", "s", null, () => undefined, () => "", { open, tabChanges: () => "It was deployed again" })} />);
+        expect(screen.getByText("It was deployed again")).toBeTruthy();
+        expect(screen.getByRole("button", { name: "Open as a draft" })).toHaveProperty("disabled", true);
+        fireEvent.click(screen.getByRole("button", { name: "Leave out" }));
+        await screen.findByText("Left out: nothing was changed.");
+        expect(open).toHaveBeenCalledTimes(1);
+        expect(request).not.toHaveBeenCalled();
+        expect(sanitizeConfirmations([{ id: "p", title: "t", expires: 1, kind: "pipeline_tab" }])).toBeUndefined();
+    });
 });

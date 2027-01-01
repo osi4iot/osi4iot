@@ -101,6 +101,7 @@ import {
     usePipelineLogs,
     useLegendRenderer,
     useFemResults,
+    toStored,
     usePipelineActions,
     useImageFrame,
     usePipelineState,
@@ -130,7 +131,11 @@ import ActionRunsDialog, { loadActionRuns } from "../Pipeline/ActionRunsDialog";
 import { pipelineActions as actionsOfPipeline } from "../Pipeline/actionNode";
 import { ActionContext, type ActionContextValue } from "../Workspace/ActionButton";
 import { createConfirmationService } from "../ChatAssitant/confirmationRequests";
-import type { ConfirmationService } from "../ChatAssitant/ChatConfirmations";
+import type { ChatConfirmation, ConfirmationService } from "../ChatAssitant/ChatConfirmations";
+import { openFemProposal } from "../FemModels/femProposal";
+import { type TabChange, type TabProposal, openProposal, proposedTab, tabChanges } from "../Pipeline/tabProposal";
+import { TabChangesDialog } from "../Pipeline/TabChanges";
+import { queryClient } from "../../../../state/queryClient";
 import { ACTION_TOPIC_REF, type ActionClient, createActionClient } from "../Workspace/actionRequests";
 import PipelineTabBar, { TAB_BAR_HEIGHT, TabAction } from "../Pipeline/PipelineTabBar";
 import { usePipelineTabs } from "../Pipeline/usePipelineTabs";
@@ -1841,6 +1846,16 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
     prepareActionRef.current = prepareAction;
     const slidesRef = useRef(workspaceLayout.slides);
     slidesRef.current = workspaceLayout.slides;
+    // what the agent proposes to change is opened here, as a draft of the user
+    const openDraftRef = useRef<(card: ChatConfirmation) => Promise<void>>(async () => {});
+    const proposedChangesRef = useRef<(tab: TabProposal) => TabChange[] | string>(() => []);
+    const drafts = useMemo(
+        () =>
+            canSaveLayout
+                ? { open: (card: ChatConfirmation) => openDraftRef.current(card), tabChanges: (tab: TabProposal) => proposedChangesRef.current(tab) }
+                : null,
+        [canSaveLayout],
+    );
     const chatConfirmationService = useMemo(
         (): ConfirmationService | null =>
             natsClient && promptUserName && chatSubject
@@ -1851,9 +1866,10 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                       actionClient,
                       () => prepareActionRef.current?.(),
                       (slide) => slidesRef.current.find((s) => s.id === slide.split(":")[0])?.title ?? "",
+                      drafts,
                   )
                 : null,
-        [natsClient, promptUserName, chatSubject, actionClient],
+        [natsClient, promptUserName, chatSubject, actionClient, drafts],
     );
     const { press: pressSimulatorButton } = useSimulatorValues({
         scope: simulatorScope,
@@ -3272,6 +3288,28 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
     const paletteWidth = useUiStore((ui) => (ui.values[PALETTE_WIDTH_KEY] as number | undefined) ?? PALETTE_WIDTH);
     // the tab that is being changed to View and has nodes that a View tab may not have
     const [tabToView, setTabToView] = useState<string | null>(null);
+    // the tab whose changes are shown, and the FEM model that a proposal of the agent opened
+    const [tabCompared, setTabCompared] = useState<string | null>(null);
+    const [openedFemModel, setOpenedFemModel] = useState<{ id: string } | null>(null);
+    proposedChangesRef.current = (proposal) => {
+        const stored = storedTabs(digitalTwinSelected?.pipelineFileData);
+        const tab = proposedTab(proposal, stored);
+        return typeof tab === "string" ? tab : tabChanges(stored.find((t) => t.tabUid === tab.tabUid) ?? null, tab);
+    };
+    openDraftRef.current = async (card) => {
+        if (!digitalTwinSelected) return;
+        if (card.tab) {
+            const next = openProposal(pipeline, card.tab, storedTabs(digitalTwinSelected.pipelineFileData), pipelineTabs.toEditor);
+            if (typeof next === "string") throw new Error(next);
+            setPipeline(() => next);
+            handlers.handleSetActiveViewer("pipeline");
+        } else if (card.fem) {
+            const model = await openFemProposal(digitalTwinSelected.groupId, card.fem, layoutAuth);
+            await queryClient.invalidateQueries({ queryKey: ["femModels", digitalTwinSelected.id] });
+            setOpenedFemModel({ id: model.id });
+            handlers.handleSetActiveViewer("fem");
+        }
+    };
     const handlePipelineTab = (action: Exclude<TabAction, "rename">, tabUid: string) => {
         const tab = pipeline.tabs.find((t) => t.tabUid === tabUid);
         if (!tab) return;
@@ -3294,6 +3332,8 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                 return handleDeployPipeline(tabUid);
             case "download":
                 return handleDownloadYamlFile(tabUid);
+            case "changes":
+                return setTabCompared(tabUid);
             case "discard":
                 return setPipeline((p) =>
                     discardChanges(p, tabUid, storedTabs(digitalTwinSelected?.pipelineFileData), pipelineTabs.toEditor),
@@ -3302,6 +3342,12 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                 return setPipeline((p) => removeTab(p, tabUid));
         }
     };
+    const comparedTab = useMemo(() => {
+        const tab = tabCompared ? pipeline.tabs.find((t) => t.tabUid === tabCompared) : undefined;
+        if (!tab) return null;
+        const before = storedTabs(digitalTwinSelected?.pipelineFileData).find((t) => t.tabUid === tab.tabUid) ?? null;
+        return { name: tab.name, before, after: { ...tab, nodes: toStored(tab) } };
+    }, [tabCompared, pipeline, digitalTwinSelected?.pipelineFileData]);
     const handleRenamePipelineTab = (tabUid: string, name: string): string | null => {
         const problem = tabNameProblem(pipeline.tabs, tabUid, name);
         if (problem) toast.warning(problem);
@@ -4083,6 +4129,14 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                             onClose={() => setShowActionRuns(false)}
                         />
                     )}
+                    {comparedTab && (
+                        <TabChangesDialog
+                            name={comparedTab.name}
+                            isNew={!comparedTab.before}
+                            changes={tabChanges(comparedTab.before, comparedTab.after)}
+                            onClose={() => setTabCompared(null)}
+                        />
+                    )}
                     {tabToView && (
                         <ViewTabDialog
                             pipeline={pipeline}
@@ -4131,6 +4185,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                             auth={layoutAuth}
                             top={panelsTop}
                             slides={modelSlides}
+                            opened={openedFemModel}
                             onNewSlide={addSlideForResults}
                             onOpenSlide={(scope) => {
                                 goToSlide(slideOfScope(scope));

@@ -1149,7 +1149,7 @@ const createPipelineData = (pipelineNodes: IPipelineNode[], pipelineEdges: IPipe
 };
 
 // The nodes of a tab as admin_api stores them
-const toStored = (tab: EditorTab): any[] => createPipelineData(tab.nodes, tab.edges).map(withSettingsText);
+export const toStored = (tab: EditorTab): any[] => createPipelineData(tab.nodes, tab.edges).map(withSettingsText);
 
 const pipelineUrl = (path: string, dt: IDigitalTwin) =>
     `${PROTOCOL}://${DOMAIN_NAME}/admin_api/${path}/${dt.groupId}/${dt.id}`;

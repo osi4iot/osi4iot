@@ -289,7 +289,7 @@ crear los dos extremos de un enlace, cambia dos pestañas a la vez, y lo que se 
 | `DELETE` | Editor | el pipeline entero |
 | `POST _action` | Editor | `{action, reinitialize, tabs?}`: start, stop o restart |
 
-Comprobar sin guardar (`_check`) llega con las propuestas del agente (P4b). Las acciones tienen su ruta: `GET /pipeline_action_run/:groupId/:digitalTwinId` da el registro y
+`POST _check` (Editor), con el mismo cuerpo que `PATCH`, responde `{problem}`: por qué no se podría guardar, o `null`. No guarda nada. Las acciones tienen su ruta: `GET /pipeline_action_run/:groupId/:digitalTwinId` da el registro y
 `POST …/:name` lanza una sin NATS.
 
 - **Dos Editores** pueden trabajar a la vez en pestañas distintas. Hoy, el último que guarda pisa al otro.
@@ -361,7 +361,25 @@ el del Editor que lo configuró. Un mensaje sin usuario comprobado (Telegram sin
 - Enseñar (ir a una diapositiva, mover un simulador) ya lo hacía el agente con `uiOpts`.
 - La tarjeta no se guarda en la conversación: al recargar la página hay que volver a pedirla.
 
-Queda para P4b: `pipeline__propose_tab` con su `_check`, y `fem_models__propose_change`.
+### 10.2 Cómo quedó programado (P4b: proponer)
+
+- **El agente no escribe nada.** `propose-tab` y `propose-fem-change` (`nodes/aiAgentDraft.go`) comprueban el cambio y lo mandan en una tarjeta del chat. Lo
+  abre como borrador **el navegador del usuario, con sus permisos**; desplegar la pestaña o guardar la versión lo hace después un Editor. Solo un Editor recibe
+  propuestas.
+- **La tarjeta lleva solo lo que cambia**, y sobre qué revisión se hizo: si la pestaña o el modelo cambiaron después, no se abre. Los ajustes de un nodo que
+  existe son un *merge patch* sobre los suyos, así que los secretos no salen de la plataforma ni se pierden.
+- **Una pestaña** pasa dos comprobaciones: pipelines crea cada nodo nuevo o cambiado con sus ajustes y compila sus scripts (no lo hace con los que llaman
+  fuera: modelos de lenguaje, voz, correo, Telegram, ML); admin_api dice, con `_check`, lo mismo que diría al guardarla. Lo que falla vuelve al modelo, que lo
+  corrige.
+- **Comparada con la actual.** La tarjeta lista los nodos nuevos, cambiados y quitados, con cada ajuste antes y después y los scripts por líneas. La misma
+  comparación está en el menú de cada pestaña, ***Changes…***, para cualquier cambio sin desplegar.
+- **No pisa lo que el usuario tenía a medias**: con cambios suyos sin desplegar en esa pestaña, hay que desplegarlos o descartarlos antes.
+- **Un modelo FEM** se cambia con un JSON Patch de sus datos, nunca de su malla, sobre el borrador que haya o la última versión. pipelines lo prepara sin
+  guardarlo (hasta 200 000 elementos; uno mayor se comprueba al abrirlo). Uno que mantiene el pipeline no se cambia ahí. `read-fem-model` lee ahora sus datos
+  por partes.
+- **La skill `pipeline-building`** explica cómo hacerlo. Las fichas de los nodos y de la librería salen de la ayuda del editor: una prueba del frontend falla
+  si se separan (`Pipeline/pipelineBuildingSkill.test.ts`).
+- Cuentan para los mismos límites de 3 tarjetas por respuesta y 20 peticiones por hora. Una propuesta nueva parte de lo desplegado, no del borrador abierto.
 
 **Regla para lo que venga:** cada función nueva de la plataforma dice, en su diseño, qué puede leer de ella el agente, qué puede proponer, qué puede
 lanzar y con qué confirmación. En `docs/modelos_fem.md`: leer modelos y ejecuciones, libre; cambiar datos, en un borrador; calcular, con confirmación.
@@ -429,7 +447,7 @@ De sus 92 Functions, **91 llamaban a `fem.Solve`**: cada movimiento de un slider
 | **P1. Pestañas** (hecha) | Tabla, API, archivo v2, barra de pestañas, Link, despliegue por pestaña, `revision` | Desplegar una pestaña no pierde ningún mensaje de otra. Los pipelines de ejemplo antiguos se importan y funcionan igual. `utils/test_platform/run.sh` |
 | **P2. Clases y simulación por persona** (hecha) | Reglas de nodos y de funciones, `tabStore`, *Change class* y mover nodos; simuladores privados para cualquier rol (§6.1), *Only me / Everyone*; los ejemplos repartidos en pestañas, con los que calculan en Operate tal como están | Un nodo y cada función prohibidos se rechazan en las tres partes; la prueba común de §4.3. Dos Viewers en la misma diapositiva ven cada uno lo suyo; un Viewer no llega a una pestaña Operate, tampoco publicando a mano. Prueba con 50 personas |
 | **P3. Acciones** (hecha) | Nodo Action, botones, topic `action`, registro; `examples_fem` reconstruido (§11.1) | Un Viewer no lanza una acción de Editor, tampoco publicando a mano. Cada ejemplo cumple su tolerancia por su camino nuevo |
-| **P4. Agente** (P4a hecha: leer y lanzar; P4b: proponer) | Herramientas de leer, lanzar con tarjeta de confirmación y proponer pestañas | Con un Viewer, ninguna herramienta cambia nada. Un documento con órdenes escondidas no lanza ninguna acción |
+| **P4. Agente** (hecha: P4a, leer y lanzar; P4b, proponer) | Herramientas de leer, lanzar con tarjeta de confirmación y proponer pestañas | Con un Viewer, ninguna herramienta cambia nada. Un documento con órdenes escondidas no lanza ninguna acción |
 | **P5. Roles** | Roles del grupo, permisos por tag, pestaña y acción | Cada nivel, en las cuatro partes que lo hacen cumplir |
 
 Orden con los modelos FEM (`docs/modelos_fem.md`): **P1 y P2, entrega 2 de modelos (editar y calcular), P3, entrega 3 de modelos (pipeline)**, P4 y P5. Así

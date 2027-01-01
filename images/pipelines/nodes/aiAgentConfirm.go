@@ -44,12 +44,15 @@ const (
 
 	proposalAction = "action"
 	proposalJob    = "fem_job"
+	// drafts, which the browser of the user opens (aiAgentDraft.go): nothing is launched
+	proposalTab = "pipeline_tab"
+	proposalFem = "fem_draft"
 )
 
 // proposalCard is what the chat shows.
 type proposalCard struct {
 	Id            string          `json:"id"`
-	Kind          string          `json:"kind"`             // action or fem_job
+	Kind          string          `json:"kind"`             // action, fem_job, pipeline_tab or fem_draft
 	Action        string          `json:"action,omitempty"` // its name: the chat shows how it goes
 	Title         string          `json:"title"`
 	Description   string          `json:"description,omitempty"`
@@ -58,6 +61,10 @@ type proposalCard struct {
 	Values        []proposalValue `json:"values,omitempty"`
 	Slide         string          `json:"slide,omitempty"` // where its results go
 	Expires       int64           `json:"expires"`
+	// of a draft: why, in the words of the model, and what changes
+	Note string       `json:"note,omitempty"`
+	Tab  *tabProposal `json:"tab,omitempty"`
+	Fem  *femProposal `json:"fem,omitempty"`
 }
 
 type proposalValue struct {

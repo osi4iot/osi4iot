@@ -163,6 +163,14 @@ export const savePipeline = async (
 	return tabs;
 };
 
+// What savePipeline would say of some tabs, without saving them (null: they can be saved)
+export const checkPipeline = async (digitalTwin: IDigitalTwin, data: PipelineDto, groupId: Id): Promise<string | null> => {
+	if (!data.tabs) return "The tabs of the pipeline are needed";
+	const merged = mergePipelineTabs(await readTabs(digitalTwin.id), data.tabs, { deleted: data.deletedTabs, order: data.tabOrder, replace: data.replace === true });
+	if (merged.conflicts.length > 0) return conflictText(merged.conflicts);
+	return pipelineProblem(digitalTwin, merged.tabs, groupId);
+};
+
 export const deleteDigitalTwinPipeline = async (digitalTwinId: Id, groupId: Id): Promise<void> => {
 	await natsClient.jsPublish("pipeline_action", "delete", digitalTwinId, { groupId });
 	await pool.query(`DELETE FROM platform.pipeline_tab WHERE digital_twin_id = $1`, [digitalTwinId]);
