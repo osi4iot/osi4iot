@@ -62,25 +62,9 @@ describe("what is added with a form", () => {
     const add = (title: string, values: Record<string, string>, to = data) => addKinds(to, names, 3).find((k) => k.title === title)!.make(to, values);
 
     it("is in the words of go.fem", () => {
-        expect((add("Pressure on shells", { elements: "roof", p: "2 kPa", case: "Wind" }) as Data).loads).toHaveLength(3);
-        expect(valueAt(add("Pressure on shells", { elements: "roof", p: "2 kPa", case: "Wind" }) as Data, "loads[2]")).toEqual({ elements: "roof", p: 2000, case: "Wind" });
-        expect((add("Steel profile", { name: "beam", profile: "IPE 200" }) as Data).sections).toEqual({ beam: { shape: { profile: "IPE 200" } } });
-        expect((add("Own weight", { elements: "all", case: "" }) as Data).loads).toContainEqual({ gravity: [0, 0, -9.81] });
         expect((add("Combination", { name: "all" }) as Data).combinations).toEqual([{ name: "all", factors: { Snow: 1, G: 1 } }]);
-    });
-
-    it("says what is wrong", () => {
-        expect(add("Usual material", { name: "steel", usual: "S275" })).toContain("already");
-        expect(add("Usual material", { name: "a.b", usual: "S275" })).toContain("name");
-        expect(add("Pressure on shells", { elements: "roof", p: "a lot", case: "" })).toContain("kPa");
-    });
-
-    it("does not leave the other elements without their material", () => {
-        const plain = { problem: "structural", materials: { m: "S275" }, sections: { s: { t: 0.01 } } };
-        expect((add("Assignment", { elements: "roof", material: "m", section: "" }, plain) as Data).properties).toEqual([
-            { elements: "all", material: "m", section: "s" },
-            { elements: "roof", material: "m" },
-        ]);
+        expect((add("Load case", { name: "Wind", type: "variable" }) as Data).loadCases).toEqual({ Wind: { type: "variable" } });
+        expect(add("Load case", { name: "a.b", type: "variable" })).toContain("name");
     });
 });
 

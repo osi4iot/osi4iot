@@ -1,7 +1,9 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { strToU8 } from "fflate";
 import { describe, expect, it, vi } from "vitest";
-import FemModelData, { Groups, ModelDataProvider } from "./FemModelData";
+import FemModelData, { Groups } from "./FemModelData";
+import { ROOTS } from "./treeOptions";
+import { ModelDataProvider } from "./modelValues";
 import { fileNameOf, joinModel, modelNameOf, sourceOf } from "./femModelsApi";
 import { itemSummary, numberText, sectionsOf, unitOf } from "./modelData";
 import { colourOf, describeElement, highlightOf, inRuns, ModelView, unpackView } from "./modelView";
@@ -67,10 +69,11 @@ describe("the drawing of a FEM model", () => {
 });
 
 describe("the data of a FEM model", () => {
-    it("are all in a section", () => {
+    it("are all in a section, or in the tree", () => {
         const whole = { ...data, scene: { shellSize: 1 }, rare: 5, supports: [], functions: { f: { t: [0, 1] } } };
-        expect(sectionsOf(whole).flatMap((s) => s.entries.map((e) => e.key)).sort()).toEqual(Object.keys(whole).sort());
-        expect(sectionsOf(whole).at(-1)!.entries.map((e) => e.key)).toEqual(["scene", "rare", "supports"]);
+        const inTree: string[] = Object.values(ROOTS).flat();
+        expect([...sectionsOf(whole).flatMap((s) => s.entries.map((e) => e.key)), ...inTree.filter((key) => key in whole)].sort()).toEqual(Object.keys(whole).sort());
+        expect(sectionsOf(whole).at(-1)!.entries.map((e) => e.key)).toEqual(["scene", "rare"]);
     });
 
     it("have units and summaries", () => {

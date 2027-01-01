@@ -1,40 +1,36 @@
 // The tab Groups of a FEM model: the parts of its geometry or of its mesh with a name, as those of GiD, with everything
 // that each one is given. One is shown in the drawing when it is clicked. Those of a CAD file are made here, with the parts
-// that are chosen in the drawing, before it is meshed or after: its mesh is not made again for them.
-import { FC, useState } from "react";
-import { Check, MousePointerClick, Pencil, Trash2 } from "lucide-react";
+// that are chosen in the drawing, before it is meshed or after: its mesh is not made again for them. Most are made with their
+// data, in the tree of the tab Data; New group makes one without any, to give it a size of its elements.
+import { FC, useContext, useState } from "react";
+import { Check, MousePointerClick, Pencil, Plus, Trash2 } from "lucide-react";
 import type { FemModelSummary } from "./femModelsApi";
+import { KIND_TITLES, usePicker } from "./DataTree";
 import { Groups } from "./FemModelData";
-import type { Data } from "./modelEdit";
-import { CadMeshing, ChosenParts, Geometry, groupNameProblem, namesOfCad, ONE_PART, PART_KINDS, PartKind, partKindOf, partsText, refOf, removeGroup, renameGroup, renameInData, tagsOf, withEntry } from "./modelMesh";
+import { Bar, HighlightContext } from "./modelValues";
+import { ChosenParts, groupNameProblem, namesOfCad, ONE_PART, PART_KINDS, PartKind, partKindOf, partsText, refOf, removeGroup, renameGroup, renameInData, tagsOf, withEntry } from "./modelMesh";
 import { Button, Form, Named } from "./parts";
 
-const KIND_TITLES: Record<PartKind, string> = { faces: "Surfaces", edges: "Lines", points: "Points", solids: "Volumes" };
-
-interface FemModelGroupsProps {
-    summary: FemModelSummary;
-    data: Data;
-    geometry: Geometry | undefined;
-    recipe: CadMeshing;
-    // what is chosen in the drawing
-    parts: ChosenParts;
-    onParts: (parts: ChosenParts) => void;
-    // the groups of the geometry are others, and with them the data that name them; none: they are only read
-    onChange?: (recipe: CadMeshing, data: Data) => void;
-}
-
-const FemModelGroups: FC<FemModelGroupsProps> = ({ summary, data, geometry: g, recipe: m, parts, onParts, onChange }) => {
+const FemModelGroups: FC<{ summary: FemModelSummary }> = ({ summary }) => {
+    const { data, geometry: g, recipe: m, picking } = useContext(HighlightContext);
     const [name, setName] = useState("");
+    const [making, setMaking] = useState(false);
     // the group whose parts are being chosen again, or that is being given another name
     const [editing, setEditing] = useState<string | null>(null);
     const [renaming, setRenaming] = useState<{ group: string; name: string } | null>(null);
     const names = namesOfCad(g, m);
-    const { kind } = parts;
-    const chosen = (g?.[kind] ?? []).filter((e) => parts.tags.includes(e.tag));
+    const choosing = making || editing !== null;
+    const { take, leave: release } = usePicker(choosing);
+    const onChange = picking?.onChange;
+    const onParts = (parts: ChosenParts) => picking?.onParts(parts);
+    const { kind, tags } = picking?.parts ?? { kind: "faces" as const, tags: [] };
+    const chosen = (g?.[kind] ?? []).filter((e) => tags.includes(e.tag));
     const problem = name === "" ? "" : groupNameProblem(name, names);
     const leave = () => {
         setEditing(null);
+        setMaking(false);
         setName("");
+        release();
         onParts({ kind, tags: [] });
     };
     const keep = (group: string) => {
@@ -76,6 +72,7 @@ const FemModelGroups: FC<FemModelGroupsProps> = ({ summary, data, geometry: g, r
                     aria-label={`Change the parts of ${group}`}
                     onClick={() => {
                         setEditing(group);
+                        take();
                         onParts(tagsOf(own));
                     }}
                 >
@@ -100,7 +97,21 @@ const FemModelGroups: FC<FemModelGroupsProps> = ({ summary, data, geometry: g, r
     };
     return (
         <>
-            {g && onChange && (
+            {g && onChange && !choosing && (
+                <Bar $depth={-1} style={{ paddingTop: 8, paddingLeft: 10 }}>
+                    <Button
+                        type="button"
+                        onClick={() => {
+                            setMaking(true);
+                            take();
+                            onParts({ kind, tags: [] });
+                        }}
+                    >
+                        <Plus aria-hidden="true" /> New group
+                    </Button>
+                </Bar>
+            )}
+            {g && onChange && choosing && (
                 <Form aria-label="New group" onSubmit={(e) => e.preventDefault()}>
                     <Named aria-label={editing ? `Parts of ${editing}` : "New group"}>
                         <legend>{editing ? `Parts of ${editing}` : "New group"}</legend>
@@ -119,7 +130,6 @@ const FemModelGroups: FC<FemModelGroupsProps> = ({ summary, data, geometry: g, r
                                 ? `Click on them in the drawing. The geometry has ${partsText(g[kind]?.length ?? 0, kind)}.`
                                 : `Chosen: ${partsText(chosen.length, kind)} (${chosen.map((e) => e.group ?? e.tag).join(", ")}).`}
                         </small>
-                        {(chosen.length > 0 || editing) && (
                             <>
                                 {!editing && <input aria-label="Name of the group" placeholder="Name: support, load…" value={name} maxLength={100} onChange={(e) => setName(e.target.value)} />}
                                 {problem && !editing && (
@@ -129,14 +139,13 @@ const FemModelGroups: FC<FemModelGroupsProps> = ({ summary, data, geometry: g, r
                                 )}
                                 <div>
                                     <Button type="button" onClick={leave}>
-                                        {editing ? "Cancel" : "None"}
+                                        Cancel
                                     </Button>
                                     <Button type="button" $primary disabled={chosen.length === 0 || (!editing && (!name.trim() || problem !== ""))} onClick={() => keep(editing ?? name.trim())}>
                                         {editing ? "Ok" : `Make the group with the ${chosen.length === 1 ? ONE_PART[kind] : `${ONE_PART[kind]}s`}`}
                                     </Button>
                                 </div>
                             </>
-                        )}
                     </Named>
                 </Form>
             )}

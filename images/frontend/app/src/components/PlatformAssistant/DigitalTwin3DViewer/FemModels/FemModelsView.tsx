@@ -29,7 +29,8 @@ import {
     SOURCE_FILES,
     sourceOf,
 } from "./femModelsApi";
-import FemModelData, { ModelDataProvider, sizeText } from "./FemModelData";
+import FemModelData from "./FemModelData";
+import { ModelDataProvider, Picking, sizeText } from "./modelValues";
 import FemModelGroups from "./FemModelGroups";
 import FemModelMesh, { MeshState } from "./FemModelMesh";
 import FemModelRuns, { ModelSlide } from "./FemModelRuns";
@@ -464,12 +465,11 @@ const ModelPage: FC<ModelPageProps> = ({ groupId, digitalTwinId, model, canEdit,
         const named = partsNamed(drawing.geometry, namesAt(data ?? {}, highlighted));
         return (named && highlightParts(drawing, named)) ?? highlightOf(drawing, drawing.selections[highlighted]);
     }, [drawing, highlighted, data]);
-    // with the tab Groups, the parts of the geometry that are clicked are chosen, to make a group of them
+    // while a form asks for them, the parts of the geometry that are clicked are chosen, to make a group of them
     const [parts, setParts] = useState<ChosenParts>({ kind: "faces", tags: [] });
     const canMakeGroups = editable && ofCad;
-    const choosesParts = tab === "groups" && canMakeGroups;
-    // (of the file, or given here)
-    const hasGroups = Object.values(drawing?.geometry?.groups ?? {}).some((g) => g.kind !== "solids") || Object.keys(recipe.cad?.groups ?? {}).length > 0;
+    const [owner, setOwner] = useState<string | null>(null);
+    const choosesParts = canMakeGroups && owner !== null;
     const partMarks = useMemo(() => (drawing && choosesParts ? highlightParts(drawing, parts) : null), [drawing, choosesParts, parts]);
     const choose = useCallback((tag: number) => setParts((old) => ({ ...old, tags: old.tags.includes(tag) ? old.tags.filter((t) => t !== tag) : [...old.tags, tag] })), []);
     const onPick = useCallback(
@@ -498,6 +498,21 @@ const ModelPage: FC<ModelPageProps> = ({ groupId, digitalTwinId, model, canEdit,
     if (!drawing || !coloured || !drawnContent) return <Message>Reading the model…</Message>;
     const chosen = highlighted ? drawing.selections[highlighted] : undefined;
     const has = (supports: boolean) => drawing.symbols.some((x) => (x.kind === "supports") === supports);
+    const picking: Picking = { owner, onOwner: setOwner, parts, onParts: setParts, onChange: (cad, next) => onChange(next, cad) };
+    const shared = {
+        summary,
+        problems: info?.problems ?? [],
+        selections: drawing.selections,
+        geometry: drawing.geometry,
+        recipe: recipe.cad,
+        highlighted,
+        onHighlight: (path: string | null) => {
+            setHighlighted(path);
+            if (path && owner === null) setParts((old) => ({ ...old, tags: [] }));
+        },
+        onChange: editable ? onChange : undefined,
+        picking: canMakeGroups ? picking : undefined,
+    };
     const cases = [...new Set(drawing.symbols.filter((s) => s.kind !== "supports").map((s) => s.case))];
     const check = (key: "edges" | "loads" | "supports" | "solid", label: string) => (
         <label>
@@ -706,53 +721,21 @@ const ModelPage: FC<ModelPageProps> = ({ groupId, digitalTwinId, model, canEdit,
                 </DraftBar>
                 <Scroll>
                     {(tab === "data" || tab === "groups") && data && missing.length > 0 && <MissingGroups missing={missing} summary={summary} onReassign={(change) => onChange(change(data))} />}
-                    {tab === "data" && editable && ofCad && (unmeshed || !hasGroups) && (
-                        <Form as="section" aria-label={unmeshed ? "Geometry without a mesh" : "Geometry without groups"}>
+                    {tab === "data" && editable && unmeshed && (
+                        <Form as="section" aria-label="Geometry without a mesh">
                             <p>
-                                {unmeshed ? (
-                                    <>
-                                        <b>This is the geometry: it has no mesh yet.</b> Make groups of its surfaces, lines, points or volumes, give them their supports, loads and properties, and mesh it to calculate it.
-                                    </>
-                                ) : (
-                                    <>
-                                        <b>No surface, line or point of this geometry is in a group yet.</b> Supports and loads are given to groups.
-                                    </>
-                                )}
+                                <b>This is the geometry: it has no mesh yet.</b> Give it its data below, each on its surfaces, lines, points or volumes, and then mesh it to calculate it.
                             </p>
                             <div>
-                                <Button type="button" onClick={() => setTab("groups")}>
-                                    Make groups
+                                <Button type="button" onClick={() => setTab("mesh")}>
+                                    Mesh it
                                 </Button>
-                                {unmeshed && (
-                                    <Button type="button" $primary={hasGroups} onClick={() => setTab("mesh")}>
-                                        Mesh it
-                                    </Button>
-                                )}
                             </div>
                         </Form>
                     )}
                     {tab === "groups" && data && (
-                        <ModelDataProvider
-                            data={data}
-                            summary={summary}
-                            problems={info?.problems ?? []}
-                            selections={drawing.selections}
-                            highlighted={highlighted}
-                            onHighlight={(path) => {
-                                setHighlighted(path);
-                                setParts((old) => ({ ...old, tags: [] }));
-                            }}
-                            onChange={editable ? onChange : undefined}
-                        >
-                            <FemModelGroups
-                                summary={summary}
-                                data={data}
-                                geometry={drawing.geometry}
-                                recipe={recipe.cad ?? {}}
-                                parts={parts}
-                                onParts={setParts}
-                                onChange={canMakeGroups ? (cad, next) => onChange(next, cad) : undefined}
-                            />
+                        <ModelDataProvider {...shared} data={data}>
+                            <FemModelGroups summary={summary} />
                         </ModelDataProvider>
                     )}
                     {tab === "mesh" && (
@@ -778,14 +761,8 @@ const ModelPage: FC<ModelPageProps> = ({ groupId, digitalTwinId, model, canEdit,
                             <FemModelData
                                 // (what is open stays when the first change makes a draft, and when it is saved)
                                 key={asked ?? "now"}
+                                {...shared}
                                 data={data}
-                                summary={summary}
-                                problems={info?.problems ?? []}
-                                selections={drawing.selections}
-                                geometry={drawing.geometry}
-                                highlighted={highlighted}
-                                onHighlight={setHighlighted}
-                                onChange={editable ? onChange : undefined}
                             />
                         ) : (
                             <Empty role="status">{content.isError ? femJobError(content.error) : "Reading the data…"}</Empty>

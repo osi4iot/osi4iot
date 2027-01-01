@@ -54,11 +54,11 @@ const names = (v: unknown, group: string): boolean => v === group || (Array.isAr
 const loadTitle = (l: Data): string => {
     const has = (...keys: string[]) => keys.some((key) => key in l);
     if (has("hydrostatic")) return "Hydrostatic pressure";
-    if (has("gravity")) return "Own weight";
+    if (has("gravity")) return "Self weight";
     if (has("p")) return "Pressure";
-    if (has("fx", "fy", "fz", "mx", "my", "mz")) return "Force";
+    if (has("fx", "fy", "fz", "mx", "my", "mz")) return "Point load";
     if (has("qx", "qy", "qz")) return "Distributed load";
-    if (has("dT", "dTy", "dTz")) return "Change of temperature";
+    if (has("dT", "dTy", "dTz")) return "Temperature change";
     if (has("spin")) return "Rotation";
     if (has("h")) return "Convection";
     if (has("Q", "q", "qv")) return "Heat";
@@ -66,10 +66,10 @@ const loadTitle = (l: Data): string => {
 };
 const TITLES: Record<string, string> = {
     properties: "Properties",
-    supports: "Support",
-    springs: "Elastic support",
+    supports: "Fix constraint",
+    springs: "Elastic constraint",
     lineHinges: "Line hinge",
-    temperatures: "Fixed temperature",
+    temperatures: "Temperature",
     voltages: "Fixed voltage",
     masses: "Added mass",
     initial: "Initial condition",

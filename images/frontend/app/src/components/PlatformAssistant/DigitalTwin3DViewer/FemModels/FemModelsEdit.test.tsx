@@ -59,10 +59,11 @@ const show = async (canEdit = true, slides = [{ scope: "s1", title: "1. Tank" }]
             <FemModelsView groupId="1" digitalTwinId="2" canEdit={canEdit} auth={auth} top={0} slides={slides} onNewSlide={onNewSlide} onOpenSlide={onOpenSlide} />
         </QueryClientProvider>,
     );
-    await screen.findByRole("button", { name: /^Sections/ });
+    await screen.findByRole("button", { name: /^Properties/ });
     return onOpenSlide;
 };
 const thickness = async () => {
+    fireEvent.click(screen.getByRole("button", { name: /^Properties/ }));
     fireEvent.click(screen.getByRole("button", { name: /^Sections/ }));
     fireEvent.click(screen.getByRole("button", { name: /^wall/ }));
     return screen.findByLabelText("t (sections.wall.t)");
@@ -124,15 +125,19 @@ describe("a FEM model that an Editor changes", () => {
         server = model({ draft: version(0, { base: 2, revision: "r0", state: "invalid", problems: [{ level: "error", path: "loads[0].p", message: "too much" }] }) });
         await show();
         fireEvent.click(screen.getByRole("button", { name: /^Loads/ }));
-        fireEvent.click(screen.getByRole("button", { name: /^\[0\].*With errors|^\[0\]/ }));
-        expect(screen.getAllByText("too much").length).toBeGreaterThan(0);
-        fireEvent.click(screen.getByRole("button", { name: "Pressure on shells" }));
-        const form = screen.getByRole("form", { name: "Add: Pressure on shells" });
-        fireEvent.change(within(form).getByLabelText("Elements"), { target: { value: "roof" } });
+        fireEvent.click(screen.getByRole("button", { name: /^Shell loads/ }));
+        fireEvent.click(screen.getByRole("button", { name: /^roof.*With errors|^roof/ }));
+        expect(screen.getAllByText("too much").length).toBeGreaterThan(1);
+        fireEvent.click(screen.getByRole("button", { name: "New: Shell loads" }));
+        const form = screen.getByRole("form", { name: "New: Shell loads" });
+        fireEvent.submit(form);
+        expect(within(form).getByRole("alert")).toHaveTextContent("Choose its group");
+        fireEvent.change(within(form).getByLabelText("Group"), { target: { value: "roof" } });
+        fireEvent.change(within(form).getByLabelText("Pressure p (Pa)"), { target: { value: "2 kPa" } });
         fireEvent.submit(form);
         await sent();
         const change = api.saveFemModelDraft.mock.calls[0][2];
-        expect(change.data.loads).toEqual([...data.loads, { elements: "roof", p: 1000 }]);
+        expect(change.data.loads).toEqual([...data.loads, { elements: "roof", p: 2000 }]);
         expect(change.revision).toBe("r0");
     });
 
@@ -208,6 +213,7 @@ describe("the calculations of a FEM model", () => {
         api.listFemModelRuns.mockResolvedValue([run("fj_done0001")]);
         await show(false);
         expect(screen.getByText(/Version 2, the last one/)).toBeInTheDocument();
+        fireEvent.click(screen.getByRole("button", { name: /^Properties/ }));
         fireEvent.click(screen.getByRole("button", { name: /^Sections/ }));
         fireEvent.click(screen.getByRole("button", { name: /^wall/ }));
         expect(screen.queryByRole("textbox")).toBeNull();
@@ -256,6 +262,7 @@ describe("a model made by the pipeline", () => {
         await show();
         expect(screen.getByText("Made by the pipeline")).toBeTruthy();
         expect(screen.getByText(/to change it here, duplicate it/i)).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: /^Properties/ }));
         fireEvent.click(screen.getByRole("button", { name: /^Sections/ }));
         expect(screen.queryByRole("textbox", { name: /wall/ })).toBeNull();
         expect(screen.queryByRole("button", { name: "Rename" })).toBeNull();

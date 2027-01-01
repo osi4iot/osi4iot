@@ -1,9 +1,10 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { useState } from "react";
 import { describe, expect, it } from "vitest";
-import { Groups, ModelDataProvider } from "./FemModelData";
+import { Groups } from "./FemModelData";
+import { ModelDataProvider } from "./modelValues";
 import type { FemModelSummary } from "./femModelsApi";
-import { Data, addKindsOf, dofsAt, dofsOf, heldBy, holding, namesOf, optionalOf, unitIn } from "./modelEdit";
+import { Data, dofsAt, dofsOf, heldBy, holding, namesOf, optionalOf, unitIn } from "./modelEdit";
 import { alsoWith, conditionsOf, groupsAt, groupsOf } from "./modelGroups";
 
 // a tank of GiD: its walls and its base are shells, the ground is under faces and the top is of nodes
@@ -53,9 +54,9 @@ describe("the groups of a FEM model", () => {
     it("have everything that names them", () => {
         const of = (name: string) => conditionsOf(data, name).map((x) => `${x.title} ${x.path}`);
         expect(of("Walls")).toEqual(["Properties properties[0]", "Distributed load loads[0]", "Hydrostatic pressure loads[3]", "Imperfection analysis.imperfection"]);
-        expect(of("Ground")).toEqual(["Elastic support springs[0]", "Contact, slave contacts[0]"]);
-        expect(of("Top")).toEqual(["Support supports[0]", "Contact, master contacts[0]"]);
-        expect(of("all")).toEqual(["Own weight loads[2]"]);
+        expect(of("Ground")).toEqual(["Elastic constraint springs[0]", "Contact, slave contacts[0]"]);
+        expect(of("Top")).toEqual(["Fix constraint supports[0]", "Contact, master contacts[0]"]);
+        expect(of("all")).toEqual(["Self weight loads[2]"]);
         expect(alsoWith(data, "material", "Concrete", "properties[0]")).toEqual(["Base", "Beams"]);
         expect([groupsAt(data, "loads[3].hydrostatic.gamma"), groupsAt(data, "materials.Concrete"), groupsAt(data, "loads[2]")]).toEqual(["Walls, Base", "", ""]);
     });
@@ -64,15 +65,6 @@ describe("the groups of a FEM model", () => {
         const names = namesOf(summary);
         expect(["springs[0].k.uz", "loads[0].qx", "loads[1].qz", "properties[0].thickness"].map((path) => unitIn(data, path, names))).toEqual(["N/m³", "Pa", "N/m", "m"]);
         expect(unitIn({ springs: [{ nodes: 1, k: { uz: 1 } }] }, "springs[0].k.uz")).toBe("N/m");
-    });
-
-    it("take what can act on them", () => {
-        const titles = (name: string) => addKindsOf(data, namesOf(summary), 3, name).map((k) => k.title);
-        expect(titles("Top")).toEqual(expect.arrayContaining(["Support", "Force on nodes"]));
-        expect(titles("Top")).not.toContain("Assignment");
-        const ground = addKindsOf(data, namesOf(summary), 3, "Ground").find((k) => k.title === "Elastic ground")!;
-        expect((ground.make(data, { per: "area", axis: "x", k: "5 MN/m³" }) as Data).springs).toHaveLength(2);
-        expect(((ground.make(data, { per: "area", axis: "x", k: "5 MN/m³" }) as Data).springs as unknown[])[1]).toEqual({ on: "Ground", per: "area", k: { ux: 5e6 } });
     });
 
     it("hold degrees of freedom", () => {
@@ -94,19 +86,6 @@ describe("the groups of a FEM model", () => {
         expect(optionalOf(held, "supports[0]", 3, ["ux", "uy", "uz"])).not.toContain("rx");
     });
 
-    it("of edges and of points take the loads they can", () => {
-        const solid: Data = { problem: "structural" };
-        const names = namesOf({ dim: 3, dofs: ["ux", "uy", "uz"], groups: { Body: { elements: 9 } }, modelGroups: { Rim: { nodes: 5, elements: 0, lines: 4, length: 1 }, Corner: { nodes: 1, elements: 0 }, Deck: { nodes: 9, elements: 0, faces: 4, area: 1 } } });
-        const titles = (name: string) => addKindsOf(solid, names, 3, name).map((k) => k.title);
-        expect(titles("Rim")).toEqual(expect.arrayContaining(["Support", "Force on nodes", "Load along edges"]));
-        expect(titles("Rim")).not.toContain("Pressure on faces");
-        expect(titles("Corner")).toEqual(expect.arrayContaining(["Support", "Force on nodes"]));
-        expect(titles("Deck")).not.toContain("Load along edges");
-        const load = addKindsOf(solid, names, 3, "Rim").find((k) => k.title === "Load along edges")!;
-        expect(load.make(solid, { axis: "z", q: "-2 kN/m" })).toEqual({ ...solid, loads: [{ on: "Rim", per: "length", qz: -2000 }] });
-        expect(unitIn({ loads: [{ on: "Deck", per: "area", qz: 1 }] }, "loads[0].qz", names)).toBe("Pa");
-    });
-
     it("are changed in the tab", () => {
         let last: Data = data;
         const Tab = () => {
@@ -126,14 +105,16 @@ describe("the groups of a FEM model", () => {
         fireEvent.change(thickness, { target: { value: "25 cm" } });
         fireEvent.blur(thickness);
         expect((last.properties as Data[])[0]).toEqual({ elements: "Walls", material: "Concrete", thickness: 0.25 });
-        fireEvent.click(screen.getByRole("button", { name: "Added mass" }));
-        const form = screen.getByRole("form", { name: "Add to Walls: Added mass" });
-        expect(within(form).queryByLabelText("On")).toBeNull();
+        expect(screen.queryByRole("button", { name: "Point loads" })).toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: "Added masses" }));
+        const form = screen.getByRole("form", { name: "Added masses of Walls" });
+        expect(within(form).queryByLabelText("Group")).toBeNull();
+        fireEvent.change(within(form).getByLabelText("m (kg/m²)"), { target: { value: "100" } });
         fireEvent.submit(form);
         expect(last.masses).toEqual([{ on: "Walls", mPerArea: 100 }]);
         fireEvent.click(screen.getByRole("button", { name: /^Walls/ }));
         fireEvent.click(screen.getByRole("button", { name: /^Top/ }));
-        fireEvent.click(screen.getByRole("button", { name: /^Support ?nodes/ }));
+        fireEvent.click(screen.getByRole("button", { name: /^Fix constraint ?nodes/ }));
         fireEvent.click(screen.getByLabelText("uz (supports[0].fix)"));
         expect((last.supports as Data[])[0].fix).toBe("pinned");
     });

@@ -158,7 +158,7 @@ describe("the groups of a CAD file", () => {
 
     it("are of its surfaces, lines, points or volumes, and its mesh is not made again", async () => {
         await show(true, "Groups");
-        await screen.findByRole("group", { name: "New group" });
+        fireEvent.click(await screen.findByRole("button", { name: "New group" }));
         act(() => scene.pick(0, 0));
         act(() => scene.pick(0, 1));
         expect(scene.choosing).toBeUndefined();
@@ -170,6 +170,7 @@ describe("the groups of a CAD file", () => {
         await waitFor(() => expect(api.saveFemModelDraft).toHaveBeenCalledTimes(1), wait);
         expect(sent().meshing.cad.groups).toEqual({ support: { faces: [{ tag: 4, at: [0.5, 0, 0.4], measure: 4 }, { tag: 5, at: [0.5, 0, 0.5], measure: 5 }] } });
         expect(sent().data).toEqual(data);
+        fireEvent.click(screen.getByRole("button", { name: "New group" }));
         choose("edges");
         expect(scene.choosing).toBe("edges");
         expect(screen.getByText(/The geometry has 2 lines/)).toBeInTheDocument();
@@ -178,6 +179,7 @@ describe("the groups of a CAD file", () => {
         act(() => scene.choose(9));
         name("rim");
         fireEvent.click(screen.getByRole("button", { name: "Make the group with the line" }));
+        fireEvent.click(screen.getByRole("button", { name: "New group" }));
         choose("solids");
         act(() => scene.pick(0, 0));
         expect(screen.getByText("Chosen: 1 volume (plate).")).toBeInTheDocument();
@@ -210,19 +212,41 @@ describe("the groups of a CAD file", () => {
         expect(screen.queryByRole("button", { name: "Remove the group plate" })).toBeNull();
     });
 
-    it("are made before there is a mesh, which is asked for then", async () => {
+    it("are made with a datum before there is a mesh", async () => {
         server = model({ version: version(1, { state: "geometry", summary: { nodes: 0, elements: 0, unmeshed: true, dim: 3 } }) });
         api.readFemModel.mockResolvedValue({ data, view: unmeshed });
         await show(true, "Data");
         expect(screen.getByText("No mesh yet")).toBeInTheDocument();
         expect(screen.getByLabelText("Show")).toHaveValue("geometry");
         expect(screen.getByRole("region", { name: "Geometry without a mesh" })).toBeInTheDocument();
-        fireEvent.click(screen.getByRole("button", { name: "Make groups" }));
-        expect(screen.getByRole("tab", { name: "Groups" })).toHaveAttribute("aria-selected", "true");
         fireEvent.click(screen.getByRole("tab", { name: "Calculations" }));
         expect(await screen.findByText(/It has no mesh yet/)).toBeInTheDocument();
         expect(screen.getByRole("button", { name: /Calculate version 1/ })).toBeDisabled();
-        fireEvent.click(screen.getByRole("tab", { name: "Mesh" }));
+        fireEvent.click(screen.getByRole("tab", { name: "Data" }));
+        // a datum makes its group, with what is clicked, in the same change
+        fireEvent.click(screen.getByRole("button", { name: /^Constraints/ }));
+        fireEvent.click(screen.getByRole("button", { name: /^Fix constraints/ }));
+        fireEvent.click(screen.getByRole("button", { name: "New: Fix constraints" }));
+        const form = within(screen.getByRole("form", { name: "New: Fix constraints" }));
+        expect(form.getByLabelText("Name of the group")).toHaveValue("Fix constraints 1");
+        fireEvent.click(form.getByRole("button", { name: "Ok" }));
+        expect(form.getByRole("alert")).toHaveTextContent("Choose the surfaces in the drawing");
+        act(() => scene.pick(0, 0));
+        expect(form.getByRole("status")).toHaveTextContent("Chosen: 1 surface (4).");
+        fireEvent.click(form.getByRole("button", { name: "Ok" }));
+        await waitFor(() => expect(api.saveFemModelDraft).toHaveBeenCalledTimes(1), wait);
+        expect(sent().meshing.cad.groups).toEqual({ "Fix constraints 1": { faces: [{ tag: 4, at: [0.5, 0, 0.4], measure: 4 }] } });
+        expect(sent().data.supports.at(-1)).toEqual({ nodes: "Fix constraints 1", fix: "pinned" });
+        // once it is closed nothing is chosen any more
+        act(() => scene.pick(0, 1));
+        expect(screen.queryByText(/^Chosen/)).toBeNull();
+    });
+
+    it("do not hinder asking for its first mesh", async () => {
+        server = model({ version: version(1, { state: "geometry", summary: { nodes: 0, elements: 0, unmeshed: true, dim: 3 } }) });
+        api.readFemModel.mockResolvedValue({ data, view: unmeshed });
+        await show(true, "Data");
+        fireEvent.click(screen.getByRole("button", { name: "Mesh it" }));
         fireEvent.click(screen.getByRole("button", { name: "Mesh" }));
         await waitFor(() => expect(api.meshFemModel).toHaveBeenCalled());
     });

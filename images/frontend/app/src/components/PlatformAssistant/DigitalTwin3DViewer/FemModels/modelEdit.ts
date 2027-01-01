@@ -329,204 +329,13 @@ export interface AddKind {
 }
 
 const NAME = /^[^\s.[\]][^.[\]]{0,59}$/;
-const nameProblem = (data: Data, root: string, name: string): string =>
+export const nameProblem = (data: Data, root: string, name: string): string =>
     !NAME.test(name) ? "Write a name, without dots nor brackets" : keysOf(data[root]).includes(name) ? `There is already one named ${name}` : "";
-
-const withCase = (load: Record<string, Json>, name: string): Record<string, Json> => (name ? { ...load, case: name } : load);
 
 // What can be added to a model with a form; the rest, in its JSON
 export const addKinds = (data: Data, names: Names, dim: number): AddKind[] => {
-    const [nodes, elements] = [
-        ["all", ...names.sets],
-        ["all", ...names.groups],
-    ];
     const axes = dim === 2 ? ["x", "y"] : ["x", "y", "z"];
-    const loadCase: AddField = { key: "case", label: "Load case", options: casesOf(data), free: true, first: casesOf(data)[0] ?? "" };
-    const number = (value: string, unit: string): number | string => readQuantity(value, unit) ?? `Write a number, in ${unitsFor(unit).join(", ")}`;
     const kinds: AddKind[] = [
-        {
-            title: "Usual material",
-            section: "Materials",
-            fields: [
-                { key: "name", label: "Name", first: "" },
-                { key: "usual", label: "Material", options: [], free: true, first: "S275" },
-            ],
-            make: (d, v) => nameProblem(d, "materials", v.name) || (v.usual ? addTo(d, "materials", v.usual, v.name) : "Write the material"),
-        },
-        {
-            title: "Material by its values",
-            section: "Materials",
-            fields: [
-                { key: "name", label: "Name", first: "" },
-                { key: "E", label: "Young's modulus", number: true, unit: "Pa", first: "210 GPa" },
-                { key: "nu", label: "Poisson's ratio", number: true, first: "0.3" },
-                { key: "rho", label: "Density", number: true, unit: "kg/m³", first: "7850" },
-            ],
-            make: (d, v) => {
-                const values = [number(v.E, "Pa"), number(v.nu, ""), number(v.rho, "kg/m³")];
-                const wrong = nameProblem(d, "materials", v.name) || values.find((x) => typeof x === "string");
-                return wrong || addTo(d, "materials", { E: values[0], nu: values[1], rho: values[2] } as Json, v.name);
-            },
-        },
-        {
-            title: "Thickness",
-            section: "Sections",
-            fields: [
-                { key: "name", label: "Name", first: "" },
-                { key: "t", label: "Thickness", number: true, unit: "m", first: "10 mm" },
-            ],
-            make: (d, v) => {
-                const t = number(v.t, "m");
-                return nameProblem(d, "sections", v.name) || (typeof t === "string" ? t : addTo(d, "sections", { t }, v.name));
-            },
-        },
-        {
-            title: "Steel profile",
-            section: "Sections",
-            fields: [
-                { key: "name", label: "Name", first: "" },
-                { key: "profile", label: "Profile", options: [], free: true, first: "IPE 200" },
-            ],
-            make: (d, v) => nameProblem(d, "sections", v.name) || (v.profile ? addTo(d, "sections", { shape: { profile: v.profile } }, v.name) : "Write the profile"),
-        },
-        {
-            title: "Assignment",
-            section: "Assignment to the elements",
-            fields: [
-                { key: "elements", label: "Elements", options: elements },
-                { key: "material", label: "Material", options: keysOf(data.materials) },
-                { key: "section", label: "Section", options: ["", ...keysOf(data.sections)] },
-                { key: "thickness", label: "Thickness, if it has no section", number: true, unit: "m", first: "" },
-            ],
-            make: (d, v) => {
-                const thickness = v.thickness ? number(v.thickness, "m") : 0;
-                if (typeof thickness === "string") return thickness;
-                // a model with one material and one section need not say which: the others do not lose theirs
-                const [materials, sections] = [keysOf(d.materials), keysOf(d.sections)];
-                const whole =
-                    Array.isArray(d.properties) || materials.length !== 1
-                        ? d
-                        : addTo(d, "properties", { elements: "all", material: materials[0], ...(sections.length === 1 ? { section: sections[0] } : {}) });
-                if (!v.material) return "The model has no material to assign";
-                return addTo(whole, "properties", { elements: v.elements, material: v.material, ...(v.section ? { section: v.section } : {}), ...(thickness ? { thickness } : {}) });
-            },
-        },
-        {
-            title: "Support",
-            section: "Supports",
-            fields: [
-                { key: "nodes", label: "Nodes", options: nodes },
-                { key: "fix", label: "What it holds", options: FIXES.filter((fix) => dim === 3 || fix !== "rollerZ") },
-            ],
-            make: (d, v) => addTo(d, "supports", { nodes: v.nodes, fix: v.fix }),
-        },
-        {
-            title: "Spring",
-            section: "Supports",
-            fields: [
-                { key: "nodes", label: "Nodes", options: nodes },
-                { key: "axis", label: "Direction", options: axes, first: axes[dim - 1] },
-                { key: "k", label: "Stiffness of each node", number: true, unit: "N/m", first: "1 MN/m" },
-            ],
-            make: (d, v) => {
-                const k = number(v.k, "N/m");
-                return typeof k === "string" ? k : addTo(d, "springs", { nodes: v.nodes, k: { [`u${v.axis}`]: k } });
-            },
-        },
-        {
-            title: "Elastic ground",
-            section: "Supports",
-            fields: [
-                { key: "on", label: "Under", options: names.spread ?? [] },
-                { key: "per", label: "Stiffness by", options: ["area", "length"] },
-                { key: "axis", label: "Direction", options: axes, first: axes[dim - 1] },
-                { key: "k", label: "Stiffness (N/m³ by area, N/m² by length)", number: true, unit: "N/m³", first: "5e7" },
-            ],
-            make: (d, v) => {
-                const k = number(v.k, v.per === "area" ? "N/m³" : "N/m²");
-                return typeof k === "string" ? k : addTo(d, "springs", { on: v.on, per: v.per, k: { [`u${v.axis}`]: k } });
-            },
-        },
-        {
-            title: "Added mass",
-            section: "Loads",
-            fields: [
-                { key: "on", label: "On", options: names.spread ?? [] },
-                { key: "per", label: "Mass by", options: ["area", "length"] },
-                { key: "m", label: "Mass (kg/m² by area, kg/m by length)", number: true, unit: "kg/m²", first: "100" },
-            ],
-            make: (d, v) => {
-                const [key, unit] = v.per === "area" ? ["mPerArea", "kg/m²"] : ["mPerLength", "kg/m"];
-                const m = number(v.m, unit);
-                return typeof m === "string" ? m : addTo(d, "masses", { on: v.on, [key]: m });
-            },
-        },
-        {
-            title: "Pressure on shells",
-            section: "Loads",
-            fields: [{ key: "elements", label: "Elements", options: elements }, { key: "p", label: "Pressure", number: true, unit: "Pa", first: "1 kPa" }, loadCase],
-            make: (d, v) => {
-                const p = number(v.p, "Pa");
-                return typeof p === "string" ? p : addTo(d, "loads", withCase({ elements: v.elements, p }, v.case));
-            },
-        },
-        {
-            title: dim === 2 ? "Pressure on the edges" : "Pressure on the faces of solids",
-            section: "Loads",
-            fields: [{ key: "boundary", label: "Between the nodes", options: dim === 2 ? nodes : nodes.filter((n) => !names.thin?.includes(n)) }, { key: "p", label: "Pressure", number: true, unit: "Pa", first: "1 kPa" }, loadCase],
-            make: (d, v) => {
-                const p = number(v.p, "Pa");
-                return typeof p === "string" ? p : addTo(d, "loads", withCase({ boundary: v.boundary, p }, v.case));
-            },
-        },
-        {
-            title: "Force on nodes",
-            section: "Loads",
-            fields: [
-                { key: "nodes", label: "Nodes", options: nodes },
-                { key: "axis", label: "Direction", options: axes, first: axes[dim - 1] },
-                { key: "f", label: "Force on each node", number: true, unit: "N", first: "-1 kN" },
-                loadCase,
-            ],
-            make: (d, v) => {
-                const f = number(v.f, "N");
-                return typeof f === "string" ? f : addTo(d, "loads", withCase({ nodes: v.nodes, [`f${v.axis}`]: f }, v.case));
-            },
-        },
-        {
-            title: "Load along edges",
-            section: "Loads",
-            fields: [
-                { key: "on", label: "Edges", options: names.lines ?? [] },
-                { key: "axis", label: "Direction", options: axes, first: axes[dim - 1] },
-                { key: "q", label: "Force per length", number: true, unit: "N/m", first: "-1 kN/m" },
-                loadCase,
-            ],
-            make: (d, v) => {
-                const q = number(v.q, "N/m");
-                return typeof q === "string" ? q : addTo(d, "loads", withCase({ on: v.on, per: "length", [`q${v.axis}`]: q }, v.case));
-            },
-        },
-        {
-            title: "Load along bars",
-            section: "Loads",
-            fields: [
-                { key: "elements", label: "Bars", options: elements },
-                { key: "axis", label: "Direction", options: axes, first: axes[dim - 1] },
-                { key: "q", label: "Force per length", number: true, unit: "N/m", first: "-1 kN/m" },
-                loadCase,
-            ],
-            make: (d, v) => {
-                const q = number(v.q, "N/m");
-                return typeof q === "string" ? q : addTo(d, "loads", withCase({ elements: v.elements, [`q${v.axis}`]: q }, v.case));
-            },
-        },
-        {
-            title: "Own weight",
-            section: "Loads",
-            fields: [{ key: "elements", label: "Elements", options: elements }, loadCase],
-            make: (d, v) => addTo(d, "loads", withCase({ gravity: dim === 2 ? [0, -9.81] : [0, 0, -9.81], ...(v.elements === "all" ? {} : { elements: v.elements }) }, v.case)),
-        },
         {
             title: "Load case",
             section: "Load cases and combinations",
@@ -593,19 +402,8 @@ export const addKinds = (data: Data, names: Names, dim: number): AddKind[] => {
         }
     }
     const structural = data.problem === "structural" || data.problem === "thermomechanical";
-    const all = structural ? kinds : kinds.filter((k) => ["Materials", "Sections", "Assignment to the elements"].includes(k.section));
-    return all.filter((k) => k.fields.every((f) => f.key !== "on" || f.options!.length > 0));
+    return structural ? kinds : kinds.filter((k) => k.section !== "Load cases and combinations");
 };
-
-// Those that act on a group, which is not asked
-export const addKindsOf = (data: Data, names: Names, dim: number, group: string): AddKind[] =>
-    addKinds(data, names, dim).flatMap((kind) => {
-        const target = kind.fields.find((f) => (TARGETS as readonly string[]).includes(f.key));
-        if (!target?.options?.includes(group)) return [];
-        // (lines have no area)
-        const fields = kind.fields.filter((f) => f !== target).map((f) => (f.key === "per" && names.lines?.includes(group) ? { ...f, options: ["length"] } : f));
-        return [{ ...kind, fields, make: (d, v) => kind.make(d, { ...v, [target.key]: group }) }];
-    });
 
 // ------------------------------------------------------------------ differences
 
@@ -616,7 +414,7 @@ export interface Difference {
     after?: Json;
 }
 
-const same = (a: unknown, b: unknown): boolean => {
+export const same = (a: unknown, b: unknown): boolean => {
     if (a === b) return true;
     if (typeof a !== "object" || typeof b !== "object" || a === null || b === null || Array.isArray(a) !== Array.isArray(b)) return false;
     const keys = Object.keys(a);

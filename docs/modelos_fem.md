@@ -516,7 +516,7 @@ El orden de los programas es GiD, después Blender (escena `.glb`) y por último
   primera malla sale con un tamaño automático; el STEP dice sus unidades y en los otros se eligen.
 - **Pestaña *Mesh***: la receta (`femmodel.Meshing`) con formularios. De un CAD, elemento, tamaño general, elementos por círculo y tamaño de
   cada grupo; al hacer clic en las caras, las aristas o los puntos del dibujo se les da nombre (a una cara, también a su sólido), y ese nombre
-  es un **grupo**, como los de GiD, de una sola clase. El botón *Make groups*, sobre el dibujo, abre la pestaña.
+  es un **grupo**, como los de GiD, de una sola clase. Desde la entrega 2 de §15 se hacen al dar cada dato.
   De una escena, qué es cada objeto, su espesor y su tamaño. Lo demás (zonas refinadas, materiales), como JSON.
 - ***Mesh again* e *Import again*** hacen el borrador. Los datos se conservan por el nombre de su grupo; los que mallador y archivo dieron
   y nadie cambió pasan a los nuevos. Un grupo que ya no está sale en *Data*, con los datos que lo nombran, para darlos a otro. Los que
@@ -663,7 +663,7 @@ perfil que pasa a ser una barra conserva su línea, no sus caras.
 | # | Contenido |
 |---|---|
 | **1** (programada) | CAD sin malla, botón *Mesh*, selector *Geometry / Mesh*, pestaña *Groups*, casillas *Loads* y *Supports* separadas |
-| **2** | Árbol de GiD con Properties, Constraints, Masses y Loads, y grupos automáticos |
+| **2** (programada) | Árbol de GiD con Properties, Constraints, Masses y Loads, y grupos automáticos |
 | **3** | El resto del árbol; barras, láminas y sólidos en un mismo modelo según Properties |
 | **4** | La escena `.glb` como geometría |
 
@@ -675,9 +675,31 @@ perfil que pasa a ser una barra conserva su línea, no sus caras.
 - **Grupos sin Gmsh**: `geometry.groups` dice de qué partes es cada grupo. Hacer, cambiar, renombrar o quitar uno los busca en la malla que
   hay (la dibujada o la de verdad) y no la hace de nuevo. Va en el borrador (`PUT fem_model_draft` con `meshing`), con sus datos y su *Undo*.
 - **Pestaña *Groups***: *New group* (superficies, líneas, puntos o volúmenes), *Its parts*, renombrar (también en los datos y en los tamaños que lo nombran) y
-  quitar. Aquí se siguen haciendo los grupos hasta que la entrega 2 los haga desde el árbol. Los grupos que trae un `.xao` no se quitan ni
+  quitar. Los grupos que trae un `.xao` no se quitan ni
   se renombran.
 - **Selector *Geometry / Mesh*** en los modelos de un CAD; *Mesh* no se puede elegir hasta que la haya. *Mesh* conserva todos los datos.
 - *Import again* de un CAD vuelve a la geometría, con los datos en sus grupos. Se puede guardar una versión sin malla.
 - Los modelos de CAD mallados antes no tienen `geometry.groups`: se ven y se calculan igual, y lo tienen al mallarlos otra vez.
 - Comprobado en el navegador con un `.step` y Gmsh: importar, dar un apoyo y una presión sobre la geometría, y mallar.
+
+### 15.7 Entrega 2: cómo ha quedado
+
+- **El árbol** (`treeOptions.ts`, la lógica; `DataTree.tsx`, la interfaz) sustituye en *Data* a Materials, Sections, Assignment, Supports y
+  Loads. Tiene los contenedores de `femgo` con sus opciones, nombres y campos. *Analysis* queda delante; *Contacts*, los casos, las funciones y
+  *Output* quedan detrás, como estaban, hasta la entrega 3.
+- **Un dato nuevo**: se abre la opción, se eligen *Points*, *Lines*, *Surfaces* o *Volumes* (solo lo que GiD admite en ella y tiene la
+  geometría), se pulsan en el dibujo y *Ok*. El grupo se llama como la opción con el primer número libre (*Fix constraints 1*) y se puede
+  renombrar, o elegir uno que ya hay. El dato y su grupo van en el mismo cambio, y *Undo* quita los dos.
+- **Cambiar un dato**: el mismo formulario; *Its surfaces* cambia las partes de su grupo. *Parameters* enseña cada valor por separado, para
+  ponerle un parámetro o verlo como JSON.
+- **No se pierde nada**: un dato solo se abre con su formulario si al guardarlo sin cambios queda igual. Si tiene algo que los campos no dicen, se
+  conserva, y si no se puede, se enseña por sus valores. Lo que ninguna opción toma está en *Others*.
+- **Borrar un dato** borra también su grupo si tiene el nombre automático, se hizo aquí y nada más lo nombra ni le da tamaño.
+- **Modelos de GiD y JSON**: el mismo árbol, sobre los grupos que traen. Un Viewer solo ve lo que hay.
+- **Las opciones que el modelo no puede usar** lo dicen: en un sólido, *Shells* avisa de que sus elementos son sólidos. El tipo sigue en
+  *Mesh*, *Elements*, hasta la entrega 3.
+- **Pestaña *Groups***: bajo cada grupo están las opciones que puede tomar, con el mismo formulario. *New group* hace uno sin datos, por
+  ejemplo para darle un tamaño de malla.
+- **Comparación con GiD**: `gidTree.py` saca de `femgo.spd` las opciones, sobre qué se dan y sus campos (`gidTree.json`), y una prueba falla si
+  al árbol le falta alguno. Tras cambiar el problemtype se ejecuta otra vez. Aún sin formulario: rótulas plásticas, plasticidad de
+  las láminas y endurecimiento; si el modelo las trae, se conservan.
