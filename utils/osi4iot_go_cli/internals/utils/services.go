@@ -782,7 +782,7 @@ func GetDefaultServicesDataMap(pd *osi_types.PlatformData) map[string]osi_types.
 		},
 		"frontend": {
 			ServiceName: "frontend",
-			Image:       "ghcr.io/osi4iot/frontend_nats:2.0.109",
+			Image:       "ghcr.io/osi4iot/frontend_nats:2.0.110",
 			Replicas:    1,
 			Cpu:         uiSvcCpus,
 			Memory:      uiSvcMem,
