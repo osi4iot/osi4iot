@@ -1606,7 +1606,7 @@ Use this node whenever a pipeline must react to live data published on NATS or M
             { name: "Only when a value changes", description: "With the FEM JSON in the node: a model equal to that of the last job (the same values) sends nothing. Off: every message sends one." },
             { name: "Slide and FEM model", description: "Where the results are shown, as fem.SaveToSlide does (the 3D Model panel of the slide must take the models of the pipeline); empty: they stay in the job's folder in the bucket." },
             { name: "Maximum time (s)", description: "The longest the job may take; 0: that of the pool (1 h in the shared pool). A job that reaches it ends with the state timeout." },
-            { name: "A new message while a job runs", description: "Cancels the previous jobs of the node (a simulator: only the last state matters), or lets them go on and the new one waits for its turn (studies), or does not calculate the new one while another goes on (periodic calculations; output 0 says payload.skipped). At most 100 jobs of a node wait at a time." },
+            { name: "A new message while a job runs", description: "Cancels the previous jobs of the node (a simulator: only the last state matters), or lets them go on and the new one waits for its turn (studies), or does not calculate the new one while another goes on (periodic calculations, and the choice of a FEM model of the twin: an Inject every 6 hours never piles them up; output 0 says payload.skipped). At most 100 jobs of a node wait at a time." },
             { name: "Progress messages", description: "Output 1 tells each step of the job: running, the points done of a study, a new attempt after an interruption." },
         ],
         inputExamples: [
@@ -1798,6 +1798,49 @@ Use this node whenever a pipeline must react to live data published on NATS or M
         ],
     },
 
+    FemResults: {
+        description: "Gives the results of a FEM calculation: the greatest displacement, stress or force of the model or of one of its groups, its reactions or its history in time, and checks them against a limit.",
+        details:
+            "Each calculation of the FEM runner (viewer, solve or a parametric study) leaves a short report: the lowest and the highest of each result in the model and in each of its groups and sets, where they are, the reactions, and the histories of a transient analysis. This node reads the values of its settings from it; it neither calculates nor changes the model. With the source The calculation of the message, it is connected to the end of a FEM Runner (output 2): the calculations that ended without results are passed over. With The last calculation of a FEM model, any message asks for it: that is how a View tab shows them. A value with a check is compared with its limit: payload.ok says whether all of them are met, for an Alarm (field payload.ok, or payload.values.<name> with its own threshold), and the messages that do not meet them also go by output 1.",
+        params: [
+            { name: "Results of", description: "The calculation of the message (payload.jobId, as the end of a FEM Runner has it), or the last calculation with its results of a FEM model of the twin, of any version or of a fixed one. The results of the last 10 calculations of a model are kept, and those that are pinned." },
+            { name: "Name", description: "How the value is called in payload.values." },
+            { name: "Result", description: "ux, uy, uz (or Disp_X… as the viewer names them), vonMises (of solids and of the faces of shells), N, Vy, Vz, T, My and Mz of the bars, shell Mx, shell Nx… of the shells, reaction fx… reaction mz, contactPressure, plasticStrain, T of a thermal model. In SI units: the scale takes them to others (0.000001 for MPa, 1000 for mm)." },
+            { name: "Group", description: "A group or a set of the model; empty: the whole model. A point is a group with one node. Of a group of nodes, the forces of the bars are those of their ends on it, and its reactions are their resultant, with the moments at the centre of its nodes." },
+            { name: "What is taken", description: "The highest, the lowest, the largest without its sign, or the history: the values at every kept step, as an array, in payload.series.<name> with the times in payload.series.time. The model keeps the histories of output.history (tab Data of the model, section Output); in a group of several nodes, that of the node where it is the largest. A Rainflow node takes it with the field payload.series.<name>." },
+            { name: "Check", description: "The value, already scaled, must be less or greater than a number. The check of a study is of all its points." },
+        ],
+        inputExamples: [{ label: "The end of a FEM Runner", code: JSON.stringify({ payload: { jobId: "fj_0a1b2c3d", state: "done", run: { model: "tower", version: 3, parameters: { wind_speed: 30 } } } }, null, 2) }],
+        outputExamples: [
+            {
+                label: "Two values, one over its limit",
+                code: JSON.stringify(
+                    {
+                        payload: {
+                            jobId: "fj_0a1b2c3d",
+                            run: { model: "tower", version: 3, parameters: { wind_speed: 30 }, at: "2027-01-01T06:00:00Z" },
+                            analysis: "static",
+                            values: { top_mm: 212.4, stress_MPa: 251.3 },
+                            where: { top_mm: { node: 812 }, stress_MPa: { element: 97 } },
+                            checks: [{ name: "stress_MPa", ok: false, value: 251.3, check: "<", limit: 235 }],
+                            ok: false,
+                        },
+                    },
+                    null,
+                    2,
+                ),
+            },
+            {
+                label: "A history, for a Rainflow node",
+                code: JSON.stringify({ payload: { jobId: "fj_0a1b2c3d", analysis: "transient", values: {}, where: {}, series: { time: [0, 0.1, 0.2], foot_MPa: [0, 12.1, 31.7] } } }, null, 2),
+            },
+        ],
+        notes: [
+            "Periodic fatigue: Inject (every 6 h) → Weather or Function (payload.parameters) → FEM Runner (a FEM model of the twin; it skips a new calculation while another goes on) → its output 2 → FEM Results (a history) → Rainflow (field payload.series.<name>) → Alarm. payload.run.at is when the calculation was asked for, and payload.run.parameters with which values.",
+            "Without values, the message has the whole report: payload.fields, payload.groups and, of a study, payload.points.",
+            "A study has payload.points: [{parameters, values}]; payload.values are then the greatest of all of them.",
+        ],
+    },
     Weather: {
         description:
             "Weather around the asset (or a point): the forecast of Open-Meteo on a grid, the observation of the AEMET stations or the warnings of AEMET; the fields are saved as geo sets of a slide for its Map panels.",

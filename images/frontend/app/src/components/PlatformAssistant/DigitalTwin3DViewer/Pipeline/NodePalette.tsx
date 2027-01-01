@@ -33,6 +33,7 @@ import {
     UserCheck,
     Rocket,
     ServerCog,
+    ListChecks,
     CloudSun,
     Grid3x3,
     Mountain,
@@ -245,6 +246,8 @@ const NODE_DESCRIPTIONS: Record<string, string> = {
     Action: "Something that can be launched by its name, from a button of a slide or from the pipeline, with its parameters and who may do it. Only one runs at a time.",
     FemRunner:
         "Sends a long calculation to the FEM runner (a FEM model, a parametric study, a reduced model, a flood, the wind over the terrain or around buildings) and tells its progress and end.",
+    FemResults:
+        "Gives the results of a FEM calculation: the greatest displacement, stress or force of the model or of a group, its reactions or its history in time, and checks them against a limit.",
     Weather:
         "Reads the weather around the asset: the forecast of Open-Meteo, the AEMET stations or the AEMET warnings. Sends it as a message and saves it for the Map panels of a slide.",
     SensorField:
@@ -833,6 +836,16 @@ const nodeTypes = [
         numOutputs: 3,
         debug: "off",
         settings: SIGNAL_DEFAULT_SETTINGS.FemRunner,
+    },
+    {
+        type: "FemResults",
+        label: "FEM Results",
+        bgColor: "#7a5a8c",
+        hoverColor: "#9270a6",
+        icon: <ListChecks size="30px" color="#e7e3df" />,
+        numOutputs: 2,
+        debug: "off",
+        settings: SIGNAL_DEFAULT_SETTINGS.FemResults,
     },
     {
         type: "Weather",

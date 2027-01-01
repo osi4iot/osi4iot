@@ -561,8 +561,30 @@ hacerla durante la 1 o la 2: si sale mal, cambia la entrega 4.
 - Los mensajes llevan `payload.run = {model, version, parameters}`. Las ejecuciones del nodo salen en *Calculations* del modelo.
 - Con un mensaje nuevo mientras calcula, además de cancelar o esperar, puede **no calcularse** (`onNew: "skip"`), para los periódicos (§8.1).
 
-Queda de esta entrega: editar tablas en el tiempo en la pestaña, los cálculos periódicos de principio a fin, el nodo FEM Results, *Keep as
-FEM model* y la nave de `riverside_estate`.
+### 12.6 Entrega 3, segunda parte: cómo ha quedado
+
+**Informe de cada cálculo** (`fem/report.go`, `FORMAT.md` §7.9). Los Parquet del visor no tienen ni los grupos del modelo ni sus
+reacciones, así que cada trabajo *viewer*, *solve* o paramétrico deja además `out/report.json`, pequeño sea cual sea el modelo: el mínimo y
+el máximo de cada resultado en el modelo y en cada grupo (con su nodo o elemento, instante, combinación o punto del estudio), las
+reacciones, y las historias de un transitorio. Los cálculos anteriores a esta versión no lo tienen: hay que repetirlos.
+
+**Nodo FEM Results** (`nodes/femResultsLogic.go`). Solo lee, así que también puede estar en una pestaña View.
+
+- De qué cálculo: el del mensaje (el final de un FEM Runner, su salida 2) o el último con resultados de un modelo del gemelo
+  (`GET /fem_model_last_run/:groupId/:digitalTwinId?model=&version=`), con cualquier mensaje.
+- Qué valores: nombre, resultado (`uz`, `vonMises`, `My`, `reaction fz`…), grupo, qué se toma (máximo, mínimo, mayor en valor absoluto o su
+  historia), escala y, si se quiere, una comprobación (`<`, `<=`, `>`, `>=`) con su límite.
+- Salida 0: `payload.values`, `where`, `checks`, `ok`, `series` y `run`. Salida 1: el mismo mensaje cuando una comprobación no se cumple.
+
+**Tablas en el tiempo.** En *Data*, *Functions of time* añade una tabla con sus dos columnas pegadas de una hoja de cálculo, y *Parameters* la
+convierte en parámetro; se ve su curva. *Calculate* admite otra tabla para ese cálculo, y el nodo FEM Runner también. En *Output* se añaden
+las historias de un transitorio, que son las que FEM Results da como serie.
+
+**Cálculos periódicos** (§8.1). Inject (cada 6 h) → Weather o Function (`payload.parameters`) → FEM Runner (modelo del gemelo) → salida 2 →
+FEM Results (una historia) → Rainflow (`payload.series.<nombre>`) → Alarm. Con un modelo del gemelo, lo que propone el nodo es no calcular el
+nuevo mientras sigue el anterior. `payload.run.at` dice cuándo se pidió el cálculo, y `payload.run.parameters` con qué valores.
+
+Queda de esta entrega: *Keep as FEM model* y la nave de `riverside_estate`.
 
 ## 13. Decidido el 2026-12-31
 

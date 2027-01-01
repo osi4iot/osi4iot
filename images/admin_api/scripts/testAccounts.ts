@@ -427,6 +427,10 @@ const femModels = async (root: string, a: Account, b: Account): Promise<void> =>
 			);
 		}
 		one.femRun = runs[0];
+		const last = (query: string, token = viewer) => call(token, "GET", `/fem_model_last_run/${one.group.id}/${one.twin.id}?${query}`);
+		const lastRun = await last("model=beam");
+		check("a FEM Results node finds the last calculation done of a model", lastRun.status === 200 && JSON.parse(lastRun.text).id === runs[0], `${lastRun.status} ${lastRun.text.slice(0, 200)}`);
+		check("not of another version, nor of a model that is not there", (await Promise.all(["model=beam&version=2", "model=beam&version=1", "model=other", "model=../x", ""].map(async (q) => (await last(q)).status))).join() === "200,404,404,400,400");
 		const repeat = (id: string, more = {}) => call(one.token, "POST", `/fem_model_run/${of}`, { repeat: id, ...more });
 		check("a run is repeated with its version and values", (await repeat(runs[0])).status === 503);
 		await refused("one that is not there", repeat("fj_nothing00000"));
@@ -445,6 +449,7 @@ const femModels = async (root: string, a: Account, b: Account): Promise<void> =>
 	await refused("the FEM model of B in the group of A", call(a.token, "GET", `/fem_model/${a.group.id}/${b.femModel.id}`));
 	await refused("a run of B repeated in a model of A", call(a.token, "POST", `/fem_model_run/${a.group.id}/${a.femModel.id}`, { repeat: b.femRun }));
 	await refused("a run of B in the group of A", call(a.token, "DELETE", `/fem_model_run/${a.group.id}/${b.femRun}`));
+	await refused("the last calculation of the FEM model of B", call(a.token, "GET", `/fem_model_last_run/${a.group.id}/${b.twin.id}?model=beam`));
 	await refused("the FEM model of B by its name", call(a.token, "POST", `/fem_job/${a.group.id}`, { kind: "viewer", femModel: { name: "beam" }, digitalTwinId: b.twin.id }));
 	await refused("a FEM model in the twin of B", call(a.token, "POST", `/fem_model/${a.group.id}/${b.twin.id}`, { name: "x", sourceName: "x.json" }));
 	const sent = await send(a, b.femModel.id);

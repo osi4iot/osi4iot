@@ -101,6 +101,9 @@ func parseFemRunnerConfig(settings map[string]any) (*femRunnerConfig, error) {
 		TwinModel:   settingString(settings, "twinModel", ""),
 		TwinVersion: int(settingNumber(settings, "twinVersion", 0)),
 	}
+	if cfg.ModelSource == femRunnerModelTwin { // (it is calculated now and then: one at a time)
+		cfg.OnNew = settingString(settings, "onNew", femRunnerOnNewSkip)
+	}
 	// (a message asks for a calculation of the model of the twin: its version may be another one with the same values)
 	cfg.OnlyOnChange = settingBool(settings, "onlyOnChange", cfg.ModelSource != femRunnerModelTwin)
 	if !femRunnerKind(cfg.Kind) {
@@ -386,6 +389,7 @@ type femJobAnswer struct {
 	// of a FEM model of the digital twin: its version and the values of its parameters
 	FemModelVersion int            `json:"femModelVersion"`
 	Parameters      map[string]any `json:"parameters"`
+	CreatedAt       string         `json:"createdAt"` // when it was asked for: the date of those values
 }
 
 // run is what the messages say of the FEM model that a job calculated.
@@ -394,7 +398,11 @@ func (a femJobAnswer) run(model string) map[string]any {
 	if parameters == nil {
 		parameters = map[string]any{}
 	}
-	return map[string]any{"model": model, "version": a.FemModelVersion, "parameters": parameters}
+	out := map[string]any{"model": model, "version": a.FemModelVersion, "parameters": parameters}
+	if a.CreatedAt != "" {
+		out["at"] = a.CreatedAt
+	}
+	return out
 }
 
 // settled tells whether admin_api has done all it does at the end of the job: the job ended and, when it names a slide

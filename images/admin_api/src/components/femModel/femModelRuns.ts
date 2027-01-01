@@ -100,6 +100,19 @@ export const listRuns = async (femModelId: Id): Promise<IFemModelRun[]> =>
 		)
 	).rows.map((run) => ({ ...run, parameters: briefValues(run.parameters) }));
 
+// The last calculation of a model, by its name, that has its results: what a FEM Results node reads (version 0: of whatever
+// version)
+export const lastRunOfModel = async (digitalTwinId: Id, name: string, version: number): Promise<IFemJobRow | null> => {
+	const found = await pool.query<{ id: string }>(
+		`SELECT j.id FROM platform.fem_job j JOIN platform.fem_model m ON m.id = j.fem_model_id
+		WHERE m.digital_twin_id = $1 AND m.name = $2 AND ($3 = 0 OR j.fem_model_version = $3)
+			AND j.kind <> 'prepare' AND j.state = 'done' AND j.results = 'kept'
+		ORDER BY j.created_at DESC LIMIT 1`,
+		[digitalTwinId, name, version]
+	);
+	return found.rows[0] ? getFemJobById(found.rows[0].id) : null;
+};
+
 export const activeRunsOfModel = async (femModelId: Id): Promise<number> =>
 	Number(
 		(await pool.query<{ n: string }>("SELECT count(*) AS n FROM platform.fem_job WHERE fem_model_id = $1 AND kind <> 'prepare' AND state IN ('queued', 'running')", [femModelId]))

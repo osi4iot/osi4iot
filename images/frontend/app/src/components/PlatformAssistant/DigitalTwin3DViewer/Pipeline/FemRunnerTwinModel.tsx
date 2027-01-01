@@ -5,8 +5,10 @@ import { useQuery } from "@tanstack/react-query";
 import { useAuthDispatch, useAuthState } from "../../../../contexts/authContext";
 import { FemModel, FemModelVersion, listFemModels, listFemModelVersions } from "../FemModels/femModelsApi";
 import { isTable, Parameters } from "../FemModels/modelParameters";
+import { readTable } from "../FemModels/timeTable";
 import { FormGroup, Hint, Input, Label, Note, Problems, Select } from "./settingsParts";
 import { twinParameterProblem } from "./signalNodes";
+import { TextArea } from "./types";
 
 interface Props {
     groupId: Id;
@@ -78,21 +80,34 @@ const FemRunnerTwinModel: FC<Props> = ({ groupId, digitalTwinId, model, version,
             {names.map((name) => {
                 const p = parameters[name];
                 const byDefault = !p ? "" : isTable(p) ? "the table of the model" : `${p.default}`;
+                const field = {
+                    "aria-label": `Value of ${name}`,
+                    value: values[name] ?? "",
+                    placeholder: byDefault,
+                    onChange: (e: { target: { value: string } }) => {
+                        const { [name]: _before, ...others } = values;
+                        onChange("twinParameters", e.target.value === "" ? others : { ...others, [name]: e.target.value });
+                    },
+                };
                 return (
                     <FormGroup key={name}>
                         <Label>
                             {p?.label || name} <Hint>({[name, p?.unit, p?.min !== undefined && `from ${p.min}`, p?.max !== undefined && `to ${p.max}`].filter(Boolean).join(", ")})</Hint>
                         </Label>
-                        <Input
-                            type="text"
-                            aria-label={`Value of ${name}`}
-                            value={values[name] ?? ""}
-                            placeholder={byDefault}
-                            onChange={(e: { target: { value: string } }) => {
-                                const { [name]: _before, ...others } = values;
-                                onChange("twinParameters", e.target.value === "" ? others : { ...others, [name]: e.target.value });
-                            }}
-                        />
+                        {p && isTable(p) ? (
+                            <TextArea
+                                rows={3}
+                                {...field}
+                                // the two columns of a spreadsheet are written as JSON, which is what the node has
+                                onBlur={() => {
+                                    if (field.value.trim() === "" || field.value.includes("{")) return;
+                                    const table = readTable(field.value);
+                                    if (typeof table !== "string") onChange("twinParameters", { ...values, [name]: JSON.stringify(table) });
+                                }}
+                            />
+                        ) : (
+                            <Input type="text" {...field} />
+                        )}
                     </FormGroup>
                 );
             })}
@@ -100,7 +115,7 @@ const FemRunnerTwinModel: FC<Props> = ({ groupId, digitalTwinId, model, version,
                 <Note>
                     {Object.keys(parameters).length === 0
                         ? "This version has no parameters: each calculation is the same. Make them in the tab FEM Models, with the button { } beside a number."
-                        : "A value is a number, several ([10, 20, 30]) for a study, or that of a topic: {{dev2pdb_1.speed|0}}. Empty: that of the model. Those of a message, payload.parameters = {name: value}, go before these."}
+                        : "A value is a number, several ([10, 20, 30]) for a study, or that of a topic: {{dev2pdb_1.speed|0}}. That of a table in time is {\"t\": [0, 1], \"v\": [0, 5]}, or its two columns copied from a spreadsheet. Empty: that of the model. Those of a message, payload.parameters = {name: value}, go before these."}
                 </Note>
             )}
         </>

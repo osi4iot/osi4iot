@@ -11,6 +11,8 @@ import type { ApiAuth } from "../Workspace/viewerLayoutApi";
 import { deleteFemModelRun, FemModel, FemModelRun, isRunning, listFemModelRuns, listShownRuns, MODEL_NAME, pinFemModelRun, runFemModel, showFemModelRun } from "./femModelsApi";
 import { isTable, Parameters, readRunValues, valuesText } from "./modelParameters";
 import { Button, Form } from "./parts";
+import TableField from "./TableField";
+import { asTable } from "./timeTable";
 
 // a slide with a 3D Model panel: <slide id> or <slide id>:<frame id>
 export interface ModelSlide {
@@ -185,12 +187,17 @@ const FemModelRuns: FC<FemModelRunsProps> = ({ groupId, digitalTwinId, model, ve
                         <label key={name}>
                             {p.label || name}
                             {p.unit && ` (${p.unit})`}
-                            <input
-                                value={values[name] ?? ""}
-                                disabled={isTable(p)}
-                                placeholder={isTable(p) ? "The table of the model" : String(p.default)}
-                                onChange={(e) => setValues({ ...values, [name]: e.target.value })}
-                            />
+                            {isTable(p) ? (
+                                <TableField
+                                    label={p.label || name}
+                                    text={values[name] ?? ""}
+                                    placeholder="The table of the model. Another one: the time (s) and the value, two columns"
+                                    empty={asTable(p.default)}
+                                    onChange={(text) => setValues({ ...values, [name]: text })}
+                                />
+                            ) : (
+                                <input value={values[name] ?? ""} placeholder={String(p.default)} onChange={(e) => setValues({ ...values, [name]: e.target.value })} />
+                            )}
                         </label>
                     ))}
                     {Object.values(parameters).some((p) => !isTable(p)) && <p>Several values with commas (10, 20, 30) are calculated one after another, as a study.</p>}

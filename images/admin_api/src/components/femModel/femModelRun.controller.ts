@@ -7,6 +7,8 @@
 //       The runs of a model, the last one first (a Viewer).
 //   GET /fem_model_shown/:groupId/:digitalTwinId
 //       [{ slide, fem, modelId, model, version, lastVersion, jobId }]: the results of runs that the slides show (a Viewer).
+//   GET /fem_model_last_run/:groupId/:digitalTwinId?model=<its name>&version=
+//       The job of the last calculation of a model that has its results (version 0: of whatever version), as GET /fem_job (a Viewer).
 //   POST /fem_model_run_show/:groupId/:jobId
 //       { slide, fem } puts the results of a run in a slide, without calculating again (an Editor).
 //   PATCH /fem_model_run/:groupId/:jobId
@@ -27,9 +29,9 @@ import { saveToSlide } from "../femJob/femJobEvents";
 import { FemJobRefused, submitFemJob } from "../femJob/femJobService";
 import { getViewerLayout } from "../viewerLayout/viewerLayoutDAL";
 import { femModelExists, IRequestWithFemModel, twinOf } from "./femModel.controller";
-import { getFemModel, getFemModelVersion } from "./femModelDAL";
+import { FEM_MODEL_NAME, getFemModel, getFemModelVersion } from "./femModelDAL";
 import { readRun, readTarget } from "./femModelRequests";
-import { jobOfVersion, listRuns, pinRun, removeResults, RunRefused, shownRuns } from "./femModelRuns";
+import { jobOfVersion, lastRunOfModel, listRuns, pinRun, removeResults, RunRefused, shownRuns } from "./femModelRuns";
 
 const JOB_ID = /^fj_[A-Za-z0-9]{8,60}$/;
 
@@ -47,6 +49,7 @@ class FemModelRunController implements IController {
 			.post(`${this.path}/:groupId/:femModelId`, groupExists, groupEditorAuth, femModelExists, this.calculate)
 			.get(`${this.path}s/:groupId/:femModelId`, groupExists, groupViewerAuth, femModelExists, this.list)
 			.get("/fem_model_shown/:groupId/:digitalTwinId", groupExists, groupViewerAuth, this.shown)
+			.get("/fem_model_last_run/:groupId/:digitalTwinId", groupExists, groupViewerAuth, this.last)
 			.post(`${this.path}_show/:groupId/:jobId`, groupExists, groupEditorAuth, this.show)
 			.patch(`${this.path}/:groupId/:jobId`, groupExists, groupEditorAuth, this.pin)
 			.delete(`${this.path}/:groupId/:jobId`, groupExists, groupEditorAuth, this.remove);
@@ -120,6 +123,19 @@ class FemModelRunController implements IController {
 			const digitalTwin = await getDigitalTwinByProp("id", req.params.digitalTwinId);
 			if (!digitalTwin) throw new HttpException(req, res, 404, "The digital twin was not found");
 			res.status(200).json(await shownRuns(digitalTwin));
+		} catch (error) {
+			next(error);
+		}
+	};
+
+	private last = async (req: IRequestWithUserAndGroup, res: Response, next: NextFunction): Promise<void> => {
+		try {
+			const { model, version = "0" } = req.query;
+			if (typeof model !== "string" || !FEM_MODEL_NAME.test(model)) throw new HttpException(req, res, 400, "model is the name of a FEM model");
+			if (typeof version !== "string" || !/^\d{1,9}$/.test(version)) throw new HttpException(req, res, 400, "version must be a version of the FEM model, or 0: of whatever version");
+			const job = await lastRunOfModel(req.params.digitalTwinId, model, Number(version));
+			if (!job) throw new HttpException(req, res, 404, `There is no calculation of the FEM model ${model}${version === "0" ? "" : `, version ${version},`} with its results`);
+			res.status(200).json(job);
 		} catch (error) {
 			next(error);
 		}

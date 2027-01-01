@@ -29,6 +29,7 @@ export const VIEW_NODES: Record<string, INodeViewRule> = {
     Function: {},
     Raster: {},
     SensorField: {},
+    FemResults: {},
     LinkIn: {},
     LinkOut: {},
     AiTool: {},

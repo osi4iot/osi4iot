@@ -109,6 +109,8 @@ func CreateNode(
 		newNode, err = CreateActionNode(node, fm, p)
 	case "FemRunner":
 		newNode, err = CreateFemRunnerNode(node, fm, p)
+	case "FemResults":
+		newNode, err = CreateFemResultsNode(node, fm, p)
 	case "Weather":
 		newNode, err = CreateWeatherNode(node, fm, p)
 	case "SensorField":

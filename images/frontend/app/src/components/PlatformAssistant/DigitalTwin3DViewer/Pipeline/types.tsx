@@ -261,6 +261,7 @@ export const NodeTypeIndicator = styled.span<{ nodeType: string }>`
             case "Action":
                 return "#8a6d3b";
             case "FemRunner":
+            case "FemResults":
                 return "#7a5a8c";
             case "Weather":
             case "SensorField":

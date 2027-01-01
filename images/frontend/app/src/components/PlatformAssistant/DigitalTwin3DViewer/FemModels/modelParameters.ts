@@ -1,6 +1,7 @@
 // The parameters of a FEM model: values of its data that change from one calculation to another (docs/modelos_fem.md, 4.3).
 // "{{param.wind_speed}}" stands in place of a value, and data.parameters says what each one is.
 import type { Json } from "./modelData";
+import { asTable, readTable, TimeTable } from "./timeTable";
 import { Data, readQuantity, setAt, stepsOf, unitIn, Names, valueAt } from "./modelEdit";
 
 export interface Parameter {
@@ -40,6 +41,27 @@ const replaced = (v: unknown, name: string, by: Json): unknown => {
     return Object.fromEntries(Object.entries(v).map(([key, x]) => [key, replaced(x, name, by)]));
 };
 
+// what takes the place of a parameter that goes: its value by default; a table is a function of time
+const fixedOf = (p: Parameter): Json => (isTable(p) ? { type: "table", ...(p.default as Record<string, Json>) } : p.default);
+
+// the functions of time of the model that are tables, and may be made parameters
+export const tablesOf = (data: Data): string[] => {
+    const functions = typeof data.functions === "object" && data.functions !== null ? data.functions : {};
+    return Object.entries(functions as Record<string, unknown>)
+        .filter(([, f]) => (f as { type?: unknown } | null)?.type === "table" && asTable(f) !== null)
+        .map(([name]) => name);
+};
+
+// A table of the functions of time is a parameter from now on: each calculation may have another one
+export const makeTableParameter = (data: Data, of: string): Data => {
+    const functions = data.functions as Record<string, Json>;
+    const table = asTable(functions?.[of]);
+    const parameters = parametersOf(data);
+    if (!table || Object.keys(parameters).length >= MAX_PARAMETERS) return data;
+    const name = freeName(data, of.replace(/[^A-Za-z0-9_]+/g, "_").replace(/^[^A-Za-z]+/, "").slice(0, 36) || "table");
+    return { ...withParameters(data, { ...parameters, [name]: { default: table as unknown as Json } }), functions: { ...functions, [of]: placeOf(name) } };
+};
+
 // where a parameter is, as paths
 export const placesOf = (v: unknown, name: string, path = ""): string[] => {
     if (parameterIn(v) === name) return [path];
@@ -61,7 +83,10 @@ const nameFor = (data: Data, path: string): string => {
         .replace(/[^A-Za-z0-9_]+/g, "_")
         .replace(/^[^A-Za-z]+/, "")
         .slice(0, 36);
-    const base = text || "value";
+    return freeName(data, text || "value");
+};
+
+const freeName = (data: Data, base: string): string => {
     const taken = parametersOf(data);
     let name = base;
     for (let n = 2; name in taken; n++) name = `${base}_${n}`;
@@ -83,7 +108,7 @@ export const fixValue = (data: Data, path: string): Data => {
     const name = parameterIn(valueAt(data, path));
     const parameters = parametersOf(data);
     if (!name || !(name in parameters)) return data;
-    const fixed = setAt(data, path, parameters[name].default);
+    const fixed = setAt(data, path, fixedOf(parameters[name]));
     if (placesOf(fixed, name).length > 0) return fixed;
     const { [name]: _gone, ...left } = parameters;
     return withParameters(fixed, left);
@@ -92,7 +117,7 @@ export const fixValue = (data: Data, path: string): Data => {
 export const removeParameter = (data: Data, name: string): Data => {
     const { [name]: gone, ...left } = parametersOf(data);
     const { parameters: _before, ...rest } = data;
-    return gone ? withParameters(replaced(rest, name, gone.default) as Data, left) : data;
+    return gone ? withParameters(replaced(rest, name, fixedOf(gone)) as Data, left) : data;
 };
 
 // what is wrong with a new name, or the data with it
@@ -118,26 +143,39 @@ export const changeParameter = (data: Data, name: string, key: keyof Parameter, 
         next = left as Parameter;
     } else if (key === "label" || key === "unit") {
         next = { ...before, [key]: text.trim() };
+    } else if (key === "default" && isTable(before)) {
+        const table = readTable(text);
+        if (typeof table === "string") return table;
+        next = { ...before, default: table as unknown as Json };
     } else {
         const value = readQuantity(text, before.unit ?? "");
         if (value === null) return "Write a number, with a point for the decimals";
         next = { ...before, [key]: value };
     }
     if (next.min !== undefined && next.max !== undefined && next.min > next.max) return "The minimum is greater than the maximum";
-    const problem = typeof next.default === "number" ? outOfLimits(next, next.default) : "";
+    const problem = isTable(next) ? tableOutOfLimits(next, next.default as unknown as TimeTable) : outOfLimits(next, next.default as number);
     return problem ? `The value by default is ${problem}` : withParameters(data, { ...parameters, [name]: next });
 };
 
 const outOfLimits = (p: Parameter, value: number): string =>
     p.min !== undefined && value < p.min ? `less than the minimum, ${p.min}` : p.max !== undefined && value > p.max ? `greater than the maximum, ${p.max}` : "";
 
-// What is written for a calculation: a value of each parameter, or several ("10, 20, 30") for a study; empty, that of the model
-export const readRunValues = (parameters: Parameters, texts: Record<string, string>): { values: Record<string, number | number[]>; count: number } | string => {
-    const values: Record<string, number | number[]> = {};
+const tableOutOfLimits = (p: Parameter, table: TimeTable): string => table.v.map((v) => outOfLimits(p, v)).find((x) => x !== "") ?? "";
+
+// What is written for a calculation: a value of each parameter (the two columns of a table), or several ("10, 20, 30") for a study; empty, that of the model
+export const readRunValues = (parameters: Parameters, texts: Record<string, string>): { values: Record<string, number | number[] | TimeTable>; count: number } | string => {
+    const values: Record<string, number | number[] | TimeTable> = {};
     let count = 1;
     for (const [name, p] of Object.entries(parameters)) {
         const text = texts[name]?.trim() ?? "";
-        if (text === "" || isTable(p)) continue;
+        if (text === "") continue;
+        if (isTable(p)) {
+            const table = readTable(text);
+            const wrong = typeof table === "string" ? table : tableOutOfLimits(p, table);
+            if (wrong) return `${p.label || name}: ${wrong}`;
+            values[name] = table as TimeTable;
+            continue;
+        }
         const list = text.split(/[,;]/).map((part) => readQuantity(part, p.unit ?? ""));
         if (list.includes(null)) return `${p.label || name}: write a number, or several with commas between them`;
         const numbers = [...new Set(list as number[])];

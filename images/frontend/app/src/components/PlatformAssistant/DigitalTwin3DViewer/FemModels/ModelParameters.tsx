@@ -5,7 +5,9 @@ import { Trash2 } from "lucide-react";
 import { focusRing, panelColors as c } from "../AssistantPanel/controls";
 import { numberText } from "./modelData";
 import type { Data } from "./modelEdit";
-import { Parameter, changeParameter, isTable, parametersOf, placesOf, removeParameter, renameParameter } from "./modelParameters";
+import { Parameter, changeParameter, isTable, makeTableParameter, parametersOf, placesOf, removeParameter, renameParameter, tablesOf } from "./modelParameters";
+import TableField, { TableCurve } from "./TableField";
+import { asTable, tableSummary, tableText, TimeTable } from "./timeTable";
 import { Button } from "./parts";
 
 const Box = styled.div`
@@ -60,18 +62,26 @@ const Hint = styled.p`
 
 const textOf = (v: unknown): string => (typeof v === "number" ? numberText(v) : typeof v === "string" ? v : "");
 
+// the table by default of a parameter, which is changed when it is right
+const TableDefault: FC<{ name: string; table: TimeTable; change: (text: string) => void }> = ({ name, table, change }) => {
+    const before = tableText(table);
+    const [text, setText] = useState(before);
+    return <TableField label={`By default of ${name}`} text={text} onChange={setText} onDone={() => text !== before && change(text)} />;
+};
+
 const One: FC<{ name: string; of: Parameter; data: Data; onChange?: (data: Data) => void }> = ({ name, of, data, onChange }) => {
     const [error, setError] = useState("");
     const places = placesOf(data, name);
     const table = isTable(of);
-    const values = (of.default as { v?: unknown[] } | null)?.v?.length ?? 0;
+    const byDefault = table ? asTable(of.default) : null;
     const where = places.length === 0 ? "No value of the model has it." : `In ${places.slice(0, 4).join(", ")}${places.length > 4 ? ` and ${places.length - 4} more` : ""}.`;
     if (!onChange) {
         const limits = [of.min !== undefined && `from ${numberText(of.min)}`, of.max !== undefined && `to ${numberText(of.max)}`].filter(Boolean).join(" ");
         return (
             <Box>
-                <b>{of.label || name}</b> {of.label && `(${name})`} · {table ? `a table of ${values} values in time` : `${textOf(of.default)} ${of.unit ?? ""}`} {limits && `· ${limits}`}
+                <b>{of.label || name}</b> {of.label && `(${name})`} · {table ? `a table in time${byDefault ? `: ${tableSummary(byDefault)}` : ""}` : `${textOf(of.default)} ${of.unit ?? ""}`} {limits && `· ${limits}`}
                 <p>{where}</p>
+                {byDefault && <TableCurve table={byDefault} />}
             </Box>
         );
     }
@@ -104,7 +114,21 @@ const One: FC<{ name: string; of: Parameter; data: Data; onChange?: (data: Data)
                 {key("Minimum", "min")}
                 {key("Maximum", "max")}
             </div>
-            {table && <p>By default, a table of {values} values in time.</p>}
+            {byDefault && (
+                <div style={{ display: "block", marginTop: 6 }}>
+                    By default, the time (s) and the value: two columns, as they are copied from a spreadsheet.
+                    <TableDefault
+                        key={tableText(byDefault)}
+                        name={name}
+                        table={byDefault}
+                        change={(text) => {
+                            const next = changeParameter(data, name, "default", text);
+                            setError(typeof next === "string" ? next : "");
+                            if (typeof next !== "string" && next !== data) onChange(next);
+                        }}
+                    />
+                </div>
+            )}
             <p>{where}</p>
             {error && (
                 <p className="error" role="alert">
@@ -127,6 +151,14 @@ const ModelParameters: FC<{ data: Data; onChange?: (data: Data) => void }> = ({ 
             {all.map(([name, of]) => (
                 <One key={name} name={name} of={of} data={data} onChange={onChange} />
             ))}
+            {onChange &&
+                tablesOf(data).map((name) => (
+                    <Hint key={name} as="div" style={{ paddingTop: 4 }}>
+                        <Button type="button" title="Each calculation may then have its own table" onClick={() => onChange(makeTableParameter(data, name))}>
+                            Make the table {name} a parameter
+                        </Button>
+                    </Hint>
+                ))}
             {onChange && <Hint>A parameter is a value that is given in each calculation. Make one with the button {"{ }"} beside a number of the data.</Hint>}
         </>
     );

@@ -7,6 +7,7 @@ import { Trash2 } from "lucide-react";
 import { Button, CheckboxInput, FormGroup, Input, Label, Select, TextArea } from "./types";
 import { Hint, Note, Problems } from "./settingsParts";
 import FemRunnerTwinModel from "./FemRunnerTwinModel";
+import FemResultsSettingsEditor from "./FemResultsSettings";
 import {
     ApprovalSettings,
     FemRunnerSettings,
@@ -2880,6 +2881,8 @@ export const FemRunnerSettingsEditor: FC<{
                             // (a button that calculates the model of the twin does it each time it is pressed)
                             if (e.target.value !== "message") onChange("onlyOnChange", e.target.value === "node");
                             if (e.target.value === "twin") onChange("cfdLoads", false);
+                            // (it is calculated now and then: one at a time; a model of the messages, as a simulator)
+                            if (e.target.value === "twin" && (settings.onNew ?? "cancel") === "cancel") onChange("onNew", "skip");
                         }}
                     >
                         <option value="message">from the message (payload.model, payload.study…)</option>
@@ -3117,6 +3120,7 @@ export const SignalNodeSettings: FC<{
             {type === "Approval" && <ApprovalSettingsEditor settings={formData} onChange={onChange} />}
             {type === "Action" && <ActionSettingsEditor settings={formData} onChange={onChange} />}
             {type === "FemRunner" && <FemRunnerSettingsEditor settings={formData} onChange={onChange} topicRefs={topicRefs} twin={twin} />}
+            {type === "FemResults" && <FemResultsSettingsEditor settings={formData} onChange={onChange} twin={twin} />}
             {type === "Weather" && <WeatherSettingsEditor settings={formData} onChange={onChange} />}
             {type === "SensorField" && <SensorFieldSettingsEditor settings={formData} onChange={onChange} />}
             {type === "Raster" && <RasterSettingsEditor settings={formData} onChange={onChange} />}
@@ -3124,7 +3128,7 @@ export const SignalNodeSettings: FC<{
                 <LinkSettingsEditor settings={formData} onChange={onChange} isIn={type === "LinkIn"} links={links} />
             )}
             <Note style={{ marginTop: 14 }}>
-                {type !== "LinkIn" && type !== "LinkOut" && type !== "Switch" && type !== "Approval" && type !== "Action" && type !== "FemRunner" && type !== "Weather" && type !== "SensorField" && type !== "Raster" && 'A message with payload.reset = true clears the node\'s state (a text: only that key\'s).'}
+                {type !== "LinkIn" && type !== "LinkOut" && type !== "Switch" && type !== "Approval" && type !== "Action" && type !== "FemRunner" && type !== "FemResults" && type !== "Weather" && type !== "SensorField" && type !== "Raster" && 'A message with payload.reset = true clears the node\'s state (a text: only that key\'s).'}
             </Note>
         </>
     );

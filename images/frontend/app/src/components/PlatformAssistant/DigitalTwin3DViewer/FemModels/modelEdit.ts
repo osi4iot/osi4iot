@@ -1,5 +1,6 @@
 // The changes that an Editor makes in the data of a FEM model: values at a path ("loads[2].fx"), with their units, data added
 // or taken away, and what is different between two versions. The data are never changed in place.
+import { readTable } from "./timeTable";
 import type { FemModelSummary } from "./femModelsApi";
 import { Json, isScalar, unitOf } from "./modelData";
 import { ModelGroup, TARGETS, groupsOf } from "./modelGroups";
@@ -315,6 +316,7 @@ export interface AddField {
     free?: boolean;
     unit?: string;
     number?: boolean;
+    table?: boolean; // a table in time: two columns
     first?: string;
 }
 
@@ -549,7 +551,47 @@ export const addKinds = (data: Data, names: Names, dim: number): AddKind[] => {
             fields: [{ key: "rule", label: "Rule", options: RULES }],
             make: (d, v) => addTo(d, "combinations", { rule: v.rule }),
         },
+        {
+            title: "Table in time",
+            section: "Functions of time",
+            fields: [
+                { key: "name", label: "Name", first: "" },
+                { key: "table", label: "The time (s) and the value: two columns, as they are copied from a spreadsheet", table: true, first: "" },
+            ],
+            make: (d, v) => {
+                const table = readTable(v.table);
+                return nameProblem(d, "functions", v.name) || (typeof table === "string" ? table : addTo(d, "functions", { type: "table", ...table } as unknown as Json, v.name));
+            },
+        },
     ];
+    // the results kept at every step of an analysis in time: what a FEM Results node gives as a history
+    const analysis = typeof data.analysis === "string" ? data.analysis : (data.analysis as { type?: unknown } | undefined)?.type;
+    if (analysis === "transient" || analysis === "harmonic") {
+        const history = (title: string, key: "nodes" | "elements", label: string, options: string[], fields: string[]): AddKind => ({
+            title,
+            section: "Output",
+            fields: [
+                { key, label, options },
+                { key: "field", label: "Result", options: fields },
+            ],
+            make: (d, v) => {
+                const output = (typeof d.output === "object" && d.output !== null ? d.output : {}) as Record<string, Json>;
+                const before = Array.isArray(output.history) ? output.history : [];
+                return { ...d, output: { ...output, history: [...before, { [key]: v[key], fields: [v.field] }] } } as Data;
+            },
+        });
+        if (names.sets.length > 0) {
+            kinds.push(
+                history("History of a displacement", "nodes", "Nodes", names.sets, [
+                    ...(dim === 2 ? ["uy", "ux", "rz"] : ["uz", "ux", "uy", "rx", "ry", "rz"]),
+                    ...axes.flatMap((axis) => [`v${axis}`, `a${axis}`]),
+                ]),
+            );
+        }
+        if (names.groups.length > 0) {
+            kinds.push(history("History of a force or a stress", "elements", "Elements", names.groups, ["N", "Vy", "Vz", "T", "My", "Mz", "vonMises", "vonMisesTop", "vonMisesBottom", "Nx", "Ny", "Mx"]));
+        }
+    }
     const structural = data.problem === "structural" || data.problem === "thermomechanical";
     const all = structural ? kinds : kinds.filter((k) => ["Materials", "Sections", "Assignment to the elements"].includes(k.section));
     return all.filter((k) => k.fields.every((f) => f.key !== "on" || f.options!.length > 0));

@@ -9,6 +9,7 @@ import type { FemModelProblem, FemModelSummary, Measure } from "./femModelsApi";
 import { Json, inlineText, isScalar, itemSummary, numberText, scalarText, sectionsOf } from "./modelData";
 import { AddField, Data, Names, addKinds, addKindsOf, addTo, choicesOf, dofsAt, heldBy, holding, namesOf, optionalOf, readValue, removeAt, setAt, unitIn, valueAt } from "./modelEdit";
 import ModelParameters from "./ModelParameters";
+import TableField from "./TableField";
 import { fixValue, makeParameter, parameterIn, parametersOf, isTable, placeOf } from "./modelParameters";
 import { Condition, ModelGroup, alsoWith, conditionsOf, groupsOf } from "./modelGroups";
 import type { ViewSelection } from "./modelView";
@@ -424,7 +425,7 @@ const Editor: FC<{ name: string; path: string; value: Json; onChange: (data: Dat
 const ParameterField: FC<{ path: string; name: string; onChange: (data: Data) => void }> = ({ path, name, onChange }) => {
     const { data } = useContext(HighlightContext);
     const parameters = parametersOf(data);
-    const names = Object.keys(parameters).filter((p) => !isTable(parameters[p]));
+    const names = Object.keys(parameters).filter((p) => isTable(parameters[p]) === (name in parameters && isTable(parameters[name])));
     const of = parameters[name];
     return (
         <>
@@ -664,7 +665,9 @@ const Add: FC<{ section?: string; group?: string }> = ({ section, group }) => {
                 return (
                     <label key={field.key}>
                         {field.label}
-                        {field.options && !field.free ? (
+                        {field.table ? (
+                            <TableField label={field.label} text={valueOf(field)} onChange={set} />
+                        ) : field.options && !field.free ? (
                             <select value={valueOf(field)} onChange={(e) => set(e.target.value)}>
                                 {field.options.map((o) => (
                                     <option key={o} value={o}>

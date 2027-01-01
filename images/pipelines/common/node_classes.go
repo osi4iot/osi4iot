@@ -42,6 +42,7 @@ var viewNodes = map[string]NodeViewRule{
 	"Function":       {}, // (what its scripts may do: ViewFunctions)
 	"Raster":         {},
 	"SensorField":    {},
+	"FemResults":     {},
 	"LinkIn":         {},
 	"LinkOut":        {},
 	"AiTool":         {},

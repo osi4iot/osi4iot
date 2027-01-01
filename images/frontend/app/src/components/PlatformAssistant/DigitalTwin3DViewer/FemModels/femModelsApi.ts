@@ -216,7 +216,7 @@ export const replaceFemModelFile = (
 };
 
 export const listFemModelRuns = (groupId: Id, id: string, auth: ApiAuth) => request<FemModelRun[]>(auth, "get", `fem_model_runs/${groupId}/${id}`);
-export const runFemModel = (groupId: Id, id: string, run: { version?: number; parameters?: Record<string, number | number[]>; repeat?: string; slide: string; fem?: string; maxSeconds?: number }, auth: ApiAuth) =>
+export const runFemModel = (groupId: Id, id: string, run: { version?: number; parameters?: Record<string, unknown>; repeat?: string; slide: string; fem?: string; maxSeconds?: number }, auth: ApiAuth) =>
     request<unknown>(auth, "post", `fem_model_run/${groupId}/${id}`, run);
 export const showFemModelRun = (groupId: Id, runId: string, where: { slide: string; fem: string }, auth: ApiAuth) =>
     request<unknown>(auth, "post", `fem_model_run_show/${groupId}/${runId}`, where, { timeout: 0 });

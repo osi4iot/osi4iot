@@ -21,6 +21,7 @@ export const SIGNAL_NODE_TYPES = [
     "Approval",
     "Action",
     "FemRunner",
+    "FemResults",
     "Weather",
     "SensorField",
     "Raster",
@@ -846,6 +847,85 @@ export const twinParameterProblem = (name: string, text: string, topicRefs: stri
 };
 
 export const FEM_RUNNER_NUM_OUTPUTS = 3;
+
+// ---- FEM Results ----
+
+export type FemStatistic = "max" | "min" | "abs" | "series";
+export const FEM_STATISTICS: { value: FemStatistic; label: string }[] = [
+    { value: "max", label: "the highest" },
+    { value: "min", label: "the lowest" },
+    { value: "abs", label: "the largest, without sign" },
+    { value: "series", label: "its history (transient)" },
+];
+export const FEM_CHECKS = ["<", "<=", ">", ">="];
+
+// the results that a calculation may have, as its report names them (fem_go_lib, FORMAT.md 7.9)
+export const FEM_RESULT_FIELDS: { value: string; label: string }[] = [
+    { value: "ux", label: "displacement along x" },
+    { value: "uy", label: "displacement along y" },
+    { value: "uz", label: "displacement along z" },
+    { value: "vonMises", label: "von Mises stress, of solids and shells" },
+    { value: "N", label: "axial force of the bars" },
+    { value: "Vy", label: "shear of the bars" },
+    { value: "Vz", label: "shear of the bars" },
+    { value: "T", label: "torsion of the bars; temperature in a thermal model" },
+    { value: "My", label: "bending moment of the bars" },
+    { value: "Mz", label: "bending moment of the bars" },
+    { value: "shell Mx", label: "moment of the shells, per length" },
+    { value: "shell My", label: "moment of the shells, per length" },
+    { value: "shell Nx", label: "force of the shells, per length" },
+    { value: "shell Ny", label: "force of the shells, per length" },
+    { value: "reaction fx", label: "reaction" },
+    { value: "reaction fy", label: "reaction" },
+    { value: "reaction fz", label: "reaction" },
+    { value: "reaction mx", label: "moment of the reactions, of a group" },
+    { value: "reaction my", label: "moment of the reactions, of a group" },
+    { value: "reaction mz", label: "moment of the reactions, of a group" },
+    { value: "contactPressure", label: "pressure of the contact" },
+    { value: "plasticStrain", label: "plastic strain" },
+];
+
+export interface FemResultValue {
+    name: string;
+    field: string;
+    group?: string;
+    statistic?: FemStatistic;
+    scale?: number | string;
+    check?: string;
+    limit?: number | string;
+}
+
+export interface FemResultsSettings {
+    source?: "message" | "model";
+    model?: string;
+    version?: number;
+    values?: FemResultValue[];
+}
+
+export const FEM_RESULTS_NUM_OUTPUTS = 2;
+
+// As pipelines checks them (femResultsLogic.go, parseFemResultsConfig)
+export const femResultsProblems = (s: FemResultsSettings): string[] => {
+    const problems: string[] = [];
+    if (s.source === "model" && !s.model) problems.push("Choose the FEM model of the digital twin (its tab FEM Models).");
+    const names = new Set<string>();
+    (s.values ?? []).forEach((v, i) => {
+        const name = (v.name ?? "").trim();
+        const at = name ? `The value ${name}` : `The value ${i + 1}`;
+        if (name === "" || name.includes(".")) problems.push(`${at} needs a name, without points: it is read in payload.values.`);
+        else if (names.has(name)) problems.push(`There are two values with the name ${name}.`);
+        names.add(name);
+        if ((v.field ?? "").trim() === "") problems.push(`${at} needs its result (uz, vonMises, My…).`);
+        const scale = `${v.scale ?? 1}`.trim();
+        if (scale === "" || !Number.isFinite(Number(scale)) || Number(scale) === 0) problems.push(`${at}: the scale must be a number, not 0.`);
+        if (v.check) {
+            const limit = `${v.limit ?? ""}`.trim();
+            if (v.statistic === "series") problems.push(`${at} is a history: check its greatest value.`);
+            else if (limit === "" || !Number.isFinite(Number(limit))) problems.push(`${at} needs the number that it is compared with.`);
+        }
+    });
+    return problems;
+};
 
 // The scenes of a wind around buildings, as pipelines reads them (femRunnerCfdTerrain.go, parseCfdScenes): a JSON list
 // of {slide, lon, lat, bearing?, z?}
@@ -1745,6 +1825,12 @@ export const SIGNAL_DEFAULT_SETTINGS: Record<SignalNodeType, Record<string, unkn
         slide: "",
         set: "sensors",
     },
+    FemResults: {
+        source: "message",
+        model: "",
+        version: 0,
+        values: [{ name: "displacement", field: "uz", group: "", statistic: "abs", scale: 1, check: "", limit: "" }],
+    },
     Action: ACTION_DEFAULT_SETTINGS,
     Approval: {
         channel: "viewer",
@@ -1888,6 +1974,8 @@ export const signalProblems = (type: SignalNodeType, settings: Record<string, an
             return actionProblems(settings);
         case "FemRunner":
             return femRunnerProblems(settings);
+        case "FemResults":
+            return femResultsProblems(settings);
         case "Weather":
             return weatherProblems(settings);
         case "SensorField":

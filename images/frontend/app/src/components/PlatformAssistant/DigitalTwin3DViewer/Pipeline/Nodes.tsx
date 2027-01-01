@@ -26,6 +26,7 @@ import {
     TrendingDown,
     Rocket,
     ServerCog,
+    ListChecks,
     CloudSun,
     Grid3x3,
     Mountain,
@@ -878,6 +879,7 @@ export const DegradationNode = makeSignalNode(TrendingDown, "Degradation", "#6f8
 export { ApprovalNode } from "./ApprovalNodeView";
 export const ActionNode = makeSignalNode(Rocket, "Action", "#8a6d3b", "#a3844f");
 export const FemRunnerNode = makeSignalNode(ServerCog, "FEM Runner", "#7a5a8c", "#9270a6");
+export const FemResultsNode = makeSignalNode(ListChecks, "FEM Results", "#7a5a8c", "#9270a6");
 export const WeatherNode = makeSignalNode(CloudSun, "Weather", "#3f7ea6", "#5596bf");
 export const SensorFieldNode = makeSignalNode(Grid3x3, "Sensor field", "#3f7ea6", "#5596bf");
 export const RasterNode = makeSignalNode(Mountain, "Raster", "#3f7ea6", "#5596bf");
