@@ -64,10 +64,11 @@ const Changes = styled.ul`
 const SHOWN = 200;
 const said = (v: Json | undefined, unit: string): string => (v === undefined ? "" : `${inlineText(v) ?? itemSummary(v)}${unit && ` ${unit}`}`);
 
-export const DifferenceList: FC<{ differences: Difference[]; before?: unknown; after?: unknown }> = ({ differences, before, after }) => {
-    if (differences.length === 0) return <p>The data are the same.</p>;
+export const DifferenceList: FC<{ differences: Difference[]; before?: unknown; after?: unknown; mesh?: string }> = ({ differences, before, after, mesh = "" }) => {
+    if (differences.length === 0) return <p>{mesh ? `The data are the same, with another mesh: ${mesh}.` : "The data are the same."}</p>;
     return (
         <Changes aria-label="Changes">
+            {mesh && <li>Another mesh: {mesh}</li>}
             {differences.slice(0, SHOWN).map((d, i) => {
                 const at = d.after === undefined ? before : after;
                 const unit = unitOfDifference(d, at);
@@ -87,7 +88,7 @@ export const DifferenceList: FC<{ differences: Difference[]; before?: unknown; a
     );
 };
 
-const DifferenceOf: FC<{ groupId: Id; modelId: string; before: number; after: number | Data; auth: ApiAuth }> = ({ groupId, modelId, before, after, auth }) => {
+const DifferenceOf: FC<{ groupId: Id; modelId: string; before: number; after: number | Data; mesh: string; auth: ApiAuth }> = ({ groupId, modelId, before, after, mesh, auth }) => {
     const read = (version: number) => ({
         queryKey: ["femModelContent", modelId, version, ""],
         queryFn: () => readFemModel(groupId, modelId, version, auth),
@@ -100,7 +101,15 @@ const DifferenceOf: FC<{ groupId: Id; modelId: string; before: number; after: nu
     const differences = useMemo(() => (old.data && later ? differencesOf(old.data.data, later) : null), [old.data, later]);
     const error = old.error ?? made.error;
     if (error) return <p role="alert">{femJobError(error)}</p>;
-    return differences ? <DifferenceList differences={differences} before={old.data?.data} after={later} /> : <p role="status">Comparing…</p>;
+    return differences ? <DifferenceList differences={differences} before={old.data?.data} after={later} mesh={mesh} /> : <p role="status">Comparing…</p>;
+};
+
+// what is told of a mesh that is another one: how many elements and nodes it had and has
+export const meshChange = (before: FemModelVersion | undefined, after: FemModelVersion | null): string => {
+    if (!before || !after || !after.meshHash || before.meshHash === after.meshHash) return "";
+    const of = ({ summary: s }: FemModelVersion) => (s.unmeshed ? "none" : `${(s.elements ?? 0).toLocaleString("en")} elements and ${(s.nodes ?? 0).toLocaleString("en")} nodes`);
+    const [was, is] = [of(before), of(after)];
+    return was === is ? `other places or groups, with ${is}` : `${was} → ${is}`;
 };
 
 interface FemModelVersionsProps {
@@ -148,7 +157,7 @@ const FemModelVersions: FC<FemModelVersionsProps> = ({ groupId, model, auth, sho
                 )}
             </div>
             {compared === key && before !== undefined && after !== null && (
-                <DifferenceOf groupId={groupId} modelId={model.id} before={before} after={after} auth={auth} />
+                <DifferenceOf groupId={groupId} modelId={model.id} before={before} after={after} mesh={meshChange(versions.find((x) => x.version === before), v)} auth={auth} />
             )}
         </Card>
     );

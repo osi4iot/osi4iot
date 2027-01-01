@@ -36,7 +36,7 @@ import FemModelMesh, { MeshState } from "./FemModelMesh";
 import FemModelRuns, { ModelSlide } from "./FemModelRuns";
 import FemModelScene from "./FemModelScene";
 import FemModelVersions from "./FemModelVersions";
-import type { Data } from "./modelEdit";
+import { Data, same } from "./modelEdit";
 import { CadMeshing, ChosenParts, highlightParts, Meshing, meshingKind, missingGroups, namesAt, PART_KINDS, partsNamed, recipeOf } from "./modelMesh";
 import MissingGroups from "./MissingGroups";
 import { Button, Form, Panel, PanelTitle, Scroll } from "./parts";
@@ -422,8 +422,13 @@ const ModelPage: FC<ModelPageProps> = ({ groupId, digitalTwinId, model, canEdit,
     // how its geometry is meshed, with the groups of now
     const recipe: Meshing = (shown === 0 ? draft.meshing : undefined) ?? (info ?? model.version).meshing ?? {};
     const geometryKind = meshingKind((info ?? model.version).sourceName);
+    // the version whose mesh was asked for again: if it is the same one, no draft is left
+    const [meshedOver, setMeshedOver] = useState<number | null>(null);
     const onChange = (next: Data, changed?: CadMeshing) => {
         if (!data) return;
+        // (a form that was accepted as it was)
+        if (same(next, data) && (!changed || same(changed, recipeOf(recipe, geometryKind)))) return;
+        setMeshedOver(null);
         changeDraft(next, { data, base: shown === 0 ? model.draft?.base || last : shown, revision, ...(geometryKind ? { meshing: recipe } : {}) }, changed && geometryKind ? { [geometryKind]: changed } : undefined);
         setAsked(null);
     };
@@ -449,6 +454,17 @@ const ModelPage: FC<ModelPageProps> = ({ groupId, digitalTwinId, model, canEdit,
     };
     const waiting = draft.sending || (draft.data !== null && draft.error === "" && model.draft === null);
     const draftState = draft.conflict ? "" : waiting ? "Saving…" : meshing ? (readsGeometry ? "Reading the geometry…" : "Making the mesh…") : model.draft?.state === "preparing" ? "Checking…" : STATES[model.draft?.state ?? "draft"].text;
+    // why the draft cannot be saved and calculated in one step
+    const notSaved =
+        draft.conflict || draft.error !== ""
+            ? "The last changes of the draft are not saved: see above."
+            : waiting || model.draft?.state === "preparing"
+              ? "The draft is being prepared: wait a moment."
+              : model.draft?.state === "draft"
+                ? "Check the draft first, with the button above."
+                : model.draft?.state === "ready"
+                  ? ""
+                  : "The draft has errors: they are in the tab Data.";
     const [colourBy, setColourBy] = useState<ColourBy>("group");
     const [options, setOptions] = useState({ edges: true, loads: true, supports: true, solid: true, loadCase: null as string | null });
     // of a CAD file or a scene, its geometry or its mesh
@@ -501,6 +517,7 @@ const ModelPage: FC<ModelPageProps> = ({ groupId, digitalTwinId, model, canEdit,
         setParts((old) => ({ ...old, tags: [] }));
         setAsked(null);
         await onModel(made);
+        setMeshedOver(made.version.version);
     };
 
     if (!drawing && (content.isError || before.isError)) return <Message>{femJobError(content.error ?? before.error)}</Message>;
@@ -655,6 +672,7 @@ const ModelPage: FC<ModelPageProps> = ({ groupId, digitalTwinId, model, canEdit,
                                 Version {shown}
                                 {shown === last ? ", the last one" : ` of ${last}`}
                             </span>
+                            {meshedOver === last && shown === last && !hasDraft && <p>It was meshed again and it is the same: there is nothing to save.</p>}
                             {ofPipeline && <p>Made by the pipeline: it is changed there. To change it here, duplicate it.</p>}
                             {canEdit && !ofPipeline && (shown !== last || hasDraft) && (
                                 <Button type="button" onClick={() => (hasDraft ? setAsking("from") : void act(editFrom))} disabled={data === null}>
@@ -766,6 +784,7 @@ const ModelPage: FC<ModelPageProps> = ({ groupId, digitalTwinId, model, canEdit,
                             sourceName={info?.sourceName ?? ""}
                             meshing={info?.meshing ?? null}
                             geometry={drawing.geometry}
+                            pending={(info?.problems ?? []).some((p) => p.level === "error")}
                             kept={shown === 0 ? summary.kept : undefined}
                             state={meshing && model.draft ? <MeshState job={model.draft.job} /> : null}
                             groups={recipeOf(recipe, geometryKind).groups}
@@ -805,6 +824,8 @@ const ModelPage: FC<ModelPageProps> = ({ groupId, digitalTwinId, model, canEdit,
                             digitalTwinId={digitalTwinId}
                             model={model}
                             version={shown}
+                            onSave={() => draft.saveVersion("")}
+                            notSaved={notSaved}
                             parameters={summary.parameters}
                             canEdit={canEdit}
                             unmeshed={summary.unmeshed === true}

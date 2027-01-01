@@ -168,7 +168,7 @@ const CadForm: FC<CadProps> = ({ recipe: m, sourceName, geometry: g, onChange })
 const ROLES: Record<string, string> = { frame: "Beam", shell: "Plate or shell", surface: "Its surface, as a shell", solid: "Solid", rigid: "Rigid block", ignore: "Left out" };
 const OBJECTS = 50;
 
-const SceneForm: FC<{ recipe: SceneMeshing; geometry: Geometry | undefined; onChange: (recipe: SceneMeshing) => void }> = ({ recipe: m, geometry: g, onChange }) => {
+const SceneForm: FC<{ recipe: SceneMeshing; geometry: Geometry | undefined; pending: boolean; onChange: (recipe: SceneMeshing) => void }> = ({ recipe: m, geometry: g, pending, onChange }) => {
     const [shown, setShown] = useState(OBJECTS);
     const objects = g?.objects ?? [];
     return (
@@ -180,7 +180,7 @@ const SceneForm: FC<{ recipe: SceneMeshing; geometry: Geometry | undefined; onCh
                 Mesh the blocks as solids, not as rigid ones
             </Check>
             <Length label="Size of the solids" value={m.solidSize} onChange={(v) => onChange(withOption(m, "solidSize", v))} />
-            {g?.missing && g.missing.length > 0 && <p className="error">Still to give: {g.missing.join("; ")}</p>}
+            {pending && g?.missing && g.missing.length > 0 && <p className="error">Still to give: {g.missing.join("; ")}</p>}
             {objects.slice(0, shown).map((o) => (
                 <Named key={o.name} aria-label={o.name}>
                     <legend>{o.name}</legend>
@@ -309,6 +309,8 @@ interface FemModelMeshProps {
     sourceName: string;
     meshing: Meshing | null;
     geometry?: Geometry;
+    // the model has errors: what its mesher could not know is said, as it may be one of them
+    pending?: boolean;
     kept?: FemModelSummary["kept"];
     // the mesh that is being made
     state?: ReactNode;
@@ -321,7 +323,7 @@ interface FemModelMeshProps {
     onFile?: (file: File, keep: "platform" | "file") => Promise<void>;
 }
 
-const FemModelMesh: FC<FemModelMeshProps> = ({ sourceName, meshing, geometry, kept, state, groups, progress = null, onMesh, onFile }) => {
+const FemModelMesh: FC<FemModelMeshProps> = ({ sourceName, meshing, geometry, pending = false, kept, state, groups, progress = null, onMesh, onFile }) => {
     const kind = meshingKind(sourceName);
     const [own, setRecipe] = useState<Meshing>(meshing ?? {});
     const recipe: Meshing = kind ? { [kind]: { ...own[kind], groups: groups ?? own[kind]?.groups } } : own;
@@ -362,7 +364,7 @@ const FemModelMesh: FC<FemModelMeshProps> = ({ sourceName, meshing, geometry, ke
                         {kind === "cad" ? (
                             <CadForm recipe={recipe.cad ?? {}} sourceName={sourceName} geometry={geometry} onChange={(cad) => setRecipe({ cad })} />
                         ) : (
-                            <SceneForm recipe={recipe.scene ?? {}} geometry={geometry} onChange={(scene) => setRecipe({ scene })} />
+                            <SceneForm recipe={recipe.scene ?? {}} geometry={geometry} pending={pending} onChange={(scene) => setRecipe({ scene })} />
                         )}
                     </fieldset>
                     {error && (

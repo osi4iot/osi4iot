@@ -10,7 +10,7 @@
 // pipelines writes them (flows_manager/fem_model.go) but for the first one and the data of a draft, which come from the
 // browser. They are given with presigned URLs: they do not go
 // through admin_api.
-import { gzipSync } from "zlib";
+import { gunzipSync, gzipSync } from "zlib";
 import { GetObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import type { Id } from "../../types/id";
@@ -37,6 +37,11 @@ export const versionFolder = (twin: Twin, modelId: Id, v: { version: number; rev
 
 export const putGzip = async (Key: string, text: string): Promise<void> => {
 	await s3Client.send(new PutObjectCommand({ Bucket: process_env.S3_BUCKET_NAME, Key, Body: gzipSync(text), ContentType: "application/gzip" }));
+};
+
+export const readGzipJson = async (Key: string): Promise<unknown> => {
+	const object = await s3Client.send(new GetObjectCommand({ Bucket: process_env.S3_BUCKET_NAME, Key }));
+	return JSON.parse(gunzipSync(await object.Body.transformToByteArray()).toString("utf8")) as unknown;
 };
 
 export interface ISignedFiles {

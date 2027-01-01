@@ -64,6 +64,8 @@ export interface FemModelVersion {
     error: string;
     createdBy: string;
     created: string;
+    // (two with the same one have the same mesh)
+    meshHash?: string;
     // the version whose mesh it has, and what its author said of it
     base: number;
     note: string;

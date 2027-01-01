@@ -63,6 +63,7 @@ import {
 	copyShown,
 	finishUnheard,
 	isMeshTask,
+	keepPrepared,
 	IModelTwin,
 	preparationFiles,
 	removeUnusedMeshes,
@@ -94,7 +95,6 @@ import {
 	retrySource,
 	saveDraft,
 	saveMeshDraft,
-	savePrepared,
 	saveVersion,
 	sourceUploaded,
 	updateFemModel,
@@ -566,15 +566,16 @@ class FemModelController implements IController {
 		try {
 			const result = readPrepared(req.body);
 			if (typeof result === "string") throw new HttpException(req, res, 400, result);
+			const model = await getFemModel(req.params.femModelId);
+			if (!model) throw new HttpException(req, res, 404, "The FEM model was not found");
+			const twin = twinOf(req, model.digitalTwinId);
 			if (result.state === "failed" && result.tooLarge) {
 				// it takes more memory than pipelines has: fem_runner prepares it, if there is one
-				const model = await getFemModel(req.params.femModelId);
-				if (!model) throw new HttpException(req, res, 404, "The FEM model was not found");
-				await startPreparation(twinOf(req, model.digitalTwinId), model.id, versionOf(req, res), true);
+				await startPreparation(twin, model.id, versionOf(req, res), true);
 				res.status(200).json({ message: "fem_runner prepares it" });
 				return;
 			}
-			if (!(await savePrepared(req.params.femModelId, versionOf(req, res), result))) {
+			if (!(await keepPrepared(twin, model.id, versionOf(req, res), result))) {
 				throw new HttpException(req, res, 409, "The FEM model was not being prepared");
 			}
 			res.status(200).json({ message: "saved" });

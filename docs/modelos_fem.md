@@ -764,3 +764,15 @@ Gmsh ni fem_runner: lo prepara pipelines.
 
 Comprobado en el navegador con una mesa de Blender: importar, pasar el bloque de encima a sólido, apoyar las cuatro patas por sus puntos, el peso, mallar
 y calcular.
+
+**Después de probarla** (1 de enero de 2027):
+
+- **Material por defecto**: el de una escena cuyo nombre no dice cuál es se toma como S275, igual que en un CAD, y un aviso lo dice. Lo que el mallador no supo
+  (*Still to give*, por ejemplo el espesor de una superficie) solo se muestra en *Mesh* mientras el modelo tiene errores.
+- **Un borrador sin cambios desaparece**: al acabar de prepararlo, admin_api lo compara con la última versión (fichero, malla, receta y datos), y si es igual lo
+  borra (`keepPrepared`). Aceptar un formulario sin cambiar nada no hace borrador. Uno que parte de una versión anterior se queda: sirve para volver a ella.
+- *Versions* dice también cuándo cambió la malla, aunque los datos sean los mismos.
+- **La cámara** se queda donde está al cambiar datos o mallar de nuevo; solo se encuadra con otro modelo, con *Fit* o si el tamaño cambia más de una décima parte.
+- **El ratón** es el del panel *3D Model* (`orbitMouseButtons`): izquierdo, desplazar; central, girar; derecho o rueda, acercar.
+- ***Save and calculate***, en *Calculations*: con un borrador, lo guarda como versión y calcula esa versión en un solo paso. Si el cálculo no se acepta (por
+  ejemplo, no hay fem_runner), la versión queda guardada. Con errores o sin malla, dice qué falta.

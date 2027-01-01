@@ -7,6 +7,7 @@ import { GizmoHelper, GizmoViewport, Line, OrbitControls } from "@react-three/dr
 import styled from "styled-components";
 import { panelColors as c } from "../AssistantPanel/controls";
 import { partsNear } from "./modelMesh";
+import { orbitMouseButtons } from "../Workspace/canvas/presenterMode";
 import { BARE, type Coloured, type Drawing, type Highlight, withoutBars } from "./modelView";
 
 const HIGHLIGHT = "#ffd54a";
@@ -31,7 +32,13 @@ const spread = (points: Float32Array, indices: Uint32Array): Float32Array => {
 };
 const geometryOf = (positions: Float32Array): THREE.BufferGeometry => new THREE.BufferGeometry().setAttribute("position", new THREE.BufferAttribute(positions, 3));
 
-// looks at the whole model when it changes or it is asked
+// (another mesh of a model, or other data, draw it again at nearly the same place: the camera stays)
+const nearlyAt = (a: THREE.Box3, b: THREE.Box3): boolean => {
+    const reach = 0.1 * a.getSize(new THREE.Vector3()).length();
+    return a.min.distanceTo(b.min) <= reach && a.max.distanceTo(b.max) <= reach;
+};
+
+// looks at the whole model when it is another one or it is asked
 const Fit: FC<{ box: THREE.Box3; dim: number; request: number }> = ({ box, dim, request }) => {
     const { camera, controls, invalidate } = useThree();
     useEffect(() => {
@@ -258,6 +265,8 @@ const FemModelScene: FC<SceneProps> = (props) => {
     const [label, setLabel] = useState<string | null>(null);
     const shown = useRef(label);
     const box = useMemo(() => new THREE.Box3().setFromBufferAttribute(new THREE.BufferAttribute(d.points, 3)), [d]);
+    const [framed, setFramed] = useState(box);
+    if (framed !== box && !nearlyAt(framed, box)) setFramed(box);
     const symbols = d.symbols.filter((s) => (s.kind === "supports" ? options.supports : options.loads && (options.loadCase === null || s.case === options.loadCase)));
     const say = (next: string | null) => {
         if (shown.current === next) return;
@@ -281,8 +290,9 @@ const FemModelScene: FC<SceneProps> = (props) => {
                 {symbols.map((s) => (
                     <Symbols key={`${s.kind} ${s.case}`} symbol={s} onLabel={say} />
                 ))}
-                <OrbitControls makeDefault enableDamping={false} enableRotate={d.dim === 3} />
-                <Fit box={box} dim={d.dim} request={fitRequest} />
+                {/* (the buttons of the 3D Model panel) */}
+                <OrbitControls makeDefault enableDamping={false} enableRotate={d.dim === 3} mouseButtons={orbitMouseButtons(false, false)} />
+                <Fit box={framed} dim={d.dim} request={fitRequest} />
                 <GizmoHelper alignment="bottom-right" margin={[60, 60]}>
                     <GizmoViewport axisColors={["#e5484d", "#46a758", "#3e7bfa"]} labelColor="#ffffff" />
                 </GizmoHelper>

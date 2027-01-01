@@ -2,6 +2,7 @@
 // or a job "prepare" of fem_runner for the CAD files, which Gmsh meshes, and for the models that need more memory than
 // pipelines has. The job leaves in its folder the same files that pipelines would write, and its end puts them in place.
 import path from "path";
+import { isDeepStrictEqual } from "util";
 import type { Id } from "../../types/id";
 import natsClient from "../../config/natsConfig";
 import { logger } from "../../config/winston";
@@ -12,9 +13,9 @@ import { getGroupByProp } from "../group/groupDAL";
 import { FEM_JOB_END_STATES, getFemJobById, IFemJobRow } from "../femJob/femJobDAL";
 import { cancelFemJob, FemJobRefused, femJobFolder, submitFemJob } from "../femJob/femJobService";
 import { finishFemJob } from "../femJob/femJobEvents";
-import { getFemModelVersion, IFemModelVersion, isPrepared, savePrepared, setPrepareJob, unheardPreparations, usedMeshes } from "./femModelDAL";
+import { deleteDraft, getFemModel, getFemModelVersion, IFemModelVersion, IPrepared, isPrepared, savePrepared, setPrepareJob, unheardPreparations, usedMeshes } from "./femModelDAL";
 import { isCadFile, meshingKind, readPrepared } from "./femModelRequests";
-import { draftFolder, femModelFolder, meshKey, sourceOfVersion, versionFolder } from "./femModelStore";
+import { draftFolder, femModelFolder, meshKey, readGzipJson, sourceOfVersion, versionFolder } from "./femModelStore";
 
 export interface IModelTwin {
 	orgId: Id;
@@ -140,6 +141,32 @@ export const removeUnusedMeshes = async (twin: IModelTwin, femModelId: Id): Prom
 	for (const hash of there) if (!used.has(hash)) await removePrefix(`${base}/${hash}`);
 };
 
+// A draft that is the last version as it was: the same file, mesh, recipe and data, in any order
+const changesNothing = async (twin: IModelTwin, femModelId: Id, revision: string, result: IPrepared): Promise<boolean> => {
+	const model = await getFemModel(femModelId);
+	const { version: last, draft } = model ?? {};
+	if (!draft || draft.revision !== revision || draft.base !== last.version || draft.sourceVersion === 0) return false;
+	if (result.state !== last.state || result.meshHash !== last.meshHash || !isDeepStrictEqual(result.meshing ?? draft.meshing, last.meshing)) return false;
+	const [now, before] = await Promise.all([draft, last].map((v) => readGzipJson(`${versionFolder(twin, femModelId, v)}/data.json.gz`)));
+	return isDeepStrictEqual(now, before);
+};
+
+// Saves what was prepared, whose files are in their place. A draft that changes nothing goes away: there would be nothing
+// to save as a version. false: it is not waited for any more
+export const keepPrepared = async (twin: IModelTwin, femModelId: Id, version: number, result: IPrepared): Promise<boolean> => {
+	if (version === 0 && result.state !== "failed") {
+		const same = await changesNothing(twin, femModelId, result.revision, result).catch((error: Error) => {
+			logger.log("warn", `The draft of the FEM model ${femModelId} could not be compared with its version: ${error.message}`);
+			return false;
+		});
+		if (same && (await deleteDraft(femModelId, result.revision))) {
+			await removePrefix(`${draftFolder(twin, femModelId)}/${result.revision}`);
+			return true;
+		}
+	}
+	return savePrepared(femModelId, version, result);
+};
+
 // What a job "prepare" left, put in the version that waits for it, if it still does
 export const finishPreparation = async (job: IFemJobRow): Promise<void> => {
 	if (!job.femModelId || job.digitalTwinId === null) return;
@@ -159,13 +186,13 @@ export const finishPreparation = async (job: IFemJobRow): Promise<void> => {
 			const result = readPrepared({ ...(await readJson<object>(`${folder}/out/result.json`)), revision });
 			if (typeof result === "string") await saveFailed(job.femModelId, version, revision, `What fem_runner answered is not valid: ${result}`);
 			else {
+				const twin = { orgId: job.orgId, groupId: job.groupId, id: job.digitalTwinId };
 				if (result.state !== "failed") {
-					const twin = { orgId: job.orgId, groupId: job.groupId, id: job.digitalTwinId };
 					const to = versionFolder(twin, job.femModelId, { version, revision });
 					await copyObject(`${folder}/out/mesh.json.gz`, meshKey(twin, job.femModelId, result.meshHash));
 					for (const name of ["data", "view"]) await copyObject(`${folder}/out/${name}.json.gz`, `${to}/${name}.json.gz`);
 				}
-				await savePrepared(job.femModelId, version, result);
+				await keepPrepared(twin, job.femModelId, version, result);
 			}
 		}
 	}

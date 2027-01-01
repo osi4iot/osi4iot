@@ -98,8 +98,12 @@ interface FemModelRunsProps {
     groupId: Id;
     digitalTwinId: Id;
     model: FemModel;
-    // the version to calculate; 0: the draft, which has to be saved
+    // the version to calculate; 0: the draft, which is saved as one before
     version: number;
+    // saves the draft, and returns its version
+    onSave?: () => Promise<number>;
+    // why the draft cannot be saved and calculated now ("": it can)
+    notSaved?: string;
     // those of that version
     parameters?: Parameters;
     canEdit: boolean;
@@ -115,7 +119,7 @@ interface FemModelRunsProps {
 const NONE: Parameters = {};
 const NAME_PROBLEM = "The name of the results must have from 1 to 40 letters, digits, _ and -";
 
-const FemModelRuns: FC<FemModelRunsProps> = ({ groupId, digitalTwinId, model, version, parameters = NONE, canEdit, unmeshed = false, auth, slides, onNewSlide, onOpenSlide }) => {
+const FemModelRuns: FC<FemModelRunsProps> = ({ groupId, digitalTwinId, model, version, onSave, notSaved = "", parameters = NONE, canEdit, unmeshed = false, auth, slides, onNewSlide, onOpenSlide }) => {
     const client = useQueryClient();
     const queryKey = ["femModelRuns", model.id];
     const list = useQuery({
@@ -163,14 +167,16 @@ const FemModelRuns: FC<FemModelRunsProps> = ({ groupId, digitalTwinId, model, ve
     const wrong =
         typeof run === "string" ? run : where.slide && !MODEL_NAME.test(where.fem) ? NAME_PROBLEM : Number.isFinite(limit) && limit >= 0 ? "" : "The time is a number of minutes";
     // (the summary of the last version and that of the one shown have the same mesh, and so nearly the same estimate)
-    const estimate = model.version.summary.estimate;
-    const refused = unmeshed ? "It has no mesh yet: mesh it, in the tab Mesh, and save it as a version." : version === 0 ? "Save the draft as a version to calculate it." : "";
+    const estimate = (version === 0 ? model.draft?.summary.estimate : undefined) ?? model.version.summary.estimate;
+    const refused = unmeshed ? "It has no mesh yet: mesh it in the tab Mesh." : version === 0 ? notSaved : "";
     const calculate = (e: FormEvent) => {
         e.preventDefault();
         if (wrong || refused || typeof run === "string") return;
         void act(async () => {
             const slide = await slideFor(where, setWhere);
-            return runFemModel(groupId, model.id, { version, parameters: run.values, slide, ...(slide ? { fem: where.fem } : {}), maxSeconds: limit }, auth);
+            // (if the calculation is refused after that, the version stays and it is that one that is tried again)
+            const made = version === 0 && onSave ? await onSave() : version;
+            return runFemModel(groupId, model.id, { version: made, parameters: run.values, slide, ...(slide ? { fem: where.fem } : {}), maxSeconds: limit }, auth);
         });
     };
     const titleOf = (scope: string) => slides.find((s) => s.scope === scope)?.title ?? scope;
@@ -214,9 +220,10 @@ const FemModelRuns: FC<FemModelRunsProps> = ({ groupId, digitalTwinId, model, ve
                         </p>
                     )}
                     {(wrong || refused) && <p>{wrong || refused}</p>}
+                    {version === 0 && !wrong && !refused && <p>The draft is saved as version {model.version.version + 1}, and that one is calculated.</p>}
                     <div>
                         <Button type="submit" $primary disabled={busy || wrong !== "" || refused !== ""}>
-                            <Play aria-hidden="true" /> Calculate{version > 0 ? ` version ${version}` : ""}
+                            <Play aria-hidden="true" /> {version > 0 ? `Calculate version ${version}` : "Save and calculate"}
                             {typeof run !== "string" && run.count > 1 ? `, ${run.count} times` : ""}
                         </Button>
                     </div>

@@ -93,6 +93,19 @@ describe("a FEM model that an Editor changes", () => {
         expect(await screen.findByText(/Version 3, the last one/)).toBeInTheDocument();
     });
 
+    it("makes another draft when the one there was had come back to its version and went away", async () => {
+        await show();
+        const field = await thickness();
+        write(field, "20 mm");
+        await sent();
+        // admin_api took it away, and the page does not know yet
+        server = model();
+        write(field, "30 mm");
+        await waitFor(() => expect(api.saveFemModelDraft).toHaveBeenCalledTimes(3), { timeout: SEND_AFTER_MS + 1500 });
+        expect(api.saveFemModelDraft.mock.calls[2][2]).toMatchObject({ data: { sections: { wall: { t: 0.03 } } }, revision: "", base: 2 });
+        expect(screen.queryByText(/Somebody else changed/)).toBeNull();
+    });
+
     it("is undone", async () => {
         await show();
         write(await thickness(), "0.02");
@@ -201,11 +214,24 @@ describe("the calculations of a FEM model", () => {
         expect(api.runFemModel).toHaveBeenCalledWith("1", "m1", { version: 2, parameters: {}, slide: "s-new00001", fem: "tank", maxSeconds: 0 }, auth);
     });
 
-    it("of a draft wait for its version, and a Viewer only looks", async () => {
+    it("of a draft save it as a version first", async () => {
         server = model({ draft: version(0, { base: 2, revision: "r0" }) });
         await show();
         fireEvent.click(screen.getByRole("tab", { name: "Calculations" }));
-        expect(screen.getByRole("button", { name: "Calculate" })).toBeDisabled();
+        expect(screen.getByText(/saved as version 3, and that one is calculated/)).toBeInTheDocument();
+        fireEvent.click(screen.getByRole("button", { name: "Save and calculate" }));
+        await waitFor(() => expect(api.runFemModel).toHaveBeenCalled());
+        expect(api.saveFemModelVersion).toHaveBeenCalledWith("1", "m1", "r0", "", auth);
+        expect(api.runFemModel.mock.calls[0][2]).toMatchObject({ version: 3 });
+        expect(await screen.findByRole("button", { name: "Calculate version 3" })).toBeInTheDocument();
+    });
+
+    it("of a draft that cannot be calculated say why", async () => {
+        server = model({ draft: version(0, { base: 2, revision: "r0", state: "invalid" }) });
+        await show();
+        fireEvent.click(screen.getByRole("tab", { name: "Calculations" }));
+        expect(screen.getByText(/The draft has errors/)).toBeInTheDocument();
+        expect(screen.getByRole("button", { name: "Save and calculate" })).toBeDisabled();
     });
 
     it("a Viewer sees the last version, without fields", async () => {

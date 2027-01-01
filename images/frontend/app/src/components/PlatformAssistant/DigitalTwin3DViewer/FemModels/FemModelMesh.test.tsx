@@ -63,6 +63,15 @@ const write = (label: string, text: string) => {
 };
 
 describe("the mesh of a FEM model", () => {
+    it("that is the same one leaves nothing to save, and it is said", async () => {
+        await show();
+        fireEvent.click(screen.getByRole("button", { name: "Mesh again" }));
+        expect(await screen.findByText(/Making the mesh/)).toBeInTheDocument();
+        server = model();
+        expect(await screen.findByText(/It was meshed again and it is the same/, undefined, { timeout: 4500 })).toBeInTheDocument();
+        expect(screen.queryByRole("button", { name: "Save version" })).toBeNull();
+    });
+
     it("is made again with the groups and the sizes that an Editor gives", async () => {
         const support = { faces: [{ tag: 4 }] };
         server = model({ version: version(2, { meshing: { cad: { groups: { support } } } }) });

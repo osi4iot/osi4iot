@@ -42,7 +42,8 @@ export interface ModelDraft {
     // what was changed here is in the draft that admin_api has now: that one is shown
     reset: () => void;
     discard: () => Promise<void>;
-    saveVersion: (note: string) => Promise<void>;
+    // the number of the version it makes
+    saveVersion: (note: string) => Promise<number>;
 }
 
 export const useModelDraft = (groupId: Id, model: FemModel, auth: ApiAuth, onModel: (model: FemModel) => Promise<void>): ModelDraft => {
@@ -78,6 +79,7 @@ export const useModelDraft = (groupId: Id, model: FemModel, auth: ApiAuth, onMod
         setError("");
     }, []);
 
+    const again = useRef(() => {});
     const send = useCallback(async () => {
         clearTimeout(timer.current);
         if (busy.current) return;
@@ -100,6 +102,14 @@ export const useModelDraft = (groupId: Id, model: FemModel, auth: ApiAuth, onMod
             stopped.current = true;
             const { groupId, model, auth, onModel } = now.current;
             const fresh = (reason as AxiosError).response?.status === 409 ? await readFemModelInfo(groupId, model.id, auth).catch(() => null) : null;
+            if (fresh && !fresh.draft && revision.current !== "" && latest.current?.base === fresh.version.version) {
+                // the draft had come back to its version, and it went away: this change makes another one
+                stopped.current = false;
+                revision.current = "";
+                await onModel(fresh);
+                busy.current = false;
+                return again.current();
+            }
             if (fresh && (fresh.draft?.revision ?? "") !== revision.current) {
                 setConflict(true);
                 await onModel(fresh);
@@ -130,7 +140,11 @@ export const useModelDraft = (groupId: Id, model: FemModel, auth: ApiAuth, onMod
         if (sent.current && sent.current === latest.current && !busy.current && theirs !== revision.current) drop();
     }, [theirs, drop]);
 
-    const again = useCallback(() => {
+    useEffect(() => {
+        again.current = () => void send();
+    }, [send]);
+
+    const retry = useCallback(() => {
         stopped.current = false;
         setConflict(false);
         setError("");
@@ -159,12 +173,12 @@ export const useModelDraft = (groupId: Id, model: FemModel, auth: ApiAuth, onMod
         },
         check: () => {
             checkAsked.current = true;
-            again();
+            retry();
         },
-        retry: again,
+        retry,
         keepMine: () => {
             revision.current = theirs;
-            again();
+            retry();
         },
         loadTheirs: drop,
         discard: async () => {
@@ -177,6 +191,7 @@ export const useModelDraft = (groupId: Id, model: FemModel, auth: ApiAuth, onMod
             const saved = await saveFemModelVersion(groupId, model.id, theirs, note, auth);
             drop();
             await onModel(saved);
+            return saved.version.version;
         },
     };
 };
