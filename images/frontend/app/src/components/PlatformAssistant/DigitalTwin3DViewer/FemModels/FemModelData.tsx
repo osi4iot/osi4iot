@@ -6,23 +6,22 @@ import { Braces, CircleAlert, Plus, TriangleAlert } from "lucide-react";
 import type { FemModelSummary } from "./femModelsApi";
 import DataTree, { OptionForm } from "./DataTree";
 import { OPTIONS, isShown, kindOfGroup, notHere } from "./treeOptions";
-import { DataSection, Json, isScalar, sectionsOf } from "./modelData";
-import { AddField, addKinds, addTo, Data, optionalOf, valueAt } from "./modelEdit";
+import { Json, otherData } from "./modelData";
+import { AddField, addKinds, Data, valueAt } from "./modelEdit";
 import ModelParameters from "./ModelParameters";
-import TableField from "./TableField";
 import { parametersOf } from "./modelParameters";
 import { Condition, ModelGroup, alsoWith, conditionsOf, groupsOf } from "./modelGroups";
 import { Geometry, PART_KINDS, partsText } from "./modelMesh";
-import { Bar, FemModelDataProps, Fold, HighlightContext, Inside, Item, JsonForm, ModelDataProvider, More, Note, PAGE, Problem, Row, Suggested, Value, countOfValue, measureText, rounded, sizeText } from "./modelValues";
+import { Bar, FemModelDataProps, Fold, HighlightContext, Item, JsonForm, ModelDataProvider, More, Note, PAGE, Problem, Row, Suggested, Value, countOfValue, measureText, rounded, sizeText } from "./modelValues";
 import { Button, Form } from "./parts";
 
-// What is added to a section, with its form
-const Add: FC<{ section: string }> = ({ section }) => {
+// A history that is kept, with its form
+const AddHistory: FC = () => {
     const { data, names, dim, onChange } = useContext(HighlightContext);
     const [kindTitle, setKindTitle] = useState<string | null>(null);
     const [values, setValues] = useState<Record<string, string>>({});
     const [error, setError] = useState("");
-    const kinds = useMemo(() => addKinds(data, names, dim).filter((k) => k.section === section), [data, names, dim, section]);
+    const kinds = useMemo(() => addKinds(data, names, dim), [data, names, dim]);
     if (!onChange || kinds.length === 0) return null;
     const kind = kinds.find((k) => k.title === kindTitle);
     const valueOf = (field: AddField) => values[field.key] ?? field.first ?? field.options?.[0] ?? "";
@@ -61,9 +60,7 @@ const Add: FC<{ section: string }> = ({ section }) => {
                 return (
                     <label key={field.key}>
                         {field.label}
-                        {field.table ? (
-                            <TableField label={field.label} text={valueOf(field)} onChange={set} />
-                        ) : field.options && !field.free ? (
+                        {field.options && !field.free ? (
                             <select value={valueOf(field)} onChange={(e) => set(e.target.value)}>
                                 {field.options.map((o) => (
                                     <option key={o} value={o}>
@@ -192,7 +189,7 @@ export const Groups: FC<{ summary: FemModelSummary; geometry?: Geometry; actions
 
 const FemModelData: FC<FemModelDataProps> = (props) => {
     const { data, summary: s, problems, onChange, geometry } = props;
-    const sections = useMemo(() => sectionsOf(data, onChange !== undefined), [data, onChange]);
+    const others = useMemo(() => otherData(data), [data]);
     const [json, setJson] = useState(false);
     const row = (name: string, value: ReactNode) =>
         value !== undefined && value !== "" && (
@@ -202,37 +199,6 @@ const FemModelData: FC<FemModelDataProps> = (props) => {
             </Row>
         );
     const estimate = s.estimate;
-    const fold = (section: DataSection) => (
-        <Fold
-            key={section.title}
-            title={section.title}
-            open={section.title === "Analysis"}
-            count={section.title === "Analysis" ? undefined : section.entries.reduce((n, e) => n + countOfValue(e.value), 0)}
-        >
-            {section.entries.map(({ key, label, value }) =>
-                isScalar(value) || (label && (section.entries.length > 1 || section.title === "Other data")) ? (
-                    <Value key={key} name={label || key} value={value} path={key} depth={0} />
-                ) : (
-                    <Inside key={key} value={value} path={key} depth={0} />
-                ),
-            )}
-            {section.title === "Analysis" && Object.keys(optionalOf(data, "analysis")).length > 0 && onChange && typeof data.analysis !== "string" && (
-                <Bar $depth={0}>
-                    <select
-                        aria-label="Add a value to the analysis"
-                        value=""
-                        onChange={(e) => onChange(addTo(data, "analysis", optionalOf(data, "analysis")[e.target.value], e.target.value))}
-                    >
-                        <option value="">Add a value…</option>
-                        {Object.keys(optionalOf(data, "analysis")).map((key) => (
-                            <option key={key}>{key}</option>
-                        ))}
-                    </select>
-                </Bar>
-            )}
-            <Add section={section.title} />
-        </Fold>
-    );
     return (
         <ModelDataProvider {...props}>
             {problems.length > 0 && (
@@ -267,9 +233,14 @@ const FemModelData: FC<FemModelDataProps> = (props) => {
                     <ModelParameters data={data} onChange={onChange} />
                 </Fold>
             )}
-            {sections.filter((section) => section.title === "Analysis").map(fold)}
-            <DataTree />
-            {sections.filter((section) => section.title !== "Analysis").map(fold)}
+            <DataTree output={<AddHistory />} />
+            {others.length > 0 && (
+                <Fold title="Other data" count={others.reduce((n, x) => n + countOfValue(x.value), 0)}>
+                    {others.map(({ key, value }) => (
+                        <Value key={key} name={key} value={value} path={key} depth={0} />
+                    ))}
+                </Fold>
+            )}
             {onChange && (
                 <Bar $depth={0} style={{ paddingTop: 10, paddingLeft: 10 }}>
                     <Button type="button" onClick={() => setJson(!json)}>

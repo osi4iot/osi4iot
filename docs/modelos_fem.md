@@ -635,8 +635,8 @@ Pedido por el usuario tras probar la importación de un `.step`: que no se malle
 3. **Mallar**, con un botón.
 4. **Calcular**, que solo se puede con malla.
 
-Cambiar un dato después de mallar no obliga a mallar otra vez: el grupo se busca en la malla que hay. Cambiar los tamaños o el tipo de
-elemento, sí. Lo que llega mallado (GiD, JSON) no tiene geometría: usa el mismo árbol sobre sus grupos.
+Cambiar un dato después de mallar no obliga a mallar otra vez: el grupo se busca en la malla que hay. Cambiar los tamaños, o dar
+Properties a partes que no las tenían, sí. Lo que llega mallado (GiD, JSON) no tiene geometría: usa el mismo árbol sobre sus grupos.
 
 ### 15.2 El árbol
 
@@ -664,7 +664,7 @@ perfil que pasa a ser una barra conserva su línea, no sus caras.
 |---|---|
 | **1** (programada) | CAD sin malla, botón *Mesh*, selector *Geometry / Mesh*, pestaña *Groups*, casillas *Loads* y *Supports* separadas |
 | **2** (programada) | Árbol de GiD con Properties, Constraints, Masses y Loads, y grupos automáticos |
-| **3** | El resto del árbol; barras, láminas y sólidos en un mismo modelo según Properties |
+| **3** (programada) | El resto del árbol; barras, láminas y sólidos en un mismo modelo según Properties |
 | **4** | La escena `.glb` como geometría |
 
 ### 15.6 Entrega 1: cómo ha quedado
@@ -703,3 +703,40 @@ perfil que pasa a ser una barra conserva su línea, no sus caras.
 - **Comparación con GiD**: `gidTree.py` saca de `femgo.spd` las opciones, sobre qué se dan y sus campos (`gidTree.json`), y una prueba falla si
   al árbol le falta alguno. Tras cambiar el problemtype se ejecuta otra vez. Aún sin formulario: rótulas plásticas, plasticidad de
   las láminas y endurecimiento; si el modelo las trae, se conservan.
+
+### 15.8 Entrega 3: cómo ha quedado
+
+**Barras, láminas y sólidos en un mismo modelo** (`femmodel/assign.go` de `fem_go_lib`)
+
+- **Solo se malla lo que tiene Properties**: un volumen con *Solids*, con tetraedros; una superficie con *Shells* o *Membranes*, con triángulos; una
+  línea con *Bars*, con barras (una biela o un cable, con una sola de punta a punta). Un archivo puede tener solo líneas.
+- **Lo que no tiene Properties** se ve en gris (*Without elements*) y se puede elegir. Al importar, los volúmenes ya las tienen, con S275; las
+  superficies sueltas, no.
+- **Donde se tocan comparten nodos**: un volumen, una lámina que se apoya en él y una línea se unen al leer el archivo. Con sólidos cuadráticos,
+  cada triángulo de seis nodos da cuatro láminas y cada arista dos barras.
+- **Una lámina o una barra que llega a un sólido queda articulada**, porque sus nodos no giran, y se avisa. Si solo se apoya ahí, es un mecanismo
+  y no se puede calcular. Para empotrarla, se da *Shells* también a la superficie del sólido sobre la que está.
+- **Dar Properties a otras partes después de mallar** deja el modelo sin calcular, con el aviso *The mesh is not that of these data* y el botón
+  *Mesh it again*.
+- **Pestaña *Mesh***: los tamaños, y si los sólidos son cuadráticos o lineales.
+- **Formato**: la malla con varios tipos lleva `elemTypes` (`{"SHELL3D": [primero, cuántos, …]}`; `FORMAT.md` §4.5). `geometry.meshed` dice qué partes se
+  mallaron, y `geometry.bare`, las que no, solo para dibujarlas.
+
+**El resto del árbol** (`treeOptions.ts`; `treeSettings.ts` para lo que es de todo el modelo)
+
+- El orden es el de GiD: Problem, Properties, Constraints, Masses, Loads, Contact, Load cases, Combinations, Time functions, Analysis y Output.
+- **Contact**: cada par, en un formulario, con sus superficies (un grupo, o pulsadas en el dibujo, que hacen *Contact surface 1*…) y sus valores. En
+  GiD las superficies se dan aparte y nombran su par; en los datos van dentro de él, y aquí también.
+- **Combinations**: las cuatro de EN 1990 son casillas. Las otras, por sus factores: `G: 1.35, Q: 1.5`.
+- **Problem, Analysis y Output** son campos siempre a la vista, que cambian al elegir o al salir de ellos. Solo se ven los que el análisis
+  admite. Al cambiar de tipo se van los que solo eran del anterior y se ponen los que el nuevo necesita (*Time step*, *Steps*). Lo que no tiene
+  campo se conserva y se ve debajo.
+- **Output**: los instantes con resultados completos, cada tantos pasos, y las historias. Las casillas de GiD que quitan resultados no están:
+  en la plataforma se elige qué se ve al verlo.
+- **Rótulas plásticas** en *Bars*. La **plasticidad** está en *Shells* y *Solids*, y no en el material como en GiD, porque en los datos es de las
+  Properties.
+- No están *Gravity* de Problem (se da en cada carga de peso) ni *Calculation* (es del programa de GiD).
+- La comparación con `femgo.spd` cubre ahora todo el árbol.
+
+Comprobado en el navegador con un `.step` de un bloque, una lámina de pie sobre él, una línea suelta y otro bloque: dar las propiedades, un
+apoyo, una carga de barra y un contacto, mallar, añadir la barra y mallar otra vez.

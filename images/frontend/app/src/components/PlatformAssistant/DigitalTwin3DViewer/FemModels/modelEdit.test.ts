@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addKinds, addTo, choicesOf, Data, differencesOf, optionalOf, readQuantity, readValue, removeAt, setAt, stepsOf, valueAt } from "./modelEdit";
+import { addTo, choicesOf, Data, differencesOf, optionalOf, readQuantity, readValue, removeAt, setAt, stepsOf, valueAt } from "./modelEdit";
 
 const data: Data = {
     problem: "structural",
@@ -55,16 +55,6 @@ describe("the values", () => {
         expect(Object.keys(optionalOf(data, "materials.steel"))).not.toContain("E");
         expect(Object.keys(optionalOf(data, "loads[0]", 2))).not.toContain("fz");
         expect(optionalOf(data, "loads")).toEqual({});
-    });
-});
-
-describe("what is added with a form", () => {
-    const add = (title: string, values: Record<string, string>, to = data) => addKinds(to, names, 3).find((k) => k.title === title)!.make(to, values);
-
-    it("is in the words of go.fem", () => {
-        expect((add("Combination", { name: "all" }) as Data).combinations).toEqual([{ name: "all", factors: { Snow: 1, G: 1 } }]);
-        expect((add("Load case", { name: "Wind", type: "variable" }) as Data).loadCases).toEqual({ Wind: { type: "variable" } });
-        expect(add("Load case", { name: "a.b", type: "variable" })).toContain("name");
     });
 });
 

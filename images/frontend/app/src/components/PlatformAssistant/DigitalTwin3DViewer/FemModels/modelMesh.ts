@@ -124,7 +124,12 @@ export const highlightParts = (d: Drawing, { kind, tags }: ChosenParts): Highlig
     const chosen = new Set(tags);
     const [triangles, lines, points]: number[][] = [[], [], []];
     const solids = kind === "solids" ? new Set((d.geometry?.faces ?? []).filter((f) => f.solids?.some((s) => chosen.has(s))).map((f) => f.tag)) : null;
-    if (kind === "faces" || solids) d.triangleFaces.forEach((tag, i) => (solids ?? chosen).has(tag) && triangles.push(d.triangles[3 * i], d.triangles[3 * i + 1], d.triangles[3 * i + 2]));
+    const faces = solids ?? chosen;
+    const take = (of: Uint32Array, tags: Uint32Array) => tags.forEach((tag, i) => faces.has(tag) && triangles.push(of[3 * i], of[3 * i + 1], of[3 * i + 2]));
+    if (kind === "faces" || solids) {
+        take(d.triangles, d.triangleFaces);
+        take(d.bareTriangles, d.bareFaces);
+    }
     if (kind === "edges") d.geometryLineTags.forEach((tag, i) => chosen.has(tag) && lines.push(d.geometryLines[2 * i], d.geometryLines[2 * i + 1]));
     if (kind === "points") {
         d.geometryPointTags.forEach((tag, i) => {
@@ -147,6 +152,7 @@ export const namesAt = (data: Data, path: string): string[] => {
     const group = /^groups\.([^]+)$/.exec(path);
     if (group) return [group[1]];
     const datum = valueAt(data, path);
+    if (isObject(datum) && path.startsWith("contacts[")) return ["slave", "master", "self"].flatMap((role) => (isObject(datum[role]) ? [datum[role].boundary ?? datum[role].elements] : [])).filter((x): x is string => typeof x === "string");
     const target = isObject(datum) ? KEYS.filter((key) => key in datum).map((key) => datum[key]) : [];
     const names = target.length === 1 ? [target[0]].flat() : [];
     return names.every((x) => typeof x === "string") ? (names as string[]) : [];

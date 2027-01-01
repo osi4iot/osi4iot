@@ -8,11 +8,11 @@ import { highlightOf, unpackView } from "./modelView";
 const api = vi.hoisted(() =>
     Object.fromEntries(["listFemModels", "listFemModelVersions", "readFemModel", "readFemModelInfo", "saveFemModelDraft", "meshFemModel", "replaceFemModelFile", "listFemModelRuns", "listShownRuns"].map((name) => [name, vi.fn()])),
 );
-const scene = vi.hoisted(() => ({ pick: (_element: number | null, _triangle?: number) => {}, choosing: undefined as string | undefined, choose: (_tag: number) => {} }));
+const scene = vi.hoisted(() => ({ pick: (_element: number | null, _triangle?: number) => {}, choosing: undefined as string | undefined, choose: (_tag: number) => {}, pickFace: (_face: number) => {} }));
 vi.mock("./femModelsApi", async (original) => ({ ...(await original<object>()), ...api }));
 vi.mock("./FemModelScene", () => ({
-    default: (props: { onPick: typeof scene.pick; choosing?: string; onChoose: typeof scene.choose }) => {
-        [scene.pick, scene.choosing, scene.choose] = [props.onPick, props.choosing, props.onChoose];
+    default: (props: { onPick: typeof scene.pick; onPickFace: typeof scene.pickFace; choosing?: string; onChoose: typeof scene.choose }) => {
+        [scene.pick, scene.pickFace, scene.choosing, scene.choose] = [props.onPick, props.onPickFace, props.choosing, props.onChoose];
         return null;
     },
 }));
@@ -240,6 +240,46 @@ describe("the groups of a CAD file", () => {
         // once it is closed nothing is chosen any more
         act(() => scene.pick(0, 1));
         expect(screen.queryByText(/^Chosen/)).toBeNull();
+    });
+
+    it("are of a contact, also of surfaces without elements", async () => {
+        server = model({ version: version(1, { state: "geometry", summary: { nodes: 0, elements: 0, unmeshed: true, dim: 3 } }) });
+        api.readFemModel.mockResolvedValue({ data, view: { ...unmeshed, bareTriangles: pack(new Uint32Array([1, 2, 3])), bareFaces: pack(new Uint32Array([6])) } });
+        await show(true, "Data");
+        expect(screen.getByText("Without elements")).toBeInTheDocument();
+        fireEvent.click(screen.getByRole("button", { name: /^Contact/ }));
+        fireEvent.click(screen.getByRole("button", { name: "New: Pairs" }));
+        const form = within(screen.getByRole("form", { name: "New: Pairs" }));
+        const clicked = (label: string) => fireEvent.change(form.getByLabelText(label), { target: { value: within(form.getByLabelText(label)).getByText<HTMLOptionElement>("Clicked in the drawing").value } });
+        clicked("Slave");
+        act(() => scene.pick(0, 1));
+        clicked("Master");
+        fireEvent.click(form.getByRole("button", { name: "Ok" }));
+        expect(form.getByRole("alert")).toHaveTextContent("Master: click on its surfaces");
+        act(() => scene.pickFace(6));
+        fireEvent.click(form.getByRole("button", { name: "Ok" }));
+        await waitFor(() => expect(api.saveFemModelDraft).toHaveBeenCalledTimes(1), wait);
+        expect(sent().data.contacts).toEqual([{ slave: { boundary: "Contact surface 1" }, master: { boundary: "Contact surface 2" } }]);
+        expect(Object.values(sent().meshing.cad.groups).map((g: any) => g.faces.map((f: any) => f.tag))).toEqual([[5], [6]]);
+    });
+
+    it("ask for another mesh when the properties are of other parts", async () => {
+        const meshing = { cad: { size: 0.02 } };
+        server = model({ version: version(2, { meshing, state: "invalid", problems: [{ level: "error", path: "properties", message: "they are of other parts of the geometry than those that were meshed: mesh it again (Bars 1 without elements)" }] }) });
+        await show(true, "Data");
+        fireEvent.click(screen.getByRole("button", { name: "Mesh it again" }));
+        await waitFor(() => expect(api.meshFemModel).toHaveBeenCalled());
+        expect(api.meshFemModel.mock.calls[0][2]).toEqual(meshing);
+    });
+
+    it("go with the values of the analysis, which are always there", async () => {
+        await show(true, "Data");
+        fireEvent.change(screen.getByLabelText("Type"), { target: { value: "transient" } });
+        write("Steps", "a lot");
+        expect(screen.getByRole("alert")).toHaveTextContent("Steps: write a number");
+        write("Steps", "50");
+        expect(screen.queryByRole("alert")).toBeNull();
+        await waitFor(() => expect(sent().data.analysis).toEqual({ type: "transient", dt: 0.01, steps: 50 }), wait);
     });
 
     it("do not hinder asking for its first mesh", async () => {

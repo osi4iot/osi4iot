@@ -5,7 +5,7 @@ import FemModelData, { Groups } from "./FemModelData";
 import { ROOTS } from "./treeOptions";
 import { ModelDataProvider } from "./modelValues";
 import { fileNameOf, joinModel, modelNameOf, sourceOf } from "./femModelsApi";
-import { itemSummary, numberText, sectionsOf, unitOf } from "./modelData";
+import { itemSummary, numberText, otherData, unitOf } from "./modelData";
 import { colourOf, describeElement, highlightOf, inRuns, ModelView, unpackView } from "./modelView";
 
 const pack = (list: Uint32Array | Float32Array) => btoa(String.fromCharCode(...new Uint8Array(list.buffer)));
@@ -72,8 +72,9 @@ describe("the data of a FEM model", () => {
     it("are all in a section, or in the tree", () => {
         const whole = { ...data, scene: { shellSize: 1 }, rare: 5, supports: [], functions: { f: { t: [0, 1] } } };
         const inTree: string[] = Object.values(ROOTS).flat();
-        expect([...sectionsOf(whole).flatMap((s) => s.entries.map((e) => e.key)), ...inTree.filter((key) => key in whole)].sort()).toEqual(Object.keys(whole).sort());
-        expect(sectionsOf(whole).at(-1)!.entries.map((e) => e.key)).toEqual(["scene", "rare"]);
+        const settings = ["problem", "planeType", "analysis", "output"];
+        expect([...otherData(whole).map((e) => e.key), ...[...inTree, ...settings].filter((key) => key in whole)].sort()).toEqual(Object.keys(whole).sort());
+        expect(otherData(whole).map((e) => e.key)).toEqual(["scene", "rare"]);
     });
 
     it("have units and summaries", () => {
@@ -112,7 +113,7 @@ describe("the data of a FEM model", () => {
             act(() => [...closed, ...more].forEach((b) => b.click()));
         }
         const text = container.textContent!;
-        for (const word of ["structural", "steel", "2.1e11 Pa", "wood", "1059 N", "rare", "deep", "er", "treasure", "nu is missing", "1 m"]) expect(text).toContain(word);
+        for (const word of ["Structural", "steel", "2.1e11 Pa", "wood", "1059 N", "rare", "deep", "er", "treasure", "nu is missing", "1 m"]) expect(text).toContain(word);
         onHighlight.mockClear();
         fireEvent.click(screen.getByRole("button", { name: /^bar/ }));
         expect(onHighlight).toHaveBeenCalledWith("elementSets.bar");

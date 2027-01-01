@@ -67,17 +67,14 @@ describe("the tables of a FEM model", () => {
         expect(parametersOf(onChange.mock.calls[1][0]).the_wave.default).toEqual({ t: [0, 3], v: [0, 8] });
     });
 
-    it("are added, and the histories of an analysis in time", () => {
+    it("has the histories of an analysis in time", () => {
         const kinds = addKinds({ ...data, problem: "structural" }, { sets: ["tip"], groups: ["column"] }, 3);
-        const table = kinds.find((k) => k.title === "Table in time")!;
-        expect((table.make(data, { name: "gust", table: "0 1\n1 2" }) as any).functions.gust).toEqual({ type: "table", t: [0, 1], v: [1, 2] });
-        expect(table.make(data, { name: "the wave", table: "0 1\n1 2" })).toMatch(/already/);
         const history = kinds.find((k) => k.title === "History of a displacement")!;
         const once = history.make(data, { nodes: "tip", field: "uz" }) as Record<string, unknown>;
         expect((history.make(once, { nodes: "tip", field: "ux" }) as any).output.history).toEqual([
             { nodes: "tip", fields: ["uz"] },
             { nodes: "tip", fields: ["ux"] },
         ]);
-        expect(addKinds({ problem: "structural", analysis: { type: "static" } }, { sets: ["tip"], groups: [] }, 3).some((k) => k.section === "Output")).toBe(false);
+        expect(addKinds({ problem: "structural", analysis: { type: "static" } }, { sets: ["tip"], groups: [] }, 3)).toEqual([]);
     });
 });

@@ -88,14 +88,17 @@ const CadForm: FC<CadProps> = ({ recipe: m, sourceName, geometry: g, onChange })
     const kindOf = (group: string): PartKind | undefined => (m.groups?.[group] ? partKindOf(m.groups[group]) : g?.groups?.[group]?.kind);
     return (
         <>
-            <label>
-                Elements
-                <select value={m.element ?? "TETRA10"} onChange={(e) => onChange(withOption(m, "element", e.target.value === "TETRA10" ? "" : e.target.value))}>
-                    <option value="TETRA10">Solid: TETRA10 (recommended)</option>
-                    <option value="TETRA4">Solid: TETRA4 (stiffer, lighter)</option>
-                    <option value="SHELL3D">Surfaces: plates and shells</option>
-                </select>
-            </label>
+            {(!g || g.solids?.length || m.element) && (
+                <label>
+                    Elements of the solids
+                    <select value={m.element ?? "TETRA10"} onChange={(e) => onChange(withOption(m, "element", e.target.value === "TETRA10" ? "" : e.target.value))}>
+                        <option value="TETRA10">Quadratic: TETRA10 (recommended)</option>
+                        <option value="TETRA4">Linear: TETRA4 (stiffer, lighter)</option>
+                        {m.element === "SHELL3D" && <option value="SHELL3D">None: their surfaces, as shells</option>}
+                    </select>
+                </label>
+            )}
+            <small>What is meshed is what has Properties in Data: volumes with Solids, surfaces with Shells or Membranes, lines with Bars.</small>
             <Length label="Size of the elements" value={m.size} placeholder={g?.size ? `Automatic (${Number(g.size.toPrecision(3))} m)` : undefined} onChange={(v) => onChange(withOption(m, "size", v))} />
             {!tellsUnit(sourceName) && (
                 <label>

@@ -39,6 +39,9 @@ export interface ModelView {
     geometryLineTags?: string;
     geometryPoints?: string;
     geometryPointTags?: string;
+    // the surfaces that have no elements, with the number of the face of each triangle
+    bareTriangles?: string;
+    bareFaces?: string;
     selections: Record<string, ViewSelection>;
     symbols: ViewSymbols[];
 }
@@ -59,6 +62,8 @@ export interface Drawing {
     geometryLineTags: Uint32Array;
     geometryPoints: Uint32Array;
     geometryPointTags: Uint32Array;
+    bareTriangles: Uint32Array;
+    bareFaces: Uint32Array;
     selections: Record<string, ViewSelection>;
     symbols: { kind: ViewSymbols["kind"]; case: string; points: Float32Array; triangles: Uint32Array; labels: string[]; labelOf: Uint32Array }[];
 }
@@ -92,6 +97,8 @@ export const unpackView = (v: ModelView): Drawing => {
         geometryLineTags: uints(v.geometryLineTags),
         geometryPoints: uints(v.geometryPoints),
         geometryPointTags: uints(v.geometryPointTags),
+        bareTriangles: uints(v.bareTriangles),
+        bareFaces: uints(v.bareFaces),
         selections: v.selections ?? {},
         symbols: (v.symbols ?? []).map((s) => {
             const labelOf = uints(s.labelOf);
@@ -122,6 +129,7 @@ export interface Legend {
 }
 
 export const PLAIN = "#8d9bb0";
+export const BARE = "#5d6673";
 const PALETTE = ["#5b8ff9", "#5ad8a6", "#f6bd16", "#e8684a", "#6dc8ec", "#b48ee8", "#ff9d4d", "#4fa8a0", "#ff99c3", "#b8c45a", "#8a7dff", "#c49a6c"];
 const paletteColour = (i: number): string => PALETTE[i % PALETTE.length];
 
@@ -166,7 +174,8 @@ const partsOf = (d: Drawing, data: Record<string, unknown>, by: ColourBy): { nam
             const runs = d.selections[`properties[${i}]`]?.elements;
             if (typeof name === "string" && runs) rules.unshift({ runs, part: part(name) });
         });
-        if (all.length === 1) rules.push({ runs: [0, Number.MAX_SAFE_INTEGER], part: part(all[0]) });
+        // (in a CAD file the elements without properties do not exist, and a solid has no section)
+        if (all.length === 1 && d.geometry?.from !== "cad") rules.push({ runs: [0, Number.MAX_SAFE_INTEGER], part: part(all[0]) });
     }
     const known = new Map<number, number>();
     const of = (element: number): number => {

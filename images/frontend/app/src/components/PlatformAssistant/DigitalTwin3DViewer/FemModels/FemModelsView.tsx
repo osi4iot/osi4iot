@@ -41,7 +41,7 @@ import { CadMeshing, ChosenParts, highlightParts, Meshing, meshingKind, missingG
 import MissingGroups from "./MissingGroups";
 import { Button, Form, Panel, PanelTitle, Scroll } from "./parts";
 import { useModelDraft } from "./useModelDraft";
-import { ColourBy, colourOf, countOf, describeElement, highlightOf, unpackView } from "./modelView";
+import { BARE, ColourBy, colourOf, countOf, describeElement, highlightOf, unpackView } from "./modelView";
 
 const Page = styled.div<{ $top: number }>`
     position: absolute;
@@ -460,6 +460,9 @@ const ModelPage: FC<ModelPageProps> = ({ groupId, digitalTwinId, model, canEdit,
     const unmeshed = drawing?.geometry?.unmeshed === true;
     const ofCad = drawing?.geometry?.from === "cad";
     const outline = ofCad && (unmeshed || look === "geometry");
+    // the properties ask for elements in other parts than those that were meshed
+    const remesh = ofCad && !unmeshed && (info?.problems ?? []).some((p) => p.message.includes("mesh it again"));
+    const legend = [...(coloured?.legend ?? []), ...(outline && drawing?.bareFaces.length ? [{ label: "Without elements", color: BARE }] : [])];
     const highlight = useMemo(() => {
         if (!drawing || !highlighted) return null;
         const named = partsNamed(drawing.geometry, namesAt(data ?? {}, highlighted));
@@ -472,16 +475,21 @@ const ModelPage: FC<ModelPageProps> = ({ groupId, digitalTwinId, model, canEdit,
     const choosesParts = canMakeGroups && owner !== null;
     const partMarks = useMemo(() => (drawing && choosesParts ? highlightParts(drawing, parts) : null), [drawing, choosesParts, parts]);
     const choose = useCallback((tag: number) => setParts((old) => ({ ...old, tags: old.tags.includes(tag) ? old.tags.filter((t) => t !== tag) : [...old.tags, tag] })), []);
-    const onPick = useCallback(
-        (element: number | null, triangle?: number) => {
-            setPicked(element);
-            const face = choosesParts && triangle !== undefined ? drawing?.triangleFaces[triangle] : 0;
-            if (!face) return;
+    const onPickFace = useCallback(
+        (face: number) => {
+            if (!choosesParts || !face) return;
             const solid = drawing?.geometry?.faces?.find((f) => f.tag === face)?.solids?.[0];
             if (parts.kind === "faces") choose(face);
             else if (parts.kind === "solids" && solid !== undefined) choose(solid);
         },
         [choosesParts, parts.kind, drawing, choose],
+    );
+    const onPick = useCallback(
+        (element: number | null, triangle?: number) => {
+            setPicked(element);
+            if (triangle !== undefined) onPickFace(drawing?.triangleFaces[triangle] ?? 0);
+        },
+        [drawing, onPickFace],
     );
     const [progress, setProgress] = useState<number | null>(null);
     const missing = useMemo(() => (data && editable ? missingGroups(data, summary, info?.problems ?? []) : []), [data, editable, summary, info]);
@@ -576,12 +584,13 @@ const ModelPage: FC<ModelPageProps> = ({ groupId, digitalTwinId, model, canEdit,
                         options={{ ...options, edges: ofCad ? !outline : options.edges, outline }}
                         fitRequest={fitRequest}
                         onPick={onPick}
+                        onPickFace={onPickFace}
                         choosing={choosesParts && (parts.kind === "edges" || parts.kind === "points") ? parts.kind : undefined}
                         onChoose={choose}
                     />
-                    {coloured.legend.length > 0 && (
+                    {legend.length > 0 && (
                         <Legend aria-label="Colours">
-                            {coloured.legend.map((l) => (
+                            {legend.map((l) => (
                                 <li key={l.label}>
                                     <i style={{ background: l.color }} />
                                     {l.label}
@@ -729,6 +738,18 @@ const ModelPage: FC<ModelPageProps> = ({ groupId, digitalTwinId, model, canEdit,
                             <div>
                                 <Button type="button" onClick={() => setTab("mesh")}>
                                     Mesh it
+                                </Button>
+                            </div>
+                        </Form>
+                    )}
+                    {tab === "data" && editable && remesh && (
+                        <Form as="section" aria-label="Another mesh is needed">
+                            <p>
+                                <b>The mesh is not that of these data.</b> The properties are now of other parts of the geometry: mesh it again to calculate it. Its sizes are in the tab Mesh.
+                            </p>
+                            <div>
+                                <Button type="button" $primary disabled={waiting || draft.error !== ""} onClick={() => void act(() => makeMesh(() => meshFemModel(groupId, model.id, recipe, revisionNow, auth)))}>
+                                    Mesh it again
                                 </Button>
                             </div>
                         </Form>

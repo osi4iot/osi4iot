@@ -1,401 +1,535 @@
 {
- "Properties": {
-  "bars": {
-   "title": "Bars",
-   "on": [
-    "line"
-   ],
-   "fields": {
-    "type": "Type",
-    "prestress": "Prestress (N)",
-    "material": "Material",
-    "section": "Section",
-    "axes": "Section turned",
-    "orientation": "Height towards (x,y,z)",
-    "release_start": "Start",
-    "kz_start": "Start k rz (N·m/rad)",
-    "ky_start": "Start k ry (N·m/rad)",
-    "kx_start": "Start k rx (N·m/rad)",
-    "release_end": "End",
-    "kz_end": "End k rz (N·m/rad)",
-    "ky_end": "End k ry (N·m/rad)",
-    "kx_end": "End k rx (N·m/rad)",
-    "plasticHinges": "Plastic hinges",
-    "Mpz": "Mp z (N·m)",
-    "Mpy": "Mp y (N·m)",
-    "hinge_hardening": "Hinge hardening",
-    "capacity": "Rotation capacity (rad)",
-    "divisions": "Internal divisions",
-    "only": "Works in"
+ "options": {
+  "Properties": {
+   "bars": {
+    "title": "Bars",
+    "on": [
+     "line"
+    ],
+    "fields": {
+     "type": "Type",
+     "prestress": "Prestress (N)",
+     "material": "Material",
+     "section": "Section",
+     "axes": "Section turned",
+     "orientation": "Height towards (x,y,z)",
+     "release_start": "Start",
+     "kz_start": "Start k rz (N·m/rad)",
+     "ky_start": "Start k ry (N·m/rad)",
+     "kx_start": "Start k rx (N·m/rad)",
+     "release_end": "End",
+     "kz_end": "End k rz (N·m/rad)",
+     "ky_end": "End k ry (N·m/rad)",
+     "kx_end": "End k rx (N·m/rad)",
+     "plasticHinges": "Plastic hinges",
+     "Mpz": "Mp z (N·m)",
+     "Mpy": "Mp y (N·m)",
+     "hinge_hardening": "Hinge hardening",
+     "capacity": "Rotation capacity (rad)",
+     "divisions": "Internal divisions",
+     "only": "Works in"
+    }
+   },
+   "shells": {
+    "title": "Shells",
+    "on": [
+     "surface"
+    ],
+    "fields": {
+     "material": "Material",
+     "thickness": "Thickness",
+     "axes": "Local x",
+     "orientation": "x towards (x,y,z)"
+    }
+   },
+   "membranes": {
+    "title": "Membranes",
+    "on": [
+     "surface"
+    ],
+    "fields": {
+     "material": "Material",
+     "thickness": "Thickness",
+     "axes": "Warp",
+     "orientation": "Warp towards (x,y,z)",
+     "prestress_warp": "Prestress, warp (N/m)",
+     "prestress_weft": "Prestress, weft (N/m)"
+    }
+   },
+   "line_hinges": {
+    "title": "Line hinges of shells",
+    "on": [
+     "line"
+    ],
+    "fields": {
+     "k": "k (N·m/rad per m)",
+     "leaf": "Shells that turn (group)"
+    }
+   },
+   "plane": {
+    "title": "2D continuum",
+    "on": [
+     "surface"
+    ],
+    "fields": {
+     "material": "Material",
+     "thickness": "Thickness"
+    }
+   },
+   "revolution": {
+    "title": "Revolution solids",
+    "on": [
+     "surface"
+    ],
+    "fields": {
+     "material": "Material"
+    }
+   },
+   "solids": {
+    "title": "Solids",
+    "on": [
+     "volume"
+    ],
+    "fields": {
+     "material": "Material"
+    }
+   },
+   "material": {
+    "title": "material",
+    "on": [],
+    "fields": {
+     "usual": "Material",
+     "kind": "Type",
+     "E": "E (Pa)",
+     "E2": "E2 (Pa)",
+     "nu": "ν",
+     "G": "G12 (Pa)",
+     "rho": "ρ (kg/m³)",
+     "alpha": "α (1/°C)",
+     "k": "k (W/m·K)",
+     "c": "c (J/kg·K)",
+     "fy": "fy (Pa)",
+     "plasticity": "Plasticity",
+     "hardening": "Hardening H (Pa)",
+     "kinematic": "Kinematic part (0-1)"
+    }
+   },
+   "section": {
+    "title": "section",
+    "on": [],
+    "fields": {
+     "shape": "Shape",
+     "series": "Series",
+     "profile": "Profile",
+     "data": "Properties (cm)",
+     "b": "b (m)",
+     "h": "h (m)",
+     "d": "d (m)",
+     "t": "t (m)",
+     "A": "A (m²)",
+     "Iz": "Iz (m⁴)",
+     "Iy": "Iy (m⁴)",
+     "J": "J (m⁴)",
+     "Zz": "Zz (m³)",
+     "Zy": "Zy (m³)"
+    }
    }
   },
-  "shells": {
-   "title": "Shells",
-   "on": [
-    "surface"
-   ],
-   "fields": {
-    "material": "Material",
-    "thickness": "Thickness",
-    "axes": "Local x",
-    "orientation": "x towards (x,y,z)"
+  "Constraints": {
+   "supports": {
+    "title": "Fix constraints",
+    "on": [
+     "point",
+     "line",
+     "surface"
+    ],
+    "fields": {
+     "fix_ux": "Hold ux",
+     "ux": "ux (m)",
+     "fix_uy": "Hold uy",
+     "uy": "uy (m)",
+     "fix_uz": "Hold uz",
+     "uz": "uz (m)",
+     "fix_rx": "Hold rx",
+     "rx": "rx (rad)",
+     "fix_ry": "Hold ry",
+     "ry": "ry (rad)",
+     "fix_rz": "Hold rz",
+     "rz": "rz (rad)",
+     "axes": "Axes",
+     "angle": "Angle about Z (°)",
+     "axis_x": "Local x (x,y,z)",
+     "axis_y": "Local y (x,y,z)"
+    }
+   },
+   "springs": {
+    "title": "Elastic constraints",
+    "on": [
+     "point",
+     "line",
+     "surface"
+    ],
+    "fields": {
+     "kux": "k ux (N/m)",
+     "kuy": "k uy (N/m)",
+     "kuz": "k uz (N/m)",
+     "krx": "k rx (N·m/rad)",
+     "kry": "k ry (N·m/rad)",
+     "krz": "k rz (N·m/rad)",
+     "line_kux": "k ux (N/m²)",
+     "line_kuy": "k uy (N/m²)",
+     "line_kuz": "k uz (N/m²)",
+     "line_krx": "k rx (N·m/rad per m)",
+     "line_kry": "k ry (N·m/rad per m)",
+     "line_krz": "k rz (N·m/rad per m)",
+     "surface_kux": "k ux (N/m³)",
+     "surface_kuy": "k uy (N/m³)",
+     "surface_kuz": "k uz (N/m³)",
+     "surface_krx": "k rx (N·m/rad per m²)",
+     "surface_kry": "k ry (N·m/rad per m²)",
+     "surface_krz": "k rz (N·m/rad per m²)",
+     "pushes": "Only pushes",
+     "axes": "Axes",
+     "angle": "Angle about Z (°)",
+     "axis_x": "Local x (x,y,z)",
+     "axis_y": "Local y (x,y,z)"
+    }
+   },
+   "temperatures": {
+    "title": "Temperatures",
+    "on": [
+     "point",
+     "line",
+     "surface"
+    ],
+    "fields": {
+     "T": "T (°C)",
+     "function": "Time function"
+    }
    }
   },
-  "membranes": {
-   "title": "Membranes",
-   "on": [
-    "surface"
-   ],
-   "fields": {
-    "material": "Material",
-    "thickness": "Thickness",
-    "axes": "Warp",
-    "orientation": "Warp towards (x,y,z)",
-    "prestress_warp": "Prestress, warp (N/m)",
-    "prestress_weft": "Prestress, weft (N/m)"
+  "Masses": {
+   "masses": {
+    "title": "Added masses",
+    "on": [
+     "point",
+     "line",
+     "surface"
+    ],
+    "fields": {
+     "m": "m (kg)",
+     "line_m": "m (kg/m)",
+     "surface_m": "m (kg/m²)"
+    }
    }
   },
-  "line_hinges": {
-   "title": "Line hinges of shells",
-   "on": [
-    "line"
-   ],
-   "fields": {
-    "k": "k (N·m/rad per m)",
-    "leaf": "Shells that turn (group)"
+  "Loads": {
+   "point_loads": {
+    "title": "Point loads",
+    "on": [
+     "point"
+    ],
+    "fields": {
+     "fx": "Fx (N)",
+     "fy": "Fy (N)",
+     "fz": "Fz (N)",
+     "mx": "Mx (N·m)",
+     "my": "My (N·m)",
+     "mz": "Mz (N·m)",
+     "case": "Load case",
+     "function": "Time function",
+     "follower": "Follower",
+     "fixed": "Constant load"
+    }
+   },
+   "bar_loads": {
+    "title": "Bar loads",
+    "on": [
+     "line"
+    ],
+    "fields": {
+     "qx": "qx (N/m)",
+     "qy": "qy (N/m)",
+     "qz": "qz (N/m)",
+     "axes": "Axes",
+     "case": "Load case",
+     "function": "Time function",
+     "follower": "Follower",
+     "fixed": "Constant load"
+    }
+   },
+   "shell_loads": {
+    "title": "Shell loads",
+    "on": [
+     "surface"
+    ],
+    "fields": {
+     "kind": "Type",
+     "level": "Surface level (m)",
+     "rho": "Liquid ρ (kg/m³)",
+     "fluid_x": "Point in liquid x",
+     "fluid_y": "Point in liquid y",
+     "fluid_z": "Point in liquid z",
+     "p": "Pressure p (Pa)",
+     "qx": "qx (Pa)",
+     "qy": "qy (Pa)",
+     "qz": "qz (Pa)",
+     "case": "Load case",
+     "function": "Time function",
+     "follower": "Follower",
+     "fixed": "Constant load"
+    }
+   },
+   "boundary_loads": {
+    "title": "Pressures on solids",
+    "on": [
+     "line",
+     "surface"
+    ],
+    "fields": {
+     "kind": "Type",
+     "level": "Surface level (m)",
+     "rho": "Liquid ρ (kg/m³)",
+     "fluid_x": "Point in liquid x",
+     "fluid_y": "Point in liquid y",
+     "fluid_z": "Point in liquid z",
+     "p": "Pressure p (Pa)",
+     "qx": "qx",
+     "qy": "qy",
+     "qz": "qz",
+     "case": "Load case",
+     "function": "Time function",
+     "follower": "Follower",
+     "fixed": "Constant load"
+    }
+   },
+   "temperature_change": {
+    "title": "Temperature change",
+    "on": [
+     "line",
+     "surface",
+     "volume"
+    ],
+    "fields": {
+     "dT": "ΔT (°C)",
+     "dTy": "ΔTy (°C)",
+     "dTz": "ΔTz (°C)",
+     "case": "Load case"
+    }
+   },
+   "rotation": {
+    "title": "Rotation about the axis",
+    "on": [
+     "surface"
+    ],
+    "fields": {
+     "rpm": "Speed (rpm)",
+     "case": "Load case",
+     "fixed": "Constant load"
+    }
+   },
+   "self_weight": {
+    "title": "Self weight",
+    "on": [
+     "line",
+     "surface",
+     "volume"
+    ],
+    "fields": {
+     "case": "Load case",
+     "function": "Time function",
+     "fixed": "Constant load"
+    }
+   },
+   "gravity": {
+    "title": "Gravity (whole model)",
+    "on": [],
+    "fields": {
+     "active": "Weight",
+     "gx": "gx (m/s²)",
+     "gy": "gy (m/s²)",
+     "gz": "gz (m/s²)",
+     "case": "Load case",
+     "fixed": "Constant load"
+    }
+   },
+   "nodal_heat": {
+    "title": "Heat at nodes",
+    "on": [
+     "point"
+    ],
+    "fields": {
+     "Q": "Q (W)",
+     "function": "Time function"
+    }
+   },
+   "heat_flux": {
+    "title": "Heat flux",
+    "on": [
+     "line",
+     "surface"
+    ],
+    "fields": {
+     "q": "q (W/m²)",
+     "function": "Time function"
+    }
+   },
+   "convection": {
+    "title": "Convection",
+    "on": [
+     "line",
+     "surface"
+    ],
+    "fields": {
+     "h": "h (W/m²·K)",
+     "Tinf": "T∞ (°C)",
+     "function": "Time function"
+    }
+   },
+   "heat_generation": {
+    "title": "Heat generation",
+    "on": [
+     "line",
+     "surface",
+     "volume"
+    ],
+    "fields": {
+     "qv": "qv (W/m³)",
+     "function": "Time function"
+    }
    }
   },
-  "plane": {
-   "title": "2D continuum",
-   "on": [
-    "surface"
-   ],
-   "fields": {
-    "material": "Material",
-    "thickness": "Thickness"
+  "Contact": {
+   "contact_surfaces": {
+    "title": "Contact surfaces",
+    "on": [
+     "line",
+     "surface"
+    ],
+    "fields": {
+     "pair": "Pair",
+     "role": "Role",
+     "body": "Body (group)"
+    }
+   },
+   "pair": {
+    "title": "pair",
+    "on": [],
+    "fields": {
+     "method": "Method",
+     "friction": "Friction μ",
+     "search": "Search distance (m)",
+     "penalty": "Penalty",
+     "wear": "Wear k (m²/N)",
+     "conductance": "Conductance (W/m²·K)",
+     "gapConductivity": "Gap conductivity (W/m·K)"
+    }
    }
   },
-  "revolution": {
-   "title": "Revolution solids",
-   "on": [
-    "surface"
-   ],
-   "fields": {
-    "material": "Material"
+  "Load cases": {
+   "case": {
+    "title": "case",
+    "on": [],
+    "fields": {
+     "type": "Type",
+     "psi0": "ψ0",
+     "psi1": "ψ1",
+     "psi2": "ψ2",
+     "group": "Exclusive group"
+    }
    }
   },
-  "solids": {
-   "title": "Solids",
-   "on": [
-    "volume"
-   ],
-   "fields": {
-    "material": "Material"
+  "Combinations": {
+   "combination": {
+    "title": "combination",
+    "on": [],
+    "fields": {
+     "active": "Active",
+     "factors": "Factors"
+    }
    }
   },
-  "material": {
-   "title": "material",
-   "on": [],
-   "fields": {
-    "usual": "Material",
-    "kind": "Type",
-    "E": "E (Pa)",
-    "E2": "E2 (Pa)",
-    "nu": "ν",
-    "G": "G12 (Pa)",
-    "rho": "ρ (kg/m³)",
-    "alpha": "α (1/°C)",
-    "k": "k (W/m·K)",
-    "c": "c (J/kg·K)",
-    "fy": "fy (Pa)",
-    "plasticity": "Plasticity",
-    "hardening": "Hardening H (Pa)",
-    "kinematic": "Kinematic part (0-1)"
-   }
-  },
-  "section": {
-   "title": "section",
-   "on": [],
-   "fields": {
-    "shape": "Shape",
-    "series": "Series",
-    "profile": "Profile",
-    "data": "Properties (cm)",
-    "b": "b (m)",
-    "h": "h (m)",
-    "d": "d (m)",
-    "t": "t (m)",
-    "A": "A (m²)",
-    "Iz": "Iz (m⁴)",
-    "Iy": "Iy (m⁴)",
-    "J": "J (m⁴)",
-    "Zz": "Zz (m³)",
-    "Zy": "Zy (m³)"
+  "Time functions": {
+   "function": {
+    "title": "function",
+    "on": [],
+    "fields": {
+     "type": "Type",
+     "table": "Table",
+     "frequency": "Frequency (Hz)",
+     "phase": "Phase (rad)",
+     "t0": "t0 (s)",
+     "t1": "t1 (s)"
+    }
    }
   }
  },
- "Constraints": {
-  "supports": {
-   "title": "Fix constraints",
-   "on": [
-    "point",
-    "line",
-    "surface"
-   ],
-   "fields": {
-    "fix_ux": "Hold ux",
-    "ux": "ux (m)",
-    "fix_uy": "Hold uy",
-    "uy": "uy (m)",
-    "fix_uz": "Hold uz",
-    "uz": "uz (m)",
-    "fix_rx": "Hold rx",
-    "rx": "rx (rad)",
-    "fix_ry": "Hold ry",
-    "ry": "ry (rad)",
-    "fix_rz": "Hold rz",
-    "rz": "rz (rad)",
-    "axes": "Axes",
-    "angle": "Angle about Z (°)",
-    "axis_x": "Local x (x,y,z)",
-    "axis_y": "Local y (x,y,z)"
-   }
+ "settings": {
+  "Problem": {
+   "problem": "Problem",
+   "dimension": "Model",
+   "planeType": "2D continuum",
+   "gravity": "Gravity g (m/s²)",
+   "gravity_nx": "Gravity nx",
+   "gravity_ny": "Gravity ny",
+   "gravity_nz": "Gravity nz"
   },
-  "springs": {
-   "title": "Elastic constraints",
-   "on": [
-    "point",
-    "line",
-    "surface"
-   ],
-   "fields": {
-    "kux": "k ux (N/m)",
-    "kuy": "k uy (N/m)",
-    "kuz": "k uz (N/m)",
-    "krx": "k rx (N·m/rad)",
-    "kry": "k ry (N·m/rad)",
-    "krz": "k rz (N·m/rad)",
-    "line_kux": "k ux (N/m²)",
-    "line_kuy": "k uy (N/m²)",
-    "line_kuz": "k uz (N/m²)",
-    "line_krx": "k rx (N·m/rad per m)",
-    "line_kry": "k ry (N·m/rad per m)",
-    "line_krz": "k rz (N·m/rad per m)",
-    "surface_kux": "k ux (N/m³)",
-    "surface_kuy": "k uy (N/m³)",
-    "surface_kuz": "k uz (N/m³)",
-    "surface_krx": "k rx (N·m/rad per m²)",
-    "surface_kry": "k ry (N·m/rad per m²)",
-    "surface_krz": "k rz (N·m/rad per m²)",
-    "pushes": "Only pushes",
-    "axes": "Axes",
-    "angle": "Angle about Z (°)",
-    "axis_x": "Local x (x,y,z)",
-    "axis_y": "Local y (x,y,z)"
-   }
+  "Combinations": {
+   "ULS": "ULS (EN 1990 6.10)",
+   "SLS": "SLS characteristic",
+   "SLSfrequent": "SLS frequent",
+   "SLSquasiPermanent": "SLS quasi-permanent"
   },
-  "temperatures": {
-   "title": "Temperatures",
-   "on": [
-    "point",
-    "line",
-    "surface"
-   ],
-   "fields": {
-    "T": "T (°C)",
-    "function": "Time function"
-   }
-  }
- },
- "Masses": {
-  "masses": {
-   "title": "Added masses",
-   "on": [
-    "point",
-    "line",
-    "surface"
-   ],
-   "fields": {
-    "m": "m (kg)",
-    "line_m": "m (kg/m)",
-    "surface_m": "m (kg/m²)"
-   }
-  }
- },
- "Loads": {
-  "point_loads": {
-   "title": "Point loads",
-   "on": [
-    "point"
-   ],
-   "fields": {
-    "fx": "Fx (N)",
-    "fy": "Fy (N)",
-    "fz": "Fz (N)",
-    "mx": "Mx (N·m)",
-    "my": "My (N·m)",
-    "mz": "Mz (N·m)",
-    "case": "Load case",
-    "function": "Time function",
-    "follower": "Follower",
-    "fixed": "Constant load"
-   }
+  "Analysis": {
+   "type": "Type",
+   "geometry": "Geometry",
+   "increments": "Load steps",
+   "control": "Control",
+   "collapse": "Up to collapse",
+   "maxIterations": "Most iterations",
+   "tolerance": "Tolerance",
+   "imperfectionMode": "Imperfection: mode",
+   "imperfectionAmplitude": "Imperfection: amplitude (m)",
+   "imperfectionOn": "Imperfection: on",
+   "modes": "Modes",
+   "mass": "Mass",
+   "frameDivisions": "Frame divisions",
+   "shearDeformation": "Shear deformation",
+   "dt": "Time step (s)",
+   "steps": "Steps",
+   "motion": "Motion of the supports",
+   "method": "Method",
+   "damping": "Damping",
+   "ratio": "Damping ratio",
+   "f1": "Rayleigh f1 (Hz)",
+   "xi1": "Rayleigh ξ1",
+   "f2": "Rayleigh f2 (Hz)",
+   "xi2": "Rayleigh ξ2",
+   "T0": "Initial temperature (°C)",
+   "Tref": "Temperature without strains (°C)",
+   "theta": "θ",
+   "mechanics": "Structure",
+   "combination": "Combination shown",
+   "solver": "Solver"
   },
-  "bar_loads": {
-   "title": "Bar loads",
-   "on": [
-    "line"
-   ],
-   "fields": {
-    "qx": "qx (N/m)",
-    "qy": "qy (N/m)",
-    "qz": "qz (N/m)",
-    "axes": "Axes",
-    "case": "Load case",
-    "function": "Time function",
-    "follower": "Follower",
-    "fixed": "Constant load"
-   }
-  },
-  "shell_loads": {
-   "title": "Shell loads",
-   "on": [
-    "surface"
-   ],
-   "fields": {
-    "kind": "Type",
-    "level": "Surface level (m)",
-    "rho": "Liquid ρ (kg/m³)",
-    "fluid_x": "Point in liquid x",
-    "fluid_y": "Point in liquid y",
-    "fluid_z": "Point in liquid z",
-    "p": "Pressure p (Pa)",
-    "qx": "qx (Pa)",
-    "qy": "qy (Pa)",
-    "qz": "qz (Pa)",
-    "case": "Load case",
-    "function": "Time function",
-    "follower": "Follower",
-    "fixed": "Constant load"
-   }
-  },
-  "boundary_loads": {
-   "title": "Pressures on solids",
-   "on": [
-    "line",
-    "surface"
-   ],
-   "fields": {
-    "kind": "Type",
-    "level": "Surface level (m)",
-    "rho": "Liquid ρ (kg/m³)",
-    "fluid_x": "Point in liquid x",
-    "fluid_y": "Point in liquid y",
-    "fluid_z": "Point in liquid z",
-    "p": "Pressure p (Pa)",
-    "qx": "qx",
-    "qy": "qy",
-    "qz": "qz",
-    "case": "Load case",
-    "function": "Time function",
-    "follower": "Follower",
-    "fixed": "Constant load"
-   }
-  },
-  "temperature_change": {
-   "title": "Temperature change",
-   "on": [
-    "line",
-    "surface",
-    "volume"
-   ],
-   "fields": {
-    "dT": "ΔT (°C)",
-    "dTy": "ΔTy (°C)",
-    "dTz": "ΔTz (°C)",
-    "case": "Load case"
-   }
-  },
-  "rotation": {
-   "title": "Rotation about the axis",
-   "on": [
-    "surface"
-   ],
-   "fields": {
-    "rpm": "Speed (rpm)",
-    "case": "Load case",
-    "fixed": "Constant load"
-   }
-  },
-  "self_weight": {
-   "title": "Self weight",
-   "on": [
-    "line",
-    "surface",
-    "volume"
-   ],
-   "fields": {
-    "case": "Load case",
-    "function": "Time function",
-    "fixed": "Constant load"
-   }
-  },
-  "gravity": {
-   "title": "Gravity (whole model)",
-   "on": [],
-   "fields": {
-    "active": "Weight",
-    "gx": "gx (m/s²)",
-    "gy": "gy (m/s²)",
-    "gz": "gz (m/s²)",
-    "case": "Load case",
-    "fixed": "Constant load"
-   }
-  },
-  "nodal_heat": {
-   "title": "Heat at nodes",
-   "on": [
-    "point"
-   ],
-   "fields": {
-    "Q": "Q (W)",
-    "function": "Time function"
-   }
-  },
-  "heat_flux": {
-   "title": "Heat flux",
-   "on": [
-    "line",
-    "surface"
-   ],
-   "fields": {
-    "q": "q (W/m²)",
-    "function": "Time function"
-   }
-  },
-  "convection": {
-   "title": "Convection",
-   "on": [
-    "line",
-    "surface"
-   ],
-   "fields": {
-    "h": "h (W/m²·K)",
-    "Tinf": "T∞ (°C)",
-    "function": "Time function"
-   }
-  },
-  "heat_generation": {
-   "title": "Heat generation",
-   "on": [
-    "line",
-    "surface",
-    "volume"
-   ],
-   "fields": {
-    "qv": "qv (W/m³)",
-    "function": "Time function"
-   }
+  "Output results": {
+   "results_every": "Results every (steps)",
+   "out_rotations": "Rotations",
+   "out_reactions": "Reactions",
+   "out_velocities": "Velocities and accelerations",
+   "out_contact": "Contact",
+   "out_plasticStrain": "Plastic strain",
+   "out_localAxes": "Local axes",
+   "out_barForces": "Forces and moments",
+   "out_shellForces": "Membrane forces",
+   "out_shellMoments": "Moments",
+   "out_shellShear": "Shear forces",
+   "out_shellStresses": "Stresses",
+   "out_shellVonMises": "Von Mises",
+   "out_membranes": "Forces and state",
+   "out_stresses": "Stresses",
+   "out_vonMises": "Von Mises",
+   "out_strains": "Strains"
   }
  }
 }

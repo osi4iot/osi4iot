@@ -316,13 +316,11 @@ export interface AddField {
     free?: boolean;
     unit?: string;
     number?: boolean;
-    table?: boolean; // a table in time: two columns
     first?: string;
 }
 
 export interface AddKind {
     title: string; // what is added
-    section: string; // where, of modelData.ts
     fields: AddField[];
     // what it changes, or what is wrong
     make: (data: Data, values: Record<string, string>) => Data | string;
@@ -332,53 +330,15 @@ const NAME = /^[^\s.[\]][^.[\]]{0,59}$/;
 export const nameProblem = (data: Data, root: string, name: string): string =>
     !NAME.test(name) ? "Write a name, without dots nor brackets" : keysOf(data[root]).includes(name) ? `There is already one named ${name}` : "";
 
-// What can be added to a model with a form; the rest, in its JSON
+// The histories that can be asked of a model; its other data are given in the tree (treeOptions.ts)
 export const addKinds = (data: Data, names: Names, dim: number): AddKind[] => {
     const axes = dim === 2 ? ["x", "y"] : ["x", "y", "z"];
-    const kinds: AddKind[] = [
-        {
-            title: "Load case",
-            section: "Load cases and combinations",
-            fields: [
-                { key: "name", label: "Name", first: "" },
-                { key: "type", label: "Kind", options: ["permanent", "variable"] },
-            ],
-            make: (d, v) => nameProblem(d, "loadCases", v.name) || addTo(d, "loadCases", { type: v.type }, v.name),
-        },
-        {
-            title: "Combination",
-            section: "Load cases and combinations",
-            fields: [{ key: "name", label: "Name", first: "" }],
-            make: (d, v) => {
-                if (casesOf(d).length === 0) return "The loads have no cases to combine: give each one its case";
-                return v.name ? addTo(d, "combinations", { name: v.name, factors: Object.fromEntries(casesOf(d).map((name) => [name, 1])) }) : "Write a name";
-            },
-        },
-        {
-            title: "Combinations of EN 1990",
-            section: "Load cases and combinations",
-            fields: [{ key: "rule", label: "Rule", options: RULES }],
-            make: (d, v) => addTo(d, "combinations", { rule: v.rule }),
-        },
-        {
-            title: "Table in time",
-            section: "Functions of time",
-            fields: [
-                { key: "name", label: "Name", first: "" },
-                { key: "table", label: "The time (s) and the value: two columns, as they are copied from a spreadsheet", table: true, first: "" },
-            ],
-            make: (d, v) => {
-                const table = readTable(v.table);
-                return nameProblem(d, "functions", v.name) || (typeof table === "string" ? table : addTo(d, "functions", { type: "table", ...table } as unknown as Json, v.name));
-            },
-        },
-    ];
+    const kinds: AddKind[] = [];
     // the results kept at every step of an analysis in time: what a FEM Results node gives as a history
     const analysis = typeof data.analysis === "string" ? data.analysis : (data.analysis as { type?: unknown } | undefined)?.type;
     if (analysis === "transient" || analysis === "harmonic") {
         const history = (title: string, key: "nodes" | "elements", label: string, options: string[], fields: string[]): AddKind => ({
             title,
-            section: "Output",
             fields: [
                 { key, label, options },
                 { key: "field", label: "Result", options: fields },
@@ -401,8 +361,7 @@ export const addKinds = (data: Data, names: Names, dim: number): AddKind[] => {
             kinds.push(history("History of a force or a stress", "elements", "Elements", names.groups, ["N", "Vy", "Vz", "T", "My", "Mz", "vonMises", "vonMisesTop", "vonMisesBottom", "Nx", "Ny", "Mx"]));
         }
     }
-    const structural = data.problem === "structural" || data.problem === "thermomechanical";
-    return structural ? kinds : kinds.filter((k) => k.section !== "Load cases and combinations");
+    return kinds;
 };
 
 // ------------------------------------------------------------------ differences

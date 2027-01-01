@@ -2,41 +2,17 @@
 // "Other data", with its name.
 export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 
-export interface DataSection {
-    title: string;
-    entries: { key: string; label: string; value: Json }[];
-}
-
-const SECTIONS: { title: string; keys: Record<string, string> }[] = [
-    { title: "Analysis", keys: { problem: "Problem", planeType: "Plane type", analysis: "Analysis" } },
-    { title: "Contacts", keys: { contacts: "" } },
-    { title: "Load cases and combinations", keys: { loadCases: "Load cases", combinations: "Combinations" } },
-    { title: "Functions of time", keys: { functions: "" } },
-    { title: "Output", keys: { output: "" } },
+// those that are shown in the tree (treeOptions.ts and treeSettings.ts)
+const IN_TREE = [
+    "problem", "planeType", "analysis", "output", "materials", "sections", "properties", "lineHinges", "supports", "springs", "temperatures", "voltages", "masses", "loads", "chambers", "initial",
+    "contacts", "loadCases", "combinations", "functions",
 ];
 
-// those that are shown in the tree (treeOptions.ts)
-const IN_TREE = ["materials", "sections", "properties", "lineHinges", "supports", "springs", "temperatures", "voltages", "masses", "loads", "chambers", "initial"];
-
-const isEmpty = (v: Json): boolean => v === null || (typeof v === "object" && Object.keys(v).length === 0);
-
-// (all: also the sections without data, which can be added there)
-export const sectionsOf = (data: Record<string, unknown>, all = false): DataSection[] => {
-    const known = new Set([...IN_TREE, ...SECTIONS.flatMap((s) => Object.keys(s.keys))]);
-    const out: DataSection[] = SECTIONS.map(({ title, keys }) => ({
-        title,
-        entries: Object.entries(keys)
-            .filter(([key]) => key in data && !isEmpty(data[key] as Json))
-            .map(([key, label]) => ({ key, label, value: data[key] as Json })),
-    }));
-    out.push({
-        title: "Other data",
-        entries: Object.keys(data)
-            .filter((key) => key !== "parameters" && !IN_TREE.includes(key) && (!known.has(key) || isEmpty(data[key] as Json)))
-            .map((key) => ({ key, label: key, value: data[key] as Json })),
-    });
-    return out.filter((s) => s.entries.length > 0 || (all && s.title !== "Other data"));
-};
+// What the tree does not show, by its name
+export const otherData = (data: Record<string, unknown>): { key: string; value: Json }[] =>
+    Object.keys(data)
+        .filter((key) => key !== "parameters" && !IN_TREE.includes(key))
+        .map((key) => ({ key, value: data[key] as Json }));
 
 // SI is the convention of the models, which do not say their units. Where a key means one thing only
 const UNITS: Record<string, Record<string, string>> = {

@@ -1,17 +1,21 @@
 // The data of a FEM model as in the tree of the problemtype femgo of GiD: Properties, Constraints, Masses and Loads. Each
 // option has its data, and a form for another one: its values, and the points, lines, surfaces or volumes that are clicked in
 // the drawing, which make its group, or a group that there is.
-import { CSSProperties, FC, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
+import { CSSProperties, FC, ReactNode, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 import styled from "styled-components";
 import { Braces, ChevronDown, ChevronRight, CircleAlert, MousePointerClick, Plus, Trash2 } from "lucide-react";
 import { panelColors as c } from "../AssistantPanel/controls";
 import {
     CONTAINERS, Container, TreeDatum, TreeField, TreeOption, Values, addDatum, besides, changeDatum, firstValues, groupsFor, isShown, kindOfGroup, nextName, notHere, partsFor, placed,
-    removeDatum, spreadOf, takenNames, targetOf, valuesOf, withGroup,
+    removeDatum, spreadOf, surfacesOf, takenNames, targetOf, valuesOf, withGroup, withParts, OPTIONS,
 } from "./treeOptions";
+import { Place, SETTINGS, Setting, canBeParameter, changeSetting, settingsOf, unsaid } from "./treeSettings";
+import { addTo, optionalOf } from "./modelEdit";
+import { makeParameter } from "./modelParameters";
+import TableField from "./TableField";
 import { Json, isScalar, itemSummary } from "./modelData";
 import { PART_KINDS, PartKind, groupNameProblem, partKindOf, partsText, refOf, tagsOf } from "./modelMesh";
-import { Bar, Fold, HighlightContext, Inside, Item, ItemBar, More, Node, Note, PAGE, Problem, Suggested, Value } from "./modelValues";
+import { Bar, Fold, HighlightContext, IconButton, Inside, Item, ItemBar, More, Node, Note, PAGE, Problem, Row, Suggested, Value } from "./modelValues";
 import { Button, Form } from "./parts";
 
 export const KIND_TITLES: Record<PartKind, string> = { points: "Points", edges: "Lines", faces: "Surfaces", solids: "Volumes" };
@@ -76,6 +80,57 @@ export const usePicker = (wanted: boolean) => {
     return { picking, own: own && wanted, take: () => release?.(() => id), leave: () => release?.((now) => (now === id ? null : now)) };
 };
 
+const NEW = "\u0000new";
+// A surface of a contact: a group that there is, or those that are clicked in the drawing
+const SurfaceInput: FC<{ field: TreeField; value: string; chosen: number[]; onChange: (value: string) => void; onChosen: (tags: number[]) => void }> = ({ field: f, value, chosen, onChange, onChosen }) => {
+    const { tree, geometry, picking, onHighlight } = useContext(HighlightContext);
+    const clickable = picking !== undefined && (geometry?.faces?.length ?? 0) > 0;
+    const { own, take, leave } = usePicker(value === NEW);
+    const tags = picking?.parts.kind === "faces" ? picking.parts.tags : undefined;
+    // (the drawing is of one of them at a time: what was chosen for each stays in the form)
+    useEffect(() => {
+        if (own && tags) onChosen(tags);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [own, tags]);
+    const pick = () => {
+        take();
+        onHighlight(null);
+        picking?.onParts({ kind: "faces", tags: chosen });
+    };
+    const options = surfacesOf(tree);
+    return (
+        <>
+            <label>
+                {f.label}
+                <select
+                    value={value}
+                    onChange={(e) => {
+                        onChange(e.target.value);
+                        if (e.target.value === NEW) pick();
+                        else leave();
+                    }}
+                >
+                    {value !== NEW && !options.includes(value) && <option value={value}>{value || "Choose it…"}</option>}
+                    {clickable && <option value={NEW}>Clicked in the drawing</option>}
+                    {options.map((x) => (
+                        <option key={x}>{x}</option>
+                    ))}
+                </select>
+            </label>
+            {value === NEW && (
+                <Small role={own ? "status" : undefined}>
+                    {chosen.length > 0 ? `Chosen: ${partsText(chosen.length, "faces")}. ` : own ? "Click on its surfaces in the drawing." : ""}
+                    {!own && (
+                        <Button type="button" aria-label={`Choose the surfaces of ${f.label}`} onClick={pick}>
+                            <MousePointerClick aria-hidden="true" /> Choose in the drawing
+                        </Button>
+                    )}
+                </Small>
+            )}
+        </>
+    );
+};
+
 const FieldInput: FC<{ field: TreeField; values: Values; onChange: (values: Values) => void }> = ({ field: f, values, onChange }) => {
     const { tree } = useContext(HighlightContext);
     const value = values[f.key] ?? "";
@@ -90,6 +145,14 @@ const FieldInput: FC<{ field: TreeField; values: Values; onChange: (values: Valu
                 </span>
                 {value !== "" && <input aria-label={f.label} value={value} onChange={(e) => set(e.target.value)} />}
             </label>
+        );
+    }
+    if (f.kind === "table") {
+        return (
+            <div style={{ display: "grid", gap: 4 }}>
+                <span>{f.label}</span>
+                <TableField label="Table" text={value} onChange={set} />
+            </div>
         );
     }
     return (
@@ -114,7 +177,6 @@ const FieldInput: FC<{ field: TreeField; values: Values; onChange: (values: Valu
     );
 };
 
-const NEW = "\u0000new";
 const AS_IT_IS = "\u0000as it is";
 
 interface OptionFormProps {
@@ -144,6 +206,8 @@ export const OptionForm: FC<OptionFormProps> = ({ option: o, datum, values: befo
     const [ownParts, setOwnParts] = useState(false);
     const [written, setWritten] = useState<string | null>(null);
     const [error, setError] = useState("");
+    // the surfaces that are clicked for each field that is one
+    const [surfaces, setSurfaces] = useState<Record<string, number[]>>({});
     const making = group === NEW;
     const chooses = making || ownParts;
     const picker = usePicker(chooses);
@@ -182,9 +246,22 @@ export const OptionForm: FC<OptionFormProps> = ({ option: o, datum, values: befo
         const wrongName = making ? groupNameProblem(name, taken) : needsGroup && to === "" ? "Choose its group" : "";
         if (wrongName) return setError(wrongName);
         const on = group === "all" ? null : kind;
-        const next = datum ? changeDatum(o, datum, values, tree, to, on) : addDatum(o, values, tree, to, on, written?.trim() ?? "");
+        // the surfaces that were clicked make their groups
+        const made: Record<string, { kind: PartKind; tags: number[] }> = {};
+        const filled = { ...values };
+        let groups = recipe;
+        for (const f of o.fields.filter((x) => x.kind === "surface" && values[x.key] === NEW && (x.show?.(values, tree, kind) ?? true))) {
+            const entities = (geometry?.faces ?? []).filter((e) => surfaces[f.key]?.includes(e.tag));
+            if (entities.length === 0) return setError(`${f.label}: click on its surfaces in the drawing`);
+            filled[f.key] = nextName(o.groupTitle ?? o.title, [...taken, ...Object.keys(made)]);
+            made[filled[f.key]] = { kind: "faces", tags: entities.map((e) => e.tag) };
+            groups = withGroup(groups, filled[f.key], "faces", entities.map(refOf));
+        }
+        const context = withParts(tree, made);
+        const next = datum ? changeDatum(o, datum, filled, context, to, on) : addDatum(o, filled, context, to, on, written?.trim() ?? "");
         if (typeof next === "string") return setError(next);
         if (chooses && kind && picking) picking.onChange(withGroup(recipe, making ? name.trim() : (named as string), kind, entities.map(refOf)), next);
+        else if (groups !== recipe && picking) picking.onChange(groups, next);
         else onChange(next);
         onDone();
     };
@@ -302,7 +379,19 @@ export const OptionForm: FC<OptionFormProps> = ({ option: o, datum, values: befo
             <Fields>
                 {o.fields
                     .filter((f) => f.show?.(values, tree, kind) ?? true)
-                    .map((f) => (
+                    .map((f) => f.kind === "surface" ? (
+                        <SurfaceInput
+                            key={f.key}
+                            field={f}
+                            value={values[f.key] ?? ""}
+                            chosen={surfaces[f.key] ?? []}
+                            onChosen={(tags) => setSurfaces((old) => ({ ...old, [f.key]: tags }))}
+                            onChange={(value) => {
+                                setValues({ ...values, [f.key]: value });
+                                setError("");
+                            }}
+                        />
+                    ) : (
                         <FieldInput
                             key={f.key}
                             field={f}
@@ -351,7 +440,7 @@ const TreeItem: FC<{ datum: TreeDatum; option: TreeOption | null }> = ({ datum, 
     const target = option ? targetOf(datum.item, option) : null;
     const { item, path, name } = datum;
     if (!values || !option) return <Value name={name} value={item} path={path} depth={1} />;
-    const rest = target && !isScalar(item) ? Object.fromEntries(Object.entries(item).filter(([key]) => key !== target.key && key !== "elemType")) : item;
+    const rest = option.targets && !isScalar(item) ? Object.fromEntries(Object.entries(item).filter(([key]) => !["slave", "master", "self"].includes(key))) : target && !isScalar(item) ? Object.fromEntries(Object.entries(item).filter(([key]) => key !== target.key && key !== "elemType")) : item;
     const more = besides(option, item).filter((key) => key !== "elemType");
     return (
         <Item path={path} name={name} summary={itemSummary(rest)} depth={1}>
@@ -398,15 +487,17 @@ const TreeList: FC<{ list: TreeDatum[]; option: TreeOption | null }> = ({ list, 
     );
 };
 
-const OptionRow: FC<{ option: TreeOption; list: TreeDatum[] }> = ({ option, list }) => {
+// (flat: the only one of its container, which is its title)
+const OptionRow: FC<{ option: TreeOption; list: TreeDatum[]; flat?: boolean }> = ({ option, list, flat = false }) => {
     const { tree, onChange } = useContext(HighlightContext);
-    const [open, setOpen] = useState(false);
+    const [opened, setOpen] = useState(false);
+    const open = flat || opened;
     const [adding, setAdding] = useState(false);
     const why = notHere(option, tree);
     const canAdd = onChange !== undefined && why === "";
     return (
         <>
-            <Node
+            {!flat && <Node
                 type="button"
                 $depth={0}
                 $on={false}
@@ -421,7 +512,7 @@ const OptionRow: FC<{ option: TreeOption; list: TreeDatum[] }> = ({ option, list
                 {open ? <ChevronDown aria-hidden="true" /> : <ChevronRight aria-hidden="true" />}
                 <b>{option.title}</b>
                 {list.length > 0 && <Count>{list.length}</Count>}
-            </Node>
+            </Node>}
             {open && (
                 <>
                     <TreeList list={list} option={option} />
@@ -442,21 +533,144 @@ const OptionRow: FC<{ option: TreeOption; list: TreeDatum[] }> = ({ option, list
     );
 };
 
+const SettingFields = styled(Fields)`
+    padding: 4px 10px 6px 28px;
+    font-size: 12px;
+
+    input:not([type="checkbox"]),
+    select {
+        border: 1px solid ${c.border};
+        border-radius: 6px;
+        background: ${c.field};
+        color: ${c.text};
+        font: inherit;
+    }
+
+    .error {
+        margin: 0;
+        color: ${c.danger};
+        font-size: 12px;
+    }
+    label > span button {
+        flex: none;
+    }
+`;
+
 const indent: CSSProperties = { paddingLeft: 28 };
 
-const DataTree: FC = () => {
-    const { tree, onChange } = useContext(HighlightContext);
-    const { of, others } = useMemo(() => placed(tree), [tree]);
+// A value of all of the model: it changes when it is chosen, or when one leaves its field
+const SettingRow: FC<{ setting: Setting; value: string }> = ({ setting: s, value }) => {
+    const { data, names, tree, onChange } = useContext(HighlightContext);
+    const [text, setText] = useState(value);
+    const [before, setBefore] = useState(value);
+    const [error, setError] = useState("");
+    if (before !== value) {
+        setBefore(value);
+        setText(value);
+        setError("");
+    }
+    const options = s.options?.(tree) ?? [];
+    if (!onChange) {
+        const said = s.kind === "flag" ? (value ? "Yes" : "No") : s.kind === "choice" ? (options.find(([x]) => x === value)?.[1] ?? value) : value || (s.empty ?? "");
+        return (
+            <Row $depth={0}>
+                <span>{s.label}</span>
+                <span>{said}</span>
+            </Row>
+        );
+    }
+    const change = (next: string) => {
+        setText(next);
+        if (next.trim() === value) return setError("");
+        const made = changeSetting(s, tree, next);
+        if (typeof made === "string") return setError(made);
+        setError("");
+        onChange(made);
+    };
     return (
         <>
+            <label title={s.help}>
+                {s.label}
+                {s.kind === "flag" ? (
+                    <input type="checkbox" checked={value !== ""} onChange={(e) => change(e.target.checked ? "1" : "")} />
+                ) : s.kind === "choice" ? (
+                    <select value={value} onChange={(e) => change(e.target.value)}>
+                        {[...(options.some(([x]) => x === value) ? [] : [[value, value]]), ...options].map(([x, label]) => (
+                            <option key={x} value={x}>
+                                {label}
+                            </option>
+                        ))}
+                    </select>
+                ) : (
+                    <span>
+                        <input value={text} placeholder={s.empty} onChange={(e) => setText(e.target.value)} onBlur={() => change(text)} onKeyDown={(e) => e.key === "Enter" && change(text)} />
+                        {canBeParameter(s, tree) && (
+                            <IconButton type="button" aria-label={`Make it a parameter (${s.path})`} title="Make it a parameter: a value that is given in each calculation" onClick={() => onChange(makeParameter(data, s.path, names))}>
+                                <Braces aria-hidden="true" />
+                            </IconButton>
+                        )}
+                    </span>
+                )}
+            </label>
+            {error && (
+                <p className="error" role="alert">
+                    {error}
+                </p>
+            )}
+        </>
+    );
+};
+
+const Settings: FC<{ place: Place }> = ({ place }) => {
+    const { data, tree, onChange } = useContext(HighlightContext);
+    const settings = useMemo(() => settingsOf(place, tree), [place, tree]);
+    const rest = useMemo(() => unsaid(place, tree), [place, tree]);
+    const more = place === "Analysis" && onChange && typeof data.analysis === "object" ? Object.entries(optionalOf(data, "analysis")).filter(([key]) => !SETTINGS.some((s) => s.path.startsWith(`analysis.${key}`))) : [];
+    const rows = settings.flatMap(({ setting, value }) => (value === null ? [] : [<SettingRow key={setting.label} setting={setting} value={value} />]));
+    return (
+        <>
+            {rows.length > 0 && (onChange ? <SettingFields>{rows}</SettingFields> : rows)}
+            {rest.map(([path, value]) => (
+                <Value key={path} name={path.slice(path.indexOf(".") + 1)} value={value} path={path} depth={0} />
+            ))}
+            {more.length > 0 && onChange && (
+                <Bar $depth={0}>
+                    <select aria-label="Add a value to the analysis" value="" onChange={(e) => onChange(addTo(data, "analysis", optionalOf(data, "analysis")[e.target.value], e.target.value))}>
+                        <option value="">Add a value…</option>
+                        {more.map(([key]) => (
+                            <option key={key}>{key}</option>
+                        ))}
+                    </select>
+                </Bar>
+            )}
+        </>
+    );
+};
+
+// output: what is added to the output
+const DataTree: FC<{ output?: ReactNode }> = ({ output }) => {
+    const { tree, onChange } = useContext(HighlightContext);
+    const { of, others } = useMemo(() => placed(tree), [tree]);
+    const rules = tree.mechanics && settingsOf("Combinations", tree).filter((x) => x.value).length;
+    return (
+        <>
+            <Fold title="Problem">
+                <Settings place="Problem" />
+                <Row $depth={0}>
+                    <span>Model</span>
+                    <span>{tree.dim === 3 ? "3D" : tree.revolution ? "Section of a body of revolution" : "2D"}</span>
+                </Row>
+            </Fold>
             {CONTAINERS.map((container: Container) => {
                 const options = [...of].filter(([o, list]) => o.container === container && (list.length > 0 || (onChange !== undefined && isShown(o, tree))));
-                const count = options.reduce((n, [, list]) => n + list.length, others[container].length);
+                const count = options.reduce((n, [, list]) => n + list.length, others[container].length) + (container === "Combinations" ? rules || 0 : 0);
                 if (options.length === 0 && count === 0) return null;
+                const flat = options.length === 1 && OPTIONS.filter((o) => o.container === container).length === 1;
                 return (
                     <Fold key={container} title={container} count={count}>
+                        {container === "Combinations" && <Settings place="Combinations" />}
                         {options.map(([option, list]) => (
-                            <OptionRow key={option.title} option={option} list={list} />
+                            <OptionRow key={option.title} option={option} list={list} flat={flat} />
                         ))}
                         {others[container].length > 0 && (
                             <>
@@ -469,6 +683,15 @@ const DataTree: FC = () => {
                     </Fold>
                 );
             })}
+            <Fold title="Analysis" open>
+                <Settings place="Analysis" />
+            </Fold>
+            {(settingsOf("Output", tree).length > 0 || unsaid("Output", tree).length > 0) && (
+                <Fold title="Output">
+                    <Settings place="Output" />
+                    {output}
+                </Fold>
+            )}
         </>
     );
 };

@@ -7,7 +7,7 @@ import { GizmoHelper, GizmoViewport, Line, OrbitControls } from "@react-three/dr
 import styled from "styled-components";
 import { panelColors as c } from "../AssistantPanel/controls";
 import { partsNear } from "./modelMesh";
-import type { Coloured, Drawing, Highlight } from "./modelView";
+import { BARE, type Coloured, type Drawing, type Highlight } from "./modelView";
 
 const HIGHLIGHT = "#ffd54a";
 const SYMBOL_COLOURS = { loads: "#ff6b57", suctions: "#4da3ff", supports: "#58d68d" };
@@ -72,6 +72,8 @@ interface SceneProps {
     fitRequest: number;
     // the element, and its triangle in the drawing if it is not a bar
     onPick: (element: number | null, triangle?: number) => void;
+    // a surface of the geometry that has no elements
+    onPickFace?: (face: number) => void;
     // the edges or the points of the geometry are drawn, and those clicked are told, in place of the elements
     choosing?: "edges" | "points";
     onChoose?: (tag: number) => void;
@@ -174,7 +176,7 @@ const Parts: FC<{ drawing: Drawing; kind: "edges" | "points"; onChoose: (tag: nu
     );
 };
 
-const Mesh: FC<Omit<SceneProps, "fitRequest">> = ({ drawing: d, coloured, highlight, options, onPick, choosing, onChoose }) => {
+const Mesh: FC<Omit<SceneProps, "fitRequest">> = ({ drawing: d, coloured, highlight, options, onPick, onPickFace, choosing, onChoose }) => {
     const faces = useGeometry(() => {
         const g = geometryOf(spread(d.points, d.triangles));
         g.computeVertexNormals();
@@ -189,6 +191,11 @@ const Mesh: FC<Omit<SceneProps, "fitRequest">> = ({ drawing: d, coloured, highli
         invalidate();
     }, [faces, bars, coloured, invalidate]);
     const edges = useGeometry(() => geometryOf(spread(d.points, d.edges)), [d]);
+    const bare = useGeometry(() => {
+        const g = geometryOf(spread(d.points, d.bareTriangles));
+        g.computeVertexNormals();
+        return g;
+    }, [d]);
     const marks = useGeometry(() => geometryOf(highlight ? spread(d.points, highlight.triangles) : new Float32Array()), [d, highlight]);
     const markPoints = useGeometry(() => geometryOf(highlight?.points ?? new Float32Array()), [highlight]);
     const faded = highlight !== null || !options.solid;
@@ -208,6 +215,11 @@ const Mesh: FC<Omit<SceneProps, "fitRequest">> = ({ drawing: d, coloured, highli
                         polygonOffsetFactor={1}
                         polygonOffsetUnits={1}
                     />
+                </mesh>
+            )}
+            {options.outline && d.bareTriangles.length > 0 && (
+                <mesh geometry={bare} onClick={(e) => e.delta < 4 && !choosing && onPickFace?.(d.bareFaces[e.faceIndex ?? 0])}>
+                    <meshStandardMaterial key={String(faded)} color={BARE} side={THREE.DoubleSide} roughness={0.85} transparent opacity={faded ? 0.25 : 0.7} depthWrite={!faded} polygonOffset polygonOffsetFactor={1} polygonOffsetUnits={1} />
                 </mesh>
             )}
             {d.lines.length > 0 && (
