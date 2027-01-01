@@ -8,6 +8,8 @@ import { focusRing, panelColors as c } from "../AssistantPanel/controls";
 import type { FemModelProblem, FemModelSummary, Measure } from "./femModelsApi";
 import { Json, inlineText, isScalar, itemSummary, numberText, scalarText, sectionsOf } from "./modelData";
 import { AddField, Data, Names, addKinds, addKindsOf, addTo, choicesOf, dofsAt, heldBy, holding, namesOf, optionalOf, readValue, removeAt, setAt, unitIn, valueAt } from "./modelEdit";
+import ModelParameters from "./ModelParameters";
+import { fixValue, makeParameter, parameterIn, parametersOf, isTable, placeOf } from "./modelParameters";
 import { Condition, ModelGroup, alsoWith, conditionsOf, groupsOf } from "./modelGroups";
 import type { ViewSelection } from "./modelView";
 import { Button, Form } from "./parts";
@@ -418,6 +420,31 @@ const Editor: FC<{ name: string; path: string; value: Json; onChange: (data: Dat
     );
 };
 
+// A parameter in place of a value: which one, or a fixed value again
+const ParameterField: FC<{ path: string; name: string; onChange: (data: Data) => void }> = ({ path, name, onChange }) => {
+    const { data } = useContext(HighlightContext);
+    const parameters = parametersOf(data);
+    const names = Object.keys(parameters).filter((p) => !isTable(parameters[p]));
+    const of = parameters[name];
+    return (
+        <>
+            <select aria-label={`Parameter (${path})`} value={name} onChange={(e) => onChange(setAt(data, path, placeOf(e.target.value)))}>
+                {[...(names.includes(name) ? [] : [name]), ...names].map((p) => (
+                    <option key={p}>{p}</option>
+                ))}
+            </select>
+            {of && (
+                <small>
+                    {scalarText(of.default)} {of.unit}
+                </small>
+            )}
+            <IconButton type="button" aria-label={`A fixed value (${path})`} aria-pressed title="Parameter: click for a fixed value again" onClick={() => onChange(fixValue(data, path))}>
+                <Braces aria-hidden="true" />
+            </IconButton>
+        </>
+    );
+};
+
 // What a support holds, each degree of freedom apart
 const Held: FC<{ path: string; held: string[]; all: string[]; onChange: (data: Data) => void }> = ({ path, held, all, onChange }) => {
     const { data } = useContext(HighlightContext);
@@ -495,12 +522,29 @@ const Value: FC<{ name: string; value: Json; path: string; depth: number }> = ({
     const line = inlineText(value);
     const dofs = onChange && /^supports\[\d+\]\.fix$/.test(path) ? dofsAt(data, path, names, dim) : [];
     const held = dofs.length > 0 ? heldBy(value, dofs) : null;
+    const parameter = parameterIn(value);
     if (onChange && value !== null && (isScalar(value) || (Array.isArray(value) && line !== null && value.every((v) => v !== null && isScalar(v))))) {
         return (
             <Row as="div" $depth={depth}>
                 <span>{name}</span>
                 <Field>
-                    {held ? <Held path={path} held={held} all={dofs} onChange={onChange} /> : <Editor name={name} path={path} value={value} onChange={onChange} />}
+                    {held ? (
+                        <Held path={path} held={held} all={dofs} onChange={onChange} />
+                    ) : parameter ? (
+                        <ParameterField path={path} name={parameter} onChange={onChange} />
+                    ) : (
+                        <Editor name={name} path={path} value={value} onChange={onChange} />
+                    )}
+                    {typeof value === "number" && (
+                        <IconButton
+                            type="button"
+                            aria-label={`Make it a parameter (${path})`}
+                            title="Make it a parameter: a value that is given in each calculation"
+                            onClick={() => onChange(makeParameter(data, path, names))}
+                        >
+                            <Braces aria-hidden="true" />
+                        </IconButton>
+                    )}
                     {path !== "problem" && <Delete path={path} name={name} />}
                     {problem && <p>{problem.message}</p>}
                 </Field>
@@ -783,6 +827,11 @@ const FemModelData: FC<FemModelDataProps> = ({ data, summary: s, problems, selec
                 {s.noEstimate && row("Memory estimated", s.noEstimate)}
             </Fold>
             <Groups summary={s} />
+            {(onChange || "parameters" in data) && (
+                <Fold title="Parameters" count={Object.keys(parametersOf(data)).length}>
+                    <ModelParameters data={data} onChange={onChange} />
+                </Fold>
+            )}
             {sections.map((section) => (
                 <Fold
                     key={section.title}

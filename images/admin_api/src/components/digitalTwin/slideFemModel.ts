@@ -64,6 +64,7 @@ export interface IFemModelRunOfSlide {
 	model: string;
 	version: number;
 	jobId: string;
+	parameters?: Record<string, unknown>; // the values of its parameters
 }
 
 // status in the manifest.json of a slide's FEM model: the job that is calculating it ("running": these are the points

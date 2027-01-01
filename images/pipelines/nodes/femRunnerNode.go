@@ -73,12 +73,16 @@ func CreateFemRunnerNode(node common.NodeData, fm common.Manager, p common.Pipel
 	n := &FemRunnerNode{BaseNode: newSignalBase(node, fm, p, "FemRunner"), cfg: cfg,
 		subject: "femjob.Group_" + group.GroupUID + ".>", sources: map[string]string{}}
 	n.state = newSignalState(&n.BaseNode)
-	if cfg.ModelSource == femRunnerModelNode {
+	if cfg.ModelSource != femRunnerModelMessage {
+		template, what := cfg.FemJson, "FEM JSON"
+		if cfg.ModelSource == femRunnerModelTwin {
+			template, what = cfg.TwinValues, "parameters of the FEM model"
+		}
 		resolve := topicResolverFor(fm, p)
-		refs, err := femjson.Check(cfg.FemJson, func(ref string) error { _, err := resolve(ref); return err })
+		refs, err := femjson.Check(template, func(ref string) error { _, err := resolve(ref); return err })
 		if err != nil {
 			fm.Log().Errorf("FemRunnerNode %s: %v", node.NodeUid, err)
-			return nil, fmt.Errorf("FEM Runner node, FEM JSON: %w", err)
+			return nil, fmt.Errorf("FEM Runner node, %s: %w", what, err)
 		}
 		for _, ref := range refs {
 			subject, _ := resolve(ref)
@@ -145,6 +149,11 @@ func (n *FemRunnerNode) submit(from common.Message, topic string, state map[stri
 	pending, err := n.jobs()
 	if err != nil {
 		return false, n.refuse(from, topic, state, fmt.Errorf("the jobs of the node: %w", err), log)
+	}
+	if n.cfg.OnNew == femRunnerOnNewSkip && len(pending) > 0 {
+		n.sendToOutput(n.reply(from, topic, state, map[string]any{"accepted": false, "skipped": true, "jobId": pending[0].JobId,
+			"reason": "the calculation of before has not ended"}), femRunnerOutputAccepted, log)
+		return false, nil
 	}
 	var windLoad map[string]any
 	var heights *heightCounts // of the buildings of a wind around them
@@ -215,8 +224,17 @@ func (n *FemRunnerNode) submit(from common.Message, topic string, state map[stri
 	if mesh != nil {
 		out["mesh"] = true
 	}
+	twinModel := ""
+	if n.cfg.ModelSource == femRunnerModelTwin {
+		twinModel = n.cfg.TwinModel
+	}
 	if out["accepted"] == true {
-		job := &femRunnerJob{JobId: out["jobId"].(string), Kind: fmt.Sprint(out["fem_runner_type"]), Topic: topic,
+		if twinModel != "" {
+			var a femJobAnswer
+			_ = json.Unmarshal(answer, &a)
+			out["run"] = a.run(twinModel)
+		}
+		job := &femRunnerJob{Model: twinModel, JobId: out["jobId"].(string), Kind: fmt.Sprint(out["fem_runner_type"]), Topic: topic,
 			State: state, Submitted: time.Now().UTC().Format(time.RFC3339Nano), Mesh: mesh, Action: n.holdAction(from, "job_"+out["jobId"].(string), actionJobHoldTTL)}
 		if err := modifyState(n.Ctx, n.state, n.state.key(job.JobId), func(*femRunnerJob) (*femRunnerJob, error) {
 			return job, nil
@@ -345,11 +363,11 @@ func (n *FemRunnerNode) processTemplate(msg common.Message, payload map[string]a
 // sendTemplate sends the FEM JSON with some values, unless they are those of the last job or the minimum interval has
 // not passed since it (then the clock sends them).
 func (n *FemRunnerNode) sendTemplate(from common.Message, values femRunnerTemplateState, now time.Time, log *logger.Logger) error {
-	model, err := femjson.Render(n.cfg.FemJson, values.Values)
+	payload, err := n.templatePayload(values.Values)
 	if err != nil {
 		return n.refuse(from, values.Topic, values.State, err, log)
 	}
-	data, _ := json.Marshal(model)
+	data, _ := json.Marshal(payload)
 	sum := sha256.Sum256(data)
 	hash := hex.EncodeToString(sum[:])
 	decision := ""
@@ -366,7 +384,7 @@ func (n *FemRunnerNode) sendTemplate(from common.Message, values femRunnerTempla
 	if decision != femTemplateSend {
 		return nil
 	}
-	accepted, err := n.submit(from, values.Topic, values.State, map[string]any{"fem_runner_type": n.cfg.Kind, "model": model}, log)
+	accepted, err := n.submit(from, values.Topic, values.State, payload, log)
 	if !accepted {
 		// not sent: the same values may be sent again
 		_ = modifyState(n.Ctx, n.template, n.template.key(femRunnerTemplateKey), func(current *femRunnerTemplateState) (*femRunnerTemplateState, error) {
@@ -378,6 +396,23 @@ func (n *FemRunnerNode) sendTemplate(from common.Message, values femRunnerTempla
 		return err
 	}
 	return nil
+}
+
+// templatePayload is what the node sends with the last values: its FEM JSON, or the FEM model of the digital twin with the
+// values of its parameters.
+func (n *FemRunnerNode) templatePayload(values map[string]any) (map[string]any, error) {
+	if n.cfg.ModelSource == femRunnerModelTwin {
+		parameters, err := femjson.Render(n.cfg.TwinValues, values)
+		if err != nil {
+			return nil, err
+		}
+		return n.cfg.twinPayload(parameters, values["payload"])
+	}
+	model, err := femjson.Render(n.cfg.FemJson, values)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"fem_runner_type": n.cfg.Kind, "model": model}, nil
 }
 
 // sendWaiting is the leader's clock of a FEM JSON with a minimum interval: the values that waited for it are sent.

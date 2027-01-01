@@ -121,3 +121,45 @@ func TestFemRunnerPayloads(t *testing.T) {
 		t.Errorf("viewer result %q", f)
 	}
 }
+
+func TestFemRunnerTwinModel(t *testing.T) {
+	settings := map[string]any{"modelSource": "twin", "twinModel": "nave", "twinVersion": 3.0,
+		"twinParameters": map[string]any{"wind": "{{dev2pdb_1.speed|0}}", "snow": " ", "load": "[10, 20]", "k": 5.0}}
+	cfg, err := parseFemRunnerConfig(settings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.OnlyOnChange || cfg.TwinValues != `{"k": 5, "load": [10, 20], "wind": {{dev2pdb_1.speed|0}}}` {
+		t.Errorf("config %+v", cfg)
+	}
+	payload, err := cfg.twinPayload(map[string]any{"wind": 1.0, "k": 5.0}, map[string]any{"parameters": map[string]any{"wind": 7.0}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, err := cfg.femJobBody(payload, "7", "n1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	model, _ := body["femModel"].(map[string]any)
+	values, _ := body["parameters"].(map[string]any)
+	if model["name"] != "nave" || model["version"] != 3 || values["wind"] != 7.0 || values["k"] != 5.0 || body["model"] != nil {
+		t.Errorf("body %v", body)
+	}
+	if _, err := cfg.twinPayload(nil, map[string]any{"parameters": 3}); err == nil {
+		t.Error("parameters that are not an object accepted")
+	}
+	end := endPayload(&femRunnerJob{JobId: "fj_1", Model: "nave"}, femJobAnswer{State: "done", FemModelVersion: 3, Parameters: map[string]any{"wind": 7.0}}, nil)
+	if run, _ := end["run"].(map[string]any); run["model"] != "nave" || run["version"] != 3 {
+		t.Errorf("end %v", end)
+	}
+	for _, bad := range []map[string]any{
+		{"modelSource": "twin"},
+		{"modelSource": "twin", "twinModel": "nave", "kind": "parametric"},
+		{"modelSource": "twin", "twinModel": "nave", "twinVersion": -1.0},
+		{"modelSource": "twin", "twinModel": "nave", "twinParameters": "x"},
+	} {
+		if _, err := parseFemRunnerConfig(bad); err == nil {
+			t.Errorf("%v accepted", bad)
+		}
+	}
+}

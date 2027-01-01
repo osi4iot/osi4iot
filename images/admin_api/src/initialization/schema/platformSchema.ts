@@ -114,6 +114,11 @@ export const SCHEMA_CHANGES: { version: number; name: string; sql: string }[] = 
 			ADD COLUMN IF NOT EXISTS task varchar(10) NOT NULL DEFAULT 'source',
 			ADD COLUMN IF NOT EXISTS job_id varchar(64) NOT NULL DEFAULT ''`,
 	},
+	{
+		version: 6,
+		name: "the values of the parameters of a run of a FEM model",
+		sql: `ALTER TABLE platform.fem_job ADD COLUMN IF NOT EXISTS parameters jsonb NOT NULL DEFAULT '{}'::jsonb`,
+	},
 ];
 
 export const FIRST_VERSION = 1;

@@ -8,8 +8,55 @@ import { getDigitalTwinByProp } from "../digitalTwin/digitalTwinDAL";
 import { readManifest } from "../digitalTwin/femResultsAccess";
 import type { IFemModelRunOfSlide } from "../digitalTwin/slideFemModel";
 import { femModelKeyBase, getSlideModels, removePrefix } from "../digitalTwin/slideModels";
-import { getFemJobById, IFemJobRow } from "../femJob/femJobDAL";
-import { femJobFolder } from "../femJob/femJobService";
+import { getFemJobById, IFemJobRow, IFemModelRef } from "../femJob/femJobDAL";
+import { femJobFolder, IAskedModel } from "../femJob/femJobService";
+import { getFemModelVersion, IFemModelVersion } from "./femModelDAL";
+import { briefValues, IRunParameters, ParameterValues, readParameters } from "./femModelParameters";
+import type { IModelTwin } from "./femModelPrepare";
+import { meshKey, versionFolder } from "./femModelStore";
+
+export class RunRefused extends Error {
+	constructor(message: string, public status: number) {
+		super(message);
+	}
+}
+
+// What a job has of the version of a model that it calculates, with the values of its parameters (RunRefused when it cannot be).
+// A list of values of a parameter is a study: the kind is then parametric
+export const jobOfVersion = (
+	twin: IModelTwin,
+	model: { id: Id; name: string },
+	version: IFemModelVersion | null,
+	kind: "viewer" | "solve",
+	parameters: unknown
+): { kind: "viewer" | "solve" | "parametric"; femModel: IFemModelRef; parameters: IRunParameters } => {
+	if (!version) throw new RunRefused(`The version of the FEM model ${model.name} was not found`, 404);
+	if (version.state !== "ready") throw new RunRefused("A version with errors cannot be calculated", 409);
+	const values = readParameters(version.summary.parameters, parameters, kind === "viewer");
+	if (typeof values === "string") throw new RunRefused(values, 400);
+	return {
+		kind: values.study ? "parametric" : kind,
+		femModel: {
+			id: model.id,
+			version: version.version,
+			files: { mesh: meshKey(twin, model.id, version.meshHash), data: `${versionFolder(twin, model.id, version)}/data.json.gz` },
+		},
+		parameters: values,
+	};
+};
+
+// the same for the model that a FEM Runner node asks for by its name
+export const jobOfAskedModel = async (twin: IModelTwin, kind: "viewer" | "solve", asked: IAskedModel) => {
+	const found = await pool.query<{ id: Id; last: number | null }>(
+		`SELECT m.id, (SELECT max(v.version) FROM platform.fem_model_version v WHERE v.fem_model_id = m.id AND v.version > 0 AND v.state = 'ready') AS last
+		FROM platform.fem_model m WHERE m.digital_twin_id = $1 AND m.name = $2`,
+		[twin.id, asked.name]
+	);
+	const model = found.rows[0];
+	if (!model) throw new RunRefused(`The digital twin has no FEM model ${asked.name}`, 404);
+	if (asked.version === 0 && model.last === null) throw new RunRefused(`The FEM model ${asked.name} has no version without errors`, 409);
+	return jobOfVersion(twin, { id: model.id, name: asked.name }, await getFemModelVersion(model.id, asked.version || Number(model.last)), kind, asked.parameters);
+};
 
 export const KEPT_RUNS = 10;
 const MAX_LISTED = 200;
@@ -17,6 +64,10 @@ const MAX_LISTED = 200;
 export interface IFemModelRun {
 	id: string;
 	version: number;
+	parameters: ParameterValues;
+	kind: string; // viewer, solve, or parametric: a study with several values
+	source: string; // frontend, pipeline…
+	nodeName: string;
 	state: string;
 	userName: string;
 	slide: string;
@@ -40,14 +91,14 @@ export interface IFemModelRun {
 export const listRuns = async (femModelId: Id): Promise<IFemModelRun[]> =>
 	(
 		await pool.query<IFemModelRun>(
-			`SELECT id, fem_model_version AS version, state, user_name AS "userName", slide, fem, saved_to_slide AS "savedToSlide",
+			`SELECT id, fem_model_version AS version, parameters, kind, source, node_name AS "nodeName", state, user_name AS "userName", slide, fem, saved_to_slide AS "savedToSlide",
 				save_error AS "saveError", percent, cpu_seconds AS "cpuSeconds", wall_seconds AS "wallSeconds",
 				peak_memory_mb AS "peakMemoryMb", result_bytes::float8 AS "resultBytes", warnings, error, pinned, results,
 				created_at AS "createdAt", started_at AS "startedAt", finished_at AS "finishedAt"
 			FROM platform.fem_job WHERE fem_model_id = $1 AND kind <> 'prepare' AND results <> 'hidden' ORDER BY created_at DESC LIMIT $2`,
 			[femModelId, MAX_LISTED]
 		)
-	).rows;
+	).rows.map((run) => ({ ...run, parameters: briefValues(run.parameters) }));
 
 export const activeRunsOfModel = async (femModelId: Id): Promise<number> =>
 	Number(
@@ -89,7 +140,7 @@ export const removeOldResults = async (femModelId: Id): Promise<void> => {
 
 export const runOfJob = async (job: IFemJobRow): Promise<IFemModelRunOfSlide> => {
 	const model = await pool.query<{ name: string }>("SELECT name FROM platform.fem_model WHERE id = $1", [job.femModelId]);
-	return { modelId: job.femModelId, model: model.rows[0]?.name ?? "", version: job.femModelVersion, jobId: job.id };
+	return { modelId: job.femModelId, model: model.rows[0]?.name ?? "", version: job.femModelVersion, jobId: job.id, ...(Object.keys(job.parameters).length > 0 ? { parameters: briefValues(job.parameters) } : {}) };
 };
 
 export interface IShownRun extends IFemModelRunOfSlide {

@@ -11,7 +11,9 @@ package nodes
 // wind around buildings with OpenFOAM), with viewer (the options of the export) optional; the type may come from the
 // settings (payload.kind is its older name). With the model in the node (modelSource "node", viewer and solve), the
 // model is the FEM JSON of the settings, its placeholders filled with the last values of their topics
-// (femRunnerTemplate.go), and any message sends it. payload.cancel = true cancels the node's jobs that have not ended.
+// (femRunnerTemplate.go), and any message sends it. With a FEM model of the digital twin (modelSource "twin", its tab FEM
+// Models), the settings give the values of its parameters, with the same placeholders, and payload.parameters those of the
+// message: {wind_speed: 25}, or {wind_speed: [10, 20, 30]} for a study. payload.cancel = true cancels the node's jobs that have not ended.
 //
 // Outputs: 0 accepted (jobId, or why it was refused), 1 progress (when enabled), 2 end (state, CPU, error and, for
 // solve, reduced, flood, wind and cfd_wind, the result).
@@ -19,6 +21,8 @@ package nodes
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 	"time"
 
@@ -32,6 +36,7 @@ const (
 
 	femRunnerOnNewCancel = "cancel" // a new job cancels those of the node still running (a simulator)
 	femRunnerOnNewQueue  = "queue"  // they all go on, one after another as the limits allow (studies)
+	femRunnerOnNewSkip   = "skip"   // the new one is not sent while another goes on (a periodic calculation)
 
 	// the most jobs of a node not ended: a flow that sends a job per sensor message must not fill the queue
 	femRunnerMaxPending = 100
@@ -52,6 +57,7 @@ var femRunnerEndStates = map[string]bool{"done": true, "failed": true, "cancelle
 const (
 	femRunnerModelMessage = "message" // payload.model
 	femRunnerModelNode    = "node"    // the FEM JSON of the settings
+	femRunnerModelTwin    = "twin"    // a FEM model of the digital twin, by its name
 )
 
 type femRunnerConfig struct {
@@ -62,8 +68,13 @@ type femRunnerConfig struct {
 	OnNew      string
 	Progress   bool
 	// the model written in the node
-	ModelSource  string
-	FemJson      string
+	ModelSource string
+	FemJson     string
+	// a FEM model of the digital twin: its name, its version (0: the last one without errors) and the values of its
+	// parameters, a JSON object with placeholders
+	TwinModel    string
+	TwinVersion  int
+	TwinValues   string
 	MinInterval  time.Duration // between two jobs of the FEM JSON: the last values wait for it
 	OnlyOnChange bool          // a FEM JSON whose values are those of the last job sends nothing
 	// a flood: its terrain, its geo sets and what the messages do not say
@@ -78,17 +89,20 @@ type femRunnerConfig struct {
 
 func parseFemRunnerConfig(settings map[string]any) (*femRunnerConfig, error) {
 	cfg := &femRunnerConfig{
-		Kind:         settingString(settings, "kind", "viewer"),
-		Slide:        settingString(settings, "slide", ""),
-		Fem:          settingString(settings, "fem", ""),
-		MaxSeconds:   int(settingNumber(settings, "maxSeconds", 0)),
-		OnNew:        settingString(settings, "onNew", femRunnerOnNewCancel),
-		Progress:     settingBool(settings, "progress", false),
-		ModelSource:  settingString(settings, "modelSource", femRunnerModelMessage),
-		FemJson:      settingString(settings, "femJson", ""),
-		MinInterval:  time.Duration(settingNumber(settings, "minInterval", 0) * float64(time.Second)),
-		OnlyOnChange: settingBool(settings, "onlyOnChange", true),
+		Kind:        settingString(settings, "kind", "viewer"),
+		Slide:       settingString(settings, "slide", ""),
+		Fem:         settingString(settings, "fem", ""),
+		MaxSeconds:  int(settingNumber(settings, "maxSeconds", 0)),
+		OnNew:       settingString(settings, "onNew", femRunnerOnNewCancel),
+		Progress:    settingBool(settings, "progress", false),
+		ModelSource: settingString(settings, "modelSource", femRunnerModelMessage),
+		FemJson:     settingString(settings, "femJson", ""),
+		MinInterval: time.Duration(settingNumber(settings, "minInterval", 0) * float64(time.Second)),
+		TwinModel:   settingString(settings, "twinModel", ""),
+		TwinVersion: int(settingNumber(settings, "twinVersion", 0)),
 	}
+	// (a message asks for a calculation of the model of the twin: its version may be another one with the same values)
+	cfg.OnlyOnChange = settingBool(settings, "onlyOnChange", cfg.ModelSource != femRunnerModelTwin)
 	if !femRunnerKind(cfg.Kind) {
 		return nil, fmt.Errorf("the type must be one of %s", strings.Join(femRunnerKinds, ", "))
 	}
@@ -117,14 +131,30 @@ func parseFemRunnerConfig(settings map[string]any) (*femRunnerConfig, error) {
 		if cfg.Kind != "viewer" && cfg.Kind != "solve" {
 			return nil, fmt.Errorf("a FEM JSON in the node is a model: the type must be viewer or solve")
 		}
+	case femRunnerModelTwin:
+		if cfg.Kind != "viewer" && cfg.Kind != "solve" {
+			return nil, fmt.Errorf("a FEM model of the digital twin: the type must be viewer or solve (a list of values of a parameter makes a study)")
+		}
+		if !common.FemModelName.MatchString(cfg.TwinModel) {
+			return nil, fmt.Errorf("choose the FEM model of the digital twin (its tab FEM Models)")
+		}
+		if cfg.TwinVersion < 0 {
+			return nil, fmt.Errorf("twinVersion must be a version of the FEM model, or 0: the last one without errors")
+		}
+		if cfg.CfdLoads.On {
+			return nil, fmt.Errorf("the loads of a wind are put on a model of the message or of the node, not on one of the digital twin")
+		}
+		if cfg.TwinValues, err = twinValues(settings["twinParameters"]); err != nil {
+			return nil, err
+		}
 	default:
-		return nil, fmt.Errorf("modelSource must be %q or %q", femRunnerModelMessage, femRunnerModelNode)
+		return nil, fmt.Errorf("modelSource must be %q, %q or %q", femRunnerModelMessage, femRunnerModelNode, femRunnerModelTwin)
 	}
 	if cfg.MinInterval < 0 {
 		return nil, fmt.Errorf("minInterval must be 0 or more seconds")
 	}
-	if cfg.OnNew != femRunnerOnNewCancel && cfg.OnNew != femRunnerOnNewQueue {
-		return nil, fmt.Errorf("onNew must be %q or %q", femRunnerOnNewCancel, femRunnerOnNewQueue)
+	if cfg.OnNew != femRunnerOnNewCancel && cfg.OnNew != femRunnerOnNewQueue && cfg.OnNew != femRunnerOnNewSkip {
+		return nil, fmt.Errorf("onNew must be %q, %q or %q", femRunnerOnNewCancel, femRunnerOnNewQueue, femRunnerOnNewSkip)
 	}
 	if cfg.MaxSeconds < 0 {
 		return nil, fmt.Errorf("maxSeconds must be 0 (that of the pool) or more")
@@ -136,6 +166,50 @@ func parseFemRunnerConfig(settings map[string]any) (*femRunnerConfig, error) {
 		return nil, fmt.Errorf("fem is the FEM model of a slide: it needs slide")
 	}
 	return cfg, nil
+}
+
+// twinValues is the JSON object of the values of the parameters in the settings, {name: text}: a text is JSON (25, [10, 20],
+// {"dt": 1, "v": […]}) or a placeholder ({{dev2pdb_1.speed|0}}). An empty one is not given: the model has its own.
+func twinValues(setting any) (string, error) {
+	given, ok := setting.(map[string]any)
+	if setting != nil && !ok {
+		return "", fmt.Errorf("twinParameters must be an object: the value of each parameter")
+	}
+	var parts []string
+	for _, name := range slices.Sorted(maps.Keys(given)) {
+		text, ok := given[name].(string)
+		if !ok {
+			value, err := json.Marshal(given[name])
+			if err != nil {
+				return "", err
+			}
+			text = string(value)
+		}
+		if text = strings.TrimSpace(text); text == "" {
+			continue
+		}
+		key, _ := json.Marshal(name)
+		parts = append(parts, string(key)+": "+text)
+	}
+	return "{" + strings.Join(parts, ", ") + "}", nil
+}
+
+// twinPayload is the payload of a job of the FEM model of the digital twin: the values of the settings, and over them
+// those of the message.
+func (cfg *femRunnerConfig) twinPayload(settings map[string]any, message any) (map[string]any, error) {
+	parameters := maps.Clone(settings)
+	if parameters == nil {
+		parameters = map[string]any{}
+	}
+	if payload, ok := message.(map[string]any); ok && payload["parameters"] != nil {
+		given, ok := payload["parameters"].(map[string]any)
+		if !ok {
+			return nil, fmt.Errorf("payload.parameters must be an object: the value of each parameter of the FEM model")
+		}
+		maps.Copy(parameters, given)
+	}
+	return map[string]any{"fem_runner_type": cfg.Kind, "parameters": parameters,
+		"femModel": map[string]any{"name": cfg.TwinModel, "version": cfg.TwinVersion}}, nil
 }
 
 func femRunnerKind(kind string) bool {
@@ -192,6 +266,10 @@ func (cfg *femRunnerConfig) femJobBody(payload map[string]any, digitalTwinId str
 	body := map[string]any{"kind": kind, "digitalTwinId": digitalTwinId, "source": "pipeline", "nodeUid": nodeUid}
 	switch kind {
 	case "viewer", "solve":
+		if cfg.ModelSource == femRunnerModelTwin {
+			body["femModel"], body["parameters"] = payload["femModel"], payload["parameters"]
+			break
+		}
 		model, ok := payload["model"].(map[string]any)
 		if !ok {
 			return nil, fmt.Errorf("a job %s needs payload.model, a FEM model (as fem.Solve takes it)", kind)
@@ -272,6 +350,7 @@ type femRunnerJob struct {
 	Topic     string         `json:"topic"`
 	State     map[string]any `json:"state,omitempty"`
 	Submitted string         `json:"submitted"`
+	Model     string         `json:"model,omitempty"`  // the FEM model of the digital twin that it calculates
 	Mesh      *cfdMeshJob    `json:"mesh,omitempty"`   // a job of the mesh of a wind around buildings
 	Action    *actionRef     `json:"action,omitempty"` // the action that sent it: it lasts until the job ends
 }
@@ -304,6 +383,18 @@ type femJobAnswer struct {
 	SavedToSlide bool     `json:"savedToSlide"`
 	SaveError    string   `json:"saveError"`
 	Message      string   `json:"message"` // a refusal
+	// of a FEM model of the digital twin: its version and the values of its parameters
+	FemModelVersion int            `json:"femModelVersion"`
+	Parameters      map[string]any `json:"parameters"`
+}
+
+// run is what the messages say of the FEM model that a job calculated.
+func (a femJobAnswer) run(model string) map[string]any {
+	parameters := a.Parameters
+	if parameters == nil {
+		parameters = map[string]any{}
+	}
+	return map[string]any{"model": model, "version": a.FemModelVersion, "parameters": parameters}
 }
 
 // settled tells whether admin_api has done all it does at the end of the job: the job ended and, when it names a slide
@@ -373,6 +464,9 @@ func endPayload(job *femRunnerJob, a femJobAnswer, result any) map[string]any {
 		"cpuSeconds": a.CpuSeconds, "wallSeconds": a.WallSeconds, "peakMemoryMB": a.PeakMemoryMb}
 	if job.Mesh != nil {
 		p["mesh"] = true
+	}
+	if job.Model != "" {
+		p["run"] = a.run(job.Model)
 	}
 	if a.Error != "" {
 		p["error"] = a.Error

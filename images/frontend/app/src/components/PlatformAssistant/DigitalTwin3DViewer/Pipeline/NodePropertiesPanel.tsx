@@ -1830,7 +1830,8 @@ const NodePropertiesPanel: React.FC<NodePropertiesPanelProps> = ({
 
         if (isSignalNode(nodeType)) {
             return (
-                <SignalNodeSettings type={nodeType} formData={formData} onChange={handleInputChange} topicRefs={signalTopicRefs()} links={pipelineNodes
+                <SignalNodeSettings type={nodeType} formData={formData} onChange={handleInputChange} topicRefs={signalTopicRefs()}
+                    twin={{ groupId: digitalTwinSelected.groupId, digitalTwinId: digitalTwinSelected.id }} links={pipelineNodes
                         .filter((node) => node.type === "LinkIn")
                         .map((node) => `${node.data?.settings?.linkName ?? ""}`.trim())
                         .filter((link) => link !== "")}

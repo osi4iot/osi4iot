@@ -700,6 +700,7 @@ CREATE TABLE platform.fem_job (
 	fem_model_id     uuid         REFERENCES platform.fem_model(id) ON DELETE SET NULL,
 	fem_model_version integer,
 	model_files      jsonb,
+	parameters       jsonb        NOT NULL DEFAULT '{}'::jsonb,
 	pinned           boolean      NOT NULL DEFAULT false,
 	results          varchar(10)  NOT NULL DEFAULT 'kept',
 	created_at       timestamptz  NOT NULL DEFAULT now(),

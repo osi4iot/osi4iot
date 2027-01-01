@@ -7,6 +7,7 @@ import {
     FEM_JSON_EXAMPLE,
     cfdHeightsOf,
     femJsonProblems,
+    twinParameterProblem,
     femRunnerProblems,
     isSignalNode,
     parseFemPlaceholders,
@@ -213,5 +214,14 @@ describe("FEM Runner node", () => {
         expect(screen.queryByLabelText("Variable of the terrain")).toBeNull();
         expect(screen.getByText("Scenes")).toBeTruthy();
         expect(screen.queryByLabelText("Model")).toBeNull();
+    });
+
+    it("calculates a FEM model of the twin", () => {
+        expect(femRunnerProblems({ modelSource: "twin" })[0]).toMatch(/Choose the FEM model/);
+        expect(femRunnerProblems({ modelSource: "twin", twinModel: "tank" })).toEqual([]);
+        expect(twinParameterProblem("wind", "{{dev2pdb_1.speed|0}}", ["dev2pdb_1"])).toBe("");
+        expect(twinParameterProblem("wind", "[10, 20]", [])).toBe("");
+        expect(twinParameterProblem("wind", "fast", [])).toMatch(/^wind: write a number/);
+        expect(twinParameterProblem("wind", "{{dev2pdb_9.speed}}", [])).toMatch(/not a topic reference/);
     });
 });

@@ -5,6 +5,8 @@ import { FC, useEffect, useState } from "react";
 import styled from "styled-components";
 import { Trash2 } from "lucide-react";
 import { Button, CheckboxInput, FormGroup, Input, Label, Select, TextArea } from "./types";
+import { Hint, Note, Problems } from "./settingsParts";
+import FemRunnerTwinModel from "./FemRunnerTwinModel";
 import {
     ApprovalSettings,
     FemRunnerSettings,
@@ -56,18 +58,6 @@ import {
 } from "./signalNodes";
 
 type OnChange = (key: string, value: unknown) => void;
-
-const Hint = styled.span`
-    color: #9ca3af;
-    font-weight: 400;
-`;
-
-const Note = styled.div`
-    color: #9a9a9a;
-    font-size: 12px;
-    margin: -4px 0 12px;
-    line-height: 1.45;
-`;
 
 const Card = styled.div`
     padding: 10px;
@@ -130,16 +120,6 @@ const CheckLabel = styled.label`
     color: #d1d5db;
     font-size: 13px;
     cursor: pointer;
-`;
-
-const Problems = styled.div`
-    margin-bottom: 14px;
-    padding: 8px 10px;
-    border-radius: 6px;
-    border: 1px solid #f2495c;
-    color: #ffb3b3;
-    font-size: 12px;
-    line-height: 1.5;
 `;
 
 const num = (text: string, fallback = 0) => {
@@ -2401,11 +2381,19 @@ export const SensorFieldSettingsEditor: FC<{ settings: SensorFieldSettings; onCh
 
 // ---- FEM Runner ----
 
+export interface TwinIds {
+    groupId: Id;
+    digitalTwinId: Id;
+}
+
 export const FemRunnerSettingsEditor: FC<{
     settings: FemRunnerSettings;
     onChange: OnChange;
-}> = ({ settings, onChange }) => {
-    const inNode = (settings.modelSource ?? "message") === "node";
+    topicRefs?: string[];
+    twin?: TwinIds;
+}> = ({ settings, onChange, topicRefs = [], twin }) => {
+    const ofTwin = settings.modelSource === "twin";
+    const inNode = (settings.modelSource ?? "message") === "node" || ofTwin;
     const flood = settings.kind === "flood";
     const wind = settings.kind === "wind";
     const cfd = settings.kind === "cfd_wind";
@@ -2417,7 +2405,7 @@ export const FemRunnerSettingsEditor: FC<{
         <>
             <FormGroup>
                 <Label>
-                    Type <Hint>{inNode ? "(of the FEM JSON: viewer or solve)" : "(when payload.fem_runner_type does not say it)"}</Hint>
+                    Type <Hint>{inNode ? "(of the model: viewer or solve)" : "(when payload.fem_runner_type does not say it)"}</Hint>
                 </Label>
                 <Select
                     aria-label="Type"
@@ -2888,15 +2876,29 @@ export const FemRunnerSettingsEditor: FC<{
                         value={settings.modelSource ?? "message"}
                         onChange={(e: { target: { value: string } }) => {
                             onChange("modelSource", e.target.value);
-                            if (e.target.value === "node" && settings.kind !== "solve") onChange("kind", "viewer");
+                            if (e.target.value !== "message" && settings.kind !== "solve") onChange("kind", "viewer");
+                            // (a button that calculates the model of the twin does it each time it is pressed)
+                            if (e.target.value !== "message") onChange("onlyOnChange", e.target.value === "node");
+                            if (e.target.value === "twin") onChange("cfdLoads", false);
                         }}
                     >
                         <option value="message">from the message (payload.model, payload.study…)</option>
                         <option value="node">FEM JSON in the node (its own tab, with {"{{…}}"} values from the topics)</option>
+                        <option value="twin">a FEM model of the twin (its tab FEM Models), with its parameters</option>
                     </Select>
                 </FormGroup>
             )}
-            {!geoJob && ["viewer", "solve"].includes(settings.kind ?? "viewer") && (
+            {!geoJob && ofTwin && twin && (
+                <FemRunnerTwinModel
+                    {...twin}
+                    model={settings.twinModel ?? ""}
+                    version={settings.twinVersion ?? 0}
+                    values={settings.twinParameters ?? {}}
+                    topicRefs={topicRefs}
+                    onChange={onChange}
+                />
+            )}
+            {!geoJob && !ofTwin && ["viewer", "solve"].includes(settings.kind ?? "viewer") && (
                 <CheckLabel>
                     <CheckboxInput
                         type="checkbox"
@@ -2984,10 +2986,10 @@ export const FemRunnerSettingsEditor: FC<{
                     <CheckLabel>
                         <CheckboxInput
                             type="checkbox"
-                            checked={settings.onlyOnChange ?? true}
+                            checked={settings.onlyOnChange ?? !ofTwin}
                             onChange={(e: { target: { checked: boolean } }) => onChange("onlyOnChange", e.target.checked)}
                         />
-                        Only when a value used by the FEM JSON changes
+                        Only when a value used by the model changes
                     </CheckLabel>
                 </>
             )}
@@ -3025,6 +3027,7 @@ export const FemRunnerSettingsEditor: FC<{
                 >
                     <option value="cancel">cancels the previous one (a simulator)</option>
                     <option value="queue">waits for its turn (studies)</option>
+                    <option value="skip">is not calculated (periodic calculations)</option>
                 </Select>
             </FormGroup>
             <CheckLabel>
@@ -3082,7 +3085,8 @@ export const SignalNodeSettings: FC<{
     links?: string[];
     // the names of the other actions of the pipeline
     otherActions?: string[];
-}> = ({ type, formData, onChange, topicRefs, links = [], otherActions = [] }) => {
+    twin?: TwinIds;
+}> = ({ type, formData, onChange, topicRefs, links = [], otherActions = [], twin }) => {
     const problems = [...signalProblems(type, formData)];
     if (type === "Action" && otherActions.includes(`${formData.actionName ?? ""}`.trim())) {
         problems.push(`Another Action node of this pipeline is named ${formData.actionName}: each one needs its own name.`);
@@ -3112,7 +3116,7 @@ export const SignalNodeSettings: FC<{
             {type === "Degradation" && <DegradationSettingsEditor settings={formData} onChange={onChange} topicRefs={topicRefs} />}
             {type === "Approval" && <ApprovalSettingsEditor settings={formData} onChange={onChange} />}
             {type === "Action" && <ActionSettingsEditor settings={formData} onChange={onChange} />}
-            {type === "FemRunner" && <FemRunnerSettingsEditor settings={formData} onChange={onChange} />}
+            {type === "FemRunner" && <FemRunnerSettingsEditor settings={formData} onChange={onChange} topicRefs={topicRefs} twin={twin} />}
             {type === "Weather" && <WeatherSettingsEditor settings={formData} onChange={onChange} />}
             {type === "SensorField" && <SensorFieldSettingsEditor settings={formData} onChange={onChange} />}
             {type === "Raster" && <RasterSettingsEditor settings={formData} onChange={onChange} />}

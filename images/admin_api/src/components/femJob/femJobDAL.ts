@@ -11,6 +11,7 @@
 //   the queue has no limit, the jobs running at once do (docs/fem_runner.md, 6.3).
 // - iot_data.fem_runner_usage (metrics database, a hypertable like llm_usage): a row per job when it ends, by
 //   organization, group, digital twin and asset, for the reports.
+import { briefValues } from "../femModel/femModelParameters";
 import type { Id } from "../../types/id";
 import pool, { readQuery } from "../../config/dbconfig";
 import timescaledb_pool from "../../config/timescaledb_config";
@@ -131,6 +132,7 @@ export interface IFemJobRow {
 	femModelId: Id | null;
 	femModelVersion: number | null;
 	modelFiles: IFemModelFiles | null;
+	parameters: Record<string, unknown>; // the values of its parameters (femModelParameters.ts)
 	pinned: boolean; // its results are not removed when there are later ones
 	results: "kept" | "removed" | "hidden";
 	createdAt: string;
@@ -145,7 +147,7 @@ const JOB_COLUMNS = `id, org_id AS "orgId", group_id AS "groupId", digital_twin_
 	memory_mb AS "memoryMb", peak_memory_mb AS "peakMemoryMb", percent, replica, log, error, warnings, files, set_name AS "setName",
 	result_bytes AS "resultBytes", saved_to_slide AS "savedToSlide", save_error AS "saveError",
 	cancel_requested AS "cancelRequested", dispatch, points_done AS "pointsDone", points_total AS "pointsTotal",
-	partial_done AS "partialDone", fem_model_id AS "femModelId", fem_model_version AS "femModelVersion", model_files AS "modelFiles",
+	partial_done AS "partialDone", fem_model_id AS "femModelId", fem_model_version AS "femModelVersion", model_files AS "modelFiles", parameters,
 	pinned, results, created_at AS "createdAt", started_at AS "startedAt", finished_at AS "finishedAt", updated_at AS "updatedAt"`;
 
 const toJob = (row: Record<string, unknown>): IFemJobRow =>
@@ -196,7 +198,7 @@ export const listFemJobs = async (
 		ORDER BY j."createdAt" DESC`,
 		[groupId, digitalTwinId, limit]
 	);
-	return result.rows.map((row) => toJob(row) as IFemJobListed);
+	return result.rows.map((row) => toJob({ ...row, parameters: briefValues(row.parameters) }) as IFemJobListed);
 };
 
 export interface INewFemJob {
@@ -216,6 +218,7 @@ export interface INewFemJob {
 	maxSeconds: number;
 	method: string; // of a cfd_wind: "" steady, "les" transient (hours a direction)
 	femModel?: IFemModelRef;
+	parameters?: Record<string, unknown>;
 }
 
 // the version of a FEM model of the digital twin that a job calculates
@@ -271,7 +274,7 @@ export const admitFemJob = async (job: INewFemJob): Promise<FemJobAdmission> => 
 		const jobPool = typeof s.fem_pool === "string" && s.fem_pool !== "" ? s.fem_pool : "shared";
 		await client.query(
 			`INSERT INTO platform.fem_job (id, org_id, group_id, digital_twin_id, asset_id, kind, source, node_uid, user_name,
-			pool, slide, fem, by_editor, max_seconds, method, node_name, fem_model_id, fem_model_version, model_files, dispatch) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, 'input')`,
+			pool, slide, fem, by_editor, max_seconds, method, node_name, fem_model_id, fem_model_version, model_files, parameters, dispatch) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, 'input')`,
 			[
 				job.id,
 				job.orgId,
@@ -292,6 +295,7 @@ export const admitFemJob = async (job: INewFemJob): Promise<FemJobAdmission> => 
 				job.femModel?.id ?? null,
 				job.femModel?.version ?? null,
 				job.femModel ? JSON.stringify(job.femModel.files) : null,
+				JSON.stringify(job.parameters ?? {}),
 			]
 		);
 		await client.query("COMMIT");

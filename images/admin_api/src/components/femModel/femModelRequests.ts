@@ -99,14 +99,22 @@ export const readTarget = (body: unknown, modelName: string): IRunTarget | strin
 	return { slide, fem };
 };
 
-// { version, slide, fem, maxSeconds }
-export const readRun = (body: unknown, modelName: string): (IRunTarget & { version: number; maxSeconds: number }) | string => {
+export interface IRunRequest extends IRunTarget {
+	version: number;
+	maxSeconds: number;
+	parameters: unknown; // checked with those of the version (femModelParameters.ts)
+	repeat: string; // the run whose version and values are calculated again, in place of these
+}
+
+// { version, parameters, slide, fem, maxSeconds } or { repeat, slide, fem, maxSeconds }
+export const readRun = (body: unknown, modelName: string): IRunRequest | string => {
 	const target = readTarget(body, modelName);
 	if (typeof target === "string") return target;
-	const { version, maxSeconds = 0 } = body as Record<string, unknown>;
-	if (!Number.isSafeInteger(version) || (version as number) < 1) return "version must be a saved version of the model";
+	const { version, maxSeconds = 0, parameters, repeat = "" } = body as Record<string, unknown>;
+	if (typeof repeat !== "string" || (repeat !== "" && (version !== undefined || parameters !== undefined))) return "repeat is the id of a run, in place of version and parameters";
+	if (repeat === "" && !Number.isSafeInteger(version) || (version as number) < 1) return "version must be a saved version of the model";
 	if (!Number.isSafeInteger(maxSeconds) || (maxSeconds as number) < 0 || (maxSeconds as number) > FEM_JOB_MAX_SECONDS) {
 		return `maxSeconds must be a whole number of seconds, at most ${FEM_JOB_MAX_SECONDS} (0: that of the server)`;
 	}
-	return { ...target, version: version as number, maxSeconds: maxSeconds as number };
+	return { ...target, version: (version as number) ?? 0, maxSeconds: maxSeconds as number, parameters, repeat };
 };

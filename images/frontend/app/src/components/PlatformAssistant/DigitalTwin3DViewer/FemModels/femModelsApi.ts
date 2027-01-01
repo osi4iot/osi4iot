@@ -1,4 +1,5 @@
 // The FEM models of a digital twin in admin_api (components/femModel, docs/modelos_fem.md).
+import type { Parameters } from "./modelParameters";
 import { gunzip, zip, strToU8 } from "fflate";
 import { axiosAuth } from "../../../../tools/tools";
 import { getAxiosInstance } from "../../../../tools/axiosIntance";
@@ -41,6 +42,7 @@ export interface FemModelSummary {
     modelGroups?: Record<string, Measure & { nodes: number; lines?: number; faces?: number; dofs?: string[] }>;
     quality?: { min: number; mean: number; poor: number; worst: number[] };
     cases?: string[];
+    parameters?: Parameters;
     equations?: number;
     estimate?: { equations: number; solver: string; memoryMB: number; limitMB?: number };
     noEstimate?: string;
@@ -98,6 +100,11 @@ export interface FemModel {
 export interface FemModelRun {
     id: string;
     version: number;
+    // the values of its parameters; kind parametric: a study with several
+    parameters?: Record<string, unknown>;
+    kind?: string;
+    source?: string;
+    nodeName?: string;
     state: string;
     userName: string;
     slide: string;
@@ -209,7 +216,7 @@ export const replaceFemModelFile = (
 };
 
 export const listFemModelRuns = (groupId: Id, id: string, auth: ApiAuth) => request<FemModelRun[]>(auth, "get", `fem_model_runs/${groupId}/${id}`);
-export const runFemModel = (groupId: Id, id: string, run: { version: number; slide: string; fem?: string; maxSeconds?: number }, auth: ApiAuth) =>
+export const runFemModel = (groupId: Id, id: string, run: { version?: number; parameters?: Record<string, number | number[]>; repeat?: string; slide: string; fem?: string; maxSeconds?: number }, auth: ApiAuth) =>
     request<unknown>(auth, "post", `fem_model_run/${groupId}/${id}`, run);
 export const showFemModelRun = (groupId: Id, runId: string, where: { slide: string; fem: string }, auth: ApiAuth) =>
     request<unknown>(auth, "post", `fem_model_run_show/${groupId}/${runId}`, where, { timeout: 0 });

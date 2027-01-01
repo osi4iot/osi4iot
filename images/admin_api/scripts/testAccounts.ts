@@ -314,7 +314,7 @@ const femModels = async (root: string, a: Account, b: Account): Promise<void> =>
 		return (await fetch(`${api}/fem_model_source/${one.group.id}/${id}`, { method: "POST", headers: { Authorization: `Bearer ${token}` }, body: form })).status;
 	};
 	const hash = "0123456789abcdef0123456789abcdef";
-	const done = { state: "invalid", origin: "json", meshHash: hash, summary: { nodes: 8 }, problems: [{ level: "error", path: "materials", message: "missing" }] };
+	const done = { state: "invalid", origin: "json", meshHash: hash, summary: { nodes: 8, parameters: { wind: { unit: "m/s", default: 25, min: 0, max: 60 }, wave: { default: { t: [0, 1], v: [0, 1] } } } }, problems: [{ level: "error", path: "materials", message: "missing" }] };
 	for (const one of [a, b]) {
 		const create = (name: string, sourceName = "beam.json") => call(one.token, "POST", `/fem_model/${one.group.id}/${one.twin.id}`, { name, sourceName });
 		const model = JSON.parse((await must(`${one.mark}: a FEM model`, create("beam"))).text);
@@ -409,6 +409,15 @@ const femModels = async (root: string, a: Account, b: Account): Promise<void> =>
 		await refused("in a slide that is not there", calculate(2, "no-such-slide"));
 		const sent = await calculate(2);
 		check("without fem_runner it says so", sent.status === 503, `${sent.status} ${sent.text.slice(0, 200)}`);
+		// with values of its parameters, from the tab and from a FEM Runner node, which names the model
+		const withValues = async (parameters: unknown) => (await call(one.token, "POST", `/fem_model_run/${of}`, { version: 2, parameters })).status;
+		check("a parameter that it has not, out of its limits, or that is not a table", (await Promise.all([{ rain: 1 }, { wind: 61 }, { wind: [10, 99] }, { wave: 3 }, { wind: "1" }, 5].map(withValues))).every((s) => s === 400));
+		check("one value, several and a table are taken", (await Promise.all([{ wind: 30 }, { wind: [10, 20, 30] }, { wave: { dt: 0.5, v: [1, 2, 3] } }, undefined].map(withValues))).every((s) => s === 503));
+		const byName = (femModel: unknown, parameters?: unknown, kind = "viewer", token = one.token) => call(token, "POST", `/fem_job/${one.group.id}`, { kind, femModel, parameters, digitalTwinId: one.twin.id });
+		check("a node calculates the last version without errors", (await byName({ name: "beam" }, { wind: 30 })).status === 503);
+		check("not another model, a version that is not there nor one with errors", (await Promise.all([{ name: "other" }, { name: "beam", version: 9 }, { name: "beam", version: 1 }].map(async (m) => (await byName(m)).status))).join() === "404,404,409");
+		await refused("a list of values for a result of numbers", byName({ name: "beam" }, { wind: [10, 20] }, "solve"));
+		await refused("a Viewer calculates it by its name", byName({ name: "beam" }, {}, "viewer", viewer));
 		const runs = [`fj_${one.mark.replace(/[^A-Za-z0-9]/g, "")}${run}done0`, `fj_${one.mark.replace(/[^A-Za-z0-9]/g, "")}${run}busy0`];
 		for (const [i, id] of runs.entries()) {
 			await db.query(
@@ -418,6 +427,10 @@ const femModels = async (root: string, a: Account, b: Account): Promise<void> =>
 			);
 		}
 		one.femRun = runs[0];
+		const repeat = (id: string, more = {}) => call(one.token, "POST", `/fem_model_run/${of}`, { repeat: id, ...more });
+		check("a run is repeated with its version and values", (await repeat(runs[0])).status === 503);
+		await refused("one that is not there", repeat("fj_nothing00000"));
+		await refused("with other values", repeat(runs[0], { parameters: { wind: 3 } }));
 		const running = await call(one.token, "DELETE", `/fem_model/${of}`);
 		check("a model being calculated is not deleted", running.status === 409, running);
 		await refused("nor the run", call(one.token, "DELETE", `/fem_model_run/${one.group.id}/${runs[1]}`));
@@ -430,7 +443,9 @@ const femModels = async (root: string, a: Account, b: Account): Promise<void> =>
 		check("no slide shows it", (await json(viewer, `/fem_model_shown/${one.group.id}/${one.twin.id}`)).length === 0);
 	}
 	await refused("the FEM model of B in the group of A", call(a.token, "GET", `/fem_model/${a.group.id}/${b.femModel.id}`));
+	await refused("a run of B repeated in a model of A", call(a.token, "POST", `/fem_model_run/${a.group.id}/${a.femModel.id}`, { repeat: b.femRun }));
 	await refused("a run of B in the group of A", call(a.token, "DELETE", `/fem_model_run/${a.group.id}/${b.femRun}`));
+	await refused("the FEM model of B by its name", call(a.token, "POST", `/fem_job/${a.group.id}`, { kind: "viewer", femModel: { name: "beam" }, digitalTwinId: b.twin.id }));
 	await refused("a FEM model in the twin of B", call(a.token, "POST", `/fem_model/${a.group.id}/${b.twin.id}`, { name: "x", sourceName: "x.json" }));
 	const sent = await send(a, b.femModel.id);
 	check("nor its file", sent === 404, sent);

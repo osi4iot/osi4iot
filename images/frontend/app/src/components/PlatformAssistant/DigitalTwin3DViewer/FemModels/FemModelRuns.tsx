@@ -9,6 +9,7 @@ import { cancelFemJob, duration, FemJob, femJobError, femJobMemory, femJobStateT
 import { FemJobLog } from "../Workspace/FemRunnerPanel";
 import type { ApiAuth } from "../Workspace/viewerLayoutApi";
 import { deleteFemModelRun, FemModel, FemModelRun, isRunning, listFemModelRuns, listShownRuns, MODEL_NAME, pinFemModelRun, runFemModel, showFemModelRun } from "./femModelsApi";
+import { isTable, Parameters, readRunValues, valuesText } from "./modelParameters";
 import { Button, Form } from "./parts";
 
 // a slide with a 3D Model panel: <slide id> or <slide id>:<frame id>
@@ -97,6 +98,8 @@ interface FemModelRunsProps {
     model: FemModel;
     // the version to calculate; 0: the draft, which has to be saved
     version: number;
+    // those of that version
+    parameters?: Parameters;
     canEdit: boolean;
     auth: ApiAuth;
     slides: ModelSlide[];
@@ -105,9 +108,10 @@ interface FemModelRunsProps {
     onOpenSlide: (scope: string) => void;
 }
 
+const NONE: Parameters = {};
 const NAME_PROBLEM = "The name of the results must have from 1 to 40 letters, digits, _ and -";
 
-const FemModelRuns: FC<FemModelRunsProps> = ({ groupId, digitalTwinId, model, version, canEdit, auth, slides, onNewSlide, onOpenSlide }) => {
+const FemModelRuns: FC<FemModelRunsProps> = ({ groupId, digitalTwinId, model, version, parameters = NONE, canEdit, auth, slides, onNewSlide, onOpenSlide }) => {
     const client = useQueryClient();
     const queryKey = ["femModelRuns", model.id];
     const list = useQuery({
@@ -120,6 +124,8 @@ const FemModelRuns: FC<FemModelRunsProps> = ({ groupId, digitalTwinId, model, ve
     const shown = useQuery({ queryKey: ["femModelShown", digitalTwinId, model.id, saved], queryFn: () => listShownRuns(groupId, digitalTwinId, auth) });
     const [where, setWhere] = useState({ slide: slides[0]?.scope ?? NEW_SLIDE, fem: model.name });
     const [minutes, setMinutes] = useState("");
+    // what is written for each parameter; nothing: its value by default
+    const [values, setValues] = useState<Record<string, string>>({});
     const [busy, setBusy] = useState(false);
     const [problem, setProblem] = useState("");
     // what is open under a calculation
@@ -149,17 +155,18 @@ const FemModelRuns: FC<FemModelRunsProps> = ({ groupId, digitalTwinId, model, ve
         return slide;
     };
     const limit = minutes.trim() === "" ? 0 : Math.round(60 * Number(minutes));
+    const run = readRunValues(parameters, values);
     const wrong =
-        where.slide && !MODEL_NAME.test(where.fem) ? NAME_PROBLEM : Number.isFinite(limit) && limit >= 0 ? "" : "The time is a number of minutes";
+        typeof run === "string" ? run : where.slide && !MODEL_NAME.test(where.fem) ? NAME_PROBLEM : Number.isFinite(limit) && limit >= 0 ? "" : "The time is a number of minutes";
     // (the summary of the last version and that of the one shown have the same mesh, and so nearly the same estimate)
     const estimate = model.version.summary.estimate;
     const refused = version === 0 ? "Save the draft as a version to calculate it." : "";
     const calculate = (e: FormEvent) => {
         e.preventDefault();
-        if (wrong || refused) return;
+        if (wrong || refused || typeof run === "string") return;
         void act(async () => {
             const slide = await slideFor(where, setWhere);
-            return runFemModel(groupId, model.id, { version, slide, ...(slide ? { fem: where.fem } : {}), maxSeconds: limit }, auth);
+            return runFemModel(groupId, model.id, { version, parameters: run.values, slide, ...(slide ? { fem: where.fem } : {}), maxSeconds: limit }, auth);
         });
     };
     const titleOf = (scope: string) => slides.find((s) => s.scope === scope)?.title ?? scope;
@@ -174,6 +181,19 @@ const FemModelRuns: FC<FemModelRunsProps> = ({ groupId, digitalTwinId, model, ve
         <>
             {canEdit && (
                 <Form aria-label="Calculate" onSubmit={calculate}>
+                    {Object.entries(parameters).map(([name, p]) => (
+                        <label key={name}>
+                            {p.label || name}
+                            {p.unit && ` (${p.unit})`}
+                            <input
+                                value={values[name] ?? ""}
+                                disabled={isTable(p)}
+                                placeholder={isTable(p) ? "The table of the model" : String(p.default)}
+                                onChange={(e) => setValues({ ...values, [name]: e.target.value })}
+                            />
+                        </label>
+                    ))}
+                    {Object.values(parameters).some((p) => !isTable(p)) && <p>Several values with commas (10, 20, 30) are calculated one after another, as a study.</p>}
                     <Where slides={slides} {...where} none="No slide yet" onChange={(slide, fem) => setWhere({ slide, fem })} />
                     <label>
                         Stop it after (minutes)
@@ -188,6 +208,7 @@ const FemModelRuns: FC<FemModelRunsProps> = ({ groupId, digitalTwinId, model, ve
                     <div>
                         <Button type="submit" $primary disabled={busy || wrong !== "" || refused !== ""}>
                             <Play aria-hidden="true" /> Calculate{version > 0 ? ` version ${version}` : ""}
+                            {typeof run !== "string" && run.count > 1 ? `, ${run.count} times` : ""}
                         </Button>
                     </div>
                 </Form>
@@ -208,6 +229,8 @@ const FemModelRuns: FC<FemModelRunsProps> = ({ groupId, digitalTwinId, model, ve
                     <Card key={r.id} data-testid={`run ${r.id}`}>
                         <strong>Version {r.version}</strong> · {new Date(r.createdAt).toLocaleString()}
                         {r.userName && ` · ${r.userName}`}
+                        {r.source === "pipeline" && ` · ${r.nodeName || "FEM Runner"}`}
+                        {Object.keys(r.parameters ?? {}).length > 0 && <p>{valuesText(r.parameters, parameters)}</p>}
                         <p>{runLine(r)}</p>
                         {r.state === "running" && <progress aria-label="Progress" max={100} value={r.percent ?? undefined} />}
                         {r.error && <p className="error">{r.error}</p>}
@@ -233,7 +256,7 @@ const FemModelRuns: FC<FemModelRunsProps> = ({ groupId, digitalTwinId, model, ve
                             {canEdit &&
                                 !active &&
                                 button("Repeat", <RotateCcw aria-hidden="true" />, () =>
-                                    void act(() => runFemModel(groupId, model.id, { version: r.version, slide: r.slide, ...(r.slide ? { fem: r.fem } : {}) }, auth)),
+                                    void act(() => runFemModel(groupId, model.id, { repeat: r.id, slide: r.slide, ...(r.slide ? { fem: r.fem } : {}) }, auth)),
                                 )}
                             {canEdit &&
                                 hasResults &&

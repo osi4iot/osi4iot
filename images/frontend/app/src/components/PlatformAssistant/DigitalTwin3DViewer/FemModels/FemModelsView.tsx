@@ -737,6 +737,7 @@ const ModelPage: FC<ModelPageProps> = ({ groupId, digitalTwinId, model, canEdit,
                             digitalTwinId={digitalTwinId}
                             model={model}
                             version={shown}
+                            parameters={summary.parameters}
                             canEdit={canEdit}
                             auth={auth}
                             slides={slides}

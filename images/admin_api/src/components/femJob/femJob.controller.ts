@@ -6,6 +6,8 @@
 //       flood, geo, digitalTwinId, slide, maxSeconds }: its results are two geo sets of the slide (geo.name and its _max);
 //       a wind is { kind: "wind", wind, geo, … }: its result is the geo set geo.name of the slide; a wind around buildings
 //       is { kind: "cfd_wind", cfd, geo, … } (docs/cfd_viento.md), calculated with OpenFOAM.
+//       With femModel { name, version } in place of model, and parameters, it calculates a version (0: the last one
+//       without errors) of a FEM model of the digital twin (../femModel).
 //       Answers 201 with the job, which waits for its turn (docs/fem_runner.md, 6.3), or 429 (the quota of the month,
 //       too many waiting), 403 (the slide does not take the models, or a cfd_wind in a group without cfdEnabled) or 503 (no fem_runner).
 //   GET /fem_jobs/:groupId?digitalTwinId=&limit=
@@ -58,6 +60,7 @@ import {
 } from "./femJobDAL";
 import { cancelFemJob, FemJobRefused, isGeoJob, readFemJobRequest, submitFemJob } from "./femJobService";
 import { cancelFemJobsOfDigitalTwin, finishFemJob } from "./femJobEvents";
+import { jobOfAskedModel, RunRefused } from "../femModel/femModelRuns";
 import { getFemUsageSummary } from "./femJobUsage";
 import { usageRange } from "../llmUsage/llmUsage.controller";
 
@@ -110,6 +113,10 @@ class FemJobController implements IController {
 				}
 			}
 			try {
+				if (request.askedModel) {
+					const twin = { orgId: req.group.orgId, groupId: req.group.id, id: request.digitalTwinId };
+					Object.assign(request, await jobOfAskedModel(twin, request.kind as "viewer" | "solve", request.askedModel));
+				}
 				const job = await submitFemJob(request, {
 					orgId: req.group.orgId,
 					groupId: req.group.id,
@@ -119,7 +126,7 @@ class FemJobController implements IController {
 				});
 				res.status(201).json(job);
 			} catch (error) {
-				if (error instanceof FemJobRefused) throw new HttpException(req, res, error.status, error.message);
+				if (error instanceof FemJobRefused || error instanceof RunRefused) throw new HttpException(req, res, error.status, error.message);
 				throw error;
 			}
 		} catch (error) {

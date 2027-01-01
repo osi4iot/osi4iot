@@ -1,7 +1,7 @@
 // The runs of the FEM models of a digital twin (femModelRuns.ts, docs/modelos_fem.md, section 6):
 //
 //   POST /fem_model_run/:groupId/:femModelId
-//       { version, slide, fem, maxSeconds } calculates a saved version without errors (an Editor). Without slide, its
+//       { version, parameters, slide, fem, maxSeconds } (or { repeat: the id of a run }, with its version and values) calculates a saved version without errors (an Editor). Without slide, its
 //       results wait to be shown. Answers 201 with the job (../femJob), which follows the quotas and the turns of all.
 //   GET /fem_model_runs/:groupId/:femModelId
 //       The runs of a model, the last one first (a Viewer).
@@ -29,8 +29,7 @@ import { getViewerLayout } from "../viewerLayout/viewerLayoutDAL";
 import { femModelExists, IRequestWithFemModel, twinOf } from "./femModel.controller";
 import { getFemModel, getFemModelVersion } from "./femModelDAL";
 import { readRun, readTarget } from "./femModelRequests";
-import { listRuns, pinRun, removeResults, shownRuns } from "./femModelRuns";
-import { meshKey, versionFolder } from "./femModelStore";
+import { jobOfVersion, listRuns, pinRun, removeResults, RunRefused, shownRuns } from "./femModelRuns";
 
 const JOB_ID = /^fj_[A-Za-z0-9]{8,60}$/;
 
@@ -71,21 +70,19 @@ class FemModelRunController implements IController {
 			const { id, digitalTwinId, name } = req.femModel;
 			const asked = readRun(req.body, name);
 			if (typeof asked === "string") throw new HttpException(req, res, 400, asked);
-			const version = await getFemModelVersion(id, asked.version);
-			if (!version) throw new HttpException(req, res, 404, "The version of the FEM model was not found");
-			if (version.state !== "ready") throw new HttpException(req, res, 409, "A version with errors cannot be calculated");
+			if (asked.repeat) {
+				const before = JOB_ID.test(asked.repeat) ? await getFemJob(req.group.id, asked.repeat) : null;
+				if (before?.femModelId !== id || before.kind === "prepare") throw new HttpException(req, res, 404, "The run was not found");
+				asked.version = before.femModelVersion;
+				asked.parameters = before.parameters;
+			}
+			const calculated = jobOfVersion(twinOf(req, digitalTwinId), { id, name }, await getFemModelVersion(id, asked.version), "viewer", asked.parameters);
 			const digitalTwin = await getDigitalTwinByProp("id", digitalTwinId);
 			if (!digitalTwin) throw new HttpException(req, res, 404, "The digital twin was not found");
 			if (asked.slide) await this.slideTakes(req, res, digitalTwinId, asked.slide);
-			const twin = twinOf(req, digitalTwinId);
 			const job = await submitFemJob(
 				{
-					kind: "viewer",
-					femModel: {
-						id,
-						version: version.version,
-						files: { mesh: meshKey(twin, id, version.meshHash), data: `${versionFolder(twin, id, version)}/data.json.gz` },
-					},
+					...calculated,
 					digitalTwinId,
 					slide: asked.slide,
 					fem: asked.slide ? asked.fem : "",
@@ -106,7 +103,7 @@ class FemModelRunController implements IController {
 			);
 			res.status(201).json(job);
 		} catch (error) {
-			next(error instanceof FemJobRefused ? new HttpException(req, res, error.status, error.message) : error);
+			next(error instanceof FemJobRefused || error instanceof RunRefused ? new HttpException(req, res, error.status, error.message) : error);
 		}
 	};
 

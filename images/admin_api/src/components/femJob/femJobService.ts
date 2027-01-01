@@ -11,6 +11,7 @@ import process_env from "../../config/api_config";
 import natsClient from "../../config/natsConfig";
 import s3Client from "../../config/s3Config";
 import { DEFAULT_FEM_MODEL, FEM_MODEL_NAME, MODEL_SCOPE } from "../digitalTwin/slideModels";
+import type { IRunParameters } from "../femModel/femModelParameters";
 import {
 	admitFemJob,
 	cancelWaitingFemJob,
@@ -87,10 +88,19 @@ export interface IFemJobRequest {
 	nodeName: string;
 	userName: string;
 	byEditor: boolean;
-	// a version of a FEM model of the digital twin, instead of model: only femModel (femModelRun.controller.ts) sends it
+	// a version of a FEM model of the digital twin, instead of model, with the values of its parameters (femModelRuns.ts)
 	femModel?: IFemModelRef;
+	parameters?: IRunParameters;
+	// the one that a FEM Runner node asks for, by its name (version 0: the last one without errors)
+	askedModel?: IAskedModel;
 	// prepare: what is done with its files (femgo job, prepare)
 	prepare?: Record<string, unknown>;
+}
+
+export interface IAskedModel {
+	name: string;
+	version: number;
+	parameters: unknown;
 }
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -112,6 +122,8 @@ export const readFemJobRequest = (body: unknown, trusted: boolean, userName: str
 		"wind",
 		"cfd",
 		"geo",
+		"femModel",
+		"parameters",
 		"digitalTwinId",
 		"slide",
 		"fem",
@@ -129,6 +141,19 @@ export const readFemJobRequest = (body: unknown, trusted: boolean, userName: str
 	const kinds: readonly string[] = FEM_JOB_KINDS.filter((k) => k !== "prepare");
 	if (!kinds.includes(kind)) return `kind must be one of ${kinds.join(", ")}`;
 	const study = kind === "parametric" || kind === "reduced";
+	let askedModel: IAskedModel | undefined;
+	if (body.femModel !== undefined) {
+		const asked = body.femModel;
+		if (kind !== "viewer" && kind !== "solve") return "femModel is for the kinds viewer and solve (a list of values of a parameter makes a study)";
+		if (!isObject(asked) || typeof asked.name !== "string" || !FEM_MODEL_NAME.test(asked.name)) return "femModel must be { name, version }: a FEM model of the digital twin";
+		const { version = 0 } = asked;
+		if (!Number.isSafeInteger(version) || (version as number) < 0) return "femModel.version must be a version of the model, or 0: the last one without errors";
+		if (body.model !== undefined) return "A job has either model or femModel";
+		if (body.digitalTwinId === undefined || body.digitalTwinId === null) return "femModel needs the digitalTwinId of its digital twin";
+		askedModel = { name: asked.name, version: version as number, parameters: body.parameters };
+	} else if (body.parameters !== undefined) {
+		return "parameters are those of a femModel";
+	}
 	if (kind === "flood") {
 		if (!isObject(body.flood) || !isObject(body.geo))
 			return "A flood needs flood (its model: the grid, elevation, roughness, inflows, rain, edges and times) and geo (the name, grid and start of its geo sets)";
@@ -165,7 +190,7 @@ export const readFemJobRequest = (body: unknown, trusted: boolean, userName: str
 		if (kind === "reduced" && (body.study !== undefined || body.points !== undefined))
 			return "study and points are for a parametric model";
 	} else {
-		if (!isObject(body.model)) return "model must be a FEM model (an object, as fem.Solve takes it)";
+		if (!isObject(body.model) && !askedModel) return "model must be a FEM model (an object, as fem.Solve takes it)";
 		if (["study", "points", "cases"].some((k) => body[k] !== undefined))
 			return "study, points and cases are for the kinds parametric and reduced";
 	}
@@ -250,6 +275,7 @@ export const readFemJobRequest = (body: unknown, trusted: boolean, userName: str
 		nodeName,
 		userName,
 		byEditor,
+		askedModel,
 	};
 };
 
@@ -316,7 +342,8 @@ export const submitFemJob = async (request: IFemJobRequest, target: IFemJobTarge
 			model: request.model,
 			// the names that fem_runner gives to its files (images/fem_runner/job.go)
 			modelFiles: request.femModel?.files.mesh ? { mesh: "mesh.json.gz", data: "data.json.gz" } : undefined,
-			study: request.study,
+			parameters: request.parameters && Object.keys(request.parameters.fixed).length > 0 ? request.parameters.fixed : undefined,
+			study: request.parameters?.study ?? request.study,
 			points: request.points,
 			cases: request.cases,
 			viewer: request.viewer,
@@ -353,6 +380,7 @@ export const submitFemJob = async (request: IFemJobRequest, target: IFemJobTarge
 		maxSeconds: request.maxSeconds,
 		method: ((request.cfd?.cases as Record<string, unknown> | undefined)?.method as string) ?? "",
 		femModel: request.femModel,
+		parameters: request.parameters?.values,
 	};
 	if (request.kind === "cfd_wind" && !target.cfdEnabled) throw new FemJobRefused(NO_CFD, 403);
 	if (!(await femRunnerDeployed())) throw new FemJobRefused(NOT_DEPLOYED, 503);

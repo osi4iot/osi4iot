@@ -34,7 +34,7 @@ export const sectionsOf = (data: Record<string, unknown>, all = false): DataSect
     out.push({
         title: "Other data",
         entries: Object.keys(data)
-            .filter((key) => !known.has(key) || isEmpty(data[key] as Json))
+            .filter((key) => key !== "parameters" && (!known.has(key) || isEmpty(data[key] as Json)))
             .map((key) => ({ key, label: key, value: data[key] as Json })),
     });
     return out.filter((s) => s.entries.length > 0 || (all && s.title !== "Other data"));

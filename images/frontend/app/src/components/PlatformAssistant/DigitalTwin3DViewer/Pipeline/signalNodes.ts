@@ -735,10 +735,14 @@ export interface FemRunnerSettings {
     cfdLoadKey?: string;
     cfdLoadScene?: string;
     maxSeconds?: number;
-    onNew?: "cancel" | "queue";
+    onNew?: "cancel" | "queue" | "skip";
     progress?: boolean;
-    // where the model comes from: payload.model, or the FEM JSON written in the node (its FEM JSON tab)
-    modelSource?: "message" | "node";
+    // where the model comes from: payload.model, the FEM JSON written in the node (its FEM JSON tab), or a FEM model of the twin
+    modelSource?: "message" | "node" | "twin";
+    twinModel?: string;
+    twinVersion?: number; // 0: the latest without errors
+    // of each parameter: JSON, or the field of a topic ({{dev2pdb_1.speed|0}})
+    twinParameters?: Record<string, string>;
     femJson?: string;
     minInterval?: number;
     onlyOnChange?: boolean;
@@ -833,6 +837,12 @@ export const femJsonProblems = (template: string, topicRefs: string[]): string[]
         problems.push("The FEM JSON is not JSON: " + (e instanceof Error ? e.message : String(e)));
     }
     return problems;
+};
+
+// what is wrong in the value of a parameter of a FEM model of the twin
+export const twinParameterProblem = (name: string, text: string, topicRefs: string[]): string => {
+    const problem = femJsonProblems(`{"v": ${text}}`, topicRefs)[0] ?? "";
+    return problem.startsWith("The FEM JSON") ? `${name}: write a number, several ([10, 20]) or the field of a topic ({{dev2pdb_1.speed|0}}).` : problem;
 };
 
 export const FEM_RUNNER_NUM_OUTPUTS = 3;
@@ -1033,6 +1043,10 @@ export const femRunnerProblems = (s: FemRunnerSettings): string[] => {
     if ((s.modelSource ?? "message") === "node") {
         if (s.kind === "parametric" || s.kind === "reduced") problems.push("A FEM JSON in the node is a model: the type must be viewer or solve.");
         if ((s.femJson ?? "").trim() === "") problems.push("Write the model in the FEM JSON tab.");
+    }
+    if (s.modelSource === "twin" && ["viewer", "solve", "parametric", "reduced"].includes(s.kind ?? "viewer")) {
+        if (s.kind === "parametric" || s.kind === "reduced") problems.push("With a FEM model of the twin the type is viewer or solve: several values of a parameter make a study.");
+        if ((s.twinModel ?? "") === "") problems.push("Choose the FEM model of the twin.");
     }
     if ((s.minInterval ?? 0) < 0) problems.push("The minimum interval cannot be negative.");
     return problems;
@@ -1636,6 +1650,9 @@ export const SIGNAL_DEFAULT_SETTINGS: Record<SignalNodeType, Record<string, unkn
         progress: false,
         modelSource: "message",
         femJson: "",
+        twinModel: "",
+        twinVersion: 0,
+        twinParameters: {},
         minInterval: 0,
         onlyOnChange: true,
         terrainSet: "terrain",

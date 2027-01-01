@@ -541,6 +541,29 @@ El orden de los programas es GiD, después Blender (escena `.glb`) y por último
 La 1 resuelve lo principal, ver qué se calcula, y no toca nada de lo que ya funciona. La prueba de los nombres en STEP (§7.3) conviene
 hacerla durante la 1 o la 2: si sale mal, cambia la entrega 4.
 
+### 12.5 Entrega 3, primera parte: cómo ha quedado
+
+**Parámetros** (§4.3; `fem/parameters.go`, `FORMAT.md` §3.2).
+
+- `"{{param.nombre}}"` ocupa el sitio entero de un valor. Sin valor en el cálculo se usa el de por defecto, también al comprobar, dibujar
+  y ejecutar con `femgo run`. Un marcador de un parámetro que no existe es un error; un parámetro que nadie usa, un aviso.
+- En la pestaña *Data*, el botón `{ }` junto a un número lo convierte en parámetro, con su unidad; otra vez, vuelve a ser fijo. La sección
+  *Parameters* cambia su nombre (en todos sus sitios), etiqueta, unidad, valor por defecto y límites.
+- *Calculate* pide los valores. Varios con comas (`10, 20, 30`) se calculan como un estudio paramétrico en un solo trabajo, con un paso
+  por valor (500 cálculos como mucho). El historial dice los valores de cada ejecución y *Repeat* la repite con los mismos.
+
+**FEM Runner con un modelo del gemelo** (`modelSource: "twin"`).
+
+- Se elige el modelo por su nombre, y su versión: la última sin errores, o una fija. Cada parámetro toma un valor, una lista (estudio) o el
+  campo de un topic (`{{dev2pdb_1.speed|0}}`). `payload.parameters` de un mensaje va por delante de los del nodo.
+- El nodo manda `{femModel: {name, version}, parameters}` a `POST /fem_job/:groupId`; la malla no viaja por NATS. admin_api comprueba los
+  valores con los que declara la versión: uno desconocido o fuera de límites no se calcula, y la salida 0 dice cuál.
+- Los mensajes llevan `payload.run = {model, version, parameters}`. Las ejecuciones del nodo salen en *Calculations* del modelo.
+- Con un mensaje nuevo mientras calcula, además de cancelar o esperar, puede **no calcularse** (`onNew: "skip"`), para los periódicos (§8.1).
+
+Queda de esta entrega: editar tablas en el tiempo en la pestaña, los cálculos periódicos de principio a fin, el nodo FEM Results, *Keep as
+FEM model* y la nave de `riverside_estate`.
+
 ## 13. Decidido el 2026-12-31
 
 | # | Pregunta | Respuesta |

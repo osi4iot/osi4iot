@@ -118,20 +118,23 @@ export const readQuantity = (text: string, unit: string): number | null => {
     return factor === undefined ? null : Number((value * factor).toPrecision(15));
 };
 
+const PARAMETER = /^\{\{\s*param\.\w+\s*\}\}$/;
+
 // The value that a text gives to a datum that was `before`; the error is what the field says
 export const readValue = (text: string, before: Json, unit: string): { value: Json } | { error: string } => {
     const wrong = { error: unit ? `Write a number, in ${unitsFor(unit).join(", ") || unit}` : "Write a number, with a point for the decimals" };
     if (typeof before === "number") {
+        if (PARAMETER.test(text.trim())) return { value: text.trim() };
         const value = readQuantity(text, unit);
         return value === null ? wrong : { value };
     }
     if (Array.isArray(before)) {
         const parts = text.trim() === "" ? [] : text.split(",").map((part) => part.trim());
-        if (before.some((v) => typeof v === "string") || (before.length === 0 && parts.some((p) => readQuantity(p, unit) === null))) {
+        if (before.some((v) => typeof v === "string" && !PARAMETER.test(v)) || (before.length === 0 && parts.some((p) => readQuantity(p, unit) === null))) {
             return parts.includes("") ? { error: "Write the names with commas between them" } : { value: parts };
         }
-        const values = parts.map((part) => readQuantity(part, unit));
-        return values.includes(null) ? { error: "Write numbers with commas between them, and a point for the decimals" } : { value: values as number[] };
+        const values = parts.map((part) => (PARAMETER.test(part) ? part : readQuantity(part, unit)));
+        return values.includes(null) ? { error: "Write numbers with commas between them, and a point for the decimals" } : { value: values as Json[] };
     }
     if (text.trim() === "") return { error: "Write something" };
     return { value: text.trim() };

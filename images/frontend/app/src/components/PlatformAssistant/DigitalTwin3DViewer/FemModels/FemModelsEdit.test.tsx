@@ -161,13 +161,13 @@ describe("the calculations of a FEM model", () => {
         const onOpenSlide = await show();
         fireEvent.click(screen.getByRole("tab", { name: "Calculations" }));
         fireEvent.click(screen.getByRole("button", { name: "Calculate version 2" }));
-        await waitFor(() => expect(api.runFemModel).toHaveBeenCalledWith("1", "m1", { version: 2, slide: "s1", fem: "tank", maxSeconds: 0 }, auth));
+        await waitFor(() => expect(api.runFemModel).toHaveBeenCalledWith("1", "m1", { version: 2, parameters: {}, slide: "s1", fem: "tank", maxSeconds: 0 }, auth));
         const done = within(await screen.findByTestId("run fj_done0001"));
         fireEvent.click(await done.findByRole("button", { name: "Open 1. Tank" }));
         expect(onOpenSlide).toHaveBeenCalledWith("s1");
         await waitFor(() => expect(done.getByRole("button", { name: "Repeat" })).toBeEnabled());
         await act(async () => fireEvent.click(done.getByRole("button", { name: "Repeat" })));
-        expect(api.runFemModel).toHaveBeenLastCalledWith("1", "m1", { version: 1, slide: "s1", fem: "tank" }, auth);
+        expect(api.runFemModel).toHaveBeenLastCalledWith("1", "m1", { repeat: "fj_done0001", slide: "s1", fem: "tank" }, auth);
         expect(within(screen.getByTestId("run fj_old00001")).queryByRole("button", { name: "Show in a slide" })).toBeNull();
         expect(within(screen.getByTestId("run fj_slow0001")).getByRole("button", { name: "Cancel" })).toBeInTheDocument();
     });
@@ -193,7 +193,7 @@ describe("the calculations of a FEM model", () => {
         expect(await screen.findByText("no room")).toBeInTheDocument();
         expect(api.runFemModel).not.toHaveBeenCalled();
         await act(async () => fireEvent.click(screen.getByRole("button", { name: "Calculate version 2" })));
-        expect(api.runFemModel).toHaveBeenCalledWith("1", "m1", { version: 2, slide: "s-new00001", fem: "tank", maxSeconds: 0 }, auth);
+        expect(api.runFemModel).toHaveBeenCalledWith("1", "m1", { version: 2, parameters: {}, slide: "s-new00001", fem: "tank", maxSeconds: 0 }, auth);
     });
 
     it("of a draft wait for its version, and a Viewer only looks", async () => {
@@ -219,5 +219,33 @@ describe("the calculations of a FEM model", () => {
     it("are of before when the model has a later version", () => {
         const shown = (slide: string, v: number) => ({ slide, fem: "tank", modelId: "m1", model: "tank", version: v, lastVersion: 2, jobId: "j" });
         expect(staleOf([shown("s1", 1), shown("s1", 2), shown("s2", 1)], "s1")).toEqual([shown("s1", 1)]);
+    });
+
+    it("makes a parameter of a value, and calculates with others", async () => {
+        await show();
+        await thickness();
+        fireEvent.click(screen.getByRole("button", { name: "Make it a parameter (sections.wall.t)" }));
+        await sent();
+        const change = api.saveFemModelDraft.mock.calls[0][2];
+        expect(change.data.sections.wall.t).toBe("{{param.wall_t}}");
+        expect(change.data.parameters).toEqual({ wall_t: { unit: "m", default: 0.01 } });
+    });
+
+    it("calculates with the values written", async () => {
+        const parameters = { wind: { label: "Wind", unit: "m/s", default: 25, max: 60 } };
+        server = model({ version: version(2, { summary: { nodes: 4, elements: 2, dim: 3, parameters } }) });
+        api.listFemModelRuns.mockResolvedValue([
+            { id: "fj_1", version: 2, state: "done", userName: "", slide: "", fem: "", warnings: [], results: "kept", createdAt: "2026-12-31T10:00:00Z", parameters: { wind: 40 }, source: "pipeline", nodeName: "Storm" },
+        ]);
+        await show();
+        fireEvent.click(screen.getByRole("tab", { name: "Calculations" }));
+        expect(await screen.findByText("Wind 40 m/s")).toBeTruthy();
+        const form = screen.getByRole("form", { name: "Calculate" });
+        fireEvent.change(within(form).getByLabelText("Wind (m/s)"), { target: { value: "99" } });
+        expect(within(form).getByText(/greater than the maximum/)).toBeTruthy();
+        fireEvent.change(within(form).getByLabelText("Wind (m/s)"), { target: { value: "20, 30" } });
+        fireEvent.click(within(form).getByRole("button", { name: /Calculate version 2, 2 times/ }));
+        await waitFor(() => expect(api.runFemModel).toHaveBeenCalled());
+        expect(api.runFemModel.mock.calls[0][2]).toMatchObject({ version: 2, parameters: { wind: [20, 30] } });
     });
 });
