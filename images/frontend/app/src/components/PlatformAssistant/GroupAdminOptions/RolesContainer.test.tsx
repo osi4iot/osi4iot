@@ -35,7 +35,10 @@ describe("The roles of a group", () => {
         vi.clearAllMocks();
         api.listGroupRoles.mockResolvedValue([role({}), role({ id: "r2" as Id, name: "Visitor", members: [] })]);
         api.readRoleOptions.mockResolvedValue({
-            tags: ["Design", "Operation"],
+            tags: [
+                { tag: "Design", digitalTwin: "Yard" },
+                { tag: "Operation", digitalTwin: "Yard" },
+            ],
             actions: [
                 { name: "wind", description: "The wind", minRole: "Editor", digitalTwin: "Yard" },
                 { name: "wipe", description: "", minRole: "Admin", digitalTwin: "Yard" },
@@ -94,6 +97,27 @@ describe("The roles of a group", () => {
             { name: "Guard", description: "", base: "Viewer", permissions: { slideTags: ["Design", "Night"], simulators: true, chat: false, actions: ["wind"], femModels: true, viewTabs: "hidden", operateTabs: "hidden", femModelsEdit: false, byFolders: false, restOfGroup: "hidden" }, folders: [] },
         ]);
         await cardOf("Operator");
+    });
+
+    it("groups the tags and the actions by the asset of their digital twin", async () => {
+        const action = (name: string, digitalTwin: string, minRole = "Editor") => ({ name, description: `${name} it`, minRole, digitalTwin });
+        api.readRoleOptions.mockResolvedValue({ tags: [{ tag: "Site", digitalTwin: "Yard" }, { tag: "Loads", digitalTwin: "Yard" }, { tag: "Site", digitalTwin: "Roof" }], actions: [action("wind", "Yard"), action("flood", "Yard"), action("wind", "Roof", "Admin")] });
+        api.listGroupRoles.mockResolvedValue([role({ permissions: { ...role({}).permissions, actions: ["old"] } })]);
+        render(<RolesContainer groupsManaged={groups} />);
+        fireEvent.click(within(await cardOf("Operator")).getByRole("button", { name: /Edit/ }));
+        const inFieldset = (legend: string, name: string) => within(within(screen.getByRole("group", { name: legend })).getByRole("group", { name }));
+        fireEvent.click(inFieldset("Slides", "Yard").getByLabelText(/^Site/));
+        expect(inFieldset("Slides", "Roof").getByLabelText(/^Site/)).toBeChecked();
+        expect(inFieldset("Slides", "Yard").getByLabelText("Loads")).not.toBeChecked();
+        expect(inFieldset("Slides", "No slide has them now").getByLabelText("Operation")).toBeChecked();
+        const inTwin = (name: string) => inFieldset("Actions", name);
+        expect(inTwin("Yard").getAllByRole("checkbox")).toHaveLength(2);
+        expect(inTwin("Yard").getByLabelText(/^wind/).closest("label")).toHaveTextContent("wind it · Also given in Roof");
+        expect(inTwin("Roof").getByLabelText(/^wind/).closest("label")).toHaveTextContent("Only for administrators · Also given in Yard");
+        expect(inTwin("No digital twin has them now").getByLabelText("old")).toBeChecked();
+        fireEvent.click(inTwin("Yard").getByLabelText(/^wind/));
+        expect(inTwin("Roof").getByLabelText(/^wind/)).toBeChecked();
+        expect(inTwin("Yard").getByLabelText(/^flood/)).not.toBeChecked();
     });
 
     it("copies one to another group, and keeps the form when it is refused", async () => {

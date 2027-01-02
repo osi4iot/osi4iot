@@ -933,7 +933,9 @@ const testRoles = async (a: Account, b: Account): Promise<void> => {
 	await refused("an Editor makes a role", call(await login(a.logins.editor), "POST", roles, { ...operator, name: "x" }));
 	await refused("B makes a role in the group of A", call(b.token, "POST", roles, { ...operator, name: "x" }));
 	const options = await json(a.token, `/group_role_options/${groupId}`);
-	check("what a role may name", options.tags.join() === "Design,Operation" && Array.isArray(options.actions), options);
+	const { description: assetName } = await one("SELECT description FROM platform.asset WHERE id = $1", [twin.asset_id]);
+	const named = [...options.tags, ...options.actions];
+	check("what a role may name, by the asset of its twin", options.tags.map((t: any) => t.tag).join() === "Design,Operation" && named.every((o: any) => o.digitalTwin === assetName), options);
 
 	const member = `/group/${groupId}/member/id/${a.userId}`;
 	const give = (roleId: unknown, roleInGroup = "Viewer") => call(a.token, "PATCH", member, { roleInGroup, roleId });

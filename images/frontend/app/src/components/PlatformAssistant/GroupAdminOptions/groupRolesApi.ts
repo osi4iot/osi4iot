@@ -44,8 +44,8 @@ export interface GroupRole {
 }
 
 export interface RoleOptions {
-    tags: string[];
-    actions: { name: string; description: string; minRole: string; digitalTwin: string }[];
+    tags: { tag: string; digitalTwin: string }[];
+    actions: { name: string; description: string; minRole: string; digitalTwin: string }[]; // digitalTwin: the name of its asset
 }
 
 // What a role sees (and edits) of a group: all of it, or the level of each thing that is not hidden, by its id

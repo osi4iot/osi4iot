@@ -168,6 +168,21 @@ const Form = styled.form`
         gap: 8px 14px;
         padding-left: 22px;
     }
+    .twin {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        padding-left: 22px;
+    }
+    .twin .list {
+        padding-left: 0;
+    }
+    .twin strong {
+        font-size: 13px;
+        font-weight: 600;
+        color: ${c.textMuted};
+        overflow-wrap: anywhere;
+    }
     .level {
         display: grid;
         grid-template-columns: minmax(0, 1fr) minmax(0, 220px);
@@ -285,23 +300,57 @@ const Dialog = styled.div`
 const count = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 const toggled = (list: string[], one: string): string[] => (list.includes(one) ? list.filter((x) => x !== one) : [...list, one]);
 
-// What a role may name, each one once: what there is now and what it already names (a tag or an action that is gone)
-export const choicesOf = (options: RoleOptions, permissions: RoleBody["permissions"]) => {
-    const actions = new Map<string, { description: string; admin: boolean; twins: string[] }>();
-    for (const a of options.actions) {
-        const known = actions.get(a.name);
-        // (several twins may have one with that name: it is given unless it is of an administrator in all of them)
-        if (known) {
-            known.twins.push(a.digitalTwin);
-            known.admin &&= a.minRole === "Admin";
-        } else actions.set(a.name, { description: a.description, admin: a.minRole === "Admin", twins: [a.digitalTwin] });
+// What a role may name of each digital twin, by the name of its asset: what there is now and, at the end, what it already
+// names and nobody has (a tag or an action that is gone, or a tag written before its slide). A role gives them by their
+// name: one that several digital twins have is given in all of them
+interface Choice {
+    name: string;
+    note: string;
+    disabled: boolean;
+}
+interface ChoicesOfTwin {
+    twin: string;
+    choices: Choice[];
+}
+
+const choicesOf = (all: { name: string; digitalTwin: string; note?: string; admin?: boolean }[], named: string[] | null, gone: string): ChoicesOfTwin[] => {
+    const twins = new Map<string, Choice[]>();
+    for (const one of all) {
+        const same = all.filter((other) => other.name === one.name);
+        const others = [...new Set(same.map((other) => other.digitalTwin))].filter((twin) => twin !== one.digitalTwin).sort((a, b) => a.localeCompare(b));
+        const note = [one.admin ? "Only for administrators" : one.note, others.length > 0 && `Also given in ${others.join(", ")}`].filter(Boolean).join(" · ");
+        // (it may be given unless it is of an administrator in all of them)
+        const choice = { name: one.name, note, disabled: same.every((other) => other.admin) };
+        twins.set(one.digitalTwin, [...(twins.get(one.digitalTwin) ?? []), choice]);
     }
-    for (const name of permissions.actions ?? []) if (!actions.has(name)) actions.set(name, { description: "No digital twin has it now", admin: false, twins: [] });
-    return {
-        tags: [...new Set([...options.tags, ...(permissions.slideTags ?? [])])].sort((a, b) => a.localeCompare(b)),
-        actions: [...actions].map(([name, a]) => ({ name, ...a })).sort((a, b) => a.name.localeCompare(b.name)),
-    };
+    const groups = [...twins].map(([twin, choices]) => ({ twin, choices })).sort((a, b) => a.twin.localeCompare(b.twin));
+    const known = new Set(all.map((one) => one.name));
+    const left = (named ?? []).filter((name) => !known.has(name));
+    if (left.length > 0) groups.push({ twin: gone, choices: left.map((name) => ({ name, note: "", disabled: false })) });
+    for (const { choices } of groups) choices.sort((a, b) => a.name.localeCompare(b.name));
+    return groups;
 };
+
+const ByTwin: FC<{ groups: ChoicesOfTwin[]; chosen: string[]; onChange: (chosen: string[]) => void }> = ({ groups, chosen, onChange }) => (
+    <>
+        {groups.map(({ twin, choices }) => (
+            <div key={twin} className="twin" role="group" aria-label={twin}>
+                <strong>{twin}</strong>
+                <div className="list">
+                    {choices.map(({ name, note, disabled }) => (
+                        <label key={name}>
+                            <input type="checkbox" disabled={disabled && !chosen.includes(name)} checked={chosen.includes(name)} onChange={() => onChange(toggled(chosen, name))} />
+                            <span>
+                                {name}
+                                {note && <small>{note}</small>}
+                            </span>
+                        </label>
+                    ))}
+                </div>
+            </div>
+        ))}
+    </>
+);
 
 const RoleForm: FC<{ title: string; initial: RoleBody; inUse: boolean; options: RoleOptions; graph: AssetGraph | null; onSave: (role: RoleBody) => Promise<void>; onCancel: () => void }> = ({
     title,
@@ -318,7 +367,19 @@ const RoleForm: FC<{ title: string; initial: RoleBody; inUse: boolean; options: 
     const id = useId();
     const p = role.permissions;
     const set = (change: Partial<RoleBody["permissions"]>) => setRole((r) => ({ ...r, permissions: { ...r.permissions, ...change } }));
-    const choices = useMemo(() => choicesOf(options, p), [options, p]);
+    const tags = useMemo(
+        () => choicesOf(options.tags.map((one) => ({ name: one.tag, digitalTwin: one.digitalTwin })), p.slideTags, "No slide has them now"),
+        [options, p.slideTags],
+    );
+    const actions = useMemo(
+        () =>
+            choicesOf(
+                options.actions.map((one) => ({ name: one.name, digitalTwin: one.digitalTwin, note: one.description, admin: one.minRole === "Admin" })),
+                p.actions,
+                "No digital twin has them now",
+            ),
+        [options, p.actions],
+    );
     const validName = VALID_NAME.test(role.name.trim()) && role.name.trim() !== "";
     const addTag = () => {
         const tag = newTag.trim();
@@ -491,16 +552,7 @@ const RoleForm: FC<{ title: string; initial: RoleBody; inUse: boolean; options: 
                 </label>
                 {p.slideTags !== null && (
                     <>
-                        {choices.tags.length > 0 && (
-                            <div className="list">
-                                {choices.tags.map((tag) => (
-                                    <label key={tag}>
-                                        <input type="checkbox" checked={p.slideTags!.includes(tag)} onChange={() => set({ slideTags: toggled(p.slideTags!, tag) })} />
-                                        {tag}
-                                    </label>
-                                ))}
-                            </div>
-                        )}
+                        <ByTwin groups={tags} chosen={p.slideTags} onChange={(slideTags) => set({ slideTags })} />
                         <div className="add">
                             <input
                                 type="text"
@@ -539,26 +591,15 @@ const RoleForm: FC<{ title: string; initial: RoleBody; inUse: boolean; options: 
                     {isEditor ? "Only these" : "Only these, also if they are of an Editor"}
                 </label>
                 {p.actions !== null &&
-                    (choices.actions.length === 0 ? (
-                        <small>No digital twin of the group has actions (Action nodes of its pipeline).</small>
+                    (actions.length === 0 ? (
+                        <small>No digital twin of the group has actions yet.</small>
                     ) : (
-                        <div className="list">
-                            {choices.actions.map((a) => (
-                                <label key={a.name}>
-                                    <input
-                                        type="checkbox"
-                                        disabled={a.admin && !p.actions!.includes(a.name)}
-                                        checked={p.actions!.includes(a.name)}
-                                        onChange={() => set({ actions: toggled(p.actions!, a.name) })}
-                                    />
-                                    <span>
-                                        {a.name}
-                                        <small>{[a.admin ? "Only for administrators" : a.description, a.twins.join(", ")].filter(Boolean).join(" · ")}</small>
-                                    </span>
-                                </label>
-                            ))}
-                        </div>
+                        <ByTwin groups={actions} chosen={p.actions} onChange={(chosen) => set({ actions: chosen })} />
                     ))}
+                <small>
+                    The actions are made in the pipeline of each digital twin: each one is an Action node of an Operate tab, which says its name, its
+                    parameters and who can launch it.
+                </small>
             </fieldset>
 
             <fieldset>

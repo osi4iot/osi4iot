@@ -159,22 +159,24 @@ export const groupRolesOfUser = async (userId: Id): Promise<Map<Id, IMemberRole>
 };
 
 export interface IRoleOptions {
-	tags: string[];
-	actions: { name: string; description: string; minRole: string; digitalTwin: string }[];
+	tags: { tag: string; digitalTwin: string }[];
+	actions: { name: string; description: string; minRole: string; digitalTwin: string }[]; // digitalTwin: the name of its asset
 }
 
 // What a role of the group may name: the tags of its slides and the actions of its pipelines
 export const roleOptions = async (groupId: Id): Promise<IRoleOptions> => {
-	const layouts = await readQuery<{ tags: string[] | null }>(
-		`SELECT json_agg(DISTINCT slide->>'tag') AS tags FROM platform.viewer_layout l,
-			jsonb_array_elements(l.layout::jsonb->'slides') AS slide WHERE l.group_id = $1`,
+	const layouts = await readQuery<{ tag: string; asset: string }>(
+		`SELECT DISTINCT slide->>'tag' AS tag, a.description AS asset FROM platform.viewer_layout l
+			JOIN platform.digital_twin t ON t.id = l.digital_twin_id JOIN platform.asset a ON a.id = t.asset_id,
+			jsonb_array_elements(l.layout->'slides') AS slide WHERE l.group_id = $1 AND slide->>'tag' <> '' ORDER BY 2, 1`,
 		[groupId]
 	);
-	const twins = await readQuery<{ uid: string; data: string }>(
-		`SELECT digital_twin_uid AS uid, platform.pipeline_data(id) AS data FROM platform.digital_twin WHERE group_id = $1`,
+	const twins = await readQuery<{ asset: string; data: string }>(
+		`SELECT a.description AS asset, platform.pipeline_data(t.id) AS data FROM platform.digital_twin t
+			JOIN platform.asset a ON a.id = t.asset_id WHERE t.group_id = $1`,
 		[groupId]
 	);
-	const actions = twins.rows.flatMap(({ uid, data }) =>
+	const actions = twins.rows.flatMap(({ asset, data }) =>
 		(data ? nodesOfPipeline(data) : [])
 			.filter((node) => node.type === "Action")
 			.map((node) => {
@@ -189,10 +191,10 @@ export const roleOptions = async (groupId: Id): Promise<IRoleOptions> => {
 					name: text(settings.actionName) || text(settings.name),
 					description: text(settings.description),
 					minRole: text(settings.minRole) || "Editor",
-					digitalTwin: uid,
+					digitalTwin: asset,
 				};
 			})
 			.filter((action) => action.name !== "")
 	);
-	return { tags: (layouts.rows[0]?.tags ?? []).filter(Boolean).sort(), actions };
+	return { tags: layouts.rows.map(({ tag, asset }) => ({ tag, digitalTwin: asset })), actions };
 };

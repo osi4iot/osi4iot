@@ -632,8 +632,8 @@ Besides these three, a group may have **roles of its own** (*Group admin → Rol
 
 | | |
 |---|---|
-| **Slides** | All of them, or only those with some tags (the tag of a slide is set when the layout is edited). The others do not reach the browser, nor their 3D models. |
-| **Actions** | Those of a Viewer, or only those of a list, also if they are of an Editor. Never those whose *Who* is Admin. |
+| **Slides** | All of them, or only those with some tags (the tag of a slide is set when the layout is edited; the form lists them by the asset of their digital twin, and one that several have is given in all of them). The others do not reach the browser, nor their 3D models. |
+| **Actions** | Those of a Viewer, or only those of a list, also if they are of an Editor. Never those whose *Who* is Admin. They are the **Action** nodes of the pipelines of the group: the form lists them by the asset of their digital twin. A role gives them by their name: one that several digital twins have is given in all of them. |
 | **Simulators**, **Chat**, **FEM models** | Whether it has them, in all the digital twins of the group. |
 
 One that starts from **Editor** sees all the slides (it saves the layout, which is written whole) and does the rest of the work of an Editor, with these limits, in all the digital twins of the group:
