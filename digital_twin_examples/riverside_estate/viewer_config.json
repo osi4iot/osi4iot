@@ -169,6 +169,7 @@
                   "set": "local_wind",
                   "variable": "wind_10m",
                   "color": "#ffffff",
+                  "colormap": "turbo",
                   "opacity": 0.9,
                   "particles": 1500,
                   "speed": 1
@@ -386,6 +387,7 @@
                   "set": "cfd_wind",
                   "variable": "wind_1_75m",
                   "color": "#ffffff",
+                  "colormap": "turbo",
                   "opacity": 0.9,
                   "particles": 2000,
                   "speed": 1
