@@ -340,7 +340,11 @@ export const finishFemJob = async (job: IFemJobRow): Promise<void> => {
 const handleEvent = async (m: JsMsg): Promise<void> => {
 	let event: IFemJobEvent;
 	try {
-		event = JSON.parse(natsClient.getStringCodec().decode(m.data)) as IFemJobEvent;
+		// PostgreSQL does not take the character 0, which the output of a program that crashes may have: the event of the end
+		// of its job would be refused, and the job would hold its place in the limits
+		event = JSON.parse(natsClient.getStringCodec().decode(m.data), (_key, value: unknown) =>
+			typeof value === "string" ? value.split("\u0000").join("") : value
+		) as IFemJobEvent;
 	} catch {
 		logger.log("warn", `A FEM job event that is not JSON, in ${m.subject}`);
 		return;

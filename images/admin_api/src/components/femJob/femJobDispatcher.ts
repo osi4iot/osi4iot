@@ -15,7 +15,7 @@ import { PoolClient } from "pg";
 import pool from "../../config/dbconfig";
 import natsClient from "../../config/natsConfig";
 import { logger } from "../../config/winston";
-import { endFemJob, claimFemJobDispatch, getFemJobById, setFemJobSeq } from "./femJobDAL";
+import { endFemJob, endLostFemJob, claimFemJobDispatch, getFemJobById, setFemJobSeq } from "./femJobDAL";
 import { FEM_JOBS_STREAM, femJobFolder, femJobMessage } from "./femJobService";
 import { IPoolSize, IWaitingJob, lineOf, pickFemJobs, runningKey } from "./femJobTurns";
 
@@ -124,7 +124,7 @@ const endLostJobs = async (): Promise<void> => {
 	for (const r of sent.rows) {
 		const id = String(r.id);
 		if (!(await femJobLost(id, Number(r.streamSeq)))) continue;
-		if (await endFemJob(id, "failed", LOST_ERROR)) {
+		if (await endLostFemJob(id, "failed", LOST_ERROR)) {
 			logger.log("warn", `The FEM job ${id} was lost: it is ended as failed`);
 			await onJobEnded(id);
 		}

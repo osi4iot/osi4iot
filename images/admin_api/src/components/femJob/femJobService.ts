@@ -16,6 +16,7 @@ import {
 	admitFemJob,
 	cancelWaitingFemJob,
 	endFemJob,
+	endLostFemJob,
 	FEM_JOB_END_STATES,
 	FEM_JOB_KINDS,
 	FEM_JOB_SOURCES,
@@ -448,7 +449,7 @@ export const cancelFemJob = async (job: IFemJobRow, onEnd: (job: IFemJobRow) => 
 		job.dispatch === "sent" &&
 		(await femJobLost(job.id, job.streamSeq))
 	) {
-		if (await endFemJob(job.id, "cancelled", "Cancelled: no replica of fem_runner was calculating it")) {
+		if (await endLostFemJob(job.id, "cancelled", "Cancelled: no replica of fem_runner was calculating it")) {
 			const ended = await getFemJobById(job.id);
 			if (ended) await onEnd(ended);
 		}

@@ -347,6 +347,16 @@ export const endFemJob = async (jobId: string, state: "failed" | "cancelled", er
 	return (result.rowCount ?? 0) > 0;
 };
 
+// Ends a job sent that no replica has any more (femJobLost): also one that was running, as the event of its end was lost
+export const endLostFemJob = async (jobId: string, state: "failed" | "cancelled", error: string): Promise<boolean> => {
+	const result = await pool.query(
+		`UPDATE platform.fem_job SET state = $2, state_rank = 4, error = $3, finished_at = NOW(), updated_at = NOW()
+		WHERE id = $1 AND dispatch = 'sent' AND state IN ('queued', 'running') RETURNING id`,
+		[jobId, state, error]
+	);
+	return (result.rowCount ?? 0) > 0;
+};
+
 // The order of the events of one attempt: a later one never takes the job back
 export const EVENT_RANK: Record<string, number> = {
 	running: 1,
