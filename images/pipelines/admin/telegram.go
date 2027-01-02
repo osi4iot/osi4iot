@@ -6,6 +6,7 @@ import (
 	neturl "net/url"
 	"strings"
 
+	"pipelines/common"
 	"pipelines/utils"
 )
 
@@ -76,21 +77,18 @@ func (a *Admin) GetTelegramGroupMember(ctx context.Context, groupId string, tele
 
 // GetGroupRole is the role of a platform user (its login) in a group:
 // "Admin" (group, organization or platform administrator), "Editor",
-// "Viewer", or "" when it is not a member.
-func (a *Admin) GetGroupRole(ctx context.Context, groupId string, login string) (string, error) {
+// "Viewer", or "" when it is not a member; and the role of the group that it
+// has, if any.
+func (a *Admin) GetGroupRole(ctx context.Context, groupId string, login string) (common.MemberRole, error) {
 	url := fmt.Sprintf("%s/application/group_role/%s/%s", a.baseUrl, groupId, neturl.PathEscape(login))
 	response, err := utils.HttpGetWithJwt(ctx, url, a.accessToken)
 	if err != nil {
-		return "", err
+		return common.MemberRole{}, err
 	}
-	var answer struct {
-		Role *string `json:"role"`
-	}
+	// (a null role leaves it empty: not a member)
+	var answer common.MemberRole
 	if err := utils.UnmarshalData(response, &answer); err != nil {
-		return "", err
+		return common.MemberRole{}, err
 	}
-	if answer.Role == nil {
-		return "", nil
-	}
-	return *answer.Role, nil
+	return answer, nil
 }

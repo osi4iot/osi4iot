@@ -615,7 +615,7 @@ Each member of a group has a role in it (`roleInGroup`):
 | Delete them, when they hold no expensive resources (see below) | – | ✓ | ✓ |
 | Edit and delete stored measurements | – | ✓ | ✓ |
 | **Assign resources** | | | |
-| The members of the group and their roles | – | – | ✓ |
+| The members of the group, their roles, and the roles that the group makes | – | – | ✓ |
 | The folders of the asset graph (those of the group at the top too), and which assets are subassets of which (Group admin → Assets management) | – | – | ✓ |
 | The devices of the asset graph: new, renamed, disabled, deleted, their passwords, and which device has each device topic | – | – | ✓ |
 | The asset a sensor measures (Group admin → Assets management) | – | – | ✓ |
@@ -624,6 +624,22 @@ Each member of a group has a role in it (`roleInGroup`):
 | S3 storage of the assets (archive folders) | – | – | ✓ |
 | The group's settings (LLM, GPU, knowledge base, chat attachments, Telegram, time zone…) | – | – | ✓ |
 | Delete what holds expensive resources | – | – | ✓ |
+
+### Roles of a group
+
+Besides these three, a group may have **roles of its own** (*Group admin → Roles*, for its administrators): *Operator*, *Visitor*… Each one starts from **Viewer** and says:
+
+| | |
+|---|---|
+| **Slides** | All of them, or only those with some tags (the tag of a slide is set when the layout is edited). The others do not reach the browser, nor their 3D models. |
+| **Actions** | Those of a Viewer, or only those of a list, also if they are of an Editor. Never those whose *Who* is Admin. |
+| **Simulators**, **Chat**, **FEM models** | Whether it has them, in all the digital twins of the group. |
+
+They are given in *Group members*, one role to each person in each group, and may be copied to another group that the user administers. A role that somebody has is not deleted. An administrator sees a digital twin as each role does with **View as…**, in the top bar of the viewer; what it launches meanwhile is launched by the administrator. The agent of the chat follows the role of who asks it.
+
+A change of a role counts at once in admin_api, in a minute in the pipelines, and when the page is loaded again for the permissions of NATS.
+
+**Hiding a slide does not protect its data.** The topics and the measurements are authorized by group, and every member of it may read them by other means: for confidential data, use another group.
 
 The organization administrator sets, besides, the **monthly token limit** of each group, and the administrator of the account that of the organization, with its models and data providers (below).
 

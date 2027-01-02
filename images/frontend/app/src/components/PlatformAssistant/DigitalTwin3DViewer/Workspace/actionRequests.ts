@@ -40,6 +40,8 @@ export interface ActionState {
     // undefined: not known yet
     info?: ActionInfo;
     allowed?: boolean;
+    // why it is not allowed
+    refusal?: string;
     // why nothing is known of it: the pipeline is stopped, or has no such action
     unknown?: string;
     running: boolean;
@@ -59,6 +61,7 @@ interface Answer {
     runId?: string;
     action?: ActionInfo;
     allowed?: boolean;
+    refusal?: string;
     state?: { running: boolean; started?: number; by?: string; queued?: boolean };
 }
 
@@ -100,7 +103,7 @@ export const createActionClient = (natsClient: NatsConnection, userName: string,
     const refresh = async (name: string) => {
         try {
             const answer = await ask({ do: "status", name });
-            if (answer.ok) set(name, { info: answer.action, allowed: answer.allowed, unknown: undefined, ...running(answer.state) });
+            if (answer.ok) set(name, { info: answer.action, allowed: answer.allowed, refusal: answer.refusal, unknown: undefined, ...running(answer.state) });
             else set(name, { unknown: answer.error });
         } catch (error) {
             set(name, { unknown: failureText(error) });

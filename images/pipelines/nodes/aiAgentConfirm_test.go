@@ -92,24 +92,25 @@ func (kv *memoryKV) ListKeys(context.Context, ...jetstream.WatchOpt) (jetstream.
 
 type twinManager struct {
 	common.Manager
-	kv      *nats_pkg.KVStore
-	roles   map[string]string
-	answers map[string]string // of admin_api, by path
-	jobs    []map[string]any  // sent to it
-	checked []string          // the bodies of the routes of answers that are not read
-	data    map[string]string // of the FEM models, by key
-	invalid string            // why CheckFemModel says that a model cannot be calculated
-	log     *logger.Logger
+	kv         *nats_pkg.KVStore
+	roles      map[string]string
+	groupRoles map[string]*common.GroupRole
+	answers    map[string]string // of admin_api, by path
+	jobs       []map[string]any  // sent to it
+	checked    []string          // the bodies of the routes of answers that are not read
+	data       map[string]string // of the FEM models, by key
+	invalid    string            // why CheckFemModel says that a model cannot be calculated
+	log        *logger.Logger
 }
 
 func (m *twinManager) Log() *logger.Logger                            { return m.log }
 func (m *twinManager) GetDigitalTwinKvStore(string) *nats_pkg.KVStore { return m.kv }
 func (m *twinManager) NatsPublish(string, []byte) error               { return nil }
-func (m *twinManager) GetGroupRole(_ context.Context, _ string, login string) (string, error) {
-	return m.roles[login], nil
+func (m *twinManager) GetGroupRole(_ context.Context, _ string, login string) (common.MemberRole, error) {
+	return common.MemberRole{Role: m.roles[login], Group: m.groupRoles[login]}, nil
 }
 func (m *twinManager) CanOperateGroup(_ context.Context, _ string, login string) (bool, error) {
-	return isEditor(m.roles[login]), nil
+	return common.MemberRole{Role: m.roles[login]}.IsEditor(), nil
 }
 func (m *twinManager) FemJobRequest(_ context.Context, method, path string, body any) (int, []byte, error) {
 	if a, ok := m.answers[method+" "+path]; ok {
@@ -495,5 +496,55 @@ func TestTwinOverviewOfManyActions(t *testing.T) {
 	}
 	if one, err := callTwin(t, n, "overview", map[string]any{"action": "calc_7"}); err != nil || len(one["parameters"].([]any)) != 1 {
 		t.Errorf("%v %v", one, err)
+	}
+}
+
+// A role that the group made (docs/pestanas_pipeline.md §9): its actions are those it names, also those of an Editor but never
+// those of an administrator, and it sees only its slides.
+func TestGroupRoles(t *testing.T) {
+	wind := actionConfig{Name: "wind", MinRole: "Editor"}
+	look := actionConfig{Name: "look", MinRole: "Viewer"}
+	stop := actionConfig{Name: "stop", MinRole: "Admin"}
+	with := func(actions []string) common.MemberRole {
+		return common.MemberRole{Role: "Viewer", Group: &common.GroupRole{Name: "Operator", Permissions: common.RolePermissions{Actions: actions}}}
+	}
+	for _, c := range []struct {
+		who              common.MemberRole
+		wind, look, stop bool
+	}{
+		{common.MemberRole{}, false, false, false},
+		{common.MemberRole{Role: "Viewer"}, false, true, false},
+		{common.MemberRole{Role: "Editor"}, true, true, false},
+		{common.MemberRole{Role: "Admin"}, true, true, true},
+		{with(nil), false, true, false},
+		{with([]string{}), false, false, false},
+		{with([]string{"wind", "stop"}), true, false, false},
+	} {
+		if wind.allows(c.who) != c.wind || look.allows(c.who) != c.look || stop.allows(c.who) != c.stop {
+			t.Errorf("%+v: %v %v %v", c.who, wind.allows(c.who), look.allows(c.who), stop.allows(c.who))
+		}
+	}
+
+	n, m, _, ask := twinAgent(t)
+	m.groupRoles = map[string]*common.GroupRole{"vic": {Name: "Operator", Permissions: common.RolePermissions{SlideTags: []string{"Operation"}, Chat: true, Actions: []string{"wind"}}}}
+	m.answers["/viewer_layout/g/d"] = `{"layout": {"slides": [{"id": "s1", "title": "One", "tag": "Operation"}, {"id": "s2", "title": "Hidden", "tag": "Other"}]}}`
+	m.answers["/fem_models/g/d"] = `[{"id": "m1", "name": "frame", "version": {"version": 1, "state": "ready"}}]`
+	ask("vic")
+	out, err := callTwin(t, n, "overview", nil)
+	if text := fmt.Sprint(out); err != nil || !strings.Contains(text, "One") || strings.Contains(text, "Hidden") || strings.Contains(text, "frame") || !strings.Contains(text, "Operator") {
+		t.Errorf("%v %v", out, err)
+	}
+	if _, err := callTwin(t, n, "read-fem-model", map[string]any{"name": "frame"}); err == nil || !strings.Contains(err.Error(), "does not see") {
+		t.Errorf("a FEM model: %v", err)
+	}
+	if _, err := callTwin(t, n, "run-action", map[string]any{"action": "refresh"}); err == nil {
+		t.Error("an action that its role does not name")
+	}
+	if _, err := callTwin(t, n, "run-action", map[string]any{"action": "wind"}); err != nil || len(n.pendingCards) != 1 {
+		t.Errorf("the action of its role: %v", err)
+	}
+	ask("eva")
+	if out, _ := callTwin(t, n, "overview", nil); !strings.Contains(fmt.Sprint(out), "Hidden") {
+		t.Errorf("an Editor: %v", out)
 	}
 }

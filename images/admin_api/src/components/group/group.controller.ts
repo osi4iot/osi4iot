@@ -39,6 +39,7 @@ import InvalidPropNameExeception from "../../exceptions/InvalidPropNameExeceptio
 import ItemNotFoundException from "../../exceptions/ItemNotFoundException";
 import { getOrganizationsManagedByUserId } from "../organization/organizationDAL";
 import { getOrganizationUserByProp, getOrganizationUsersByEmailArray, isThisUserOrgAdmin } from "../user/userDAL";
+import { getGroupRole } from "../groupRole/groupRoleDAL";
 import HttpException from "../../exceptions/HttpException";
 import { checkPlacesOfOrg, getPlacesOfGroups, PlaceRefused, placesOfBody } from "../place/placeDAL";
 import CreateGroupMembersArrayDto from "./interfaces/groupMembersArray.dto";
@@ -445,11 +446,27 @@ class GroupController implements IController {
 					groupMembersArray[index].surname = user.surname;
 				});
 			}
+			await this.checkGroupRoles(req, res, groupMembersArray);
 			const message = await addMembersToGroup(req.group, groupMembersArray);
 			infoLogger(req, res, 200, message.message);
 			res.status(200).send(message);
 		} catch (error) {
 			next(error);
+		}
+	};
+
+	// the roles of the group given to some members must be of this group, and start from the role that they have
+	private checkGroupRoles = async (
+		req: IRequestWithUserAndGroup,
+		res: Response,
+		members: { roleInGroup: string; roleId?: Id | null }[]
+	): Promise<void> => {
+		for (const member of members) {
+			if (!member.roleId) continue;
+			const role = await getGroupRole(req.group.id, member.roleId);
+			if (!role) throw new HttpException(req, res, 404, "The role does not exist in this group");
+			if (role.base !== member.roleInGroup)
+				throw new HttpException(req, res, 400, `The role "${role.name}" starts from ${role.base}, not from ${member.roleInGroup}`);
 		}
 	};
 
@@ -499,6 +516,7 @@ class GroupController implements IController {
 					}
 				});
 			}
+			await this.checkGroupRoles(req, res, groupMembersArray);
 			const message = await udpateRoleMemberInGroup(req.group, groupMembersArray, existentGroupMemberArray);
 			infoLogger(req, res, 200, message.message);
 			res.status(200).send(message);
@@ -521,6 +539,7 @@ class GroupController implements IController {
 				throw new ItemNotFoundException(req, res, "The group member", propName, propValue);
 			const groupMember = { ...existentGroupMember };
 			groupMember.roleInGroup = groupMemberRole.roleInGroup;
+			groupMember.roleId = groupMemberRole.roleId ?? null;
 			const isOrgAdminUser = await isThisUserOrgAdmin(req.user.id, req.group.orgId);
 			if (groupMember.roleInGroup) {
 				if (!isOrgAdminUser && groupMember.roleInGroup === "Admin") {
@@ -538,6 +557,7 @@ class GroupController implements IController {
 					}
 				}
 			}
+			await this.checkGroupRoles(req, res, [groupMember]);
 			const message = await udpateRoleMemberInGroup(req.group, [groupMember], [existentGroupMember]);
 			infoLogger(req, res, 200, message.message);
 			res.status(200).send(message);
@@ -578,6 +598,7 @@ class GroupController implements IController {
 				groupMember.firstName = user.firstName;
 				groupMember.surname = user.surname;
 			}
+			await this.checkGroupRoles(req, res, [groupMember]);
 			const message = await addMembersToGroup(req.group, [groupMember]);
 			infoLogger(req, res, 200, message.message);
 			res.status(200).send(message);

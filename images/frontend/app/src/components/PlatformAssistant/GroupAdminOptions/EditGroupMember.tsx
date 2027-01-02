@@ -1,4 +1,4 @@
-import { FC, useState, SyntheticEvent } from 'react';
+import { FC, useEffect, useMemo, useState, SyntheticEvent } from 'react';
 import { reloadTable, useTable } from "../../../state";
 import styled from "styled-components";
 import { Formik, Form } from 'formik';
@@ -18,6 +18,7 @@ import {
     useGroupMembeRowIndexToEdit
 } from '../../../contexts/groupMembersOptions';
 import { GROUP_MEMBERS_OPTIONS } from '../Utils/platformAssistantOptions';
+import { GroupRole, listGroupRoles } from './groupRolesApi';
 import { IGroupMember } from '../TableColumns/groupMemberColumns';
 import { getAxiosInstance } from '../../../tools/axiosIntance';
 import axiosErrorHandler from '../../../tools/axiosErrorHandler';
@@ -66,6 +67,11 @@ const roleInGroupOptions = [
     }
 ];
 
+// the value of the selector for a role of the group (those start from Viewer)
+const ROLE_PREFIX = "role:";
+export const memberRoleBody = (value: string): { roleInGroup: string; roleId: string | null } =>
+    value.startsWith(ROLE_PREFIX) ? { roleInGroup: "Viewer", roleId: value.slice(ROLE_PREFIX.length) } : { roleInGroup: value, roleId: null };
+
 const domainName = getDomainName();
 const protocol = getProtocol();
 
@@ -85,8 +91,27 @@ const EditGroupMember: FC<EditGroupMemberProps> = ({ groupMembers, refreshGroupM
     const userId = useGroupMemberUserIdToEdit();
     const groupMemberRowIndex = useGroupMembeRowIndexToEdit();
 
+    // the roles that the group made go with the standard ones, by their id
+    const member = groupMembers[groupMemberRowIndex];
+    const [groupRoles, setGroupRoles] = useState<Pick<GroupRole, "id" | "name">[]>(
+        member.roleId ? [{ id: member.roleId, name: member.roleName ?? "" }] : []
+    );
+    useEffect(() => {
+        let gone = false;
+        listGroupRoles(groupId, { accessToken, refreshToken, authDispatch })
+            .then((roles) => !gone && setGroupRoles(roles))
+            .catch(() => undefined);
+        return () => {
+            gone = true;
+        };
+    }, [groupId, accessToken, refreshToken, authDispatch]);
+    const roleOptions = useMemo(
+        () => [...roleInGroupOptions, ...groupRoles.map((role) => ({ label: role.name, value: ROLE_PREFIX + role.id }))],
+        [groupRoles]
+    );
+
     const initialGroupMemberData = {
-        roleInGroup: groupMembers[groupMemberRowIndex].roleInGroup
+        roleInGroup: member.roleId ? ROLE_PREFIX + member.roleId : member.roleInGroup
     }
 
     const validationSchema = Yup.object().shape({
@@ -98,7 +123,7 @@ const EditGroupMember: FC<EditGroupMemberProps> = ({ groupMembers, refreshGroupM
         const config = axiosAuth(accessToken);
         setIsSubmitting(true);
         getAxiosInstance(refreshToken, authDispatch)
-            .patch(url, values, config)
+            .patch(url, memberRoleBody(values.roleInGroup), config)
             .then((response: AxiosResponse<any, any>) => {
                 const data = response.data;
                 toast.success(data.message);
@@ -150,7 +175,7 @@ const EditGroupMember: FC<EditGroupMemberProps> = ({ groupMembers, refreshGroupM
                                         control='select'
                                         label='Role in group'
                                         name="roleInGroup"
-                                        options={roleInGroupOptions}
+                                        options={roleOptions}
                                         type='text'
                                         autoFocus={true}
                                     />

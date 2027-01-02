@@ -507,10 +507,15 @@ const changeEmailAddresses = async (
 // Those that were not members: the ones added
 const insertGroupMembers = async (groupId: Id, members: CreateGroupMemberDto[]): Promise<CreateGroupMemberDto[]> => {
 	const added = await pool.query<{ user_id: Id }>(
-		`INSERT INTO platform.group_member (group_id, user_id, role)
-		SELECT $1, m.user_id, m.role FROM unnest($2::uuid[], $3::text[]) AS m(user_id, role)
+		`INSERT INTO platform.group_member (group_id, user_id, role, role_id)
+		SELECT $1, m.user_id, m.role, m.role_id FROM unnest($2::uuid[], $3::text[], $4::uuid[]) AS m(user_id, role, role_id)
 		ON CONFLICT DO NOTHING RETURNING user_id`,
-		[groupId, members.map((member) => member.userId), members.map((member) => member.roleInGroup)]
+		[
+			groupId,
+			members.map((member) => member.userId),
+			members.map((member) => member.roleInGroup),
+			members.map((member) => member.roleId ?? null),
+		]
 	);
 	const ids = new Set(added.rows.map((row) => row.user_id));
 	return members.filter((member) => ids.has(member.userId));
@@ -543,8 +548,9 @@ export const getNumberOfGroupMemberWithAdminRole = async (groupId: Id): Promise<
 const selectMembers = async (where: string, values: unknown[]): Promise<IGroupMember[]> => {
 	const result = await readQuery(
 		`SELECT gm.group_id AS "groupId", u.id AS "userId", u.first_name AS "firstName", u.surname, u.login, u.email,
-			gm.role AS "roleInGroup"
+			gm.role AS "roleInGroup", gm.role_id AS "roleId", r.name AS "roleName"
 		FROM platform.group_member gm INNER JOIN platform.user u ON u.id = gm.user_id
+		LEFT JOIN platform.group_role r ON r.id = gm.role_id
 		WHERE ${where}
 		ORDER BY u.id ASC`,
 		values
@@ -600,13 +606,16 @@ export const udpateRoleMemberInGroup = async (
 	existentGroupMemberArray: IGroupMember[]
 ): Promise<IMessage> => {
 	const groupMembersToUpdate = groupMembersArray.filter(
-		(member, index) => member.roleInGroup !== existentGroupMemberArray[index].roleInGroup
+		(member, index) =>
+			member.roleInGroup !== existentGroupMemberArray[index].roleInGroup ||
+			(member.roleId ?? null) !== (existentGroupMemberArray[index].roleId ?? null)
 	);
 	for (const member of groupMembersToUpdate) {
-		await pool.query("UPDATE platform.group_member SET role = $1, updated = NOW() WHERE group_id = $2 AND user_id = $3", [
+		await pool.query("UPDATE platform.group_member SET role = $1, role_id = $4, updated = NOW() WHERE group_id = $2 AND user_id = $3", [
 			member.roleInGroup,
 			group.id,
 			member.userId,
+			member.roleId ?? null,
 		]);
 	}
 	notify("The members of the group were not told", sendRoleInGroupChangeInformationEmail(group, groupMembersToUpdate));

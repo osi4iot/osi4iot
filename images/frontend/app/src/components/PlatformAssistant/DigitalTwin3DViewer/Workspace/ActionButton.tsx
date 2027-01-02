@@ -14,6 +14,8 @@ export interface ActionContextValue {
     slide?: string;
     // called before launching: the window of who launches it, when only it sees the results; undefined: everybody does
     prepare?: () => string | undefined;
+    // "View as…": why the role looked through cannot launch the action ("": it can)
+    refusal?: (action: string, minRole: string) => string;
 }
 export const ActionContext = createContext<ActionContextValue>({ client: null });
 
@@ -172,7 +174,7 @@ export interface ActionButtonProps {
 }
 
 const ActionButton: FC<ActionButtonProps> = ({ action, label, values = {}, id }) => {
-    const { client, slide, prepare } = useContext(ActionContext);
+    const { client, slide, prepare, refusal } = useContext(ActionContext);
     const [, changed] = useReducer((n: number) => n + 1, 0);
     const [busy, setBusy] = useState(false);
     const [asking, setAsking] = useState(false);
@@ -204,7 +206,11 @@ const ActionButton: FC<ActionButtonProps> = ({ action, label, values = {}, id })
         }
     };
 
-    const refused = state?.allowed === false ? `Only the members of the group with the role ${state.info?.minRole ?? "Editor"}, or a higher one, can launch it` : "";
+    const refused =
+        refusal?.(action, state?.info?.minRole ?? "Editor") ||
+        (state?.allowed === false
+            ? state.refusal || `Only the members of the group with the role ${state.info?.minRole ?? "Editor"}, or a higher one, can launch it`
+            : "");
     const info = state?.info;
     const title = refused || state?.unknown || [info?.description, info?.estimatedTime && `It takes ${info.estimatedTime}`].filter(Boolean).join(". ") || label;
     const sent = info ? info.parameters.map((p) => ({ p, value: values[p.name] ?? p.default })).filter(({ value }) => value !== undefined) : [];
@@ -224,7 +230,7 @@ const ActionButton: FC<ActionButtonProps> = ({ action, label, values = {}, id })
                     {state.ended.ok ? "Done" : state.ended.error || "It failed"}
                 </Said>
             ) : refused ? (
-                <Said>{`For ${info?.minRole ?? "Editor"}s`}</Said>
+                <Said>{info?.minRole === "Viewer" ? "Not for your role" : `For ${info?.minRole ?? "Editor"}s`}</Said>
             ) : state?.unknown ? (
                 <Said>{`Not available: ${state.unknown}`}</Said>
             ) : null}

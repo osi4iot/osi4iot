@@ -2,6 +2,9 @@
 //
 //   GET    /viewer_layout/:groupId/:digitalTwinId   { layout, updatedBy, updatedAt } or { layout: null }
 //                                                   (null: the frontend builds the automatic layout)
+//                                                   Who has a role of the group that sees some tags of slides receives
+//                                                   those, or { layout: null, noSlides: true }. An Admin sees what a role
+//                                                   sees with ?viewAs=<role id>
 //   PUT    /viewer_layout/:groupId/:digitalTwinId   body { layout }: saves it (group administrators)
 //   DELETE /viewer_layout/:groupId/:digitalTwinId   back to the automatic layout (group administrators)
 //
@@ -14,7 +17,10 @@ import { removeGeoOfSlides, removedGeoSlides } from "../digitalTwin/geoSets";
 import { NextFunction, Response } from "express";
 import IController from "../../interfaces/controller.interface";
 import digitalTwinAndGroupExist from "../../middleware/digitalTwinAndGroupExist.middleware";
-import { groupViewerAuth, groupEditorAuth } from "../../middleware/auth.middleware";
+import { groupViewerAuth, groupEditorAuth, IRequestWithGroupRole } from "../../middleware/auth.middleware";
+import { isId } from "../../types/id";
+import { layoutForRole } from "../groupRole/groupRole";
+import { getGroupRole } from "../groupRole/groupRoleDAL";
 import IRequestWithDigitalTwinAndGroup from "../group/interfaces/requestWithDigitalTwinAndGroup.interface";
 import HttpException from "../../exceptions/HttpException";
 import { deleteViewerLayout, getViewerLayout, saveViewerLayout } from "./viewerLayoutDAL";
@@ -26,7 +32,7 @@ import { refreshTopicsMessageSchema, topicIdsOfDigitalTwin } from "../topic/mess
 import { validateViewerLayout } from "./viewerLayoutValidation";
 import natsClient from "../../config/natsConfig";
 
-type Req = IRequestWithDigitalTwinAndGroup & { user?: { login?: string; name?: string; email?: string } };
+type Req = IRequestWithDigitalTwinAndGroup & Pick<IRequestWithGroupRole, "groupRole" | "memberRole"> & { user?: { login?: string; name?: string; email?: string } };
 
 class ViewerLayoutController implements IController {
 	public path = "/viewer_layout";
@@ -84,7 +90,14 @@ class ViewerLayoutController implements IController {
 		try {
 			this.checkTwinOfGroup(req, res);
 			const row = await getViewerLayout(req.group.id, req.digitalTwin.id);
-			res.status(200).send(row ?? { layout: null });
+			let role: Parameters<typeof layoutForRole>[1] = req.memberRole;
+			if (req.query.viewAs !== undefined) {
+				role = req.groupRole === "Admin" && isId(req.query.viewAs) ? await getGroupRole(req.group.id, req.query.viewAs) : null;
+				if (!role) throw new HttpException(req, res, 404, "The role does not exist in this group, or you do not administer it");
+			}
+			const { layout, noSlides } = layoutForRole(row?.layout ?? null, role);
+			if (noSlides) res.status(200).send({ layout: null, noSlides });
+			else res.status(200).send(row ? { ...row, layout } : { layout: null });
 		} catch (error) {
 			next(error);
 		}

@@ -129,6 +129,9 @@ import {
 import Flow from "../Pipeline/Flow";
 import ActionRunsDialog, { loadActionRuns } from "../Pipeline/ActionRunsDialog";
 import { pipelineActions as actionsOfPipeline } from "../Pipeline/actionNode";
+import ViewAsMenu, { NoSlidesNotice } from "../Workspace/ViewAsMenu";
+import { actionRefusal, viewerRoleOf, type ViewAsRole } from "../Workspace/viewerRole";
+import { readGroupAccess, type GroupAccess } from "../../GroupAdminOptions/groupRolesApi";
 import { ActionContext, type ActionContextValue } from "../Workspace/ActionButton";
 import { createConfirmationService } from "../ChatAssitant/confirmationRequests";
 import type { ChatConfirmation, ConfirmationService } from "../ChatAssitant/ChatConfirmations";
@@ -474,7 +477,15 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
     // El chat es una pestaña del panel del asistente: isChatAssistantOpen indica que esa pestaña es la elegida, y el chat
     // está a la vista cuando además el panel del asistente está abierto. En las vistas Imagen y Pipeline (gemelos sin
     // modelo 3D) el panel del asistente solo tiene el chat.
-    const chatEnabled = !!digitalTwinSelected?.chatAssistantEnabled;
+    // what the user may do here: an editor of the group, or a Viewer, whose role may be one that the group made. An
+    // administrator may look through another role ("View as…": Workspace/viewerRole.ts)
+    const groupsManagedForViewer = useTable("groupsManaged");
+    const [groupAccess, setGroupAccess] = useState<GroupAccess | null | undefined>(undefined);
+    const [viewAs, setViewAs] = useState<ViewAsRole | null>(null);
+    const managesTwin = !!digitalTwinSelected && groupsManagedForViewer.some((group) => group.id === digitalTwinSelected.groupId);
+    const isTwinEditor = managesTwin && !viewAs;
+    const viewerRole = viewerRoleOf(groupAccess, viewAs, managesTwin);
+    const chatEnabled = !!digitalTwinSelected?.chatAssistantEnabled && viewerRole.chat;
     // The Viewer page ("3D"): its slides of panels (Workspace/). Each slide has its own 3D model (at most one, in its
     // 3D Model panel: slideModel.ts); viewerHasModel: that of the slide shown is loaded. A twin without models nor
     // camera opens on its pipeline (its editors have the Viewer page, to load them).
@@ -499,14 +510,13 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
         return asset?.description === SYSTEM_MONITORING_ASSET;
     }, [dtScope, digitalTwinSelected, assetsForScope]);
     // the group's editors and administrators always have the Viewer page: to load its Viewer data
-    const groupsManagedForViewer = useTable("groupsManaged");
-    const isTwinEditor = !!digitalTwinSelected && groupsManagedForViewer.some((group) => group.id === digitalTwinSelected.groupId);
     // the group's layout (admin_api), and whether it has been asked for yet (null as well when it could not be read)
     const [savedLayout, setSavedLayout] = useState<SavedViewerLayout | null>(null);
     const [savedLayoutLoaded, setSavedLayoutLoaded] = useState(false);
     // a twin made of panels, without a model nor a camera (a presentation with its Canvas, charts…): its Viewer page
     // is what there is to see, for everybody
-    const twinHasSlides = layoutHasSlides(savedLayout?.layout);
+    const noSlidesForRole = !!savedLayout?.noSlides;
+    const twinHasSlides = layoutHasSlides(savedLayout?.layout) || noSlidesForRole;
     const viewerAvailable = twinHasModels || viewerHasImage || twinHasSlides || dtScope !== "asset" || isTwinEditor || systemMonitoring;
     const showOnlyPipelineViewer = !viewerAvailable;
     // the panel shown full page (by everybody, without editing the layout)
@@ -824,7 +834,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
         ? [
               digitalTwinSelected.id,
               digitalTwinSelected.pipelineFileData !== "",
-              !!digitalTwinSelected.chatAssistantEnabled,
+              chatEnabled,
               sim2stateTopic,
               queryUserName,
           ].join("|")
@@ -1699,8 +1709,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
     const [workspacePhone, setWorkspacePhone] = useState(false);
     // the editors and administrators of the group (README, "Permissions") save the layout for the whole group, act on
     // the alarms and requests and edit the pipeline; the viewers change the layout only for themselves
-    const canSaveLayout =
-        !!digitalTwinSelected && groupsManagedTable.some((group) => group.id === digitalTwinSelected.groupId);
+    const canSaveLayout = isTwinEditor;
     const layoutAuth = useMemo(
         () => ({ accessToken, refreshToken, authDispatch }),
         [accessToken, refreshToken, authDispatch],
@@ -1727,6 +1736,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
         if (!digitalTwinSelected) return;
         let cancelled = false;
         setSavedLayoutLoaded(false);
+        setViewAs(null);
         fetchViewerLayout(digitalTwinSelected.groupId, digitalTwinSelected.id, layoutAuth).then((saved) => {
             if (cancelled) return;
             setSavedLayout(saved);
@@ -1737,6 +1747,44 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
         };
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [digitalTwinSelected?.id]);
+    const accessGroupId = digitalTwinSelected?.groupId;
+    useEffect(() => {
+        setGroupAccess(undefined);
+        if (accessGroupId === undefined) return;
+        let cancelled = false;
+        readGroupAccess(accessGroupId, layoutAuth).then(
+            (access) => !cancelled && setGroupAccess(access),
+            () => !cancelled && setGroupAccess(null),
+        );
+        return () => {
+            cancelled = true;
+        };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [accessGroupId]);
+    // Looking through another role, and back (null). The layout of the role comes first, and both change at once: the one
+    // of a role lacks slides, and must never be the one that is edited and saved
+    const localLayoutBefore = useRef<WorkspaceLayout | null>(null);
+    const shownTwinRef = useRef(digitalTwinSelected?.id);
+    shownTwinRef.current = digitalTwinSelected?.id;
+    const changeViewAs = async (role: ViewAsRole | null) => {
+        if (!digitalTwinSelected || editingLayout) return;
+        const { groupId, id } = digitalTwinSelected;
+        const layout = await fetchViewerLayout(groupId, id, layoutAuth, role?.id);
+        if (shownTwinRef.current !== id) return;
+        if (!layout) {
+            toast.error("The layout could not be read: try again");
+            return;
+        }
+        if (!viewAs) localLayoutBefore.current = localLayout;
+        setSavedLayout(layout);
+        setLocalLayout(role ? null : localLayoutBefore.current);
+        setViewAs(role);
+        if (role) handlers.handleSetActiveViewer("3D");
+    };
+    useEffect(() => {
+        if (state.activeViewer === "fem" && !viewerRole.femModels) handlers.handleSetActiveViewer("3D");
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [state.activeViewer, viewerRole.femModels]);
     const workspaceContext = useMemo(
         () => ({
             // the automatic layout shows a 3D model only when the twin has one; a 3D Model panel can be added to any
@@ -1788,7 +1836,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
     // reaches only the View tabs of the pipeline
     const [simulationShared, setSimulationShared] = useState(false);
     const isShared = simulationShared && canSaveLayout;
-    const canSimulate = canSaveLayout || simulatorHasViewTab(digitalTwinSelected?.pipelineFileData);
+    const canSimulate = canSaveLayout || (viewerRole.simulators && simulatorHasViewTab(digitalTwinSelected?.pipelineFileData));
     const simulatesForItself = state.digitalTwinSimulatorSendData && !isShared;
     // (before useSimulatorValues, which sends the first message)
     useLayoutEffect(() => {
@@ -1837,6 +1885,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
             ownSimulation.act();
             return ownSimulation.window;
         },
+        refusal: viewAs ? (action, minRole) => actionRefusal(viewAs, action, minRole) : undefined,
     });
     // The cards of what the AI agent wants to launch: the answer goes as the questions of the chat, on the user's own copy of
     // its topic, which says who it is
@@ -3783,6 +3832,9 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
             <VoiceShortcutsWindow />
 
             <CanvasContainer ref={canvasContainerRef} style={scrollMinHeight ? { minHeight: scrollMinHeight } : undefined}>
+                {noSlidesForRole && state.activeViewer === "3D" ? (
+                    <NoSlidesNotice role={viewerRole.name} />
+                ) : (
                 <ViewerWorkspace
                     onLoadViewerData={canSaveLayout && !twinHasModels ? openViewerDataPicker : undefined}
                     layout={currentSlide}
@@ -3931,7 +3983,13 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                                 onGetLastMeasurements={handlers.handleGetLastMeasurementsButton}
                                 shared={isShared}
                                 onSharedChange={canSaveLayout ? changeSimulationShared : undefined}
-                                blocked={canSimulate ? undefined : "Only the editors of the group can move this simulator: no View tab of the pipeline listens to it."}
+                                blocked={
+                                    canSimulate
+                                        ? undefined
+                                        : viewerRole.simulators
+                                        ? "Only the editors of the group can move this simulator: no View tab of the pipeline listens to it."
+                                        : `The role ${viewerRole.name} does not have the simulators.`
+                                }
                                 canEdit={canSaveLayout}
                             />
                             </ActionContext.Provider>
@@ -4110,6 +4168,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                         )
                     }
                 />
+                )}
                 {state.activeViewer === "pipeline" && (
                     <PipelineErrorBoundary resetKey={dtUid}>
                     <PipelineTabBar
@@ -4176,7 +4235,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                 )}
 
 
-                {state.activeViewer === "fem" && digitalTwinSelected && (
+                {state.activeViewer === "fem" && viewerRole.femModels && digitalTwinSelected && (
                     <Suspense fallback={null}>
                         <FemModelsView
                             key={digitalTwinSelected.id}
@@ -4195,7 +4254,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                         />
                     </Suspense>
                 )}
-                {state.activeViewer === "3D" && digitalTwinSelected && (slideModelInfo?.femModels ?? []).length > 0 && (
+                {state.activeViewer === "3D" && viewerRole.femModels && digitalTwinSelected && (slideModelInfo?.femModels ?? []).length > 0 && (
                     <Suspense fallback={null}>
                         <StaleResultsNotice
                             key={digitalTwinSelected.id}
@@ -4243,6 +4302,9 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                             <TimePicker time={pageTime} onChange={changePageTime} onRefresh={refreshNow} compact={workspacePhone} />
                         )}
                         <SoundToggle visible={state.activeViewer === "3D" && twinLiveTopics.includes(SOUND_TOPIC)} enabled={viewerSound.enabled} onToggle={viewerSound.toggle} />
+                        {digitalTwinSelected && (viewAs || (groupAccess?.role === "Admin" && state.activeViewer === "3D" && !editingLayout && !workspacePhone)) && (
+                            <ViewAsMenu groupId={digitalTwinSelected.groupId} auth={layoutAuth} viewAs={viewAs} onChange={changeViewAs} />
+                        )}
                         <WorkspaceControls
                             visible={state.activeViewer === "3D" && !editingLayout && !workspacePhone}
                             canSave={canSaveLayout}
@@ -4280,6 +4342,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                     viewerHasModel={viewerHasModel}
                     onHeightChange={setTopBarHeight}
                     canEditPipeline={canSaveLayout || !viewerAvailable}
+                    canSeeFemModels={viewerRole.femModels}
                 />
 
                 {modelRemoval && (

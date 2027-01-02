@@ -52,7 +52,7 @@ import { type Id, newRouter } from "../../types/id";
 import IController from "../../interfaces/controller.interface";
 import HttpException from "../../exceptions/HttpException";
 import groupExists from "../../middleware/groupExists.middleware";
-import { groupEditorAuth, groupViewerAuth } from "../../middleware/auth.middleware";
+import { groupEditorAuth, groupViewerAuth, femModelsAllowed } from "../../middleware/auth.middleware";
 import IRequestWithUserAndGroup from "../group/interfaces/requestWithUserAndGroup.interface";
 import process_env from "../../config/api_config";
 import s3Client from "../../config/s3Config";
@@ -172,10 +172,10 @@ class FemModelController implements IController {
 
 	private initializeRoutes(): void {
 		this.router
-			.get(`${this.path}s/:groupId/:digitalTwinId`, groupExists, groupViewerAuth, this.list)
-			.get(`${this.path}/:groupId/:femModelId`, groupExists, groupViewerAuth, femModelExists, this.getOne)
-			.get(`${this.path}_data/:groupId/:femModelId/:version`, groupExists, groupViewerAuth, femModelExists, this.getData)
-			.get(`${this.path}_versions/:groupId/:femModelId`, groupExists, groupViewerAuth, femModelExists, this.versions)
+			.get(`${this.path}s/:groupId/:digitalTwinId`, groupExists, groupViewerAuth, femModelsAllowed, this.list)
+			.get(`${this.path}/:groupId/:femModelId`, groupExists, groupViewerAuth, femModelsAllowed, femModelExists, this.getOne)
+			.get(`${this.path}_data/:groupId/:femModelId/:version`, groupExists, groupViewerAuth, femModelsAllowed, femModelExists, this.getData)
+			.get(`${this.path}_versions/:groupId/:femModelId`, groupExists, groupViewerAuth, femModelsAllowed, femModelExists, this.versions)
 			.put(`${this.path}_draft/:groupId/:femModelId`, groupExists, groupEditorAuth, femModelExists, isEdited, this.changeDraft)
 			.delete(`${this.path}_draft/:groupId/:femModelId`, groupExists, groupEditorAuth, femModelExists, isEdited, this.discardDraft)
 			.post(`${this.path}_mesh/:groupId/:femModelId`, groupExists, groupEditorAuth, femModelExists, isEdited, this.meshAgain)

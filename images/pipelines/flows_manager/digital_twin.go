@@ -9,6 +9,7 @@ import (
 	"pipelines/nodes"
 	"pipelines/utils"
 	"strings"
+	"time"
 
 	"github.com/nats-io/nats.go"
 )
@@ -178,6 +179,20 @@ func (fm *FlowsManager) SetPipelineStatusSubscription(ctx context.Context, digit
 	}
 	sim2stateSubject := utils.TopicToNatsSubject(sim2stateTopic.TopicType, sim2stateTopic.GroupUid, sim2stateTopic.TopicUid)
 
+	// the chat of a user whose role of the group does not have it (docs/pestanas_pipeline.md §9)
+	noChat := func(userName string) bool {
+		if userName == "" {
+			return false // (it is refused below)
+		}
+		roleCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		defer cancel()
+		role, err := fm.GetGroupRole(roleCtx, digitalTwin.GroupId, userName)
+		if err != nil {
+			fm.log.Warnf("Digital twin %s: the role of %s could not be checked, its chat is not answered: %v", digitalTwin.Id, userName, err)
+			return true
+		}
+		return !role.MayChat()
+	}
 	handle := func(msg *nats.Msg, userName string) {
 		// the voice of the chat (nodes/chatVoice.go): only on the user's own subject, answered apart (an
 		// audio takes seconds to transcribe or to synthesize)
@@ -187,7 +202,11 @@ func (fm *FlowsManager) SetPipelineStatusSubscription(ctx context.Context, digit
 					digitalTwin.Id, msg.Subject)
 				return
 			}
-			common.Go(fm.log, "chat voice", func() { nodes.HandleChatVoiceRequest(ctx, fm, digitalTwin.Id, msg, userName) })
+			common.Go(fm.log, "chat voice", func() {
+				if !noChat(userName) {
+					nodes.HandleChatVoiceRequest(ctx, fm, digitalTwin.Id, msg, userName)
+				}
+			})
 			return
 		}
 		var rawMessage map[string]interface{}
@@ -209,6 +228,9 @@ func (fm *FlowsManager) SetPipelineStatusSubscription(ctx context.Context, digit
 			if userName == "" {
 				fm.log.Warnf("Digital twin %s: %s ignored, it came on %s and not on the user's subject (%s)",
 					digitalTwin.Id, action, msg.Subject, utils.AllUsersChatSubject(sim2stateSubject))
+				return
+			}
+			if noChat(userName) {
 				return
 			}
 			switch action {

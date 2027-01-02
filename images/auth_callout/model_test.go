@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"sort"
 	"strings"
@@ -128,6 +129,32 @@ func TestPermissionsByAccount(t *testing.T) {
 	}
 	if u, _ := m.GetUserByUsernameOrEmail("dev2pdb"); contains(u.GetPermissions(m, nil, nil).Sub.Allow, "dev2pdb.>") {
 		t.Error("a person called dev2pdb reads the measurements of everybody")
+	}
+
+	// a role of the group without the chat nor the simulators takes their topics from a Viewer, and nothing else
+	chat := func(permissions string) string {
+		role := idOf(`INSERT INTO platform.group_role (group_id, name, base, permissions) VALUES ($1, $2, 'Viewer', $3::text::jsonb)`, ga1, fmt.Sprintf("role %d", len(permissions)), permissions)
+		exec(`UPDATE platform.group_member SET role_id = $1 WHERE user_id = $2`, role, u.ID)
+		p := u.GetPermissions(m, nil, nil)
+		var out []string
+		for _, topic := range userChatTopicTypes {
+			if contains(p.Pub.Allow, "user.group_2eviewer."+topic+".Group_ga1.*") {
+				out = append(out, topic)
+			}
+		}
+		if !contains(p.Sub.Allow, "dev2pdb.Group_ga1.*") {
+			t.Errorf("with %s it does not see its group: %v", permissions, p.Sub.Allow)
+		}
+		return strings.Join(out, " ")
+	}
+	if got := chat(`{"chat":true,"simulators":true}`); got != "sim2llm sim2state approval sim2dtm action" {
+		t.Errorf("a role with everything: %s", got)
+	}
+	if got := chat(`{"chat":false,"simulators":true}`); got != "sim2state approval sim2dtm action" {
+		t.Errorf("a role without the chat: %s", got)
+	}
+	if got := chat(`{"chat":true}`); got != "sim2llm sim2state approval action" {
+		t.Errorf("a role without the simulators: %s", got)
 	}
 
 	// a device: its own topic, and nothing else

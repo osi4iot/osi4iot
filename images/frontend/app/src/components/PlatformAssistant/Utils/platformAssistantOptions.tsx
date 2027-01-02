@@ -93,6 +93,7 @@ export const GROUPS_OPTIONS = {
 export const GROUP_ADMIN_OPTIONS = {
     GROUPS_MANAGED: "Groups Managed",
     GROUP_MEMBERS: "Group members",
+    ROLES: "Roles",
     S3_STORAGE: "S3_Storage",
     KNOWLEDGE: "Knowledge",
     SKILLS: "Skills",

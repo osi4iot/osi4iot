@@ -133,8 +133,7 @@ class ApplicationController implements IController {
 			if (login === "" || login.length > 190) {
 				throw new HttpException(req, res, 400, "Invalid group or user");
 			}
-			const role = await groupRoleOfLogin(groupId, login);
-			res.status(200).send({ role });
+			res.status(200).send(await groupRoleOfLogin(groupId, login));
 		} catch (error) {
 			next(error);
 		}
@@ -327,4 +326,4 @@ class ApplicationController implements IController {
 
 }
 
-export default ApplicationController;
+export default ApplicationController;

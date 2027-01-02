@@ -113,6 +113,11 @@ func (u *User) GetPermissions(authModel *AuthModel, group *Group, svc *Service) 
 			slog.Error("Error getting the groups the user views: no permissions", "username", u.Username, "error", err)
 			return defaultPermissions
 		}
+		withheld, err := authModel.GetTopicsWithheldByRole(u)
+		if err != nil {
+			slog.Error("Error getting the roles of the user in its groups: no permissions", "username", u.Username, "error", err)
+			return defaultPermissions
+		}
 		full := uniqueGroups(append(append([]Group{}, groupsManaged...), editors...))
 		fullIDs := make(map[string]bool, len(full))
 		for _, g := range full {
@@ -138,7 +143,7 @@ func (u *User) GetPermissions(authModel *AuthModel, group *Group, svc *Service) 
 			denySub = append(denySub, groupPermissions.Sub.Deny...)
 			// not the pipeline logs (only for editors and administrators)
 			denySub = append(denySub, PipelineLogSubjects(g.GroupUID))
-			pubSubjetArray = append(pubSubjetArray, UserChatSubjects(u.Username, groupPermissions.Pub.Allow)...)
+			pubSubjetArray = append(pubSubjetArray, UserChatSubjects(u.Username, withoutTopicTypes(groupPermissions.Pub.Allow, withheld[g.ID]))...)
 			denyPub = append(denyPub, UserChatSubjects(u.Username, groupPermissions.Pub.Deny)...)
 		}
 

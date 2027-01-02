@@ -14,6 +14,7 @@ import ApplicationController from "./components/application/application.controll
 import GroupController from "./components/group/group.controller";
 import TopicController from "./components/topic/topic.controller";
 import DigitalTwinController from "./components/digitalTwin/digitalTwinController";
+import GroupRoleController from "./components/groupRole/groupRole.controller";
 import BuildingController from "./components/building/building.controller";
 import MeasurementController from "./components/mesurement/measurement.controller";
 import MLModelController from "./components/ml_model/ml_modelController";
@@ -106,6 +107,7 @@ const main = async (): Promise<void> => {
 			new TopicController(),
 			new MeasurementController(),
 			new DigitalTwinController(),
+			new GroupRoleController(),
 			new MLModelController(),
 		]);
 		app.listen();

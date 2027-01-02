@@ -416,6 +416,8 @@ interface HeaderProps {
     onHeightChange?: (height: number) => void;
     // the user edits the digital twin (an Editor or Admin of its group): else no Pipeline page (a Viewer)
     canEditPipeline?: boolean;
+    // its role has the FEM models (docs/pestanas_pipeline.md §9)
+    canSeeFemModels?: boolean;
 }
 
 // "3D" is the Viewer page: the 3D model, images… as panels on a grid (Workspace/)
@@ -464,6 +466,7 @@ export const Header: FC<HeaderProps> = ({
     handleSetActiveViewer,
     handlePipelineLogsOpen,
     canEditPipeline = true,
+    canSeeFemModels = true,
     handleDigitalTwinStateShield,
     handleDeployPipeline,
     handleStopPipeline,
@@ -518,7 +521,7 @@ export const Header: FC<HeaderProps> = ({
 
     const dtOk = digitalTwinState === "OK";
     // a Viewer of the group sees the Viewer page only (the Pipeline page is for its editors and administrators)
-    const viewerOptions = canEditPipeline ? VIEWER_OPTIONS : VIEWER_OPTIONS.filter((o) => o.value !== "pipeline");
+    const viewerOptions = VIEWER_OPTIONS.filter((o) => (o.value !== "pipeline" || canEditPipeline) && (o.value !== "fem" || canSeeFemModels));
 
     // The side panel is the chat with the assistant: in the Viewer, and in the pipeline of a twin without viewer
     // (the 3D model's settings are in its own panel)

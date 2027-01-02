@@ -8,4 +8,6 @@ export default interface IGroupMember {
 	surname: string;
 	email: string;
 	roleInGroup: RoleInGroupOption;
-}
+	roleId?: Id | null; // the role of the group that it has (groupRole.ts), and its name
+	roleName?: string | null;
+}

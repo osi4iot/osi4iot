@@ -5,7 +5,9 @@ import { NextFunction, Response } from "express";
 import IRequestWithUser from "../interfaces/requestWithUser.interface";
 import HttpException from "../exceptions/HttpException";
 import { isThisUserAdminOfSomeOrg, isThisUserOrgAdmin } from "../components/user/userDAL";
-import { haveThisUserGroupAdminPermissions, isThisUserGroupMember, userRoleInGroup } from "../components/group/groupDAL";
+import { haveThisUserGroupAdminPermissions, isThisUserGroupMember } from "../components/group/groupDAL";
+import type { IMemberRole } from "../components/groupRole/groupRole";
+import { IMembership, membershipOf } from "../components/groupRole/groupRoleDAL";
 import IRequestWithUserAndGroup from "../components/group/interfaces/requestWithUserAndGroup.interface";
 
 // passport does not wait for its callback: an error in one that is async would leave the request without an answer
@@ -215,16 +217,21 @@ export const groupRoleRank = (role: GroupRole | null | undefined): number => (ro
 // The role of the user of a request in its group (set by groupRoleAuth)
 export interface IRequestWithGroupRole extends IRequestWithUserAndGroup {
 	groupRole?: GroupRole;
+	memberRole?: IMemberRole | null; // the one that the group made (groupRole.ts), if the user has one
 }
+
+const membershipOfUser = async (
+	user: { id: Id; isPlatformAdmin?: boolean },
+	group: { orgId: Id; id?: Id }
+): Promise<IMembership | null> => {
+	if (user.isPlatformAdmin === true || (await isThisUserOrgAdmin(user.id, group.orgId))) return { role: "Admin", groupRole: null };
+	return membershipOf(user.id, group.id);
+};
 
 export const groupRoleOfUser = async (
 	user: { id: Id; isPlatformAdmin?: boolean },
 	group: { orgId: Id; id?: Id }
-): Promise<GroupRole | null> => {
-	if (user.isPlatformAdmin === true) return "Admin";
-	if (await isThisUserOrgAdmin(user.id, group.orgId)) return "Admin";
-	return userRoleInGroup(user.id, group.id);
-};
+): Promise<GroupRole | null> => (await membershipOfUser(user, group))?.role ?? null;
 
 export const groupRoleAuth =
 	(minRole: GroupRole) =>
@@ -240,13 +247,15 @@ export const groupRoleAuth =
 				return next(new HttpException(req, res, 401, "You are not allowed to access."));
 			}
 			try {
-				const role = await groupRoleOfUser(user, req.group);
+				const membership = await membershipOfUser(user, req.group);
+				const role = membership?.role ?? null;
 				if (groupRoleRank(role) < GROUP_ROLE_RANK[minRole]) {
 					const needed = minRole === "Viewer" ? "a member of this group" : `${minRole.toLowerCase()} of this group`;
 					// 403 (not 401): a 401 makes the browser renew its session and retry
 					return next(new HttpException(req, res, 403, `You must be ${needed}.`));
 				}
 				req.groupRole = role;
+				req.memberRole = membership?.groupRole ?? null;
 			} catch (error) {
 				return next(error);
 			}
@@ -259,3 +268,10 @@ export const groupRoleAuth =
 export const groupViewerAuth = groupRoleAuth("Viewer");
 // Editor or Admin: changing what is built (pipelines, sensors, topics, assets, digital twins, layouts)
 export const groupEditorAuth = groupRoleAuth("Editor");
+
+// After groupViewerAuth: a role of the group may not have the FEM models
+export const femModelsAllowed = (req: IRequestWithGroupRole, res: Response, next: NextFunction): void => {
+	if (req.memberRole && !req.memberRole.permissions.femModels)
+		return next(new HttpException(req, res, 403, `The role "${req.memberRole.name}" does not see the FEM models.`));
+	return next();
+};

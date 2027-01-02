@@ -107,6 +107,7 @@ export const NAV_LAYERS: NavLayer[] = [
         sections: [
             { option: GROUP_ADMIN_OPTIONS.GROUPS_MANAGED, label: "Groups managed", icon: UsersRound },
             { option: GROUP_ADMIN_OPTIONS.GROUP_MEMBERS, label: "Group members", icon: UserPlus , adminOnly: true },
+            { option: GROUP_ADMIN_OPTIONS.ROLES, label: "Roles", icon: ShieldCheck, adminOnly: true },
             // assets, devices, topics, sensors, their measurements and the digital twins are made and changed in the asset
             // graph (G4d: the pages Assets, Sensors, Topics, Measurements, Digital twins and Dashboards are gone)
             { option: GROUP_ADMIN_OPTIONS.ASSET_GRAPH, label: "Assets management", icon: Network },

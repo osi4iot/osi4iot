@@ -1,3 +1,4 @@
+import { IMemberRole, readPermissions } from "../groupRole/groupRole";
 import type { Id } from "../../types/id";
 import crypto from "crypto";
 import pool, { readQuery } from "../../config/dbconfig";
@@ -111,7 +112,8 @@ export const getTelegramGroupMember = async (groupId: Id, telegramUserId: number
 		`SELECT u.login FROM platform.user u, platform.group g
 		WHERE u.telegram_user_id = $1 AND g.id = $2 AND NOT u.is_disabled AND (
 			u.is_platform_admin
-			OR EXISTS (SELECT 1 FROM platform.group_member tm WHERE tm.group_id = g.id AND tm.user_id = u.id)
+			OR EXISTS (SELECT 1 FROM platform.group_member tm LEFT JOIN platform.group_role r ON r.id = tm.role_id
+				WHERE tm.group_id = g.id AND tm.user_id = u.id AND (r.id IS NULL OR (r.permissions->>'chat')::boolean))
 			OR EXISTS (SELECT 1 FROM platform.org_admin oa WHERE oa.org_id = g.org_id AND oa.user_id = u.id)
 		)`,
 		[telegramUserId, groupId]
@@ -135,18 +137,33 @@ export const getTelegramApprover = async (groupId: Id, telegramUserId: number): 
 };
 // The role of a platform user (by login) in a group, for pipelines (who may act on the alarms and requests of the
 // viewer): "Admin" (platform, organization or group administrator), "Editor", "Viewer", or null when not a member
-export const groupRoleOfLogin = async (groupId: Id, login: string): Promise<"Admin" | "Editor" | "Viewer" | null> => {
-	const result = await readQuery<{ isAdmin: boolean; orgAdmin: boolean; role: "Admin" | "Editor" | "Viewer" | null }>(
+// and, of who has a role of the group (groupRole.ts), what this allows
+export const groupRoleOfLogin = async (
+	groupId: Id,
+	login: string
+): Promise<{ role: "Admin" | "Editor" | "Viewer" | null; groupRole: IMemberRole | null }> => {
+	const result = await readQuery<{
+		isAdmin: boolean;
+		orgAdmin: boolean;
+		role: "Admin" | "Editor" | "Viewer" | null;
+		roleId: Id | null;
+		roleName: string | null;
+		permissions: unknown;
+	}>(
 		`SELECT u.is_platform_admin AS "isAdmin",
 			EXISTS (SELECT 1 FROM platform.org_admin oa WHERE oa.org_id = g.org_id AND oa.user_id = u.id) AS "orgAdmin",
-			(SELECT tm.role FROM platform.group_member tm
-				WHERE tm.group_id = g.id AND tm.user_id = u.id) AS "role"
-		FROM platform.user u, platform.group g
+			tm.role, r.id AS "roleId", r.name AS "roleName", r.permissions
+		FROM platform.user u CROSS JOIN platform.group g
+		LEFT JOIN platform.group_member tm ON tm.group_id = g.id AND tm.user_id = u.id
+		LEFT JOIN platform.group_role r ON r.id = tm.role_id
 		WHERE u.login = $1 AND g.id = $2 AND NOT u.is_disabled`,
 		[login, groupId]
 	);
 	const row = result.rows[0];
-	if (!row) return null;
-	if (row.isAdmin || row.orgAdmin) return "Admin";
-	return row.role;
+	if (!row) return { role: null, groupRole: null };
+	if (row.isAdmin || row.orgAdmin) return { role: "Admin", groupRole: null };
+	const groupRole = row.roleId
+		? { id: row.roleId, name: row.roleName ?? "", permissions: readPermissions(row.permissions) }
+		: null;
+	return { role: row.role, groupRole };
 };

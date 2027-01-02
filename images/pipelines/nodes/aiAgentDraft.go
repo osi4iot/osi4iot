@@ -83,7 +83,7 @@ func (n *AiAgentNode) promptEditor(ctx context.Context, what string) error {
 	if err != nil {
 		return err
 	}
-	if !isEditor(role) {
+	if !role.IsEditor() {
 		return fmt.Errorf("only an Editor of the group can change %s: tell the user", what)
 	}
 	return nil

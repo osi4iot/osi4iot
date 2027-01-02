@@ -27,7 +27,7 @@ const GroupMembersContainer: FC<GroupMembersContainerProps> = ({ groupMembers, r
     const filters = useMemo(
         () => [
             ...optionFilter("Group", "All the groups", groupMembers, (m) => m.groupId, (m) => groupNames.get(m.groupId) ?? `Group ${m.groupId}`),
-            ...optionFilter("Role", "All the roles", groupMembers, (m) => m.roleInGroup),
+            ...optionFilter("Role", "All the roles", groupMembers, (m) => m.roleName || m.roleInGroup),
         ],
         [groupMembers, groupNames],
     );
@@ -37,7 +37,7 @@ const GroupMembersContainer: FC<GroupMembersContainerProps> = ({ groupMembers, r
             return {
                 ...person,
                 lines: [...(person.lines ?? []), { icon: <Users size={14} />, text: groupNames.get(m.groupId) }],
-                tags: m.roleInGroup ? [roleTag(m.roleInGroup)] : [],
+                tags: m.roleName ? [{ ...roleTag(m.roleName), title: `Role of the group, from ${m.roleInGroup}` }] : m.roleInGroup ? [roleTag(m.roleInGroup)] : [],
                 actions: (
                     <>
                         <EditMemberButton groupId={m.groupId} userId={m.userId} rowIndex={index} />

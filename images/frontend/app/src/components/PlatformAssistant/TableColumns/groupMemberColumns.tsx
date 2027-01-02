@@ -25,6 +25,9 @@ export interface IGroupMember {
     login: string;
     email: string;
     roleInGroup: string;
+    // the role that the group made, when it has one (Group admin → Roles)
+    roleId?: Id | null;
+    roleName?: string | null;
 }
 
 interface DeleteGroupMemberModalProps {

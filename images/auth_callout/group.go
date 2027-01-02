@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"log/slog"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/nats-io/jwt/v2"
@@ -303,6 +305,42 @@ func (m *AuthModel) GetSQLGroupsManagedByUser(user *User) ([]Group, error) {
 // one of these roles (Viewer, Editor, Admin)
 func (m *AuthModel) GetSQLGroupsOfMemberWithRole(user *User, roles []string) ([]Group, error) {
 	return m.getSQLGroupsOfMember(user, roles)
+}
+
+// GetTopicsWithheldByRole are, for each group where the user has a role that
+// the group made (docs/pestanas_pipeline.md §9), the chat topics that this role
+// takes from a Viewer: the questions to the agent, and the simulators.
+// pipelines checks it too (this is of when the user connects), and the actions.
+func (m *AuthModel) GetTopicsWithheldByRole(user *User) (map[string][]string, error) {
+	rows, err := m.db.Query(context.Background(), `SELECT gm.group_id::text, COALESCE((r.permissions->>'chat')::boolean, false),
+		COALESCE((r.permissions->>'simulators')::boolean, false)
+	FROM platform.group_member gm INNER JOIN platform.group_role r ON r.id = gm.role_id WHERE gm.user_id = $1`, user.ID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	withheld := map[string][]string{}
+	for rows.Next() {
+		var group string
+		var chat, simulators bool
+		if err := rows.Scan(&group, &chat, &simulators); err != nil {
+			return nil, err
+		}
+		if !chat {
+			withheld[group] = append(withheld[group], "sim2llm")
+		}
+		if !simulators {
+			withheld[group] = append(withheld[group], "sim2dtm")
+		}
+	}
+	return withheld, rows.Err()
+}
+
+// withoutTopicTypes are the subjects that are not of these topic types
+func withoutTopicTypes(subjects, topicTypes []string) []string {
+	return slices.DeleteFunc(slices.Clone(subjects), func(subject string) bool {
+		return slices.ContainsFunc(topicTypes, func(t string) bool { return strings.HasPrefix(subject, t+".") })
+	})
 }
 
 func (m *AuthModel) getSQLGroupsOfMember(user *User, roles []string) ([]Group, error) {

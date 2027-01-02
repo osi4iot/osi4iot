@@ -17,6 +17,7 @@ import AlarmHistoryContainer from "./AlarmHistoryContainer";
 import ApprovalHistoryContainer from "./ApprovalHistoryContainer";
 import GroupAiUsageContainer from "./GroupAiUsageContainer";
 import AssetGraphContainer from "./AssetGraphContainer";
+import RolesContainer from "./RolesContainer";
 import TasksContainer from "./TasksContainer";
 import SkillsContainer from "../Utils/SkillsContainer";
 import { reloadTable, TableName, usePersistentState, useTable, useTablesPending } from "../../../state";
@@ -145,6 +146,7 @@ const GroupAdminOptions: FC<{}> = () => {
                                 />
                             </GroupMembersProvider>
                         )}
+                        {optionToShow === GROUP_ADMIN_OPTIONS.ROLES && <RolesContainer groupsManaged={groupsManagedTable} />}
                         {optionToShow === GROUP_ADMIN_OPTIONS.S3_STORAGE && (
                             <AssetS3FolderProvider>
                                 <AssetS3FolderContainer

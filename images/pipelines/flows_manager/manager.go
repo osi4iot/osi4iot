@@ -513,7 +513,7 @@ func (fm *FlowsManager) GetDbReadPool() *pgxpool.Pool {
 
 // the roles of the users in the groups, for a minute (CanOperateGroup)
 type groupRoleEntry struct {
-	role string
+	role common.MemberRole
 	at   time.Time
 }
 
@@ -523,21 +523,21 @@ const groupRoleTTL = time.Minute
 
 func (fm *FlowsManager) CanOperateGroup(ctx context.Context, groupId string, login string) (bool, error) {
 	role, err := fm.GetGroupRole(ctx, groupId, login)
-	return role == "Editor" || role == "Admin", err
+	return role.IsEditor(), err
 }
 
 // GetGroupRole: see common.Manager.
-func (fm *FlowsManager) GetGroupRole(ctx context.Context, groupId string, login string) (string, error) {
+func (fm *FlowsManager) GetGroupRole(ctx context.Context, groupId string, login string) (common.MemberRole, error) {
 	key := groupId + "/" + login
 	if e, ok := groupRoles.Load(key); ok && time.Since(e.(groupRoleEntry).at) < groupRoleTTL {
 		return e.(groupRoleEntry).role, nil
 	}
 	if fm.Admin == nil {
-		return "", fmt.Errorf("the platform administration is not available")
+		return common.MemberRole{}, fmt.Errorf("the platform administration is not available")
 	}
 	role, err := fm.Admin.GetGroupRole(ctx, groupId, login)
 	if err != nil {
-		return "", err
+		return common.MemberRole{}, err
 	}
 	groupRoles.Store(key, groupRoleEntry{role: role, at: time.Now()})
 	return role, nil

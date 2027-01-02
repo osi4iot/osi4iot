@@ -117,16 +117,14 @@ func (n *AiAgentNode) twinPath(route string) string {
 	return fmt.Sprintf("/%s/%s/%s", route, n.GetGroupId(), n.GetDigitalTwinId())
 }
 
-// promptRole is the role in the group of who asks; "" without a verified user.
-func (n *AiAgentNode) promptRole(ctx context.Context) (string, error) {
+// promptRole is the role in the group of who asks; none without a verified user.
+func (n *AiAgentNode) promptRole(ctx context.Context) (common.MemberRole, error) {
 	_, sender := n.currentPromptUser()
 	if !sender.IsPlatformUser() {
-		return "", nil
+		return common.MemberRole{}, nil
 	}
 	return n.roleOf(ctx, sender.User)
 }
-
-func isEditor(role string) bool { return role == "Editor" || role == "Admin" }
 
 // actionNodes are the actions of the pipeline that run, by name.
 func (n *AiAgentNode) actionNodes() []*ActionNode {
@@ -193,7 +191,7 @@ func (n *AiAgentNode) twinOverview(ctx context.Context, args map[string]any) (an
 	describe := func(a *ActionNode) map[string]any {
 		d := a.cfg.describe()
 		delete(d, "confirm")
-		d["this_user_may_launch_it"] = a.cfg.roleAllowed(role)
+		d["this_user_may_launch_it"] = a.cfg.allows(role)
 		return d
 	}
 	if name, _ := args["action"].(string); name != "" {
@@ -204,9 +202,11 @@ func (n *AiAgentNode) twinOverview(ctx context.Context, args map[string]any) (an
 		}
 		return nil, fmt.Errorf("there is no action %q", name)
 	}
-	out := map[string]any{"description": n.Pipeline.GetDigitalTwinDescription(), "role_of_the_user": role}
-	if role == "" {
+	out := map[string]any{"description": n.Pipeline.GetDigitalTwinDescription(), "role_of_the_user": role.Role}
+	if role.Role == "" {
 		out["role_of_the_user"] = "unknown: it can only ask"
+	} else if role.Group != nil {
+		out["role_of_the_user"] = fmt.Sprintf("%s (a %s with limits: what is listed here is what it sees)", role.Group.Name, role.Role)
 	}
 	var unread []string
 	read := func(what, path string, to any) bool {
@@ -220,6 +220,9 @@ func (n *AiAgentNode) twinOverview(ctx context.Context, args map[string]any) (an
 	if read("slides", n.twinPath("viewer_layout"), &layout) && layout.Layout != nil {
 		slides := []map[string]any{}
 		for _, s := range layout.Layout.Slides {
+			if !role.SeesSlide(s.Tag) {
+				continue
+			}
 			var panels []string
 			for _, p := range s.Panels {
 				if !slices.Contains(panels, p.Type) {
@@ -231,14 +234,14 @@ func (n *AiAgentNode) twinOverview(ctx context.Context, args map[string]any) (an
 		out["slides"] = slides
 	}
 	var models []twinFemModel
-	if read("FEM models", n.twinPath("fem_models"), &models) {
+	if role.SeesFemModels() && read("FEM models", n.twinPath("fem_models"), &models) {
 		list := []map[string]any{}
 		for _, m := range models {
 			list = append(list, femModelBrief(m))
 		}
 		out["fem_models"] = list
 	}
-	if isEditor(role) {
+	if role.IsEditor() {
 		var tabs struct {
 			Tabs []twinTab `json:"tabs"`
 		}
@@ -292,6 +295,11 @@ func femModelBrief(m twinFemModel) map[string]any {
 }
 
 func (n *AiAgentNode) femModelNamed(ctx context.Context, name string) (*twinFemModel, error) {
+	if role, err := n.promptRole(ctx); err != nil {
+		return nil, err
+	} else if !role.SeesFemModels() {
+		return nil, fmt.Errorf("the role %s does not see the FEM models: tell the user", role.Group.Name)
+	}
 	var models []twinFemModel
 	if err := n.twinGet(ctx, n.twinPath("fem_models"), &models); err != nil {
 		return nil, err
@@ -423,7 +431,7 @@ func (n *AiAgentNode) twinReadTab(ctx context.Context, args map[string]any) (any
 	if err != nil {
 		return nil, err
 	}
-	if !isEditor(role) {
+	if !role.IsEditor() {
 		return nil, errors.New("only an Editor of the group can see the pipeline: tell the user")
 	}
 	var saved struct {
@@ -552,8 +560,8 @@ func (n *AiAgentNode) twinRunAction(ctx context.Context, args map[string]any) (a
 	if err != nil {
 		return nil, err
 	}
-	if !action.cfg.roleAllowed(role) {
-		return nil, errors.New(action.roleRefusal() + ": tell the user")
+	if !action.cfg.allows(role) {
+		return nil, errors.New(action.roleRefusal(role) + ": tell the user")
 	}
 	given, err := valuesArgument(args)
 	if err != nil {

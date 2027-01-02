@@ -269,16 +269,34 @@ CREATE TABLE platform."group" (
 );
 CREATE INDEX idx_group_org ON platform."group" (org_id);
 
+-- the roles that a group makes (groupRole.ts)
+CREATE TABLE platform.group_role (
+	id          uuid         PRIMARY KEY DEFAULT uuidv7(),
+	group_id    uuid         NOT NULL REFERENCES platform."group"(id) ON DELETE CASCADE,
+	account_id  uuid         NOT NULL REFERENCES platform.account(id),
+	name        varchar(40)  NOT NULL,
+	description varchar(190) NOT NULL DEFAULT '',
+	base        varchar(16)  NOT NULL CHECK (base IN ('Viewer', 'Editor')),
+	permissions jsonb        NOT NULL,
+	created     timestamptz  NOT NULL DEFAULT now(),
+	updated     timestamptz  NOT NULL DEFAULT now(),
+	UNIQUE (group_id, id)
+);
+CREATE UNIQUE INDEX idx_group_role_name ON platform.group_role (group_id, lower(name));
+
 CREATE TABLE platform.group_member (
 	group_id   uuid        NOT NULL REFERENCES platform."group"(id) ON DELETE CASCADE,
 	user_id    uuid        NOT NULL REFERENCES platform."user"(id) ON DELETE CASCADE,
 	account_id uuid        NOT NULL REFERENCES platform.account(id),
 	role       varchar(16) NOT NULL CHECK (role IN ('Viewer', 'Editor', 'Admin')),
+	role_id    uuid,
 	created    timestamptz NOT NULL DEFAULT now(),
 	updated    timestamptz NOT NULL DEFAULT now(),
-	PRIMARY KEY (group_id, user_id)
+	PRIMARY KEY (group_id, user_id),
+	CONSTRAINT group_member_role_of_group FOREIGN KEY (group_id, role_id) REFERENCES platform.group_role (group_id, id)
 );
 CREATE INDEX idx_group_member_user ON platform.group_member (user_id);
+CREATE INDEX idx_group_member_role ON platform.group_member (role_id) WHERE role_id IS NOT NULL;
 
 CREATE TABLE platform.group_place (
 	id          uuid PRIMARY KEY DEFAULT uuidv7(),

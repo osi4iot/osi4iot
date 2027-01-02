@@ -94,11 +94,11 @@ func (n *ActionNode) processRequest(msg *nats.Msg, log *logger.Logger) error {
 		refuse("your permissions could not be checked now: try again later")
 		return nil
 	}
-	if role == "" {
+	if role.Role == "" {
 		refuse("you are not a member of the group")
 		return nil
 	}
-	allowed := n.cfg.roleAllowed(role)
+	allowed := n.cfg.allows(role)
 	if r.Do == "status" {
 		var current *actionExecution
 		if err := modifyState(n.Ctx, n.state, n.executionKey(), func(e *actionExecution) (*actionExecution, error) {
@@ -108,7 +108,11 @@ func (n *ActionNode) processRequest(msg *nats.Msg, log *logger.Logger) error {
 			refuse(err.Error())
 			return err
 		}
-		reply(map[string]any{"ok": true, "action": n.cfg.describe(), "allowed": allowed, "state": current.state(time.Now())})
+		status := map[string]any{"ok": true, "action": n.cfg.describe(), "allowed": allowed, "state": current.state(time.Now())}
+		if !allowed {
+			status["refusal"] = n.roleRefusal(role)
+		}
+		reply(status)
 		return nil
 	}
 	r.By, r.Via = user, actionViaButton
@@ -116,7 +120,7 @@ func (n *ActionNode) processRequest(msg *nats.Msg, log *logger.Logger) error {
 		r.Via = actionViaApi
 	}
 	if !allowed {
-		why := n.roleRefusal()
+		why := n.roleRefusal(role)
 		n.record(r, "", "refused", why, time.Time{}, time.Now())
 		refuse(why)
 		return nil
@@ -128,7 +132,7 @@ func (n *ActionNode) processRequest(msg *nats.Msg, log *logger.Logger) error {
 	// "Only me": its window says so. Only who may operate the digital twin shows its results to everybody.
 	if window := msg.Header.Get(utils.SimWindowHeader); window != "" && len(window) <= 40 {
 		r.Own, r.Window = true, window
-	} else if role == "Viewer" {
+	} else if !role.IsEditor() {
 		r.Own = true
 	}
 	answer, err := n.launch(r, log)
@@ -141,7 +145,10 @@ func (n *ActionNode) processRequest(msg *nats.Msg, log *logger.Logger) error {
 	return nil
 }
 
-func (n *ActionNode) roleRefusal() string {
+func (n *ActionNode) roleRefusal(who common.MemberRole) string {
+	if who.Group != nil && who.Group.Permissions.Actions != nil {
+		return fmt.Sprintf("the role %s cannot launch %s", who.Group.Name, n.cfg.Name)
+	}
 	return fmt.Sprintf("only the members of the group with the role %s, or a higher one, can launch %s", n.cfg.MinRole, n.cfg.Name)
 }
 

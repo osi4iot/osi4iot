@@ -15,6 +15,7 @@ export const ACCOUNT_PARENTS: Record<string, Reference[]> = {
 		["notification_channel", "email_notification_channel_id"],
 		["notification_channel", "telegram_notification_channel_id"],
 	],
+	group_role: [["group", "group_id"]],
 	group_member: [["group", "group_id"]],
 	group_place: [["group", "group_id"], ["building", "building_id"], ["floor", "floor_id"], ["space", "space_id"]],
 	nats_service: [["group", "group_id"]],

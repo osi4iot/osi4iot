@@ -12,6 +12,8 @@ export interface SavedViewerLayout {
     layout: WorkspaceLayout | null;
     updatedBy?: string;
     updatedAt?: string;
+    // the user's role (or that of viewAs) sees none of its slides: nor the automatic layout
+    noSlides?: boolean;
     // the slides whose 3D model files admin_api removed with this save (Workspace/slideModelFiles.ts)
     removedSlideModels?: string[];
 }
@@ -26,15 +28,16 @@ export const viewerLayoutUrl = (groupId: Id, digitalTwinId: Id) =>
     `${PROTOCOL}://${DOMAIN_NAME}/admin_api/viewer_layout/${groupId}/${digitalTwinId}`;
 
 // null when it could not be read (the page then uses the automatic layout, without a message: older
-// platforms have no such endpoint)
+// platforms have no such endpoint). viewAs: as who has that role of the group sees it, for its administrators
 export const fetchViewerLayout = async (
     groupId: Id,
     digitalTwinId: Id,
     { accessToken, refreshToken, authDispatch }: ApiAuth,
+    viewAs?: Id | null,
 ): Promise<SavedViewerLayout | null> => {
     try {
         const response = await getAxiosInstance(refreshToken, authDispatch).get(
-            viewerLayoutUrl(groupId, digitalTwinId),
+            viewerLayoutUrl(groupId, digitalTwinId) + (viewAs ? `?viewAs=${viewAs}` : ""),
             axiosAuth(accessToken) as any,
         );
         return (response.data as SavedViewerLayout) ?? { layout: null };

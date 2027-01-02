@@ -46,6 +46,7 @@ import {
 } from "./digitalTwinDAL";
 import IDigitalTwin from "./digitalTwin.interface";
 import { pipelineForViewer } from "./pipelineTabs";
+import { seesSlide } from "../groupRole/groupRole";
 import HttpException from "../../exceptions/HttpException";
 import { GroupRole, groupRoleRank, IRequestWithGroupRole } from "../../middleware/auth.middleware";
 import { checkDeletion, expensiveResourcesOfDigitalTwin, topicsOfDigitalTwin } from "../../utils/permissions/deletePolicy";
@@ -442,12 +443,24 @@ class DigitalTwinController implements IController {
 		}
 	};
 
-	private getSlideModels = async (req: IRequestWithDigitalTwinAndGroup, res: Response, next: NextFunction): Promise<void> => {
+	// The files of a slide are for who sees it (a role of the group may see only some)
+	private checkSeesSlide = async (
+		req: IRequestWithDigitalTwinAndGroup & Pick<IRequestWithGroupRole, "memberRole">,
+		res: Response,
+		slide: string
+	): Promise<void> => {
+		if (!req.memberRole) return;
+		const layout = (await getViewerLayout(req.group.id, req.digitalTwin.id))?.layout ?? null;
+		if (!seesSlide(layout, req.memberRole, slide))
+			throw new HttpException(req, res, 403, `The role "${req.memberRole.name}" does not see this slide`);
+	};
+
+	private getSlideModels = async (req: IRequestWithDigitalTwinAndGroup & Pick<IRequestWithGroupRole, "memberRole">, res: Response, next: NextFunction): Promise<void> => {
 		try {
 			const models = await getSlideModels(req.digitalTwin);
 			const layout = (await getViewerLayout(req.group.id, req.digitalTwin.id))?.layout ?? null;
 			res.status(200).json(
-				slidesInOrder(layout, Object.keys(models)).map((slideId) => ({ slideId, ...models[slideId] }))
+				slidesInOrder(layout, Object.keys(models).filter((scope) => seesSlide(layout, req.memberRole, scope))).map((slideId) => ({ slideId, ...models[slideId] }))
 			);
 		} catch (error) {
 			next(error);
@@ -522,6 +535,7 @@ class DigitalTwinController implements IController {
 		try {
 			const slide = slideOfQuery(req.query.slide);
 			if (!slide) throw new HttpException(req, res, 400, "The slide is missing or invalid: ?slide=<slide id>");
+			await this.checkSeesSlide(req, res, slide);
 			const access = await getGeoSetsAccess(req.digitalTwin, slide);
 			// the URLs are passwords while they last
 			res.setHeader("Cache-Control", "no-store");
@@ -636,6 +650,7 @@ class DigitalTwinController implements IController {
 		try {
 			const slideId = slideOfQuery(req.query.slide);
 			if (!slideId) throw new HttpException(req, res, 400, "The slide of the canvas is missing: ?slide=<slide id>");
+			await this.checkSeesSlide(req, res, slideId);
 			const scene = await getSlideCanvas(req.digitalTwin, slideId);
 			if (scene === null) throw new HttpException(req, res, 404, "The slide has no canvas");
 			res.status(200).type("application/json").send(scene);
@@ -762,12 +777,18 @@ class DigitalTwinController implements IController {
 		}
 	};
 
-	private getDigitalTwinData = async (req: IRequestWithGroup, res: Response, next: NextFunction): Promise<void> => {
+	private getDigitalTwinData = async (req: IRequestWithGroup & Pick<IRequestWithGroupRole, "memberRole">, res: Response, next: NextFunction): Promise<void> => {
 		try {
 			const { digitalTwinId } = req.params;
 			const digitalTwin = await getDigitalTwinByProp("id", digitalTwinId);
 			if (!digitalTwin) throw new ItemNotFoundException(req, res, "The digital twin", "id", digitalTwinId);
 			const digitalTwinData = await getDigitalTwinData(req.group, digitalTwin);
+			if (req.memberRole) {
+				const layout = (await getViewerLayout(req.group.id, digitalTwin.id))?.layout ?? null;
+				digitalTwinData.slideModels = Object.fromEntries(
+					Object.entries(digitalTwinData.slideModels).filter(([scope]) => seesSlide(layout, req.memberRole, scope))
+				);
+			}
 			// the viewer opens a control room or the organization overview with their panels (any member reads it)
 			const asset = await getAssetByPropName("id", digitalTwin.assetId);
 			digitalTwinData.assetContext = asset?.context ?? "asset";

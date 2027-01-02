@@ -100,6 +100,15 @@ func (c *actionConfig) roleAllowed(role string) bool {
 	return i >= 0 && i >= slices.Index(actionRoles, c.MinRole)
 }
 
+// allows says whether a member of the group may launch the action: by its role or, with a role that the group made, when
+// this names it. Never one of the administrators for who is not one.
+func (c *actionConfig) allows(who common.MemberRole) bool {
+	if who.Group == nil || who.Group.Permissions.Actions == nil {
+		return c.roleAllowed(who.Role)
+	}
+	return who.Role != "" && slices.Contains(who.Group.Permissions.Actions, c.Name) && (c.MinRole != "Admin" || who.Role == "Admin")
+}
+
 // values are the parameters of a request: those declared, converted, within their limits, and the default of those that do not
 // come. What is not a parameter is left out: a button sends all the values of its simulator.
 func (c *actionConfig) values(raw map[string]any) (map[string]any, error) {

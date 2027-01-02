@@ -299,7 +299,7 @@ crear los dos extremos de un enlace, cambia dos pestañas a la vez, y lo que se 
 - `deletePolicy.ts`, `llmPolicy.go`, la vista de la organización, el gemelo por defecto y las skills leen hoy `pipeline_file_data`: pasan a leer las pestañas.
 - **Si el pipeline cambia de réplicas** (una pestaña añade o quita lo que necesita GPU), se rehace entero.
 
-## 9. Roles (más adelante)
+## 9. Roles
 
 **Decidido el 2027-01-01.** Los roles son **de cada grupo**, con un botón para copiarlos a otro; cada persona tiene **uno** en cada grupo; un rol basado en
 Viewer puede lanzar acciones de Editor de una lista, nunca las de Admin. Cambia lo que se dice abajo en dos puntos:
@@ -313,6 +313,18 @@ Entregas: **P5a**, el pipeline deja de llegar al Viewer (programada); **P5b**, r
 *P5a.* Hasta ahora admin_api enviaba a un Viewer el pipeline entero, con sus scripts y claves, aunque la pantalla no lo enseñara. Ahora, por las tres rutas que
 lo dan, solo recibe los nombres de las pestañas y, de las activas, los nodos *Listen*, *Alarm* y *Approval* con los ajustes que usan sus páginas
 (`pipelineForViewer`, en `pipelineTabs.ts`). Quien solo pueda *ver* una pestaña (P5c) la recibirá sin sus claves.
+
+*P5b, cómo quedó programado.*
+
+- **Datos**: la tabla `platform.group_role` (nombre, `base`, `permissions` en JSON) y `group_member.role_id`, con una clave ajena por grupo **y** rol, así que nadie
+  puede tener el rol de otro grupo. Es el cambio 8 del esquema, que una plataforma ya instalada aplica sola. Lo que un rol guardado no diga, no está permitido.
+- **Permisos**: `slideTags` y `actions` (lista, o `null` = todas las diapositivas y las acciones de un Viewer), `simulators`, `chat` y `femModels`.
+- **admin_api** (`components/groupRole/`) entrega la presentación solo con las diapositivas del rol, y sin sus modelos, mapas ni dibujos de canvas. Si no ve ninguna,
+  responde `noSlides`, y tampoco se enseña la presentación automática. Las rutas de los modelos FEM responden 403.
+- **auth_callout** quita `sim2llm` a quien no tiene chat y `sim2dtm` a quien no tiene simuladores. Como NATS da los permisos al conectar, **pipelines** lo
+  comprueba otra vez, con el rol en memoria un minuto, y decide las acciones. El agente solo cuenta y lanza lo de ese rol; Telegram, igual.
+- **frontend**: *Group admin → Roles* y el rol de cada miembro; en el visor, *View as…*. Al mirar como un rol no se puede editar: la presentación recibida está
+  incompleta, y guardarla borraría las demás diapositivas.
 
 - Los tres roles de hoy (Viewer, Editor, Admin) **siguen existiendo** y son el punto de partida. Un grupo puede definir roles propios
   (*Operator*, *Structural engineer*, *Visitor*), cada uno **basado** en uno de los tres y que solo puede **restringirlo**, salvo el permiso de lanzar
@@ -459,7 +471,7 @@ De sus 92 Functions, **91 llamaban a `fem.Solve`**: cada movimiento de un slider
 | **P2. Clases y simulación por persona** (hecha) | Reglas de nodos y de funciones, `tabStore`, *Change class* y mover nodos; simuladores privados para cualquier rol (§6.1), *Only me / Everyone*; los ejemplos repartidos en pestañas, con los que calculan en Operate tal como están | Un nodo y cada función prohibidos se rechazan en las tres partes; la prueba común de §4.3. Dos Viewers en la misma diapositiva ven cada uno lo suyo; un Viewer no llega a una pestaña Operate, tampoco publicando a mano. Prueba con 50 personas |
 | **P3. Acciones** (hecha) | Nodo Action, botones, topic `action`, registro; `examples_fem` reconstruido (§11.1) | Un Viewer no lanza una acción de Editor, tampoco publicando a mano. Cada ejemplo cumple su tolerancia por su camino nuevo |
 | **P4. Agente** (hecha: P4a, leer y lanzar; P4b, proponer) | Herramientas de leer, lanzar con tarjeta de confirmación y proponer pestañas | Con un Viewer, ninguna herramienta cambia nada. Un documento con órdenes escondidas no lanza ninguna acción |
-| **P5. Roles** | Roles del grupo, permisos por tag, pestaña y acción | Cada nivel, en las cuatro partes que lo hacen cumplir |
+| **P5. Roles** (hechas P5a y P5b; falta P5c) | Roles del grupo, permisos por tag, pestaña y acción | Cada nivel, en las cuatro partes que lo hacen cumplir |
 
 Orden con los modelos FEM (`docs/modelos_fem.md`): **P1 y P2, entrega 2 de modelos (editar y calcular), P3, entrega 3 de modelos (pipeline)**, P4 y P5. Así
 el FEM Runner con un modelo del gemelo nace ya en una pestaña Operate y con su acción, y el agente llega cuando hay algo que lanzar con seguridad.

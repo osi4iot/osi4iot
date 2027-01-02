@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/nats-io/nats.go"
@@ -23,6 +24,7 @@ type ListenNode struct {
 	// the measurements of the subassets (listenSubassets.go)
 	subassetsData bool
 	warn          onceWarner
+	roleFailed    atomic.Int64 // when a role could not be read (maySimulate), in ms
 }
 
 var posibleListenToForListenNode = []string{
@@ -178,20 +180,37 @@ func (n *ListenNode) chatSender(subject string) (string, *common.Sender) {
 	return subject, nil
 }
 
-// maySimulate says whether the simulator of a user reaches this tab: a View tab, that of any member of the group (NATS lets
-// no others publish there); an Operate one, that of who may change the digital twin.
+// maySimulate says whether the simulator of a user reaches this tab: a View tab, that of any member of the group whose role
+// has the simulators; an Operate one, that of who may change the digital twin.
 func (n *ListenNode) maySimulate(sender *common.Sender) bool {
 	if n.inViewTab() {
-		return true
+		// without admin_api it goes on: NATS asked for the role when the user connected. And it is not asked for with
+		// each message, which would wait
+		if time.Since(time.UnixMilli(n.roleFailed.Load())) < roleRetry {
+			return true
+		}
+		role, ok := n.roleOfSender(sender)
+		if !ok {
+			n.roleFailed.Store(time.Now().UnixMilli())
+		}
+		return !ok || role.MaySimulate()
 	}
+	role, ok := n.roleOfSender(sender)
+	return ok && role.IsEditor()
+}
+
+// how long a View tab does not ask for the roles again after it could not
+const roleRetry = 30 * time.Second
+
+func (n *ListenNode) roleOfSender(sender *common.Sender) (common.MemberRole, bool) {
 	ctx, cancel := context.WithTimeout(n.Ctx, 10*time.Second)
 	defer cancel()
-	ok, err := n.Fm.CanOperateGroup(ctx, n.GetGroupId(), sender.User)
+	role, err := n.Fm.GetGroupRole(ctx, n.GetGroupId(), sender.User)
 	if err != nil {
-		n.warn.warn(&n.BaseNode, fmt.Sprintf("The role of who moves the simulator is not known, and its messages do not reach this Operate tab: %v", err))
-		return false
+		n.warn.warn(&n.BaseNode, fmt.Sprintf("The role of a user could not be read: %v", err))
+		return role, false
 	}
-	return ok
+	return role, true
 }
 
 // simulationSender marks the sender as who simulates for itself, with what its browser says in the headers.
@@ -232,6 +251,12 @@ func (n *ListenNode) processNatsMessage(msg *nats.Msg, log *logger.Logger) error
 		// the Stop button of the chat and the answers to the cards: the AI agents read them apart (aiAgentStop.go, aiAgentConfirm.go)
 		if sender != nil && strings.HasPrefix(topic, "sim2llm.") && (isChatStop(outMsg.GetPayload()) || isChatConfirm(outMsg.GetPayload())) {
 			return nil
+		}
+		// (NATS refuses its questions since it connects again: a role of the group may have taken the chat from it meanwhile)
+		if sender != nil && strings.HasPrefix(topic, "sim2llm.") {
+			if role, ok := n.roleOfSender(sender); !ok || !role.MayChat() {
+				return nil
+			}
 		}
 		outMsg.SetSender(sender)
 		if payload := outMsg.GetPayload(); payload != nil {

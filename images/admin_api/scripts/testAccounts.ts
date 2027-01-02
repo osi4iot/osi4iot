@@ -408,7 +408,7 @@ const femModels = async (root: string, a: Account, b: Account): Promise<void> =>
 		await refused("another file over a draft that changed", otherFile("yard.glb", second.revision));
 		await refused("a file of another kind", otherFile("yard.exe", again.revision));
 		const scene = JSON.parse((await must("a scene for the model", otherFile("yard.glb", again.revision))).text).draft;
-		check("its mesh is being made", scene?.state === "preparing" && scene.task === "mesh" && scene.sourceName === "yard.glb" && scene.meshHash === hash && scene.base === 2, scene);
+		check("its mesh is being made", scene?.state === "preparing" && scene.task === "geometry" && scene.sourceName === "yard.glb" && scene.meshHash === hash && scene.base === 2, scene);
 		await refused("its data change meanwhile", change(scene.revision));
 		await refused("a scene as a CAD file", mesh({ cad: {} }, scene.revision));
 		await refused("a Viewer makes its mesh", mesh({ scene: {} }, scene.revision, viewer));
@@ -669,6 +669,68 @@ const inParallel = async <T>(items: T[], action: (item: T) => Promise<void>, wid
 	await Promise.all(Array.from({ length: width }, async () => { while (queue.length) await action(queue.shift()); }));
 };
 
+// The roles that a group makes (docs/pestanas_pipeline.md §9): who may make them, and what a member with one receives
+const testRoles = async (a: Account, b: Account): Promise<void> => {
+	const { id: groupId } = a.group;
+	const viewer = await login(a.logins.viewer);
+	const roles = `/group_role/${groupId}`;
+	const permissions = { slideTags: ["Operation"], simulators: true, chat: false, actions: ["calculate"], femModels: false };
+	const operator = { name: "Operator", description: "Looks after the site", base: "Viewer", permissions };
+	const layout = { version: 2, slides: ["Operation", "Design"].map((tag, i) => ({ id: `s${i + 1}`, title: tag, tag, panels: [{ id: `p${i}`, type: "markdown", x: 0, y: 0, w: 4, h: 4, text: tag }] })) };
+	const twin = await one("SELECT * FROM platform.digital_twin WHERE group_id = $1 ORDER BY id LIMIT 1", [groupId]);
+	const layoutOf = `/viewer_layout/${groupId}/${twin.id}`;
+	await must("a viewer with two slides", call(a.token, "PUT", layoutOf, { layout }));
+	const slidesOf = async (token: string, url = layoutOf): Promise<string> => {
+		const got = await json(token, url);
+		return got.noSlides ? "none" : (got.layout?.slides ?? []).map((slide: any) => slide.tag).join();
+	};
+	check("a Viewer sees both", (await slidesOf(viewer)) === "Operation,Design");
+
+	const made = JSON.parse((await must("a role", call(a.token, "POST", roles, operator))).text);
+	for (const [name, body] of Object.entries({
+		"another one with its name": { ...operator, name: "operator" }, "the name of a standard role": { ...operator, name: "Editor" }, "one without permissions": { name: "x" },
+		"one from Admin": { ...operator, name: "x", base: "Admin" }, "one with something else": { ...operator, name: "x", permissions: { ...permissions, chat: "yes" } },
+	})) await refused(`${name}`, call(a.token, "POST", roles, body));
+	await refused("a Viewer makes a role", call(viewer, "POST", roles, { ...operator, name: "x" }));
+	await refused("an Editor makes a role", call(await login(a.logins.editor), "POST", roles, { ...operator, name: "x" }));
+	await refused("B makes a role in the group of A", call(b.token, "POST", roles, { ...operator, name: "x" }));
+	const options = await json(a.token, `/group_role_options/${groupId}`);
+	check("what a role may name", options.tags.join() === "Design,Operation" && Array.isArray(options.actions), options);
+
+	const member = `/group/${groupId}/member/id/${a.userId}`;
+	const give = (roleId: unknown, roleInGroup = "Viewer") => call(a.token, "PATCH", member, { roleInGroup, roleId });
+	await refused("a role from Viewer to an Editor", give(made.id, "Editor"));
+	await refused("a role that does not exist", give(randomUUID()));
+	const ofB = JSON.parse((await must("a role of B", call(b.token, "POST", `/group_role/${b.group.id}`, operator))).text);
+	await refused("the role of another group", give(ofB.id));
+	await must("the role is given", give(made.id));
+	const access = await json(viewer, `/group_access/${groupId}`);
+	check("the member knows its role", access.role === "Viewer" && access.groupRole.name === "Operator" && access.groupRole.permissions.chat === false, access);
+	const members = (await json(a.token, `/group/${groupId}/members`)).filter((m: any) => m.roleName === "Operator");
+	check("and the list of members says it", members.length === 1 && members[0].roleId === made.id, members);
+	check("it sees only its slides", (await slidesOf(viewer)) === "Operation", await slidesOf(viewer));
+	check("the others see them all", (await slidesOf(a.token)) === "Operation,Design");
+	check("an Admin sees what the role sees", (await slidesOf(a.token, `${layoutOf}?viewAs=${made.id}`)) === "Operation");
+	await refused("a Viewer looks as another role", call(viewer, "GET", `${layoutOf}?viewAs=${made.id}`));
+	await refused("the geo sets of a slide that it does not see", call(viewer, "GET", `/digital_twin_slide_geo_access/${groupId}/${twin.id}?slide=s2`));
+	await must("those of its slide", call(viewer, "GET", `/digital_twin_slide_geo_access/${groupId}/${twin.id}?slide=s1`));
+	await refused("the FEM models", call(viewer, "GET", `/fem_models/${groupId}/${twin.id}`));
+	const ofPipelines = await json(await login(ADMIN_LOGIN, ADMIN_PASSWORD), `/application/group_role/${groupId}/${a.logins.viewer}`);
+	check("pipelines knows its role", ofPipelines.role === "Viewer" && ofPipelines.groupRole?.permissions.actions.join() === "calculate", ofPipelines);
+
+	await must("the role changes", call(a.token, "PUT", `${roles}/${made.id}`, { ...operator, permissions: { ...permissions, slideTags: ["Other"], femModels: true } }));
+	check("it sees no slide, not even the automatic ones", (await slidesOf(viewer)) === "none");
+	await must("and it sees the FEM models", call(viewer, "GET", `/fem_models/${groupId}/${twin.id}`));
+	await refused("the role is deleted while somebody has it", call(a.token, "DELETE", `${roles}/${made.id}`));
+	await refused("it is copied to a group of B", call(a.token, "POST", `/group_role_copy/${groupId}/${made.id}`, { toGroupId: b.group.id }));
+	await must("the member is a Viewer again", give(null));
+	check("and it sees everything", (await slidesOf(viewer)) === "Operation,Design");
+	await must("the role is deleted", call(a.token, "DELETE", `${roles}/${made.id}`));
+	// (the sweep of the routes finds one of each account, and a group with a role in use is deleted whole)
+	const left = JSON.parse((await must("another role", call(a.token, "POST", roles, { ...operator, permissions: { ...permissions, slideTags: null, chat: true, actions: null, femModels: true } }))).text);
+	await must("which a member has", give(left.id));
+};
+
 const main = async (): Promise<void> => {
 	const all = routes();
 	const root = await login(ADMIN_LOGIN, ADMIN_PASSWORD);
@@ -755,6 +817,7 @@ const main = async (): Promise<void> => {
 	await providers(root, a, b);
 	await assetFiles(a, b);
 	await pipelineTabs(a, b);
+	await testRoles(a, b);
 	await femModels(root, a, b);
 	await must("A changes its organization", call(a.token, "PATCH", `/organization/id/${a.org.id}`, { name: "Production 2", femPool: "taken", gpuUsageEnabled: true }));
 	await refused("nor makes it the main one", call(a.token, "PATCH", `/organization/id/${a.org.id}`, { role: "Main" }));

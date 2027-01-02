@@ -409,12 +409,12 @@ func (n *AiAgentNode) launchAction(ctx context.Context, p *agentProposal, user, 
 		return nil, err
 	}
 	r := &actionRequest{Values: p.Values, Slide: p.Card.Slide, By: user, Via: actionViaAgent, ApprovedBy: approvedBy, Question: p.Question,
-		Own: window != "" || role == "Viewer", Window: window}
+		Own: window != "" || !role.IsEditor(), Window: window}
 	if a.cfg.Name != p.Card.Action {
 		return nil, fmt.Errorf("the action %s was changed meanwhile: ask the assistant again", p.Card.Action)
 	}
-	if !a.cfg.roleAllowed(role) {
-		why := a.roleRefusal()
+	if !a.cfg.allows(role) {
+		why := a.roleRefusal(role)
 		a.record(r, "", "refused", why, time.Time{}, time.Now())
 		return nil, errors.New(why)
 	}
@@ -426,15 +426,15 @@ func (n *AiAgentNode) launchAction(ctx context.Context, p *agentProposal, user, 
 	return answer, nil
 }
 
-func (n *AiAgentNode) roleOf(ctx context.Context, user string) (string, error) {
+func (n *AiAgentNode) roleOf(ctx context.Context, user string) (common.MemberRole, error) {
 	ctx, cancel := context.WithTimeout(ctx, viewerActionCheckTimeout)
 	defer cancel()
 	role, err := n.Fm.GetGroupRole(ctx, n.GetGroupId(), user)
 	if err != nil {
-		return "", errors.New("the permissions of the user could not be checked now: try again later")
+		return role, errors.New("the permissions of the user could not be checked now: try again later")
 	}
-	if role == "" {
-		return "", errors.New("the user is not a member of the group")
+	if role.Role == "" {
+		return role, errors.New("the user is not a member of the group")
 	}
 	return role, nil
 }
