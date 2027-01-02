@@ -4,6 +4,7 @@ import fs from "fs";
 import path from "path";
 import { isDeepStrictEqual } from "util";
 import { nodeViewProblem, VIEW_NODES } from "../src/components/digitalTwin/pipelineNodeClasses";
+import { groupSubjectProblem } from "../src/components/digitalTwin/pipelineSubjects";
 
 interface ICase {
 	type: string;
@@ -21,8 +22,22 @@ for (const type of new Set([...Object.keys(nodes), ...Object.keys(VIEW_NODES)]))
 for (const { type, settings, view } of cases) {
 	if ((nodeViewProblem(type, settings) === null) !== view) problems.push(`${type} ${JSON.stringify(settings)} should ${view ? "" : "not "}be in a View tab`);
 }
+// and the subjects that may be written in them, as in docs/pipeline_subjects.json
+interface ISubjectCase {
+	subject: string;
+	adminGroup?: boolean;
+	listen: boolean;
+	publish: boolean;
+}
+const subjects = (JSON.parse(fs.readFileSync(path.join(__dirname, "../../../docs/pipeline_subjects.json"), "utf8")) as { cases: ISubjectCase[] }).cases;
+for (const { subject, adminGroup, ...may } of subjects) {
+	for (const how of ["listen", "publish"] as const) {
+		const problem = groupSubjectProblem(subject, { groupUid: "g1", isAdminGroup: adminGroup }, how === "publish");
+		if ((problem === null) !== may[how]) problems.push(`a pipeline should ${may[how] ? "" : "not "}${how} to "${subject}"`);
+	}
+}
 if (problems.length > 0) {
 	console.error(problems.join("\n"));
 	process.exit(1);
 }
-console.log(`${Object.keys(VIEW_NODES).length} types of node and ${cases.length} cases, as in docs/pipeline_node_classes.json`);
+console.log(`${Object.keys(VIEW_NODES).length} types of node and ${cases.length} cases, as in docs/pipeline_node_classes.json; ${subjects.length} subjects, as in docs/pipeline_subjects.json`);

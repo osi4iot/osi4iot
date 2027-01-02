@@ -59,10 +59,14 @@ func CreateListenNode(node common.NodeData, fm common.Manager, p common.Pipeline
 	var topics []string
 
 	switch listenTo {
-	case "Generic nats":
-		topics = append(topics, singleTopic)
-	case "Generic mqtt":
-		singleTopic = strings.ReplaceAll(singleTopic, "/", ".")
+	case "Generic nats", "Generic mqtt":
+		if listenTo == "Generic mqtt" {
+			singleTopic = strings.ReplaceAll(singleTopic, "/", ".")
+		}
+		if err := genericSubjectProblem(fm, p, singleTopic, false); err != nil {
+			fm.Log().Errorf("ListenNode %s: %v", node.NodeUid, err)
+			return nil, err
+		}
 		topics = append(topics, singleTopic)
 	case "Topic reference":
 		topicRef := singleTopic

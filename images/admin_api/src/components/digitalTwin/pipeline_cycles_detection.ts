@@ -53,7 +53,7 @@ const extractNodeConnections = (
 						connections.listensTo.push(topicData.mqttTopic);
 					}
 				} else if (settings.listenTo === "Generic nats") {
-					topic = topic.replace(/./g, "/");
+					topic = topic.replace(/\./g, "/");
 					connections.listensTo.push(topic);
 				} else if (settings.listenTo === "Generic mqtt") {
 					connections.listensTo.push(topic);
@@ -65,7 +65,7 @@ const extractNodeConnections = (
 						connections.publishesTo.push(topicData.mqttTopic);
 					}
 				} else if (settings.publishTo === "Generic nats") {
-					topic = topic.replace(/./g, "/");
+					topic = topic.replace(/\./g, "/");
 					connections.publishesTo.push(topic);
 				} else if (settings.publishTo === "Generic mqtt") {
 					connections.publishesTo.push(topic);

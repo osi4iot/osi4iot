@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"pipelines/common"
 	timeparser "pipelines/timeparser"
+	"pipelines/utils/sqlcheck"
 	"regexp"
 	"strings"
 	"time"
@@ -147,7 +148,13 @@ func sanitizeForPgQuery(query string) string {
 	return query
 }
 
+// what may be called in a FROM, besides s3_storage: not read_parquet and the like, which take any file
+var rowFunctions = []string{"unnest", "generate_series", "range"}
+
 func validateTables(result *pg_query.ParseResult) error {
+	if err := sqlcheck.Problem(result, S3StoragePlaceholder, rowFunctions); err != nil {
+		return fmt.Errorf("%w, only s3_storage(...) is permitted", err)
+	}
 	tables := extractTableNames(result)
 	if len(tables) == 0 {
 		return fmt.Errorf("query must reference at least one s3_storage(...) source")

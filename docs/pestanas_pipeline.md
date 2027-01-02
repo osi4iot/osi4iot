@@ -309,7 +309,7 @@ Viewer puede lanzar acciones de Editor de una lista, nunca las de Admin. Cambia 
 - **Un rol basado en Editor ve todas las diapositivas**: la presentación se guarda entera, y al guardarla podría borrar las que no ve.
 
 Entregas: **P5a**, el pipeline deja de llegar al Viewer (programada); **P5b**, roles basados en Viewer y *View as…*; **P5c**, roles basados en Editor (programadas). Después, **P5d**: acceso por
-carpetas del grafo de assets.
+carpetas del grafo de assets (diseño en `roles_por_carpetas.md`, aprobado).
 
 *P5a.* Hasta ahora admin_api enviaba a un Viewer el pipeline entero, con sus scripts y claves, aunque la pantalla no lo enseñara. Ahora, por las tres rutas que
 lo dan, solo recibe los nombres de las pestañas y, de las activas, los nodos *Listen*, *Alarm* y *Approval* con los ajustes que usan sus páginas

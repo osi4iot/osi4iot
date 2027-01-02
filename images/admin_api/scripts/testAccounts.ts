@@ -246,6 +246,17 @@ const pipelineTabs = async (a: Account, b: Account): Promise<void> => {
 		&& ["s1", "s2", "s3"].every((uid) => refusedInView.text.includes(`\\"${uid}\\"`)) && !refusedInView.text.includes(`\\"s4\\"`), refusedInView);
 	await must("a View tab takes what shows", save({ tabs: [tab("maps", "View", [link("l2", "LinkIn"), node("s5", "Listen", { listenTo: "Topic reference", topic: "sim2dtm" }), publish("s4", "dtm2sim")])] }));
 	await wrong("nor becomes one a tab with what it may not have", { tabs: [tab("forecast", "View", [link("l1", "LinkOut"), node("s6", "FemRunner", { kind: "solve" })])] }, /FemRunner/);
+	// the subjects that somebody writes are only those of the group (docs/pipeline_subjects.json)
+	const generic = (type: string, topic: string, mode = "Generic nats") => ({ tabs: [tab("subjects", "Operate", [node("g1", type, { [type === "Listen" ? "listenTo" : "publishTo"]: mode, topic })])] });
+	const [own, ofOther] = [a.group, b.group].map((group) => `dev2pdb.Group_${group.group_uid}.Topic_x`);
+	check("the groups have their uid", !!a.group.group_uid && !!b.group.group_uid, a.group);
+	for (const [topic, mode] of [[ofOther], [ofOther.replace(/\./g, "/"), "Generic mqtt"], [">"], ["user.*.sim2llm.>"], ["$JS.API.>"]]) {
+		await wrong(`a pipeline does not listen to ${topic.slice(0, 20)}`, generic("Listen", topic, mode), /subject/);
+		await wrong(`nor publishes to ${topic.slice(0, 20)}`, generic("Publish", topic, mode), /subject/);
+	}
+	await must("it listens to those of its group", save(generic("Listen", own)));
+	await must("and publishes to them", save({ tabs: [], deletedTabs: ["subjects"] }).then(() => save(generic("Publish", own.replace(/\./g, "/"), "Generic mqtt"))));
+	await must("that tab is deleted", save({ tabs: [], deletedTabs: ["subjects"] }));
 	const action = (uid: string, actionName: string) => node(uid, "Action", { actionName });
 	await wrong("nor an Action node", { tabs: [tab("maps", "View", [action("a1", "calculate")])] }, /Action/);
 	await wrong("two actions do not have the same name", { tabs: [tab("forecast", "Operate", [link("l1", "LinkOut"), action("a1", "calculate"), action("a2", "calculate")])] }, /Two Action nodes/);

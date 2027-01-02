@@ -79,7 +79,7 @@ export const parsePipelineTabs = (data: unknown): IPipelineTab[] | null => {
 // The nodes of all the tabs of a pipeline, those of the disabled ones too
 export const nodesOfPipeline = (data: unknown): PipelineNodeDto[] => (parsePipelineTabs(data) ?? []).flatMap((tab) => tab.nodes);
 
-const settingsOf = (node: PipelineNodeDto): Record<string, unknown> => {
+export const settingsOf = (node: PipelineNodeDto): Record<string, unknown> => {
 	try {
 		const settings: unknown = typeof node.settings === "string" ? JSON.parse(node.settings || "{}") : node.settings;
 		return isObject(settings) ? settings : {};

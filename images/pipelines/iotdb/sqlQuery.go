@@ -13,6 +13,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"pipelines/utils/sqlcheck"
+
 	pg_query "github.com/pganalyze/pg_query_go/v5"
 )
 
@@ -133,65 +135,14 @@ func ValidateQuery(query string, allowedTable string) error {
 	return validateTables(result, allowedTable)
 }
 
+// what may be called in a FROM, besides the table of the group: what opens a JSON or a list
+var rowFunctions = []string{"unnest", "generate_series", "regexp_split_to_table", "regexp_matches", "string_to_table",
+	"json_array_elements", "json_array_elements_text", "json_each", "json_each_text", "json_object_keys", "json_to_record", "json_to_recordset",
+	"json_populate_record", "json_populate_recordset", "jsonb_array_elements", "jsonb_array_elements_text", "jsonb_each", "jsonb_each_text",
+	"jsonb_object_keys", "jsonb_to_record", "jsonb_to_recordset", "jsonb_populate_record", "jsonb_populate_recordset", "jsonb_path_query"}
+
 func validateTables(result *pg_query.ParseResult, allowedTable string) error {
-	for _, table := range extractTableNames(result) {
-		if table != allowedTable {
-			return fmt.Errorf("table '%s' is not allowed", table)
-		}
-	}
-	return nil
-}
-
-func extractTableNames(result *pg_query.ParseResult) []string {
-	var tables []string
-	for _, stmt := range result.Stmts {
-		walkNode(stmt.Stmt, &tables)
-	}
-	return tables
-}
-
-func walkNode(node *pg_query.Node, tables *[]string) {
-	if node == nil {
-		return
-	}
-
-	switch n := node.Node.(type) {
-	case *pg_query.Node_RangeVar:
-		if n.RangeVar.Relname != "" {
-			*tables = append(*tables, n.RangeVar.Relname)
-		}
-
-	case *pg_query.Node_SelectStmt:
-		s := n.SelectStmt
-		for _, f := range s.FromClause {
-			walkNode(f, tables)
-		}
-		walkNode(s.WhereClause, tables)
-		walkNode(s.HavingClause, tables)
-		if s.WithClause != nil {
-			for _, cte := range s.WithClause.Ctes {
-				walkNode(cte, tables)
-			}
-		}
-
-	case *pg_query.Node_BoolExpr:
-		for _, arg := range n.BoolExpr.Args {
-			walkNode(arg, tables)
-		}
-
-	case *pg_query.Node_SubLink:
-		walkNode(n.SubLink.Subselect, tables)
-
-	case *pg_query.Node_JoinExpr:
-		walkNode(n.JoinExpr.Larg, tables)
-		walkNode(n.JoinExpr.Rarg, tables)
-
-	case *pg_query.Node_RangeSubselect:
-		walkNode(n.RangeSubselect.Subquery, tables)
-
-	case *pg_query.Node_CommonTableExpr:
-		walkNode(n.CommonTableExpr.Ctequery, tables)
-	}
+	return sqlcheck.Problem(result, allowedTable, rowFunctions)
 }
 
 func sanitizeCustomFunctionsAndVariables(query string) string {

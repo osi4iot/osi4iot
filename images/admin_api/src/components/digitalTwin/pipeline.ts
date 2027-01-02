@@ -14,6 +14,7 @@ import { getOrganizationByProp } from "../organization/organizationDAL";
 import { pipelineModelsProblem } from "../provider/llmProvider";
 import type { IMemberRole } from "../groupRole/groupRole";
 import { changesOfRole, savingProblem } from "./pipelineForRole";
+import { pipelineSubjectsProblem } from "./pipelineSubjects";
 import {
 	IPipelineTab,
 	IPipelineTabChange,
@@ -53,6 +54,8 @@ const pipelineProblem = async (digitalTwin: IDigitalTwin, tabs: IPipelineTab[], 
 	if (problem) return problem;
 	const group = await getGroupByProp("id", groupId);
 	const org = await getOrganizationByProp("id", group.orgId);
+	const subjects = pipelineSubjectsProblem(tabs, group);
+	if (subjects) return subjects;
 	if (areThereInjectTopicsInPublish(nodes)) {
 		return "The pipeline contains 'inject' or 'approval' topics in 'Publish' nodes, which is not allowed.";
 	}

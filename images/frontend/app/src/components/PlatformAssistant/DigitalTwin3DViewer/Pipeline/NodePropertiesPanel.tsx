@@ -115,6 +115,17 @@ export interface NodeData {
     settings: any;
 }
 
+// The subjects that somebody writes are only those of the group: admin_api refuses the others when the pipeline is saved
+const GroupSubjectHint = ({ subjects, separator }: { subjects?: INatsSubjectData[]; separator: string }) => {
+    const group = subjects?.map((one) => /\.(Group_[^.]+)\./.exec(one.natsSubject ?? "")?.[1]).find(Boolean) ?? "Group_<uid>";
+    return (
+        <div style={{ color: "#9a9a9a", fontSize: 12, marginTop: 6, lineHeight: 1.45, overflowWrap: "anywhere" }}>
+            Only subjects of this group: {["<type>", group, "Topic_<uid>"].join(separator)}, or {["test", group].join(separator)} and what
+            follows it, free for what its pipelines tell each other.
+        </div>
+    );
+};
+
 interface NodePropertiesPanelProps {
     isOpen: boolean;
     onClose: () => void;
@@ -1942,6 +1953,9 @@ const NodePropertiesPanel: React.FC<NodePropertiesPanelProps> = ({
                                     placeholder="your_topic"
                                 />
                             )}
+                            {(formData.listenTo === "Generic nats" || formData.listenTo === "Generic mqtt") && (
+                                <GroupSubjectHint subjects={natsSubjectsData} separator={formData.listenTo === "Generic mqtt" ? "/" : "."} />
+                            )}
                         </FormGroup>
                         )}
                     </>
@@ -2010,6 +2024,7 @@ const NodePropertiesPanel: React.FC<NodePropertiesPanelProps> = ({
                                     }
                                     placeholder="your_topic"
                                 />
+                                <GroupSubjectHint subjects={natsSubjectsData} separator={formData.publishTo === "Generic mqtt" ? "/" : "."} />
                             </FormGroup>
                         )}
                     </>

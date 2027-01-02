@@ -48,8 +48,14 @@ func CreatePublishNode(node common.NodeData, fm common.Manager, p common.Pipelin
 			return nil, fmt.Errorf("topic setting is required")
 		}
 		switch publishTo {
-		case "Generic mqtt":
-			topic = strings.ReplaceAll(topic, "/", ".")
+		case "Generic nats", "Generic mqtt":
+			if publishTo == "Generic mqtt" {
+				topic = strings.ReplaceAll(topic, "/", ".")
+			}
+			if err := genericSubjectProblem(fm, p, topic, true); err != nil {
+				fm.Log().Errorf("PublishNode %s: %v", node.NodeUid, err)
+				return nil, err
+			}
 		case "Topic reference":
 			topicRef := topic
 			group := fm.GetGroup(p.GetGroupId())
@@ -102,6 +108,15 @@ func CreatePublishNode(node common.NodeData, fm common.Manager, p common.Pipelin
 	}, nil
 }
 
+// genericSubjectProblem says why a node may not have a subject that somebody wrote: it is not of the group of its digital twin
+func genericSubjectProblem(fm common.Manager, p common.Pipeline, subject string, publish bool) error {
+	group := fm.GetGroup(p.GetGroupId())
+	if group == nil {
+		return fmt.Errorf("group with ID %s not found", p.GetGroupId())
+	}
+	return utils.GroupSubjectProblem(subject, group.GroupUID, group.IsAdminGroup, publish)
+}
+
 func (n *PublishNode) Start(ctx context.Context, log *logger.Logger, needReinitialization bool) {
 	if n.GetStatus() == common.NodeStatusRunning {
 		log.Infof("PublishNode %s is already running", n.NodeUid)
@@ -132,6 +147,9 @@ func (n *PublishNode) processMessage(msg common.Message, log *logger.Logger) err
 			return nil
 		}
 		subject = replyCtx.Subject
+		if group := n.Fm.GetGroup(n.GetGroupId()); group == nil || !utils.ReplySubjectAllowed(subject, group.GroupUID) {
+			return fmt.Errorf("the answer cannot go to %q: it is neither an inbox nor a subject of this group", subject)
+		}
 	default:
 		subject = n.Topic
 		if subject == "" {
