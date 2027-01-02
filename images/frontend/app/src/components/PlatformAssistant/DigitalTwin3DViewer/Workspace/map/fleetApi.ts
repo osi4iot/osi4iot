@@ -12,6 +12,7 @@ import { StringCodec } from "../../../../../tools/natsCodec";
 import { DOMAIN_NAME, PROTOCOL } from "../../Utils/constants";
 import type { ApiAuth } from "../viewerLayoutApi";
 import { positionOfMessage } from "../../../Geolocation/liveAssetPositions";
+import { assetStateSubject } from "../assetStatePanel";
 import { EMPTY_FLEET, Fleet, FleetAsset, trimTrails, withLivePosition } from "./fleet";
 
 const sc = StringCodec();
@@ -145,7 +146,6 @@ export const useFleet = (target: FleetTarget | null, auth: ApiAuth | undefined, 
         .join(",");
     useEffect(() => {
         if (!natsClient || !groupUid || !fleetUids || !authRef.current) return;
-        const uids = new Set(fleetUids.split(","));
         const { accessToken, refreshToken, authDispatch } = authRef.current;
         const axios = getAxiosInstance(refreshToken, authDispatch);
         let timer: ReturnType<typeof setTimeout> | null = null;
@@ -161,18 +161,20 @@ export const useFleet = (target: FleetTarget | null, auth: ApiAuth | undefined, 
                 })
                 .catch(() => undefined);
         };
-        const sub = natsClient.subscribe(`assetstate.Group_${groupUid}.*`);
-        (async () => {
-            for await (const msg of sub) {
-                const uid = msg.subject.slice(msg.subject.lastIndexOf(".Asset_") + 7);
-                if (stopped || !uids.has(uid) || timer !== null) continue;
-                timer = setTimeout(read, Math.max(0, last + STATES_MS - Date.now()));
-            }
-        })().catch(() => undefined);
+        // (one by one: who has a role by folders may not listen to those of the whole group)
+        const subs = fleetUids.split(",").map((uid) => natsClient.subscribe(assetStateSubject(groupUid, uid)));
+        for (const sub of subs) {
+            (async () => {
+                for await (const _msg of sub) {
+                    if (stopped || timer !== null) continue;
+                    timer = setTimeout(read, Math.max(0, last + STATES_MS - Date.now()));
+                }
+            })().catch(() => undefined);
+        }
         return () => {
             stopped = true;
             if (timer !== null) clearTimeout(timer);
-            sub.unsubscribe();
+            subs.forEach((sub) => sub.unsubscribe());
         };
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [natsClient, groupUid, groupId, assetId, fleetUids, trail]);

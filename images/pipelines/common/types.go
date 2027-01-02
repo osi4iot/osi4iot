@@ -307,6 +307,7 @@ type NodeData struct {
 	TabUid     string         `json:"tabUid"`   // the tab of the pipeline it is in
 	TabClass   string         `json:"tabClass"` // its class, View or Operate
 	TabName    string         `json:"tabName"`  // and its name
+	Limited    bool           `json:"limited"`  // it only reaches the asset of its digital twin (Reach)
 }
 
 type Wire struct {

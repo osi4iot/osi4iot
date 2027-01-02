@@ -1,3 +1,7 @@
+import { levelsOfRequest, seenByUser } from "../groupRole/userFolders";
+import { getAssetsByGroupsIdArray } from "../asset/assetDAL";
+import { getSensorsByGroupsIdArray } from "../sensor/sensorDAL";
+import { getDigitalTwinsByGroupsIdArray } from "../digitalTwin/digitalTwinDAL";
 import type { Id } from "../../types/id";
 import { newRouter } from "../../types/id";
 import { accountsAdministeredBy, getAccounts } from "../account/accountDAL";
@@ -435,9 +439,21 @@ class AuthenticationController implements IController {
 					componentsManaged.userRole = "AccountAdmin"; // (also before its account has any organization)
 					componentsManaged.numAccountsManaged = accounts.length;
 				}
-				componentsManaged.numAssetsManaged = await getNumAssetsByGroupsIdArray(groupsIdArray);
-				componentsManaged.numSensorsManaged = await getNumSensorsByGroupsIdArray(groupsIdArray);
-				componentsManaged.numDigitalTwinsManaged = await getNumDigitalTwinsByGroupsIdArray(groupsIdArray);
+				if (await levelsOfRequest(req)) {
+					// with a role by folders, only those that it sees
+					const [assets, sensors, twins] = await Promise.all([
+						getAssetsByGroupsIdArray(groupsIdArray),
+						getSensorsByGroupsIdArray(groupsIdArray),
+						getDigitalTwinsByGroupsIdArray(groupsIdArray),
+					]);
+					componentsManaged.numAssetsManaged = (await seenByUser(req, "asset", assets, (asset) => asset.id)).length;
+					componentsManaged.numSensorsManaged = (await seenByUser(req, "asset", sensors, (sensor) => sensor.assetId)).length;
+					componentsManaged.numDigitalTwinsManaged = (await seenByUser(req, "twin", twins, (twin) => twin.id)).length;
+				} else {
+					componentsManaged.numAssetsManaged = await getNumAssetsByGroupsIdArray(groupsIdArray);
+					componentsManaged.numSensorsManaged = await getNumSensorsByGroupsIdArray(groupsIdArray);
+					componentsManaged.numDigitalTwinsManaged = await getNumDigitalTwinsByGroupsIdArray(groupsIdArray);
+				}
 				componentsManaged.numMLModelsManaged = await getNumMLModelsByGroupsIdArray(groupsIdArray);
 			}
 			res.status(200).send(componentsManaged);

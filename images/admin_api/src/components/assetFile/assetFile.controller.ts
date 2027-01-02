@@ -9,7 +9,7 @@ import s3Client from "../../config/s3Config";
 import HttpException from "../../exceptions/HttpException";
 import ItemNotFoundException from "../../exceptions/ItemNotFoundException";
 import IController from "../../interfaces/controller.interface";
-import { groupEditorAuth, wholePipeline } from "../../middleware/auth.middleware";
+import { groupEditorAuth, IRequestWithGroupRole, wholePipeline } from "../../middleware/auth.middleware";
 import groupExists from "../../middleware/groupExists.middleware";
 import infoLogger from "../../utils/logger/infoLogger";
 import { getAssetByPropName } from "../asset/assetDAL";
@@ -23,7 +23,7 @@ import { finishTwin, twinOfAsset } from "./assetTwin";
 // The file of an asset (assetFile.ts): an editor of the group downloads a root asset as a .zip, and makes another with it
 // in any group or platform (POST /asset/:groupId with `file`, then its files and asset_file_done).
 
-interface IRequestWithTwin extends IRequestWithGroup {
+interface IRequestWithTwin extends IRequestWithGroup, Pick<IRequestWithGroupRole, "memberRole"> {
 	fileAsset?: IAsset;
 	fileTwin?: IDigitalTwin;
 	filePath?: string;
@@ -110,7 +110,7 @@ class AssetFileController implements IController {
 		try {
 			const twin = checkedTwin((req.body as { twin?: unknown } | undefined)?.twin);
 			if (typeof twin === "string") throw new HttpException(req, res, 400, twin);
-			const { files, pipelineProblem } = await finishTwin(req.fileTwin, twin);
+			const { files, pipelineProblem } = await finishTwin(req.fileTwin, twin, req.memberRole);
 			const message = { message: `The digital twin of ${req.fileAsset.description} is complete`, files, pipelineProblem };
 			infoLogger(req, res, 200, message.message);
 			res.status(200).json(message);

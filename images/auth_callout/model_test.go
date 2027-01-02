@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -186,6 +187,68 @@ func TestPermissionsByAccount(t *testing.T) {
 		if got := withLevels(permissions); got != want {
 			t.Errorf("an Editor with %s: %q, want %q", permissions, got, want)
 		}
+	}
+
+	// a role by folders: the topics of its folder one by one, and none of the rest of the group
+	folder := func(uid string, parent string) string {
+		id := idOf(`INSERT INTO platform.asset_graph_node (group_id, node_uid, kind, name) VALUES ($1, $2, 'folder', $2)`, ga1, uid)
+		if parent != "" {
+			exec(`INSERT INTO platform.asset_graph_edge (group_id, parent_id, child_id, relation) VALUES ($1, $2, $3, 'contains')`, ga1, parent, id)
+		}
+		return id
+	}
+	asset := func(uid string, parent string) string {
+		id := idOf(`INSERT INTO platform.asset (group_id, asset_uid, description, type_name) VALUES ($1, $2, $2, 'x')`, ga1, uid)
+		node := idOf(`INSERT INTO platform.asset_graph_node (group_id, node_uid, kind, asset_id) VALUES ($1, $2, 'asset', $3)`, ga1, "n_"+uid, id)
+		if parent != "" {
+			exec(`INSERT INTO platform.asset_graph_edge (group_id, parent_id, child_id, relation) VALUES ($1, $2, $3, 'contains')`, ga1, parent, node)
+		}
+		topic := idOf(`INSERT INTO platform.topic (group_id, topic_type, topic_uid, nats_access_control) VALUES ($1, 'dev2pdb', $2, 'Pub & Sub')`, ga1, "t_"+uid)
+		exec(`INSERT INTO platform.asset_topic (asset_id, topic_id, topic_ref) VALUES ($1, $2, 'dev2pdb_1')`, id, topic)
+		return node
+	}
+	fa, fb := folder("fa", ""), folder("fb", "")
+	inner := folder("fa_secret", fa)
+	pump := asset("pump", fa)
+	asset("pump_valve", pump) // a subasset goes with its root
+	asset("vault", inner)
+	asset("fan", fb)
+	asset("loose", "")
+	folderRole := idOf(`INSERT INTO platform.group_role (group_id, name, base, permissions) VALUES ($1, 'by folders', 'Editor',
+		'{"chat":true,"simulators":true,"viewTabs":"edit","operateTabs":"edit","byFolders":true,"restOfGroup":"hidden"}')`, ga1)
+	for node, level := range map[string]string{fa: "edit", inner: "hidden", fb: "see"} {
+		exec(`INSERT INTO platform.group_role_folder (role_id, node_id, level) VALUES ($1, $2, $3)`, folderRole, node, level)
+	}
+	exec(`UPDATE platform.group_member SET role_id = $1 WHERE user_id = $2`, folderRole, editor.ID)
+	reached := func() string {
+		p := editor.GetPermissions(m, nil, nil)
+		if slices.ContainsFunc(p.Sub.Allow, func(s string) bool { return strings.HasSuffix(s, "Group_ga1.*") || strings.HasSuffix(s, "Group_ga1.>") }) {
+			t.Errorf("a role by folders has the whole group: %v", p.Sub.Allow)
+		}
+		var out []string
+		for _, uid := range []string{"pump", "pump_valve", "vault", "fan", "loose"} {
+			subject := "dev2pdb.Group_ga1.Topic_t_" + uid
+			state := contains(p.Sub.Allow, "assetstate.Group_ga1.Asset_"+uid)
+			if state != contains(p.Sub.Allow, subject) {
+				t.Errorf("%s: its state %v and its topic not the same", uid, state)
+			}
+			switch {
+			case contains(p.Pub.Allow, subject):
+				out = append(out, uid+":edit")
+			case state:
+				out = append(out, uid+":see")
+			}
+		}
+		return strings.Join(out, " ")
+	}
+	if got := reached(); got != "pump:edit pump_valve:edit fan:see" {
+		t.Errorf("a role by folders reaches %q", got)
+	}
+	if _, err := m.db.Exec(context.Background(), `UPDATE platform.group_role SET permissions = permissions || '{"restOfGroup":"see"}' WHERE id = $1`, folderRole); err != nil {
+		t.Fatal(err)
+	}
+	if got := reached(); got != "pump:edit pump_valve:edit fan:see loose:see" {
+		t.Errorf("with the rest of the group seen it reaches %q", got)
 	}
 
 	// a device: its own topic, and nothing else

@@ -80,7 +80,7 @@ func CreateIoTDbNode(node common.NodeData, fm common.Manager, p common.Pipeline)
 				return nil, fmt.Errorf("sqlQuery setting is required for Read action")
 			}
 			tableName := fmt.Sprintf("iot_datasource.Table_%s", groupUid)
-			readQuery, err = iotdb.ValidateAndResolveQuery(rq, tableName)
+			readQuery, err = resolveIotQuery(fm, p, node.Limited, rq, tableName)
 			if err != nil {
 				fm.Log().Errorf("IoTDbNode %s: invalid sqlQuery: %v", node.NodeUid, err)
 				return nil, fmt.Errorf("invalid sqlQuery: %w", err)
@@ -128,6 +128,18 @@ func CreateIoTDbNode(node common.NodeData, fm common.Manager, p common.Pipeline)
 			ReadQuery:   readQuery,
 		},
 	}, nil
+}
+
+// resolveIotQuery: the query of a node, in a limited tab only over the data of the asset of its digital twin
+func resolveIotQuery(fm common.Manager, p common.Pipeline, limited bool, query, tableName string) (string, error) {
+	if !limited {
+		return iotdb.ValidateAndResolveQuery(query, tableName)
+	}
+	reach, err := limitedReach(context.Background(), fm, p)
+	if err != nil {
+		return "", err
+	}
+	return iotdb.LimitQuery(query, tableName, slices.Sorted(maps.Keys(reach.TopicUids)))
 }
 
 func (n *IoTDbNode) Start(ctx context.Context, log *logger.Logger, needReinitialization bool) {
@@ -182,7 +194,8 @@ func (n *IoTDbNode) processMessage(msg common.Message, log *logger.Logger) error
 		if sqlData.Action == "Read" {
 			maps.Copy(variables, sqlData.Variables)
 			tableName := fmt.Sprintf("iot_datasource.Table_%s", n.Params.GroupUID)
-			readQuery, err = iotdb.ValidateAndResolveQuery(sqlData.ReadQuery, tableName)
+			data := n.tabData()
+			readQuery, err = resolveIotQuery(n.Fm, n.Pipeline, data != nil && data.Limited, sqlData.ReadQuery, tableName)
 			if err != nil {
 				log.Errorf("IoTDbNode %s: invalid readQuery: %v", n.NodeUid, err)
 				return fmt.Errorf("invalid readQuery: %w", err)
@@ -216,6 +229,9 @@ func (n *IoTDbNode) processMessage(msg common.Message, log *logger.Logger) error
 }
 
 func (n *IoTDbNode) processInsertQuery(msg common.Message, params IotDbParams, log *logger.Logger) error {
+	if err := n.storeProblem(params.InsertTopic); err != nil {
+		return err
+	}
 	if rows, ok := msg.GetPayload()["rows"].([]any); ok {
 		for _, row := range rows {
 			rowMap, ok := row.(map[string]any)

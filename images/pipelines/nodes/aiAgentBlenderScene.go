@@ -72,7 +72,7 @@ func (n *AiAgentNode) saveBlenderScene(ctx context.Context) (map[string]any, err
 		return nil, errors.New("the user is not viewing a 3D Model panel of the digital twin's Viewer: ask them to open the slide (or the frame of its canvas) with the 3D Model panel where the scene goes")
 	}
 	p := n.Pipeline
-	if why := viewerActionRefusal(ctx, n.Fm, p.GetGroupId(), t.user); why != "" {
+	if why := viewerActionRefusal(ctx, n.Fm, p, t.user); why != "" {
 		return nil, fmt.Errorf("the scene of a slide cannot be changed: %s", why)
 	}
 	ctx, cancel := context.WithTimeout(ctx, blenderSaveTimeout)

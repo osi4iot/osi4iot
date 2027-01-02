@@ -110,6 +110,34 @@ func ValidateAndResolveQuery(query string, tableName string) (string, error) {
 	return resolved, nil
 }
 
+// LimitQuery leaves in the table of the group only the rows of these topics (a tab limited to the asset of its digital
+// twin): it goes around a query already validated, before its placeholder is the table.
+func LimitQuery(query, tableName string, topicUids []string) (string, error) {
+	if err := ValidateQuery(query, IotTablePlaceholder); err != nil {
+		return "", err
+	}
+	topics := make([]string, 0, len(topicUids))
+	for _, uid := range topicUids {
+		if !topicUidRegex.MatchString(uid) {
+			return "", fmt.Errorf("%q is not the uid of a topic", uid)
+		}
+		topics = append(topics, "'Topic_"+uid+"'")
+	}
+	rows := "false"
+	if len(topics) > 0 {
+		rows = "topic IN (" + strings.Join(topics, ", ") + ")"
+	}
+	// (the query may end in a comment or in semicolons)
+	query = strings.TrimRight(strings.TrimSpace(query), "; \t\r\n")
+	limited := fmt.Sprintf("WITH %s AS NOT MATERIALIZED (SELECT * FROM %s WHERE %s) SELECT * FROM (%s\n) AS limited_query", IotTablePlaceholder, tableName, rows, query)
+	if _, err := pg_query.Parse(sanitizeCustomFunctionsAndVariables(limited)); err != nil {
+		return "", fmt.Errorf("invalid SQL in a limited tab (nothing may go after the last semicolon): %w", err)
+	}
+	return limited, nil
+}
+
+var topicUidRegex = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
+
 func ValidateQuery(query string, allowedTable string) error {
 	sanitized := sanitizeCustomFunctionsAndVariables(query)
 	result, err := pg_query.Parse(sanitized)

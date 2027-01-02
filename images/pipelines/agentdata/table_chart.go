@@ -85,7 +85,7 @@ func (s *Service) handleTableChart(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid request")
 		return
 	}
-	c, ok := s.checkCall(w, tc.Request)
+	c, ok := s.checkCall(r.Context(), w, tc.Request)
 	if !ok {
 		return
 	}

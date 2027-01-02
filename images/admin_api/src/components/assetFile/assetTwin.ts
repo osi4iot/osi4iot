@@ -1,3 +1,4 @@
+import type { IMemberRole } from "../groupRole/groupRole";
 import { newUid } from "../../utils/uid";
 import type { Id } from "../../types/id";
 import pool from "../../config/dbconfig";
@@ -174,7 +175,7 @@ export const twinFromFile = async (
 // viewer_data.zip) are converted by the pipelines, as when they are uploaded, and its own pipeline starts. Returns how
 // many files it has, and why its pipeline cannot be here, if so (AI agents without LLM in the organization): the twin then
 // keeps the default one
-export const finishTwin = async (twin: IDigitalTwin, twinData: IAssetTwin): Promise<{ files: number; pipelineProblem: string }> => {
+export const finishTwin = async (twin: IDigitalTwin, twinData: IAssetTwin, role: IMemberRole | null = null): Promise<{ files: number; pipelineProblem: string }> => {
 	const base = twinKeyBase(twin);
 	const paths: string[] = [];
 	for (const folder of TWIN_FILE_FOLDERS) paths.push(...(await listObjects(`${base}/${folder}`)).map((o) => o.key.slice(base.length + 1)));
@@ -200,7 +201,8 @@ export const finishTwin = async (twin: IDigitalTwin, twinData: IAssetTwin): Prom
 					replace: true,
 					reinitialize: true,
 				} as PipelineDto,
-				twin.groupId
+				twin.groupId,
+				{ role }
 			);
 		} catch (error) {
 			pipelineProblem = error instanceof Error ? error.message : String(error);

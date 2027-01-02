@@ -401,6 +401,20 @@ const AssetGraphContainer: FC = () => {
         }
         return { ok, refused, takes };
     };
+    // one confirmation more, which that of before does not close when it ends
+    const askMore = (confirmation: Confirmation) => {
+        const mine: PanelForm = { type: "confirm", confirmation, onDone: () => setPanel((now) => (now === mine ? null : now)) };
+        setPanel(mine);
+    };
+    // what a change of the folders does to the roles by folders, said before doing it
+    const rolesChange = (title: string, action: string, roles: string[], run: Confirmation["run"]): Confirmation => ({
+        title,
+        text: "These roles have a level by folders, and with this change they see or edit something else:",
+        takes: roles,
+        action,
+        danger: true,
+        run,
+    });
     const askDelete = (nodes: GraphNode[]) => {
         if (!groupId) return;
         const { ok, refused, takes } = deletion(nodes);
@@ -408,6 +422,65 @@ const AssetGraphContainer: FC = () => {
             setNotice(refused.join(" · ") || "Nothing to delete");
             return;
         }
+        let asked = false;
+        const remove = async (list: GraphNode[], changeRoles = false): Promise<string | null> => {
+            for (const n of list) {
+                if (n.kind === "asset") {
+                    // the asset's own route; the confirmation of this panel covers the measurements it loses
+                    try {
+                        await http().delete(
+                            `${protocol}://${domainName}/admin_api/asset/${groupId}/id/${n.assetId}?confirmDataLoss=true`,
+                            axiosAuth(accessToken) as any,
+                        );
+                        ["assets", "digitalTwins", "sensors", "topics", "assetTopics"].forEach((t) => reloadTable(t as never));
+                        setReloads((k) => k + 1);
+                    } catch (e) {
+                        return `${n.name}: ${reason(e)}`;
+                    }
+                    continue;
+                }
+                if (n.kind === "sensor") {
+                    // (the table may come from a replica that does not have it yet)
+                    const sensorId = n.sensorId ?? sensorsTable.find((x) => x.sensorUid === n.sensorUid)?.id;
+                    if (!sensorId) return `${n.name}: the sensor is not loaded yet`;
+                    const problem = await send(() =>
+                        http().delete(
+                            `${protocol}://${domainName}/admin_api/sensor/${groupId}/id/${sensorId}?confirmDataLoss=true`,
+                            axiosAuth(accessToken) as any,
+                        ),
+                    );
+                    if (problem) return `${n.name}: ${problem}`;
+                    reloadTable("sensors");
+                    continue;
+                }
+                if (n.kind === "topic") {
+                    const problem = await send(() => http().delete(`${api(groupId)}/topic/${n.nodeUid}`, axiosAuth(accessToken) as any));
+                    if (problem) return `${n.name}: ${problem}`;
+                    ["topics", "sensors", "assetTopics"].forEach((t) => reloadTable(t as never));
+                    continue;
+                }
+                const empty = !graph?.nodes.some((k) => k.parentUid === n.nodeUid);
+                const params = [...(empty ? [] : ["liftChildren=true"]), ...(changeRoles ? ["changeRoles=true"] : [])].join("&");
+                const url = n.kind === "device" ? `${api(groupId)}/device/${n.nodeUid}` : `${api(groupId)}/node/${n.nodeUid}${params ? `?${params}` : ""}`;
+                let roles: string[] | undefined;
+                const problem = await send(() =>
+                    http()
+                        .delete(url, axiosAuth(accessToken) as any)
+                        .catch((e: AxiosError<{ roles?: string[] }>) => {
+                            roles = e?.response?.data?.roles;
+                            throw e;
+                        }),
+                );
+                if (problem && roles?.length) {
+                    asked = true;
+                    const rest = list.slice(list.indexOf(n));
+                    askMore(rolesChange(`Delete ${n.name} and change who sees what it holds?`, "Delete", roles, () => remove(rest, true)));
+                    return null;
+                }
+                if (problem) return `${n.name}: ${problem}`;
+            }
+            return null;
+        };
         setPanel({
             type: "confirm",
             confirmation: {
@@ -416,54 +489,9 @@ const AssetGraphContainer: FC = () => {
                 takes,
                 action: "Delete",
                 danger: true,
-                run: async () => {
-                    for (const n of ok) {
-                        if (n.kind === "asset") {
-                            // the asset's own route; the confirmation of this panel covers the measurements it loses
-                            try {
-                                await http().delete(
-                                    `${protocol}://${domainName}/admin_api/asset/${groupId}/id/${n.assetId}?confirmDataLoss=true`,
-                                    axiosAuth(accessToken) as any,
-                                );
-                                ["assets", "digitalTwins", "sensors", "topics", "assetTopics"].forEach((t) => reloadTable(t as never));
-                                setReloads((k) => k + 1);
-                            } catch (e) {
-                                return `${n.name}: ${reason(e)}`;
-                            }
-                            continue;
-                        }
-                        if (n.kind === "sensor") {
-                            // (the table may come from a replica that does not have it yet)
-                            const sensorId = n.sensorId ?? sensorsTable.find((x) => x.sensorUid === n.sensorUid)?.id;
-                            if (!sensorId) return `${n.name}: the sensor is not loaded yet`;
-                            const problem = await send(() =>
-                                http().delete(
-                                    `${protocol}://${domainName}/admin_api/sensor/${groupId}/id/${sensorId}?confirmDataLoss=true`,
-                                    axiosAuth(accessToken) as any,
-                                ),
-                            );
-                            if (problem) return `${n.name}: ${problem}`;
-                            reloadTable("sensors");
-                            continue;
-                        }
-                        if (n.kind === "topic") {
-                            const problem = await send(() => http().delete(`${api(groupId)}/topic/${n.nodeUid}`, axiosAuth(accessToken) as any));
-                            if (problem) return `${n.name}: ${problem}`;
-                            ["topics", "sensors", "assetTopics"].forEach((t) => reloadTable(t as never));
-                            continue;
-                        }
-                        const empty = !graph?.nodes.some((k) => k.parentUid === n.nodeUid);
-                        const url =
-                            n.kind === "device"
-                                ? `${api(groupId)}/device/${n.nodeUid}`
-                                : `${api(groupId)}/node/${n.nodeUid}${empty ? "" : "?liftChildren=true"}`;
-                        const problem = await send(() => http().delete(url, axiosAuth(accessToken) as any));
-                        if (problem) return `${n.name}: ${problem}`;
-                    }
-                    return null;
-                },
+                run: () => remove(ok),
             },
-            onDone: () => select(ok.length === 1 ? ok[0].parentUid : null),
+            onDone: () => !asked && select(ok.length === 1 ? ok[0].parentUid : null),
         });
     };
     // the asset a sensor measures (stage G2d)
@@ -585,12 +613,21 @@ const AssetGraphContainer: FC = () => {
     };
 
     // a move; a root asset made a subasset loses its digital twin: one with work in it is confirmed first (stage G4b)
-    const moveNode = async (node: GraphNode, parentUid: string | null, position?: number, dropTwins = false): Promise<string | null> => {
+    // more: others that go to the same place after it, also when it is confirmed first
+    const moveNode = async (
+        node: GraphNode,
+        parentUid: string | null,
+        position?: number,
+        agreed: { dropTwins?: boolean; changeRoles?: boolean } = {},
+        more: GraphNode[] = [],
+    ): Promise<string | null> => {
         if (!groupId) return null;
+        const others = async () =>
+            more.length > 0 ? moveNode(more[0], parentUid, undefined, agreed.changeRoles ? { changeRoles: true } : {}, more.slice(1)) : null;
         try {
             const { data } = await http().post(
                 `${api(groupId)}/move`,
-                { nodeUid: node.nodeUid, parentNodeUid: parentUid, ...(position !== undefined ? { position } : {}), ...(dropTwins ? { dropTwins } : {}) },
+                { nodeUid: node.nodeUid, parentNodeUid: parentUid, ...(position !== undefined ? { position } : {}), ...agreed },
                 axiosAuth(accessToken) as any,
             );
             if (data && Array.isArray((data as AssetGraph).nodes)) setGraph(data as AssetGraph);
@@ -600,25 +637,29 @@ const AssetGraphContainer: FC = () => {
             const warnings = (data as { warnings?: string[] }).warnings;
             if (warnings?.length) setNotice(warnings.join(" · "));
             reloadTable("digitalTwins");
-            return null;
+            return await others();
         } catch (e) {
-            const data = (e as AxiosError<{ message?: string; twins?: string[] }>)?.response?.data;
+            const data = (e as AxiosError<{ message?: string; twins?: string[]; roles?: string[] }>)?.response?.data;
             if (data?.twins?.length) {
-                setPanel({
-                    type: "confirm",
-                    confirmation: {
-                        title: `Make ${node.name} a subasset?`,
-                        text: "A subasset has no digital twin of its own: these go, with their pipelines, viewers and files.",
-                        takes: data.twins,
-                        action: "Delete them and move",
-                        danger: true,
-                        run: () => moveNode(node, parentUid, position, true),
-                    },
-                    onDone: () => setPanel(null),
+                askMore({
+                    title: `Make ${node.name} a subasset?`,
+                    text: "A subasset has no digital twin of its own: these go, with their pipelines, viewers and files.",
+                    takes: data.twins,
+                    action: "Delete them and move",
+                    danger: true,
+                    run: () => moveNode(node, parentUid, position, { ...agreed, dropTwins: true }, more),
                 });
                 return null;
             }
-            return reason(e);
+            if (data?.roles?.length) {
+                askMore(
+                    rolesChange(`Move ${node.name} and change who sees it?`, "Move", data.roles, () =>
+                        moveNode(node, parentUid, position, { ...agreed, changeRoles: true }, more),
+                    ),
+                );
+                return null;
+            }
+            return [more.length > 0 ? `${node.name}: ${reason(e)}` : reason(e), await others()].filter(Boolean).join(" · ");
         }
     };
 
@@ -649,15 +690,10 @@ const AssetGraphContainer: FC = () => {
         // several chosen: each one that may go there, in order
         if (chosen.has(nodeUid) || (several && chosenNodes.some((n) => n.nodeUid === nodeUid))) {
             const moving = chosenNodes.filter((n) => n.parentUid !== uid && dropProblem(graph, n.nodeUid, uid) === null);
-            void (async () => {
-                const problems: string[] = [];
-                for (const n of moving) {
-                    const problem = await moveNode(n, uid);
-                    if (problem) problems.push(`${n.name}: ${problem}`);
-                }
-                const left = chosenNodes.length - moving.length;
-                if (problems.length || left) setNotice([...problems, ...(left ? [`${left} of the nodes chosen cannot go there`] : [])].join(" · "));
-            })();
+            const left = chosenNodes.length - moving.length;
+            const stay = left ? `${left} of the nodes chosen cannot go there` : null;
+            const moved = moving.length > 0 ? moveNode(moving[0], uid, undefined, {}, moving.slice(1)) : Promise.resolve(null);
+            void moved.then((problem) => (problem || stay) && setNotice([problem, stay].filter(Boolean).join(" · ")));
             return;
         }
         void moveNode(node, uid).then((problem) => problem && setNotice(problem));
@@ -1067,7 +1103,7 @@ const AssetGraphContainer: FC = () => {
                             place={selected.assetId === undefined ? "" : placeText(places.get(selected.assetId))}
                             parent={selected.parentUid ? (byUid.get(selected.parentUid) ?? null) : null}
                             isAdmin={isAdmin}
-                            isEditor={isEditor}
+                            isEditor={isEditor && !selected.path && selected.level !== "see"}
                             onNewFolder={() => newFolder(selected)}
                             onRename={() => rename(selected)}
                             onDelete={() => askDelete([selected])}

@@ -4,7 +4,8 @@ import { createDefaultTwin, isUntouchedTwin, removeTwin, twinOfAssetId } from ".
 // The asset graph of a group (docs/grafo_assets.md):
 //
 //   GET    /asset_graph/:groupId?rootAssetId=
-//       The graph of the group, or the tree of one of its root assets: { nodes, edges } (a Viewer).
+//       The graph of the group, or the tree of one of its root assets: { nodes, edges } (a Viewer). With a role by
+//       folders, what it sees: each node with its level, and only the name (path) of the folders above.
 //   GET    /asset_graph/:groupId/search?q=
 //       The nodes whose name contains the text, with their path (a Viewer).
 //   GET    /asset_graph/:groupId/subassets/:assetId
@@ -21,7 +22,8 @@ import { createDefaultTwin, isUntouchedTwin, removeTwin, twinOfAssetId } from ".
 //       { props } the colour, icon and order of a node (an Editor).
 //   POST   /asset_graph/:groupId/move
 //       { nodeUid, parentNodeUid (null: a root asset), position? } moves a node: makes an asset a subasset, puts it in a
-//       folder, reorders (an Admin).
+//       folder, reorders (an Admin). 409 with roles when some roles by folders would have another level in some asset,
+//       until it is sent with changeRoles; the same in the deletion of a folder (?changeRoles=true).
 //   DELETE /asset_graph/:groupId/node/:nodeUid?liftChildren=true
 //       Deletes a folder: empty, or lifting its contents to its parent (an Admin).
 //   POST   /asset_graph/:groupId/device
@@ -43,9 +45,9 @@ import { NextFunction, Response } from "express";
 import IController from "../../interfaces/controller.interface";
 import HttpException from "../../exceptions/HttpException";
 import groupExists from "../../middleware/groupExists.middleware";
-import { groupAdminAuth, groupEditorAuth, groupViewerAuth } from "../../middleware/auth.middleware";
-import IRequestWithUserAndGroup from "../group/interfaces/requestWithUserAndGroup.interface";
+import { groupAdminAuth, groupEditorAuth, groupViewerAuth, IRequestWithGroupRole } from "../../middleware/auth.middleware";
 import { getAssetByPropName } from "../asset/assetDAL";
+import { seen } from "../groupRole/folderAccess";
 import { placesOfGraph } from "../place/placeDAL";
 import { logger } from "../../config/winston";
 import { getGeolocationSensorsOfAssets } from "../sensor/sensorDAL";
@@ -113,55 +115,55 @@ class AssetGraphController implements IController {
 	}
 
 	// a refusal of the rules as its HTTP answer
-	private refused = (req: IRequestWithUserAndGroup, res: Response, error: unknown): never => {
+	private refused = (req: IRequestWithGroupRole, res: Response, error: unknown): never => {
 		if (error instanceof AssetGraphRefused) throw new HttpException(req, res, error.status, error.message);
 		throw error;
 	};
 
-	private nodeUidOf = (req: IRequestWithUserAndGroup, res: Response): string => {
+	private nodeUidOf = (req: IRequestWithGroupRole, res: Response): string => {
 		const nodeUid = req.params.nodeUid;
 		if (!NODE_UID.test(nodeUid ?? "")) throw new HttpException(req, res, 400, "Not the uid of a node");
 		return nodeUid;
 	};
 
-	private putMeasures = async (req: IRequestWithUserAndGroup, res: Response, next: NextFunction): Promise<void> => {
+	private putMeasures = async (req: IRequestWithGroupRole, res: Response, next: NextFunction): Promise<void> => {
 		try {
 			const nodeUid = this.nodeUidOf(req, res);
 			const body = (req.body ?? {}) as { assetNodeUid?: unknown };
 			const groupId = req.group.id;
 			await setMeasures(groupId, nodeUid, body.assetNodeUid).catch((e) => this.refused(req, res, e));
-			res.status(200).json(await getAssetGraph(groupId));
+			res.status(200).json(await getAssetGraph(groupId, null, req.folderAccess));
 		} catch (error) {
 			next(error);
 		}
 	};
 
-	private createDevice = async (req: IRequestWithUserAndGroup, res: Response, next: NextFunction): Promise<void> => {
+	private createDevice = async (req: IRequestWithGroupRole, res: Response, next: NextFunction): Promise<void> => {
 		try {
 			const body = (req.body ?? {}) as { assetNodeUid?: unknown; name?: unknown; description?: unknown };
 			const groupId = req.group.id;
 			const nodeUid = await createDevice(groupId, body.assetNodeUid, body.name, body.description).catch((e) =>
 				this.refused(req, res, e)
 			);
-			res.status(200).json({ nodeUid, graph: await getAssetGraph(groupId) });
+			res.status(200).json({ nodeUid, graph: await getAssetGraph(groupId, null, req.folderAccess) });
 		} catch (error) {
 			next(error);
 		}
 	};
 
-	private patchDevice = async (req: IRequestWithUserAndGroup, res: Response, next: NextFunction): Promise<void> => {
+	private patchDevice = async (req: IRequestWithGroupRole, res: Response, next: NextFunction): Promise<void> => {
 		try {
 			const nodeUid = this.nodeUidOf(req, res);
 			const body = (req.body ?? {}) as { name?: unknown; description?: unknown; isDisabled?: unknown };
 			const groupId = req.group.id;
 			await updateDevice(groupId, nodeUid, body).catch((e) => this.refused(req, res, e));
-			res.status(200).json(await getAssetGraph(groupId));
+			res.status(200).json(await getAssetGraph(groupId, null, req.folderAccess));
 		} catch (error) {
 			next(error);
 		}
 	};
 
-	private devicePassword = async (req: IRequestWithUserAndGroup, res: Response, next: NextFunction): Promise<void> => {
+	private devicePassword = async (req: IRequestWithGroupRole, res: Response, next: NextFunction): Promise<void> => {
 		try {
 			const nodeUid = this.nodeUidOf(req, res);
 			const credentials = await newDevicePassword(req.group.id, nodeUid).catch((e) => this.refused(req, res, e));
@@ -171,55 +173,55 @@ class AssetGraphController implements IController {
 		}
 	};
 
-	private deleteDevice = async (req: IRequestWithUserAndGroup, res: Response, next: NextFunction): Promise<void> => {
+	private deleteDevice = async (req: IRequestWithGroupRole, res: Response, next: NextFunction): Promise<void> => {
 		try {
 			const nodeUid = this.nodeUidOf(req, res);
 			const groupId = req.group.id;
 			await deleteDevice(groupId, nodeUid).catch((e) => this.refused(req, res, e));
-			res.status(200).json(await getAssetGraph(groupId));
+			res.status(200).json(await getAssetGraph(groupId, null, req.folderAccess));
 		} catch (error) {
 			next(error);
 		}
 	};
 
 	// a topic in a device or an asset (stage G4c): its reference is the next free one of its type in the asset
-	private createTopic = async (req: IRequestWithUserAndGroup, res: Response, next: NextFunction): Promise<void> => {
+	private createTopic = async (req: IRequestWithGroupRole, res: Response, next: NextFunction): Promise<void> => {
 		try {
 			const body = (req.body ?? {}) as GraphTopicInput & { parentNodeUid?: unknown };
 			const groupId = req.group.id;
 			const made = await createGraphTopic(groupId, body.parentNodeUid, body).catch((e) => this.refused(req, res, e));
-			res.status(200).json({ ...made, message: `The topic ${made?.topicRef ?? ""} has been created`.replace("  ", " "), graph: await getAssetGraph(groupId) });
+			res.status(200).json({ ...made, message: `The topic ${made?.topicRef ?? ""} has been created`.replace("  ", " "), graph: await getAssetGraph(groupId, null, req.folderAccess) });
 		} catch (error) {
 			next(error);
 		}
 	};
 
-	private patchTopic = async (req: IRequestWithUserAndGroup, res: Response, next: NextFunction): Promise<void> => {
+	private patchTopic = async (req: IRequestWithGroupRole, res: Response, next: NextFunction): Promise<void> => {
 		try {
 			const nodeUid = this.nodeUidOf(req, res);
 			const groupId = req.group.id;
 			await updateGraphTopic(groupId, nodeUid, (req.body ?? {}) as GraphTopicInput).catch((e) => this.refused(req, res, e));
-			res.status(200).json(await getAssetGraph(groupId));
+			res.status(200).json(await getAssetGraph(groupId, null, req.folderAccess));
 		} catch (error) {
 			next(error);
 		}
 	};
 
 	// a topic with its sensors and the measurements they stored: the panel says it before asking (stage G4c)
-	private deleteTopic = async (req: IRequestWithUserAndGroup, res: Response, next: NextFunction): Promise<void> => {
+	private deleteTopic = async (req: IRequestWithGroupRole, res: Response, next: NextFunction): Promise<void> => {
 		try {
 			const nodeUid = this.nodeUidOf(req, res);
 			const groupId = req.group.id;
 			const topic = await topicOfNode(groupId, nodeUid).catch((e) => this.refused(req, res, e));
 			await deleteTopicById(groupId, topic.topicId);
 			await announceAssetGraph(groupId);
-			res.status(200).json(await getAssetGraph(groupId));
+			res.status(200).json(await getAssetGraph(groupId, null, req.folderAccess));
 		} catch (error) {
 			next(error);
 		}
 	};
 
-	private getGraph = async (req: IRequestWithUserAndGroup, res: Response, next: NextFunction): Promise<void> => {
+	private getGraph = async (req: IRequestWithGroupRole, res: Response, next: NextFunction): Promise<void> => {
 		try {
 			const groupId = req.group.id;
 			let rootAssetId: Id | null = null;
@@ -230,23 +232,24 @@ class AssetGraphController implements IController {
 					throw new HttpException(req, res, 404, "The asset is not in this group");
 				}
 			}
-			const graph = await getAssetGraph(groupId, rootAssetId);
+			const graph = await getAssetGraph(groupId, rootAssetId, req.folderAccess);
 			// (the graph is given without them if they cannot be read)
 			const places = await placesOfGraph(groupId).catch((e): null => {
 				logger.log("error", `The places of the group ${groupId} could not be read: ${e instanceof Error ? e.message : String(e)}`);
 				return null;
 			});
+			if (places) places.assets = seen(req.folderAccess, "asset", places.assets, (asset) => asset.assetId);
 			res.status(200).json(places ? { ...graph, places } : graph);
 		} catch (error) {
 			next(error);
 		}
 	};
 
-	private search = async (req: IRequestWithUserAndGroup, res: Response, next: NextFunction): Promise<void> => {
+	private search = async (req: IRequestWithGroupRole, res: Response, next: NextFunction): Promise<void> => {
 		try {
 			const q = typeof req.query.q === "string" ? req.query.q.trim().toLowerCase() : "";
 			if (q === "") throw new HttpException(req, res, 400, "q is the text to look for");
-			const graph = await getAssetGraph(req.group.id);
+			const graph = await getAssetGraph(req.group.id, null, req.folderAccess);
 			const byUid = new Map(graph.nodes.map((node) => [node.nodeUid, node]));
 			const pathOf = (uid: string | null): string[] => {
 				const path: string[] = [];
@@ -269,14 +272,14 @@ class AssetGraphController implements IController {
 	};
 
 	// the asset of the path, when it is one of the route's group (404 if not)
-	private assetOfGroup = async (req: IRequestWithUserAndGroup, res: Response): Promise<Id> => {
+	private assetOfGroup = async (req: IRequestWithGroupRole, res: Response): Promise<Id> => {
 		const assetId = req.params.assetId;
 		const asset = isId(assetId) ? await getAssetByPropName("id", assetId) : null;
 		if (!asset || asset.groupId !== req.group.id) throw new HttpException(req, res, 404, "The asset is not in the group");
 		return assetId;
 	};
 
-	private subassets = async (req: IRequestWithUserAndGroup, res: Response, next: NextFunction): Promise<void> => {
+	private subassets = async (req: IRequestWithGroupRole, res: Response, next: NextFunction): Promise<void> => {
 		try {
 			const assetId = await this.assetOfGroup(req, res);
 			const subassets = await getSubassets(assetId);
@@ -310,7 +313,7 @@ class AssetGraphController implements IController {
 		}
 	};
 
-	private routes = async (req: IRequestWithUserAndGroup, res: Response, next: NextFunction): Promise<void> => {
+	private routes = async (req: IRequestWithGroupRole, res: Response, next: NextFunction): Promise<void> => {
 		try {
 			const hours = req.query.hours === undefined ? 6 : Number(req.query.hours);
 			if (!Number.isFinite(hours) || hours <= 0 || hours > ROUTE_MAX_HOURS) {
@@ -329,7 +332,7 @@ class AssetGraphController implements IController {
 		}
 	};
 
-	private createFolder = async (req: IRequestWithUserAndGroup, res: Response, next: NextFunction): Promise<void> => {
+	private createFolder = async (req: IRequestWithGroupRole, res: Response, next: NextFunction): Promise<void> => {
 		try {
 			const body = (req.body ?? {}) as { parentNodeUid?: unknown; name?: unknown; props?: unknown; position?: unknown };
 			const position = positionOf(body.position);
@@ -338,40 +341,40 @@ class AssetGraphController implements IController {
 			const nodeUid = await createFolder(groupId, body.parentNodeUid, body.name, body.props, position).catch((e) =>
 				this.refused(req, res, e)
 			);
-			res.status(201).json({ nodeUid, graph: await getAssetGraph(groupId) });
+			res.status(201).json({ nodeUid, graph: await getAssetGraph(groupId, null, req.folderAccess) });
 		} catch (error) {
 			next(error);
 		}
 	};
 
-	private patchNode = async (req: IRequestWithUserAndGroup, res: Response, next: NextFunction): Promise<void> => {
+	private patchNode = async (req: IRequestWithGroupRole, res: Response, next: NextFunction): Promise<void> => {
 		try {
 			const nodeUid = this.nodeUidOf(req, res);
 			const body = (req.body ?? {}) as { name?: unknown; props?: unknown };
 			const groupId = req.group.id;
 			await updateNode(groupId, nodeUid, body.name, body.props).catch((e) => this.refused(req, res, e));
-			res.status(200).json(await getAssetGraph(groupId));
+			res.status(200).json(await getAssetGraph(groupId, null, req.folderAccess));
 		} catch (error) {
 			next(error);
 		}
 	};
 
-	private patchProps = async (req: IRequestWithUserAndGroup, res: Response, next: NextFunction): Promise<void> => {
+	private patchProps = async (req: IRequestWithGroupRole, res: Response, next: NextFunction): Promise<void> => {
 		try {
 			const nodeUid = this.nodeUidOf(req, res);
 			const body = (req.body ?? {}) as { props?: unknown };
 			if (body.props === undefined) throw new HttpException(req, res, 400, "props is an object");
 			const groupId = req.group.id;
 			await updateNode(groupId, nodeUid, undefined, body.props).catch((e) => this.refused(req, res, e));
-			res.status(200).json(await getAssetGraph(groupId));
+			res.status(200).json(await getAssetGraph(groupId, null, req.folderAccess));
 		} catch (error) {
 			next(error);
 		}
 	};
 
-	private move = async (req: IRequestWithUserAndGroup, res: Response, next: NextFunction): Promise<void> => {
+	private move = async (req: IRequestWithGroupRole, res: Response, next: NextFunction): Promise<void> => {
 		try {
-			const body = (req.body ?? {}) as { nodeUid?: unknown; parentNodeUid?: unknown; position?: unknown; dropTwins?: unknown };
+			const body = (req.body ?? {}) as { nodeUid?: unknown; parentNodeUid?: unknown; position?: unknown; dropTwins?: unknown; changeRoles?: unknown };
 			const position = positionOf(body.position);
 			if (position === -1) throw new HttpException(req, res, 400, "position is a whole number from 0");
 			if (body.parentNodeUid === undefined) {
@@ -385,10 +388,10 @@ class AssetGraphController implements IController {
 			};
 			let twins: MoveTwins;
 			try {
-				twins = await moveNode(groupId, body.nodeUid, body.parentNodeUid, position, body.dropTwins === true, untouched);
+				twins = await moveNode(groupId, body.nodeUid, body.parentNodeUid, position, body.dropTwins === true, untouched, body.changeRoles === true);
 			} catch (e) {
-				if (e instanceof AssetGraphRefused && e.twins?.length) {
-					res.status(409).json({ message: e.message, twins: e.twins });
+				if (e instanceof AssetGraphRefused && (e.twins?.length || e.roles?.length)) {
+					res.status(409).json({ message: e.message, twins: e.twins, roles: e.roles });
 					return;
 				}
 				this.refused(req, res, e);
@@ -406,19 +409,27 @@ class AssetGraphController implements IController {
 				}
 			}
 			if (twins.losing.length || twins.gaining.length) await syncAssetGraph(groupId);
-			const graph = await getAssetGraph(groupId);
+			const graph = await getAssetGraph(groupId, null, req.folderAccess);
 			res.status(200).json(warnings.length ? { ...graph, warnings } : graph);
 		} catch (error) {
 			next(error);
 		}
 	};
 
-	private deleteNode = async (req: IRequestWithUserAndGroup, res: Response, next: NextFunction): Promise<void> => {
+	private deleteNode = async (req: IRequestWithGroupRole, res: Response, next: NextFunction): Promise<void> => {
 		try {
 			const nodeUid = this.nodeUidOf(req, res);
 			const groupId = req.group.id;
-			await deleteFolder(groupId, nodeUid, req.query.liftChildren === "true").catch((e) => this.refused(req, res, e));
-			res.status(200).json(await getAssetGraph(groupId));
+			try {
+				await deleteFolder(groupId, nodeUid, req.query.liftChildren === "true", req.query.changeRoles === "true");
+			} catch (e) {
+				if (e instanceof AssetGraphRefused && e.roles?.length) {
+					res.status(409).json({ message: e.message, roles: e.roles });
+					return;
+				}
+				this.refused(req, res, e);
+			}
+			res.status(200).json(await getAssetGraph(groupId, null, req.folderAccess));
 		} catch (error) {
 			next(error);
 		}

@@ -29,6 +29,9 @@ type RolePermissions struct {
 	ViewTabs      string `json:"viewTabs"`
 	OperateTabs   string `json:"operateTabs"`
 	FemModelsEdit bool   `json:"femModelsEdit"`
+
+	// it goes by folders of the asset graph: what it reaches is its Reach
+	ByFolders bool `json:"byFolders"`
 }
 
 func (r MemberRole) IsEditor() bool { return r.Role == "Editor" || r.Role == "Admin" }

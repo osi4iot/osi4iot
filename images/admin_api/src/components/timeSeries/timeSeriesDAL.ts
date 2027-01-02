@@ -27,6 +27,7 @@ const keyOf = (series: SeriesRequest, key: string) => (series.assetId !== undefi
 
 export interface ISeriesSensor {
 	id: Id;
+	assetId: Id;
 	description: string;
 	topicUid: string;
 	measurements: unknown;
@@ -35,7 +36,7 @@ export interface ISeriesSensor {
 // the sensors of the group among ids (the others are left out)
 export const getSeriesSensors = async (groupId: Id, ids: Id[]): Promise<ISeriesSensor[]> => {
 	const result = await readQuery<ISeriesSensor>(
-		`SELECT platform.sensor.id, platform.sensor.description,
+		`SELECT platform.sensor.id, platform.sensor.asset_id AS "assetId", platform.sensor.description,
 		platform.topic.topic_uid AS "topicUid",
 		platform.sensor.measurements
 		FROM platform.sensor

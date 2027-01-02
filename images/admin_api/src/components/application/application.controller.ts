@@ -1,4 +1,4 @@
-import { newRouter } from "../../types/id";
+import { type Id, isId, newRouter } from "../../types/id";
 import { NextFunction, Request, Response } from "express";
 import IController from "../../interfaces/controller.interface";
 import validationMiddleware from "../../middleware/validation.middleware";
@@ -21,7 +21,7 @@ import InvalidPropNameExeception from "../../exceptions/InvalidPropNameExeceptio
 import { cleanEmailNotificationChannelForGroupsArray, getGroupsWhereUserIdIsMember } from "../group/groupDAL";
 import CreateGlobalUsersArrayDto from "../user/interfaces/GlobalUsersArray.dto";
 import TelegramLinkDto from "../user/interfaces/TelegramLink.dto";
-import { getTelegramApprover, getTelegramGroupMember, linkTelegramUser, groupRoleOfLogin } from "../user/telegramLinkDAL";
+import { getTelegramApprover, getTelegramGroupMember, linkTelegramUser, groupRoleOfLogin, reachOfLogin } from "../user/telegramLinkDAL";
 import IRequestWithUser from "../../interfaces/requestWithUser.interface";
 import HttpException from "../../exceptions/HttpException";
 import infoLogger from "../../utils/logger/infoLogger";
@@ -96,6 +96,7 @@ class ApplicationController implements IController {
 			)
 			// the role of a user in a group: who may act on the alarms and requests of the viewer (pipelines)
 			.get(`${this.path}/group_role/:groupId/:login`, superAdminAuth, this.getGroupRole)
+			.get(`${this.path}/group_reach/:groupId/:login`, superAdminAuth, this.getGroupReach)
 	}
 
 	private linkTelegramUser = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
@@ -119,8 +120,21 @@ class ApplicationController implements IController {
 			if (!Number.isSafeInteger(telegramUserId) || telegramUserId <= 0) {
 				throw new HttpException(req, res, 400, "Invalid group or Telegram user id");
 			}
-			const userName = await getTelegramApprover(groupId, telegramUserId);
+			const userName = await getTelegramApprover(groupId, telegramUserId, this.twinAsked(req));
 			res.status(200).send({ userName });
+		} catch (error) {
+			next(error);
+		}
+	};
+
+	// ?digitalTwinId=: the one where pipelines asks for the role, which a role by folders may not reach
+	private twinAsked = (req: Request): Id | null => (isId(req.query.digitalTwinId) ? req.query.digitalTwinId : null);
+
+	private getGroupReach = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+		try {
+			const { groupId, login } = req.params;
+			if (!isId(groupId) || !login || login.length > 190) throw new HttpException(req, res, 400, "Invalid group or user");
+			res.status(200).send(await reachOfLogin(groupId, login));
 		} catch (error) {
 			next(error);
 		}
@@ -133,7 +147,7 @@ class ApplicationController implements IController {
 			if (login === "" || login.length > 190) {
 				throw new HttpException(req, res, 400, "Invalid group or user");
 			}
-			res.status(200).send(await groupRoleOfLogin(groupId, login));
+			res.status(200).send(await groupRoleOfLogin(groupId, login, this.twinAsked(req)));
 		} catch (error) {
 			next(error);
 		}
@@ -146,7 +160,7 @@ class ApplicationController implements IController {
 			if (!Number.isSafeInteger(telegramUserId) || telegramUserId <= 0) {
 				throw new HttpException(req, res, 400, "Invalid group or Telegram user id");
 			}
-			const userName = await getTelegramGroupMember(groupId, telegramUserId);
+			const userName = await getTelegramGroupMember(groupId, telegramUserId, this.twinAsked(req));
 			res.status(200).send({ userName });
 		} catch (error) {
 			next(error);
@@ -326,4 +340,4 @@ class ApplicationController implements IController {
 
 }
 
-export default ApplicationController;
+export default ApplicationController;

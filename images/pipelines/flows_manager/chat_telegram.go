@@ -173,7 +173,7 @@ func (fm *FlowsManager) handleChatTelegramMessage(ctx context.Context, channel *
 	if fm.Admin == nil {
 		return
 	}
-	userName, err := fm.Admin.GetTelegramGroupMember(lookupCtx, dt.GroupId, msg.UserID)
+	userName, err := fm.Admin.GetTelegramGroupMember(lookupCtx, dt.GroupId, dt.Id, msg.UserID)
 	if err != nil {
 		fm.log.Errorf("Digital twin %s: who is the Telegram user %d: %v", dt.Id, msg.UserID, err)
 		fm.chatTelegramReply(channel, "The message could not be sent to the chat now: try again later.", false)

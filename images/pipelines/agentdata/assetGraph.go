@@ -21,9 +21,17 @@ type cachedGraph struct {
 
 const graphTTL = 30 * time.Second
 
-// groupGraph is the group's asset graph, from the cache when it is recent.
+// groupGraph is what the call reaches of the group's asset graph, from the cache when it is recent.
 // nil when admin_api could not give it (an older admin_api has none).
-func (s *Service) groupGraph(ctx context.Context, groupId string) *graphtext.Graph {
+func (s *Service) groupGraph(ctx context.Context, c *call) *graphtext.Graph {
+	g := s.wholeGraph(ctx, c.GroupID)
+	if c.reach == nil {
+		return g
+	}
+	return graphtext.Restrict(g, c.reach.Asset)
+}
+
+func (s *Service) wholeGraph(ctx context.Context, groupId string) *graphtext.Graph {
 	s.graphMu.Lock()
 	cached, ok := s.graphs[groupId]
 	s.graphMu.Unlock()
@@ -58,7 +66,7 @@ func (s *Service) handleAssetGraph(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	g := s.groupGraph(r.Context(), c.GroupID)
+	g := s.groupGraph(r.Context(), c)
 	if g == nil {
 		writeError(w, http.StatusBadGateway, "the asset graph of the group could not be read")
 		return

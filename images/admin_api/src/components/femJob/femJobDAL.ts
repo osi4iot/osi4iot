@@ -185,18 +185,20 @@ export interface IFemJobListed extends IFemJobRow {
 export const listFemJobs = async (
 	groupId: Id,
 	digitalTwinId: Id | null,
-	limit: number
+	limit: number,
+	digitalTwinIds: Id[] | null = null // (null: of any)
 ): Promise<IFemJobListed[]> => {
 	// those that wait or calculate first: a long one is not lost behind many short ones sent after it
 	const result = await pool.query(
 		`SELECT j.*, COALESCE(a.description, '') AS "assetName", COALESCE(d.description, '') AS "digitalTwinName",
 			COALESCE(f.name, '') AS "femModelName" FROM (
 			SELECT ${JOB_COLUMNS} FROM platform.fem_job WHERE group_id = $1 AND ($2::uuid IS NULL OR digital_twin_id = $2)
+				AND ($4::uuid[] IS NULL OR digital_twin_id = ANY($4))
 			ORDER BY (state IN ('queued', 'running')) DESC, created_at DESC LIMIT $3
 		) j LEFT JOIN platform.asset a ON a.id = j."assetId" LEFT JOIN platform.digital_twin d ON d.id = j."digitalTwinId"
 		LEFT JOIN platform.fem_model f ON f.id = j."femModelId"
 		ORDER BY j."createdAt" DESC`,
-		[groupId, digitalTwinId, limit]
+		[groupId, digitalTwinId, limit, digitalTwinIds]
 	);
 	return result.rows.map((row) => toJob({ ...row, parameters: briefValues(row.parameters) }) as IFemJobListed);
 };

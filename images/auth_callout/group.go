@@ -56,10 +56,16 @@ func AssetStateSubjects(groupUID string) string {
 	return "assetstate.Group_" + groupUID + ".*"
 }
 
-// FemJobSubjects are the events of the group's FEM jobs (docs/fem_runner.md): the replicas of fem_runner tell them,
-// every member may follow them (the frontend shows the progress); only fem_runner publishes there.
+// FemJobSubjects are the events of the group's FEM jobs (docs/fem_runner.md), femjob.Group_<uid>.Twin_<id>.Job_<id>: the
+// replicas of fem_runner tell them, every member may follow them (the frontend shows the progress); only fem_runner
+// publishes there.
 func FemJobSubjects(groupUID string) string {
-	return "femjob.Group_" + groupUID + ".*"
+	return "femjob.Group_" + groupUID + ".>"
+}
+
+// FemJobTwinSubjects are those of a digital twin (folders.go)
+func FemJobTwinSubjects(groupUID, digitalTwinID string) string {
+	return "femjob.Group_" + groupUID + ".Twin_" + digitalTwinID + ".*"
 }
 
 // AssetGraphSubject is where admin_api says that the asset graph of the group changed (docs/grafo_assets.md): the

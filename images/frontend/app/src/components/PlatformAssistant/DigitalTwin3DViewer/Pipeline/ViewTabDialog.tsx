@@ -5,7 +5,7 @@ import { PrimaryButton, SecondaryButton } from "../AssistantPanel/controls";
 import { scrollbarStyle } from "../../../Tools/FormTools";
 import { EditorPipeline, MAX_TABS, viewProblems, withSources } from "./editorTabs";
 
-const Back = styled.div`
+export const Back = styled.div`
     position: fixed;
     inset: 0;
     z-index: 1300;
@@ -14,7 +14,7 @@ const Back = styled.div`
     background: rgba(0, 0, 0, 0.55);
 `;
 
-const Box = styled.div`
+export const Box = styled.div`
     width: min(560px, calc(100vw - 32px));
     max-height: calc(100vh - 80px);
     display: flex;

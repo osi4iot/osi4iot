@@ -19,7 +19,7 @@ const folderStatisticsMax = 100
 
 // assetsUnder gives the uids of the assets below the call's Under node (the node's own asset included) and its path
 func (s *Service) assetsUnder(ctx context.Context, c *call) (map[string]bool, string, error) {
-	g := s.groupGraph(ctx, c.GroupID)
+	g := s.groupGraph(ctx, c)
 	if g == nil {
 		return nil, "", fmt.Errorf("the asset graph of the group could not be read: leave under out")
 	}
@@ -46,7 +46,7 @@ func (s *Service) sensorsUnder(ctx context.Context, c *call, sensors []SensorInf
 		return nil, "", err
 	}
 	measured := map[string]string{}
-	if g := s.groupGraph(ctx, c.GroupID); g != nil {
+	if g := s.groupGraph(ctx, c); g != nil {
 		measured = graphtext.MeasuredAssets(g)
 	}
 	var out []SensorInfo

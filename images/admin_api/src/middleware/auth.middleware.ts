@@ -5,7 +5,8 @@ import { NextFunction, Response } from "express";
 import IRequestWithUser from "../interfaces/requestWithUser.interface";
 import HttpException from "../exceptions/HttpException";
 import { isThisUserAdminOfSomeOrg, isThisUserOrgAdmin } from "../components/user/userDAL";
-import { haveThisUserGroupAdminPermissions, isThisUserGroupMember } from "../components/group/groupDAL";
+import { haveThisUserGroupAdminPermissions } from "../components/group/groupDAL";
+import { folderAccessOfRole, IFolderAccess, levelOfRequest, roleWhereItSees } from "../components/groupRole/folderAccess";
 import { wholePipelineProblem } from "../components/digitalTwin/pipelineForRole";
 import type { IMemberRole } from "../components/groupRole/groupRole";
 import { IMembership, membershipOf } from "../components/groupRole/groupRoleDAL";
@@ -176,36 +177,6 @@ export const basicGroupAdminAuth = async (req: IRequestWithUserAndGroup, res: Re
 	}))(req, res, next);
 }
 
-// A member of the group (any role), an administrator of the group or of its organization, or a platform
-// administrator: what the users of a digital twin's chat need (e.g. to attach files to it).
-export const groupMemberAuth = async (req: IRequestWithUserAndGroup, res: Response, next: NextFunction): Promise<void> => {
-	passport.authenticate("access_jwt", { session: false }, async (err: any, user: any, info: any) => {
-		if (info) {
-			return next(new HttpException(req, res, 401, info.message));
-		}
-		if (err) {
-			return next(err);
-		}
-		if (!user) {
-			return next(new HttpException(req, res, 401, "You are not allowed to access."));
-		}
-		try {
-			const { orgId, id: groupId } = req.group;
-			const allowed =
-				user.isPlatformAdmin === true ||
-				(await isThisUserGroupMember(user.id, groupId)) ||
-				(await haveThisUserGroupAdminPermissions(user.id, groupId, orgId));
-			if (!allowed) {
-				return next(new HttpException(req, res, 403, "You are not a member of this group."));
-			}
-		} catch (error) {
-			return next(error);
-		}
-		req.user = user;
-		return next();
-	})(req, res, next);
-};
-
 // ── Roles in a group ─────────────────────────────────────────────────────────────────────────────────────────────
 // Viewer < Editor < Admin (README, "Permissions"). The administrators of the group's organization and the platform
 // administrators are Admin of every group. groupAdminAuth is the same as groupRoleAuth("Admin").
@@ -219,6 +190,7 @@ export const groupRoleRank = (role: GroupRole | null | undefined): number => (ro
 export interface IRequestWithGroupRole extends IRequestWithUserAndGroup {
 	groupRole?: GroupRole;
 	memberRole?: IMemberRole | null; // the one that the group made (groupRole.ts), if the user has one
+	folderAccess?: IFolderAccess | null; // what it reaches, when this is by folders (groupRole/folderAccess.ts)
 }
 
 const membershipOfUser = async (
@@ -249,14 +221,27 @@ export const groupRoleAuth =
 			}
 			try {
 				const membership = await membershipOfUser(user, req.group);
-				const role = membership?.role ?? null;
+				let role = membership?.role ?? null;
+				let memberRole = membership?.groupRole ?? null;
+				const access = await folderAccessOfRole(memberRole);
+				if (access) {
+					const level = await levelOfRequest(access, req);
+					if (level === "refused")
+						return next(new HttpException(req, res, 403, `The role "${memberRole.name}" has some folders of the group, and this is of the whole group.`));
+					if (level === "hidden") return next(new HttpException(req, res, 404, "It was not found in this group"));
+					if (level === "see") {
+						role = "Viewer";
+						memberRole = roleWhereItSees(memberRole);
+					}
+				}
 				if (groupRoleRank(role) < GROUP_ROLE_RANK[minRole]) {
 					const needed = minRole === "Viewer" ? "a member of this group" : `${minRole.toLowerCase()} of this group`;
 					// 403 (not 401): a 401 makes the browser renew its session and retry
 					return next(new HttpException(req, res, 403, `You must be ${needed}.`));
 				}
 				req.groupRole = role;
-				req.memberRole = membership?.groupRole ?? null;
+				req.memberRole = memberRole;
+				req.folderAccess = access;
 			} catch (error) {
 				return next(error);
 			}
@@ -267,6 +252,8 @@ export const groupRoleAuth =
 
 // Any member of the group (reading: the viewer, its panels, the histories)
 export const groupViewerAuth = groupRoleAuth("Viewer");
+// The same: what the users of a digital twin's chat need (e.g. to attach files to it)
+export const groupMemberAuth = groupViewerAuth;
 // Editor or Admin: changing what is built (pipelines, sensors, topics, assets, digital twins, layouts)
 export const groupEditorAuth = groupRoleAuth("Editor");
 

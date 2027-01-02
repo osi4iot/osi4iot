@@ -311,7 +311,9 @@ func CreateAiAgentNode(ctx context.Context, node common.NodeData, fm common.Mana
 	// group, and the geo sets of its slides (geo_data), read through pipelines' agent data endpoint with a token for
 	// this digital twin (package agentdata): the servers get no database
 	// credentials.
-	if url, token, ok := fm.AgentDataAccess(p.GetGroupId(), p.GetDigitalTwinId()); ok {
+	// (what they give is what who asks may see, aiAgentReach.go)
+	reach := &agentReach{fm: fm, p: p, limited: node.Limited}
+	if url, token, ok := fm.AgentDataAccess(p.GetGroupId(), p.GetDigitalTwinId(), node.NodeUid, reach.now); ok {
 		dataArgs := []string{
 			"--data_url", url,
 			"--group_id", p.GetGroupId(),
@@ -349,7 +351,7 @@ func CreateAiAgentNode(ctx context.Context, node common.NodeData, fm common.Mana
 				utils.ChatAttachmentsDigitalTwinPrefix(p.GetOrgId(), p.GetGroupId(), p.GetDigitalTwinId())},
 			env: []string{chatDataSecretEnv + "=" + hex.EncodeToString(tableSecret)},
 		}
-		if url, token, ok := fm.AgentDataAccess(p.GetGroupId(), p.GetDigitalTwinId()); ok {
+		if url, token, ok := fm.AgentDataAccess(p.GetGroupId(), p.GetDigitalTwinId(), node.NodeUid, reach.now); ok {
 			srv.args = append(srv.args, "--data_url", url, "--group_id", p.GetGroupId(),
 				"--digital_twin_id", p.GetDigitalTwinId())
 			srv.env = append(srv.env, "OSI4IOT_AGENTDATA_TOKEN="+token)
@@ -454,6 +456,7 @@ func CreateAiAgentNode(ctx context.Context, node common.NodeData, fm common.Mana
 		provider, _ := splitAgentModel(agentConfig.Model)
 		agent.femTools.asText = provider == "google" || provider == "gemini"
 	}
+	reach.node.Store(agent)
 	return agent, nil
 }
 

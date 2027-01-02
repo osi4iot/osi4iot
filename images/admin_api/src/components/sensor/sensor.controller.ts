@@ -1,3 +1,5 @@
+import { seen } from "../groupRole/folderAccess";
+import { seenByUser } from "../groupRole/userFolders";
 import { newUid } from "../../utils/uid";
 import { newRouter } from "../../types/id";
 import { NextFunction, Request, Response } from "express";
@@ -114,7 +116,7 @@ class SensorController implements IController {
 		try {
 			const groupIds = await groupIdsOfUser(req);
 			const sensors = groupIds === null ? await getAllSensors() : await getSensorsByGroupsIdArray(groupIds);
-			res.status(200).send(sensors);
+			res.status(200).send(await seenByUser(req, "asset", sensors, (sensor) => sensor.assetId));
 		} catch (error) {
 			next(error);
 		}
@@ -128,7 +130,7 @@ class SensorController implements IController {
 		try {
 			const groupIds = await groupIdsOfUser(req);
 			const sensorsState = groupIds === null ? await getStateOfAllSensors() : await getStateOfSensorsByGroupsIdArray(groupIds);
-			res.status(200).send(sensorsState);
+			res.status(200).send(await seenByUser(req, "asset", sensorsState, (sensor) => sensor.assetId));
 		} catch (error) {
 			next(error);
 		}
@@ -148,13 +150,13 @@ class SensorController implements IController {
 	};
 
 	private getSensorsInGroup = async (
-		req: IRequestWithGroup,
+		req: IRequestWithGroupRole,
 		res: Response,
 		next: NextFunction
 	): Promise<void> => {
 		try {
 			const sensors = await getSensorsByGroupId(req.group.id);
-			res.status(200).send(sensors);
+			res.status(200).send(seen(req.folderAccess, "asset", sensors, (sensor) => sensor.assetId));
 		} catch (error) {
 			next(error);
 		}

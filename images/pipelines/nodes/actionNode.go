@@ -89,7 +89,7 @@ func (n *ActionNode) processRequest(msg *nats.Msg, log *logger.Logger) error {
 
 	ctx, cancel := context.WithTimeout(n.Ctx, viewerActionCheckTimeout)
 	defer cancel()
-	role, err := n.Fm.GetGroupRole(ctx, n.GetGroupId(), user)
+	role, err := n.Fm.GetGroupRole(ctx, n.GetGroupId(), n.Pipeline.GetDigitalTwinId(), user)
 	if err != nil {
 		refuse("your permissions could not be checked now: try again later")
 		return nil

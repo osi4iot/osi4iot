@@ -1,3 +1,7 @@
+import { IRequestWithGroupRole } from "../../middleware/auth.middleware";
+import type { Id } from "../../types/id";
+import { seen } from "../groupRole/folderAccess";
+import { seenByUser } from "../groupRole/userFolders";
 import { newRouter } from "../../types/id";
 import { NextFunction, Response } from "express";
 import IController from "../../interfaces/controller.interface";
@@ -161,13 +165,13 @@ class MeasurementController implements IController {
 	};
 
 	private getLastMeasurementsFromTopicsIdArray = async (
-		req: IRequestWithGroup,
+		req: IRequestWithGroupRole,
 		res: Response,
 		next: NextFunction
 	): Promise<void> => {
 		try {
 			const groupUid = req.group.groupUid;
-			const topicsId = req.body.topicsIdArray;
+			const topicsId = seen(req.folderAccess, "topic", req.body.topicsIdArray as Id[], (id) => id);
 			const topicsInfo = await getMqttTopicsInfoFromIdArray(topicsId);
 			const topicsArray: string[] = [];
 			topicsInfo.forEach(topicInfo => {
@@ -192,6 +196,7 @@ class MeasurementController implements IController {
 			// the Geolocation page shows the root assets: the subassets are seen on the Map panel of their root's twin
 			const subassets = await subassetIdsAmong(sensors.map((sensor) => sensor.assetId));
 			sensors = sensors.filter((sensor) => !subassets.has(sensor.assetId));
+			sensors = await seenByUser(req, "asset", sensors, (sensor) => sensor.assetId);
 			const lastGeolocationMeasurements = await getLastGeolocationMeasurementsFromSensorsArray(sensors);
 			res.status(200).send(lastGeolocationMeasurements);
 		} catch (error) {

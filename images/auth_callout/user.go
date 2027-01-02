@@ -119,10 +119,21 @@ func (u *User) GetPermissions(authModel *AuthModel, group *Group, svc *Service) 
 			slog.Error("Error getting the roles of the user in its groups: no permissions", "username", u.Username, "error", err)
 			return defaultPermissions
 		}
+		byFolders, err := authModel.GetFolderReachOfUser(u)
+		if err != nil {
+			slog.Error("Error getting the folders that the user reaches in its groups: no permissions", "username", u.Username, "error", err)
+			return defaultPermissions
+		}
 		// (the role of an administrator does not limit it)
 		for _, g := range groupsManaged {
 			delete(withheld, g.ID)
+			delete(byFolders, g.ID)
 		}
+		// those of a role by folders go one by one, and apart: a group that does not fit is left out whole, because NATS would
+		// refuse the connection, and with it all the other groups (admin_api tells it when the role is saved)
+		limited := slices.DeleteFunc(uniqueGroups(append(append([]Group{}, editors...), viewers...)), func(g Group) bool { return byFolders[g.ID] == nil })
+		isLimited := func(g Group) bool { return byFolders[g.ID] != nil }
+		editors, viewers = slices.DeleteFunc(editors, isLimited), slices.DeleteFunc(viewers, isLimited)
 		full := uniqueGroups(append(append([]Group{}, groupsManaged...), editors...))
 		fullIDs := make(map[string]bool, len(full))
 		for _, g := range full {
@@ -153,6 +164,20 @@ func (u *User) GetPermissions(authModel *AuthModel, group *Group, svc *Service) 
 			denySub = append(denySub, PipelineLogSubjects(g.GroupUID))
 			pubSubjetArray = append(pubSubjetArray, UserChatSubjects(u.Username, withoutTopicTypes(groupPermissions.Pub.Allow, withheld[g.ID]))...)
 			denyPub = append(denyPub, UserChatSubjects(u.Username, groupPermissions.Pub.Deny)...)
+		}
+
+		left := maxFolderPermissionBytes
+		for _, g := range limited {
+			pub, sub := g.FolderPermissions(u.Username, byFolders[g.ID], withheld[g.ID])
+			size := bytesOf(pub, sub)
+			if size > left {
+				slog.Error("The topics of the folders that the user reaches in the group do not fit in its permissions: it gets none of this group",
+					"username", u.Username, "group", g.Acronym, "topics", len(pub)+len(sub), "bytes", size, "left", left)
+				continue
+			}
+			left -= size
+			pubSubjetArray = append(pubSubjetArray, pub...)
+			subSubjectArray = append(subSubjectArray, sub...)
 		}
 
 		if len(pubSubjetArray) == 0 {

@@ -6,7 +6,7 @@ import (
 )
 
 func TestFemJobSubjects(t *testing.T) {
-	if got := FemJobSubjects("g1"); got != "femjob.Group_g1.*" {
+	if got := FemJobSubjects("g1"); got != "femjob.Group_g1.>" {
 		t.Fatalf("FemJobSubjects = %q", got)
 	}
 	// only fem_runner publishes the events of the jobs, and it reaches no topic of the groups

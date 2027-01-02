@@ -491,7 +491,7 @@ func (n *AlarmNode) processViewerMessage(msg *nats.Msg, log *logger.Logger) erro
 	}
 	now := time.Now()
 	if req.Action != "list" {
-		if why := viewerActionRefusal(n.Ctx, n.Fm, n.GetGroupId(), user); why != "" {
+		if why := viewerActionRefusal(n.Ctx, n.Fm, n.Pipeline, user); why != "" {
 			reply(map[string]any{"ok": false, "error": why})
 			return nil
 		}

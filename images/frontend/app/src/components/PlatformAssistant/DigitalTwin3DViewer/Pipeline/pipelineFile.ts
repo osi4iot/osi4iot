@@ -13,6 +13,8 @@ export interface StoredTab {
     enabled: boolean;
     revision?: number;
     nodes: any[];
+    // it was saved by somebody whose role is by folders: it only reaches the asset of its digital twin (admin_api says it)
+    limited?: boolean;
     // the role of who looks does not see it (admin_api's pipelineForRole.ts): without name, and only with the nodes that the
     // pages need
     hidden?: boolean;
@@ -31,6 +33,7 @@ const tabsOf = (value: any): StoredTab[] | null => {
         class: tab.class === "View" ? "View" : "Operate",
         enabled: tab.enabled !== false,
         ...(typeof tab.revision === "number" ? { revision: tab.revision } : {}),
+        ...(tab.limited === true ? { limited: true } : {}),
         ...(tab.hidden === true ? { hidden: true } : {}),
         nodes: tab.nodes,
     }));

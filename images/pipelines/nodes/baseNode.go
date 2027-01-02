@@ -520,6 +520,11 @@ func (n *BaseNode) GetAssetState(assetUid string, groupUid string) (map[string]a
 	if pool == nil {
 		return nil, fmt.Errorf("the IoT DB is not available")
 	}
+	if reach, err := n.reach(); err != nil {
+		return nil, err
+	} else if !reach.Asset(assetUid) {
+		return nil, fmt.Errorf("the asset %s is not of this digital twin, and this tab is limited to its own", assetUid)
+	}
 	state, err := iotdb.GetStateFromAssetState(n.GetNodeContext(), pool, groupUid, assetUid)
 	if err != nil {
 		return nil, err
@@ -545,13 +550,21 @@ func (n *BaseNode) GetAssetStatesInGroup(groupUid string, log *logger.Logger) (m
 	if assetStates == nil {
 		assetStates = make(map[string]map[string]any)
 	}
+	reach, err := n.reach()
+	if err != nil {
+		return nil, err
+	}
 	for assetUid, state := range assetStates {
+		if !reach.Asset(assetUid) {
+			delete(assetStates, assetUid)
+			continue
+		}
 		if state == nil {
 			assetStates[assetUid] = unknownAssetState()
 		}
 	}
 	for _, asset := range n.Fm.GetAssetsByGroupId(n.Pipeline.GetGroupId()) {
-		if asset == nil {
+		if asset == nil || !reach.Asset(asset.AssetUid) {
 			continue
 		}
 		if _, ok := assetStates[asset.AssetUid]; !ok {

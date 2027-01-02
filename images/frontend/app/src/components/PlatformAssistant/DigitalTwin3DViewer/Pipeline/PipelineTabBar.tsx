@@ -10,6 +10,7 @@ import {
     Copy,
     Download,
     Eye,
+    FolderLock,
     GitCompare,
     MoreVertical,
     Pencil,
@@ -287,6 +288,7 @@ const PipelineTabBar: FC<Props> = ({ pipeline, status, top, left, right, onShow,
                         CLASS_HELP[tab.class],
                         tab.enabled ? state && `Status: ${state}` : "Disabled: it does not run",
                         tab.changes > 0 && "Changes not deployed",
+                        tab.limited && "It only reaches the asset of this digital twin: somebody with a role by folders saved it",
                         !edits(tab.class) && "Your role does not change it",
                     ];
                     return (
@@ -321,6 +323,7 @@ const PipelineTabBar: FC<Props> = ({ pipeline, status, top, left, right, onShow,
                                 >
                                     <Icon color={CLASS_COLOR[tab.class]} aria-label={tab.class} />
                                     <span className="name">{tab.name}</span>
+                                    {tab.limited && <FolderLock aria-label="Limited to its asset" />}
                                     {state && <span className="dot" style={{ background: STATUS_COLOR[state] ?? "#8d949e" }} />}
                                     {tab.changes > 0 && (
                                         <span className="changed" aria-label="Changes not deployed">

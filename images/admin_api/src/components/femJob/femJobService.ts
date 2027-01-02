@@ -309,6 +309,7 @@ export const femJobMessage = (job: IFemJobRow, groupUid: string, folder: string)
 	jobId: job.id,
 	kind: job.kind,
 	groupUid,
+	...(job.digitalTwinId ? { digitalTwinId: job.digitalTwinId } : {}),
 	input: `${folder}/input.json.zst`,
 	output: `${folder}/out/`,
 	limits: { maxSeconds: job.maxSeconds },

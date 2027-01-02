@@ -490,6 +490,16 @@ CREATE UNIQUE INDEX uq_graph_edge_one_measures ON platform.asset_graph_edge (par
 CREATE INDEX idx_graph_edge_child ON platform.asset_graph_edge (child_id, relation);
 CREATE INDEX idx_graph_edge_group ON platform.asset_graph_edge (group_id);
 
+-- what a role of the group has in the assets of a folder, when it is by folders (docs/roles_por_carpetas.md)
+CREATE TABLE platform.group_role_folder (
+	role_id    uuid       NOT NULL REFERENCES platform.group_role(id) ON DELETE CASCADE,
+	node_id    uuid       NOT NULL REFERENCES platform.asset_graph_node(id) ON DELETE CASCADE,
+	account_id uuid       NOT NULL REFERENCES platform.account(id),
+	level      varchar(8) NOT NULL CHECK (level IN ('hidden', 'see', 'edit')),
+	PRIMARY KEY (role_id, node_id)
+);
+CREATE INDEX idx_group_role_folder_node ON platform.group_role_folder (node_id);
+
 -- the asset above each subasset, through its folders (their names from the top: its path); a root asset has no row
 CREATE VIEW platform.asset_graph_parent AS
 	WITH RECURSIVE up (asset_id, cur, path, depth) AS (
@@ -561,6 +571,8 @@ CREATE TABLE platform.pipeline_tab (
 	revision        integer      NOT NULL DEFAULT 1,
 	updated_by      varchar(255) NOT NULL DEFAULT '',
 	updated         timestamptz  NOT NULL DEFAULT now(),
+	-- saved by somebody who reaches some folders of the group: it only reaches the asset of the digital twin
+	limited         boolean      NOT NULL DEFAULT false,
 	PRIMARY KEY (digital_twin_id, tab_uid)
 );
 

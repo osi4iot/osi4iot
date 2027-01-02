@@ -1,3 +1,6 @@
+import { IRequestWithGroupRole } from "../../middleware/auth.middleware";
+import { seen } from "../groupRole/folderAccess";
+import { seenByUser } from "../groupRole/userFolders";
 import { newRouter } from "../../types/id";
 import { NextFunction, Response } from "express";
 import IController from "../../interfaces/controller.interface";
@@ -115,7 +118,7 @@ class S3FolderController implements IController {
 		try {
 			const groupIds = await groupIdsOfUser(req);
 			const s3Folders = groupIds === null ? await getAllS3Folders() : await getS3FoldersByGroupsIdArray(groupIds);
-			res.status(200).send(s3Folders);
+			res.status(200).send(await seenByUser(req, "asset", s3Folders, (folder) => folder.assetId));
 		} catch (error) {
 			next(error);
 		}
@@ -129,7 +132,7 @@ class S3FolderController implements IController {
 		try {
 			const groupIds = await groupIdsOfUser(req);
 			const s3Folders = groupIds === null ? await getAllS3FoldersWithHistory() : await getS3FoldersWithHistoryByGroupsIdArray(groupIds);
-			res.status(200).send(s3Folders);
+			res.status(200).send(await seenByUser(req, "asset", s3Folders, (folder) => folder.assetId));
 		} catch (error) {
 			next(error);
 		}
@@ -149,11 +152,11 @@ class S3FolderController implements IController {
 		}
 	};
 
-	private getS3FoldersInGroup = async (req: IRequestWithGroup, res: Response, next: NextFunction): Promise<void> => {
+	private getS3FoldersInGroup = async (req: IRequestWithGroupRole, res: Response, next: NextFunction): Promise<void> => {
 		try {
 			const groupId = req.params.groupId;
 			const s3Folders = await getS3FoldersByGroupId(groupId);
-			res.status(200).send(s3Folders);
+			res.status(200).send(seen(req.folderAccess, "asset", s3Folders, (folder) => folder.assetId));
 		} catch (error) {
 			next(error);
 		}

@@ -199,8 +199,9 @@ type Manager interface {
 	KnowledgeDocumentsVersion(ctx context.Context, groupId, digitalTwinId string) (string, error)
 	// AgentDataAccess is what a digital twin's sensor_history and
 	// asset_state MCP servers need: pipelines' agent data endpoint and the
-	// digital twin's token. ok is false when it is not running.
-	AgentDataAccess(groupId, digitalTwinId string) (url string, token string, ok bool)
+	// token of the agent (nodeUid). reach says, at each call, what of the group
+	// the agent reaches then. ok is false when it is not running.
+	AgentDataAccess(groupId, digitalTwinId, nodeUid string, reach func(context.Context) (*Reach, error)) (url string, token string, ok bool)
 	// TakeAgentChart is a chart a sensor_history tool drew for the digital
 	// twin's agent (by the id the tool returned), given once.
 	TakeAgentChart(digitalTwinId string, chartId string) (ChatChart, bool)
@@ -229,15 +230,22 @@ type Manager interface {
 	// GetTelegramApprover is the login of the platform user linked to the
 	// Telegram account (user id) when it administers the group: group,
 	// organization or platform administrator. "" otherwise (Approval nodes).
-	GetTelegramApprover(ctx context.Context, groupId string, telegramUserId int64) (string, error)
+	GetTelegramApprover(ctx context.Context, groupId, digitalTwinId string, telegramUserId int64) (string, error)
 
 	// CanOperateGroup says whether a platform user (its login) may act on the
-	// alarms and requests of a group from the viewer: an Editor or an Admin
-	// of the group (README, "Permissions"). Cached for a minute.
-	CanOperateGroup(ctx context.Context, groupId string, login string) (bool, error)
-	// GetGroupRole is the role of a platform user in a group, and what the
-	// role of the group that it has allows. Cached for a minute.
-	GetGroupRole(ctx context.Context, groupId string, login string) (MemberRole, error)
+	// alarms and requests of a digital twin from the viewer: an Editor or an Admin
+	// of its group there (README, "Permissions"). Cached for a minute.
+	CanOperateGroup(ctx context.Context, groupId, digitalTwinId, login string) (bool, error)
+	// GetGroupRole is the role of a platform user in a digital twin of a group
+	// (a role by folders has one in each), and what the role of the group that
+	// it has allows. Cached for a minute.
+	GetGroupRole(ctx context.Context, groupId, digitalTwinId, login string) (MemberRole, error)
+	// PersonReach is what a platform user reaches in a group: nil all of it,
+	// which is so unless its role goes by folders of the asset graph.
+	PersonReach(ctx context.Context, groupId, login string) (*Reach, error)
+	// LimitedReach is what a limited tab of a digital twin reaches: its asset
+	// and what it contains.
+	LimitedReach(ctx context.Context, groupId, assetId, digitalTwinId string) (*Reach, error)
 }
 
 func SchemasAreEqual(a, b map[string]any) bool {

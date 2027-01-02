@@ -25,9 +25,11 @@ type JobMessage struct {
 	JobId    string `json:"jobId"`
 	Kind     string `json:"kind"`
 	GroupUid string `json:"groupUid"`
-	Input    string `json:"input"`  // key of input.json or input.json.zst
-	Output   string `json:"output"` // prefix of the results, ending in /
-	Limits   struct {
+	// the digital twin of the job ("": none), for the subject of its events: who only sees some of them follows theirs
+	DigitalTwinId string `json:"digitalTwinId,omitempty"`
+	Input         string `json:"input"`  // key of input.json or input.json.zst
+	Output        string `json:"output"` // prefix of the results, ending in /
+	Limits        struct {
 		MaxSeconds  int `json:"maxSeconds,omitempty"`  // 0: that of the pool; never more
 		MaxMemoryMB int `json:"maxMemoryMB,omitempty"` // 0: that of the replica; never more
 	} `json:"limits"`
@@ -58,7 +60,7 @@ func (m *ModelKeys) files() map[string]string {
 	return map[string]string{"mesh.json.gz": m.Mesh, "data.json.gz": m.Data}
 }
 
-// Event is what the replica tells of a job, in the stream FEM_JOB_EVENTS (subject femjob.Group_<uid>.Job_<id>): admin_api
+// Event is what the replica tells of a job, in the stream FEM_JOB_EVENTS (subject femjob.Group_<uid>.Twin_<id>.Job_<id>): admin_api
 // keeps it in the job's row and its usage, the frontend and the FEM job nodes follow it.
 //
 // States: running (an attempt starts), progress, done, failed, cancelled, timeout (the four that end the job), and
@@ -133,8 +135,12 @@ var (
 )
 
 // eventSubject is where the events of a job go.
-func eventSubject(groupUid, jobId string) string {
-	return "femjob.Group_" + groupUid + ".Job_" + jobId
+func eventSubject(job *JobMessage) string {
+	twin := job.DigitalTwinId
+	if twin == "" {
+		twin = "none"
+	}
+	return "femjob.Group_" + job.GroupUid + ".Twin_" + twin + ".Job_" + job.JobId
 }
 
 // sourceName is the file of a job prepare in its folder, as its input has it (prepare.source).
@@ -147,6 +153,9 @@ func (j *JobMessage) check() error {
 	}
 	if !groupUidPattern.MatchString(j.GroupUid) {
 		return fmt.Errorf("groupUid %q is not valid", j.GroupUid)
+	}
+	if j.DigitalTwinId != "" && !groupUidPattern.MatchString(j.DigitalTwinId) {
+		return fmt.Errorf("digitalTwinId %q is not valid", j.DigitalTwinId)
 	}
 	if !jobKinds[j.Kind] {
 		return fmt.Errorf("the kind %q is not calculated by fem_runner", j.Kind)
@@ -563,7 +572,7 @@ func (r *Runner) publish(job JobMessage, ev Event) bool {
 		r.log.Error("An event could not be written", "error", err)
 		return false
 	}
-	subject := eventSubject(job.GroupUid, job.JobId)
+	subject := eventSubject(&job)
 	tries := 6
 	if ev.State == stateProgress {
 		tries = 1 // the next one says more

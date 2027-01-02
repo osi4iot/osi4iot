@@ -16,6 +16,7 @@ import { createTopic, getTopicByProp, updateTopicById } from "../topic/topicDAL"
 import { isMessageSchemaEditable, messageSchemaError } from "../topic/messageSchema";
 import { createAssetTopic } from "../asset/assetDAL";
 import { assetTopicDescription, assetTopicRefPrefix } from "../asset/assetTopicRefs";
+import { IFolderAccess, levelOf } from "../groupRole/folderAccess";
 import { passwordGenerator } from "../../utils/passwordGenerator";
 import {
 	EdgeRelation,
@@ -35,7 +36,9 @@ export class AssetGraphRefused extends Error {
 		public status: number,
 		message: string,
 		// the twins a move would remove, which the user must confirm (stage G4b)
-		public twins?: string[]
+		public twins?: string[],
+		// the roles by folders that would see something else, which the user must confirm too
+		public roles?: string[]
 	) {
 		super(message);
 	}
@@ -337,6 +340,9 @@ export interface IGraphNode {
 	sensorUid?: string;
 	sensorRef?: string;
 	sensorType?: string;
+	// for who has a role by folders: what it has in it. path: a hidden folder with something visible inside, only its name
+	level?: "see" | "edit";
+	path?: boolean;
 }
 
 export interface IGraphEdge {
@@ -466,8 +472,37 @@ const labelOf = (row: NodeRow): string => {
 	}
 };
 
-// The graph of a group: all of it, or the tree of a root asset (its node and what is under it)
-export const getAssetGraph = async (groupId: Id, rootAssetId: Id | null = null): Promise<IAssetGraph> => {
+// What a role by folders sees of a graph: the folders and assets that it reaches with what is under them, and the folders
+// above them, of which it only knows the name
+const seenOfGraph = (graph: LoadedGraph, access: IFolderAccess): { keep: Set<Id>; path: Set<Id> } => {
+	const keep = new Set<Id>();
+	const path = new Set<Id>();
+	const isPlace = (row: NodeRow): boolean => row.kind === "asset" || row.kind === "folder";
+	for (const row of graph.rows) if (isPlace(row) && levelOf(access, "node", row.nodeUid) !== "hidden") keep.add(row.id);
+	const places = new Set(graph.rows.filter(isPlace).map((row) => row.id));
+	for (const row of graph.rows) {
+		if (places.has(row.id)) continue;
+		let above = graph.rules.parentOf.get(row.id);
+		for (let guard = 0; above !== undefined && !places.has(above) && guard < 64; guard++) above = graph.rules.parentOf.get(above);
+		if (above !== undefined && keep.has(above)) keep.add(row.id);
+	}
+	for (const id of [...keep]) {
+		let above = graph.rules.parentOf.get(id);
+		for (let guard = 0; above !== undefined && guard < 64; guard++) {
+			if (!keep.has(above)) path.add(above);
+			above = graph.rules.parentOf.get(above);
+		}
+	}
+	for (const id of path) keep.add(id);
+	return { keep, path };
+};
+
+// The graph of a group: all of it, or the tree of a root asset (its node and what is under it); only what the role sees
+export const getAssetGraph = async (
+	groupId: Id,
+	rootAssetId: Id | null = null,
+	access: IFolderAccess | null | undefined = null
+): Promise<IAssetGraph> => {
 	await createMissingGraphNodes(groupId);
 	const graph = await loadGraph(groupId);
 	const uidOf = new Map(graph.rows.map((row) => [row.id, row.nodeUid]));
@@ -486,19 +521,25 @@ export const getAssetGraph = async (groupId: Id, rootAssetId: Id | null = null):
 			}
 		}
 	}
+	const seen = access ? seenOfGraph(graph, access) : null;
+	if (seen) keep = keep ? new Set([...keep].filter((id) => seen.keep.has(id))) : seen.keep;
 	const nodes: IGraphNode[] = [];
 	for (const row of graph.rows) {
 		const id = row.id;
 		if (keep && !keep.has(id)) continue;
+		const isPath = seen?.path.has(id) === true;
 		const parent = graph.rules.parentOf.get(id);
 		const node: IGraphNode = {
 			nodeUid: row.nodeUid,
 			kind: row.kind,
 			name: labelOf(row),
-			props: row.props ?? {},
+			props: isPath ? {} : (row.props ?? {}),
 			parentUid: parent === undefined ? null : (uidOf.get(parent) ?? null),
 			position: positionOf.get(id) ?? 0,
+			...(isPath ? { path: true } : {}),
 		};
+		const level = access ? levelOf(access, "node", row.nodeUid) : "hidden";
+		if (level !== "hidden") node.level = level;
 		if (row.kind === "asset") {
 			let above = graph.rules.parentOf.get(id);
 			let isSub = false;
@@ -748,6 +789,29 @@ const twinsOfMove = (graph: LoadedGraph, nodeId: Id, parentId: Id | null): MoveT
 	return out;
 };
 
+// The level that each role by folders of the group has in each asset
+const levelsOfRoles = async (client: PoolClient, groupId: Id): Promise<Map<string, { role: string; level: string }>> => {
+	const result = await client.query<{ id: string; role: string; level: string }>(
+		`SELECT r.id || '/' || x.asset_id AS id, r.name AS role, x.level FROM platform.group_role r
+		CROSS JOIN LATERAL platform.role_assets(r.id) x WHERE r.group_id = $1 AND r.permissions->>'byFolders' = 'true'`,
+		[groupId]
+	);
+	return new Map(result.rows.map((row) => [row.id, row]));
+};
+
+// Makes a change of the graph that somebody may see something else for (409 with the names of the roles, to confirm)
+const withRolesKept = async (client: PoolClient, groupId: Id, changeRoles: boolean, change: () => Promise<void>): Promise<void> => {
+	const before = changeRoles ? null : await levelsOfRoles(client, groupId);
+	await change();
+	if (!before || before.size === 0) return;
+	const after = await levelsOfRoles(client, groupId);
+	const roles = new Set([...after].filter(([id, now]) => before.get(id)?.level !== now.level).map(([, now]) => now.role));
+	if (roles.size === 0) return;
+	const names = [...roles].sort((a, b) => a.localeCompare(b));
+	const who = names.length === 1 ? `the role "${names[0]}" has` : `the roles ${names.map((name) => `"${name}"`).join(", ")} have`;
+	throw new AssetGraphRefused(409, `With this change ${who} another level in some assets, by the folders where they are. Confirm to do it`, undefined, names);
+};
+
 // Moves a node under another one (null: to the top, a root asset or a folder of the group) at a position among its
 // brothers. A root asset made a subasset loses its digital twin: by itself when it was never touched, else only with
 // dropTwins (409 with the twins, to confirm). Returns what the caller does to the twins after the move.
@@ -757,7 +821,8 @@ export const moveNode = async (
 	parentNodeUid: unknown,
 	position: number | null,
 	dropTwins = false,
-	untouched: (assetId: Id) => Promise<boolean> = () => Promise.resolve(false)
+	untouched: (assetId: Id) => Promise<boolean> = () => Promise.resolve(false),
+	changeRoles = false
 ): Promise<MoveTwins> => {
 	return withGraphLock(groupId, async (client, graph) => {
 		const node = nodeOf(graph, nodeUid);
@@ -785,7 +850,7 @@ export const moveNode = async (
 		}
 		const problem = moveProblem(graph.rules, node.id, parentId);
 		if (problem) throw new AssetGraphRefused(409, problem);
-		await placeUnder(client, groupId, node.id, parentId, position);
+		await withRolesKept(client, groupId, changeRoles, () => placeUnder(client, groupId, node.id, parentId, position));
 		return twins;
 	});
 };
@@ -824,7 +889,7 @@ export const nodeUidOfAsset = async (assetId: Id): Promise<string | null> => {
 };
 
 // Deletes a folder: empty, or lifting its children to its parent
-export const deleteFolder = async (groupId: Id, nodeUid: string, liftChildren: boolean): Promise<void> => {
+export const deleteFolder = async (groupId: Id, nodeUid: string, liftChildren: boolean, changeRoles = false): Promise<void> => {
 	await withGraphLock(groupId, async (client, graph) => {
 		const node = nodeOf(graph, nodeUid);
 		if (node.kind !== "folder") {
@@ -844,8 +909,10 @@ export const deleteFolder = async (groupId: Id, nodeUid: string, liftChildren: b
 			if (parentId === null) rules.parentOf.delete(child);
 			else rules.parentOf.set(child, parentId);
 		}
-		await client.query(`DELETE FROM platform.asset_graph_node WHERE id = $1`, [id]);
-		for (const child of children) await placeUnder(client, groupId, child, parentId, null);
+		await withRolesKept(client, groupId, changeRoles, async () => {
+			await client.query(`DELETE FROM platform.asset_graph_node WHERE id = $1`, [id]);
+			for (const child of children) await placeUnder(client, groupId, child, parentId, null);
+		});
 	});
 };
 

@@ -32,6 +32,8 @@
 //   GET /fem_runner_usage/:orgId?from=YYYY-MM-DD&to=YYYY-MM-DD
 //       What the jobs that ended consumed, by day, group, asset, digital twin, user, kind, source and pool (its
 //       administrator; the current month by default, at most 400 days).
+import { IRequestWithGroupRole } from "../../middleware/auth.middleware";
+import { seenIds } from "../groupRole/folderAccess";
 import { type Id, isId, newRouter } from "../../types/id";
 import { NextFunction, Response } from "express";
 import IController from "../../interfaces/controller.interface";
@@ -141,7 +143,7 @@ class FemJobController implements IController {
 		}
 	};
 
-	private list = async (req: IRequestWithUserAndGroup, res: Response, next: NextFunction): Promise<void> => {
+	private list = async (req: IRequestWithGroupRole, res: Response, next: NextFunction): Promise<void> => {
 		try {
 			const asked = req.query.digitalTwinId;
 			const twin = isId(asked) ? asked : null;
@@ -151,7 +153,7 @@ class FemJobController implements IController {
 			if (!Number.isSafeInteger(limit) || limit < 1 || limit > MAX_LISTED) {
 				throw new HttpException(req, res, 400, `limit must be a whole number from 1 to ${MAX_LISTED}`);
 			}
-			res.status(200).json(await listFemJobs(req.group.id, twin, limit));
+			res.status(200).json(await listFemJobs(req.group.id, twin, limit, seenIds(req.folderAccess, "twin")));
 		} catch (error) {
 			next(error);
 		}

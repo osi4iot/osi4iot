@@ -46,3 +46,29 @@ func TestQueryReadsOnlyItsTable(t *testing.T) {
 		}
 	}
 }
+
+// In a limited tab, the table of the query has only the rows of the topics of its asset.
+func TestLimitQuery(t *testing.T) {
+	got, err := LimitQuery("SELECT * FROM iot_table WHERE topic = $__topicFun('dev2pdb_1') ORDER BY timestamp -- the last\n", "iot_datasource.Table_x", []string{"a", "b"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "WITH iot_table AS NOT MATERIALIZED (SELECT * FROM iot_datasource.Table_x WHERE topic IN ('Topic_a', 'Topic_b')) " +
+		"SELECT * FROM (SELECT * FROM iot_table WHERE topic = $__topicFun('dev2pdb_1') ORDER BY timestamp -- the last\n) AS limited_query"
+	if got != want {
+		t.Errorf("%s", got)
+	}
+	if got, err := LimitQuery("SELECT 1 FROM iot_table", "x", nil); err != nil || !strings.Contains(got, "WHERE false)") {
+		t.Errorf("without topics: %s %v", got, err)
+	}
+	for _, uid := range []string{"a') OR true --", ""} {
+		if _, err := LimitQuery("SELECT 1 FROM iot_table", "x", []string{uid}); err == nil {
+			t.Errorf("%q is a uid", uid)
+		}
+	}
+	for _, q := range []string{"SELECT * FROM iot_datasource.Table_x", "SELECT 1 FROM iot_table; -- x", "SELECT 1) AS a; DELETE FROM iot_table; SELECT * FROM (SELECT 1"} {
+		if _, err := LimitQuery(q, "x", nil); err == nil {
+			t.Errorf("%s", q)
+		}
+	}
+}

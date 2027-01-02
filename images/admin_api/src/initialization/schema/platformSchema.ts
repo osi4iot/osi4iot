@@ -1,5 +1,5 @@
 import type { Pool } from "pg";
-import { PLATFORM_FUNCTIONS_SQL } from "./platformFunctions";
+import { PIPELINE_FUNCTIONS, PLATFORM_FUNCTIONS_SQL, ROLE_FOLDER_FUNCTIONS } from "./platformFunctions";
 import { PLATFORM_TABLES_SQL } from "./platformTables";
 
 // The schema platform of patroni_admin: a new platform gets it whole (platformTables.ts, platformFunctions.ts), and one that
@@ -148,6 +148,25 @@ export const SCHEMA_CHANGES: { version: number; name: string; sql: string }[] = 
 			ALTER TABLE platform.group_member ADD COLUMN role_id uuid,
 				ADD CONSTRAINT group_member_role_of_group FOREIGN KEY (group_id, role_id) REFERENCES platform.group_role (group_id, id);
 			CREATE INDEX idx_group_member_role ON platform.group_member (role_id) WHERE role_id IS NOT NULL;`,
+	},
+	{
+		version: 9,
+		name: "the roles by folders of the asset graph",
+		sql: `CREATE TABLE platform.group_role_folder (
+				role_id    uuid       NOT NULL REFERENCES platform.group_role(id) ON DELETE CASCADE,
+				node_id    uuid       NOT NULL REFERENCES platform.asset_graph_node(id) ON DELETE CASCADE,
+				account_id uuid       NOT NULL REFERENCES platform.account(id),
+				level      varchar(8) NOT NULL CHECK (level IN ('hidden', 'see', 'edit')),
+				PRIMARY KEY (role_id, node_id)
+			);
+			CREATE INDEX idx_group_role_folder_node ON platform.group_role_folder (node_id);
+
+			CREATE TRIGGER trg_a_account BEFORE INSERT OR UPDATE OF account_id, role_id, node_id ON platform."group_role_folder"
+				FOR EACH ROW EXECUTE FUNCTION platform.set_account_id('group_role', 'role_id', 'asset_graph_node', 'node_id');
+
+			ALTER TABLE platform.pipeline_tab ADD COLUMN limited boolean NOT NULL DEFAULT false;
+			${ROLE_FOLDER_FUNCTIONS}
+			${PIPELINE_FUNCTIONS}`,
 	},
 ];
 

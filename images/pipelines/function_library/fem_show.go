@@ -44,7 +44,7 @@ type AgentShown struct {
 func ShowSolved(ctx context.Context, node common.Node, fm common.Manager, slide, user string, raw map[string]any, sections []any) (*AgentShown, error) {
 	editor := false
 	if user != "" && fm != nil && node != nil {
-		editor, _ = fm.CanOperateGroup(ctx, node.GetGroupId(), user)
+		editor, _ = fm.CanOperateGroup(ctx, node.GetGroupId(), node.GetDigitalTwinId(), user)
 	}
 	if editor {
 		ctx = common.ByEditor(ctx)

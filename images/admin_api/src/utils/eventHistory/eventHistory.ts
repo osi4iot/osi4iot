@@ -19,6 +19,7 @@ export interface IHistoryFilter {
 	from: Date;
 	to: Date;
 	digitalTwinId?: Id;
+	digitalTwinIds?: Id[] | null; // only of these: what a role by folders sees (null: the whole group)
 }
 
 // The WHERE of a filter, with its parameters
@@ -28,6 +29,10 @@ export const historyWhere = (f: IHistoryFilter): { sql: string; params: unknown[
 	if (f.digitalTwinId) {
 		params.push(f.digitalTwinId);
 		sql += ` AND digital_twin_id = $${params.length}`;
+	}
+	if (f.digitalTwinIds) {
+		params.push(f.digitalTwinIds);
+		sql += ` AND digital_twin_id::text = ANY($${params.length}::text[])`;
 	}
 	return { sql, params };
 };
@@ -94,12 +99,12 @@ export const toCsv = (rows: Record<string, unknown>[], columns: string[]): strin
 	[columns.join(","), ...rows.map((row) => columns.map((c) => csvCell(row[c])).join(","))].join("\r\n") + "\r\n";
 
 // The filter of a request: ?from=YYYY-MM-DD&to=YYYY-MM-DD&digitalTwinId=n (a text with what is wrong otherwise)
-export const historyFilterOf = (groupId: Id, query: Record<string, unknown>): IHistoryFilter | string => {
+export const historyFilterOf = (groupId: Id, query: Record<string, unknown>, digitalTwinIds: Id[] | null = null): IHistoryFilter | string => {
 	const range = historyRange(query.from, query.to);
 	if (!range) {
 		return `from and to must be days (YYYY-MM-DD), from not after to, at most ${HISTORY_RETENTION_DAYS} days apart`;
 	}
-	const filter: IHistoryFilter = { groupId, ...range };
+	const filter: IHistoryFilter = { groupId, ...range, digitalTwinIds };
 	if (query.digitalTwinId !== undefined && query.digitalTwinId !== "") {
 		const id = query.digitalTwinId;
 		if (!isId(id)) return "digitalTwinId must be a digital twin id";
@@ -123,10 +128,11 @@ export interface IPanelFilter {
 	groupId: Id;
 	days: number;
 	digitalTwinId?: Id;
+	digitalTwinIds?: Id[] | null; // only of these: what a role by folders sees (null: the whole group)
 }
 
-export const panelFilterOf = (groupId: Id, query: Record<string, unknown>): IPanelFilter | string => {
-	const filter: IPanelFilter = { groupId, days: PANEL_DAYS };
+export const panelFilterOf = (groupId: Id, query: Record<string, unknown>, digitalTwinIds: Id[] | null = null): IPanelFilter | string => {
+	const filter: IPanelFilter = { groupId, days: PANEL_DAYS, digitalTwinIds };
 	if (query.days !== undefined && query.days !== "") {
 		const days = Number(query.days);
 		if (!Number.isInteger(days) || days < 1 || days > HISTORY_RETENTION_DAYS) {
@@ -149,6 +155,10 @@ export const panelWhere = (f: IPanelFilter): { sql: string; params: unknown[] } 
 	if (f.digitalTwinId) {
 		params.push(f.digitalTwinId);
 		sql += ` AND digital_twin_id = $${params.length}`;
+	}
+	if (f.digitalTwinIds) {
+		params.push(f.digitalTwinIds);
+		sql += ` AND digital_twin_id::text = ANY($${params.length}::text[])`;
 	}
 	return { sql, params };
 };

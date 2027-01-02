@@ -52,6 +52,7 @@ type Service struct {
 	source   Source
 	log      *logger.Logger
 	tokenKey []byte
+	reaches  sync.Map // the uid of an agent's node -> ReachFunc
 	now      func() time.Time
 
 	// The group's sensors, asked to admin_api at most every sensorsTTL.
@@ -95,11 +96,22 @@ func NewService(addr string, db DB, source Source, log *logger.Logger) (*Service
 	}, nil
 }
 
-// DigitalTwinToken is what a digital twin's MCP servers present: valid for
-// that digital twin only, until pipelines restarts.
-func (s *Service) DigitalTwinToken(groupID, digitalTwinID string) string {
+// ReachFunc says what of the group an agent reaches now: nil all of it
+// (docs/roles_por_carpetas.md). Who asks the agent may have a role by folders,
+// and its tab may be limited to the asset of its digital twin.
+type ReachFunc func(context.Context) (*common.Reach, error)
+
+// AgentToken is what the MCP servers of an agent (the uid of its node) present:
+// valid for its digital twin only, until pipelines restarts, and for what reach
+// says at each call (nil: always the whole group).
+func (s *Service) AgentToken(groupID, digitalTwinID, agent string, reach ReachFunc) string {
+	s.reaches.Store(agent, reach)
+	return agent + "." + s.agentMac(groupID, digitalTwinID, agent)
+}
+
+func (s *Service) agentMac(groupID, digitalTwinID, agent string) string {
 	mac := hmac.New(sha256.New, s.tokenKey)
-	mac.Write([]byte("agentdata-dt:" + groupID + ":" + digitalTwinID))
+	mac.Write([]byte("agentdata-dt:" + groupID + ":" + digitalTwinID + ":" + agent))
 	return hex.EncodeToString(mac.Sum(nil))
 }
 
@@ -236,6 +248,8 @@ type call struct {
 	dtAssetID string
 	// the digital twin's name: users and models call its asset by it
 	dtDescription string
+	// what it reaches of the group (nil: all)
+	reach *common.Reach
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
@@ -254,12 +268,13 @@ func (s *Service) readCall(w http.ResponseWriter, r *http.Request) (*call, bool)
 		writeError(w, http.StatusBadRequest, "invalid request")
 		return nil, false
 	}
-	return s.checkCall(w, req)
+	return s.checkCall(r.Context(), w, req)
 }
 
 // checkCall checks a request's token and that its digital twin is still in its group.
-func (s *Service) checkCall(w http.ResponseWriter, req Request) (*call, bool) {
-	if !hmac.Equal([]byte(s.DigitalTwinToken(req.GroupID, req.DigitalTwinID)), []byte(req.Token)) {
+func (s *Service) checkCall(ctx context.Context, w http.ResponseWriter, req Request) (*call, bool) {
+	agent, mac, _ := strings.Cut(req.Token, ".")
+	if !hmac.Equal([]byte(s.agentMac(req.GroupID, req.DigitalTwinID, agent)), []byte(mac)) {
 		writeError(w, http.StatusForbidden, "invalid token for this digital twin")
 		return nil, false
 	}
@@ -269,7 +284,16 @@ func (s *Service) checkCall(w http.ResponseWriter, req Request) (*call, bool) {
 		writeError(w, http.StatusNotFound, "the digital twin is no longer in this group")
 		return nil, false
 	}
-	return &call{Request: req, groupUid: group.GroupUID, dtAssetID: dt.AssetId, dtDescription: dt.Description}, true
+	c := &call{Request: req, groupUid: group.GroupUID, dtAssetID: dt.AssetId, dtDescription: dt.Description}
+	if reachOf, _ := s.reaches.Load(agent); reachOf != nil && reachOf.(ReachFunc) != nil {
+		reach, err := reachOf.(ReachFunc)(ctx)
+		if err != nil {
+			writeError(w, http.StatusServiceUnavailable, "what this user may see could not be read now: try again later")
+			return nil, false
+		}
+		c.reach = reach
+	}
+	return c, true
 }
 
 // groupAssets returns the assets of the call's group, the digital twin's
@@ -287,7 +311,7 @@ func (s *Service) groupAssets(c *call) []AssetInfo {
 	paths := s.cachedPaths(c.GroupID)
 	hasOwn := false
 	for _, a := range s.source.GetAssetsByGroupId(c.GroupID) {
-		if a == nil || a.GroupId != c.GroupID {
+		if a == nil || a.GroupId != c.GroupID || !c.reach.Asset(a.AssetUid) {
 			continue
 		}
 		own := a.Id == c.dtAssetID
@@ -302,7 +326,7 @@ func (s *Service) groupAssets(c *call) []AssetInfo {
 		cached := s.sensors[c.GroupID].sensors
 		s.sensorsMu.Unlock()
 		for _, sn := range cached {
-			if sn != nil && sn.AssetId == c.dtAssetID && sn.AssetUid != "" {
+			if sn != nil && sn.AssetId == c.dtAssetID && sn.AssetUid != "" && c.reach.Asset(sn.AssetUid) {
 				out = append(out, AssetInfo{Uid: sn.AssetUid, Description: c.dtDescription, OfDigitalTwin: true})
 				break
 			}
@@ -357,7 +381,7 @@ func (s *Service) groupSensors(ctx context.Context, c *call) ([]SensorInfo, erro
 	}
 	out := make([]SensorInfo, 0, len(raw))
 	for _, sn := range raw {
-		if sn == nil || sn.GroupId != c.GroupID {
+		if sn == nil || sn.GroupId != c.GroupID || !c.reach.Asset(sn.AssetUid) {
 			continue
 		}
 		out = append(out, newSensorInfo(sn, assets, c.dtAssetID))
@@ -423,7 +447,7 @@ func (s *Service) handleSensors(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadGateway, err.Error())
 		return
 	}
-	s.groupGraph(r.Context(), c.GroupID) // the paths of the assets (nothing when admin_api has no asset graph)
+	s.groupGraph(r.Context(), c) // the paths of the assets (nothing when admin_api has no asset graph)
 	under := ""
 	if strings.TrimSpace(c.Under) != "" {
 		var err error
@@ -628,7 +652,7 @@ func (s *Service) handleAssetStates(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	s.groupGraph(r.Context(), c.GroupID) // the paths of the assets
+	s.groupGraph(r.Context(), c) // the paths of the assets
 
 	assets := s.groupAssets(c)
 	// One asset (uid, description or "current"); none: all of them.

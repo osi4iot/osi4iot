@@ -23,6 +23,7 @@ export const groupSubjectProblem = (subject: string, group: ISubjectGroup, publi
 	if (group.isAdminGroup && tokens[0] === "system" && tokens.length > 1) return null;
 	if (group.groupUid && tokens[1] === `Group_${group.groupUid}`) {
 		if (tokens[0] === "test" || (!publish && tokens[0] === "assetgraph" && tokens.length === 2)) return null;
+		if (!publish && tokens[0] === "femjob" && tokens.length === 4) return null; // femjob.Group_<uid>.Twin_<id>.Job_<id>
 		if (tokens.length === 3 && (publish ? PUBLISH_TYPES : LISTEN_TYPES).includes(tokens[0])) return null;
 	}
 	return `"${subject}" is not a subject of this group: it must be <type>.Group_${group.groupUid}.Topic_<uid> or test.Group_${group.groupUid}`;

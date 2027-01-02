@@ -254,6 +254,9 @@ func (n *TelegramListenNode) processListenMessage(log *logger.Logger) {
 						fmt.Fprintf(&message, "<i>Assets in the group:</i>\n")
 						var inlineKeyboardRows [][]telegram.InlineKeyboardButton = make([][]telegram.InlineKeyboardButton, 0)
 						for _, asset := range assets {
+							if _, reached := assetStates[asset.AssetUid]; !reached {
+								continue // (a limited tab)
+							}
 							status := "Unknown"
 							if state, ok := assetStates[asset.AssetUid]; ok {
 								if s, ok := state["status"].(string); ok {

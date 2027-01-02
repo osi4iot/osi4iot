@@ -1,3 +1,5 @@
+import { levelOf, seen } from "../groupRole/folderAccess";
+import { levelsOfRequest, seenByUser } from "../groupRole/userFolders";
 import { type Id, newRouter } from "../../types/id";
 import { readSlideScene, readSlideSceneFile, removeSlideScene, saveSlideScene, sceneFileName, sceneScopeProblem } from "./slideScene";
 import { NextFunction, Request, Response } from "express";
@@ -706,7 +708,10 @@ class DigitalTwinController implements IController {
 	): Promise<void> => {
 		try {
 			const groupIds = await groupIdsOfUser(req);
-			const digitalTwins = groupIds === null ? await getAllDigitalTwins() : await getDigitalTwinsByGroupsIdArray(groupIds);
+			const all = groupIds === null ? await getAllDigitalTwins() : await getDigitalTwinsByGroupsIdArray(groupIds);
+			// (in an asset that a role by folders only sees, whoever asks is a Viewer)
+			const levels = await levelsOfRequest(req);
+			const digitalTwins = all.filter((twin) => levels?.twin.get(twin.id) !== "hidden");
 			// (null: all of them, a platform administrator)
 			const edited = await groupIdsOfUser(req, true);
 			// (an administrator of an organization may be a member of its groups too, with a role that does not limit it)
@@ -714,7 +719,7 @@ class DigitalTwinController implements IController {
 			const administered = new Set(orgs.map((org) => org.id));
 			res.status(200).send(
 				digitalTwins.map((twin) =>
-					edited !== null && !edited.includes(twin.groupId)
+					(edited !== null && !edited.includes(twin.groupId)) || levels?.twin.get(twin.id) === "see"
 						? twinForViewer(twin)
 						: twinForRole(twin, "Editor", administered.has(twin.orgId) ? null : roles?.get(twin.groupId))
 				)
@@ -732,7 +737,7 @@ class DigitalTwinController implements IController {
 		try {
 			const groupIds = await groupIdsOfUser(req);
 			const digitalTwinsState = groupIds === null ? await getStateOfAllDigitalTwins() : await getStateOfDigitalTwinsByGroupsIdArray(groupIds);
-			res.status(200).send(digitalTwinsState);
+			res.status(200).send(await seenByUser(req, "twin", digitalTwinsState, (twin) => twin.digitalTwinId));
 		} catch (error) {
 			next(error);
 		}
@@ -757,20 +762,24 @@ class DigitalTwinController implements IController {
 		next: NextFunction
 	): Promise<void> => {
 		try {
-			const digitalTwins = await getDigitalTwinsByGroupId(req.group.id);
-			res.status(200).send(digitalTwins.map((twin) => twinForRole(twin, req.groupRole, req.memberRole)));
+			const digitalTwins = seen(req.folderAccess, "twin", await getDigitalTwinsByGroupId(req.group.id), (twin) => twin.id);
+			res.status(200).send(
+				digitalTwins.map((twin) =>
+					levelOf(req.folderAccess, "twin", twin.id) === "see" ? twinForViewer(twin) : twinForRole(twin, req.groupRole, req.memberRole)
+				)
+			);
 		} catch (error) {
 			next(error);
 		}
 	};
 
 	private getDigitalTwinMqttTopicsInGroup = async (
-		req: IRequestWithGroup,
+		req: IRequestWithGroupRole,
 		res: Response,
 		next: NextFunction
 	): Promise<void> => {
 		try {
-			const digitalTwinsInGroup = await getDigitalTwinsByGroupId(req.group.id);
+			const digitalTwinsInGroup = seen(req.folderAccess, "twin", await getDigitalTwinsByGroupId(req.group.id), (twin) => twin.id);
 			const digitalTwinIdsArray = digitalTwinsInGroup.map((digitalTwin) => digitalTwin.id);
 			const digitalTwinTopicsInfo = await getDigitalTwinMqttTopicsInfoFromByDTIdsArray(digitalTwinIdsArray);
 			const assetTopicsInfo = await getAssetTopicsInfoFromByDTIdsArray(digitalTwinIdsArray);
@@ -1144,7 +1153,7 @@ class DigitalTwinController implements IController {
 		try {
 			const groupIds = await groupIdsOfUser(req);
 			const digitalTwinTopics = groupIds === null ? await getAllDTTopics() : await getDTTopicsByGroupsIdArray(groupIds);
-			res.status(200).send(digitalTwinTopics);
+			res.status(200).send(await seenByUser(req, "twin", digitalTwinTopics, (topic) => topic.digitalTwinId));
 		} catch (error) {
 			next(error);
 		}

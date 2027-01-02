@@ -48,7 +48,7 @@ Los modelos pequeños se siguen calculando en el script o en el agente, como hoy
  botón  ─┘   (permisos,          (femjobs.shared.<org>     (uno a la vez)   (MUMPS, N hilos)   partes de ≤ 50 MB
              cuota, S3)           femjobs.pool.<pool>.<org>)        │                          manifest.json
                  ▲                                                  ▼
-                 └──── estado (KV FEM_JOBS) y eventos femjob.Group_<uid>.Job_<id> ──► nodo «FEM job», frontend
+                 └──── estado (KV FEM_JOBS) y eventos femjob.Group_<uid>.Twin_<id>.Job_<id> ──► nodo «FEM job», frontend
 ```
 
 | Pieza | Qué hace | Dónde |
@@ -123,7 +123,7 @@ En esta entrega, **la 1** (decisión 14). La 2, si el tamaño lo pide.
      contenedor, los de MUMPS que elige femgo (4 u 8 como mucho) y su límite de memoria;
    - mientras el hijo vive, llama a `InProgress()` cada 30 s (`AckWait` de 2 min);
    - sube cada parte que el hijo termina y reescribe `manifest.json` (sección 7);
-   - publica el progreso en `femjob.Group_<uid>.Job_<id>` y en el KV.
+   - publica el progreso en `femjob.Group_<uid>.Twin_<id>.Job_<id>` y en el KV.
 4. **Fin.** Hecho, fallido o cancelado:
    - escribe la fila de consumo (6.1) y el estado final;
    - hace `Ack` del mensaje (o `Term` si falló por el propio cálculo, para que no se reintente);
@@ -314,7 +314,7 @@ eventos y avisa al terminar.
   trabajo suyo en curso: **cancelar el anterior** (lo natural en un simulador) o **encolar** (estudios).
 - Salidas: aceptado (`jobId`, o el motivo del rechazo), progreso (opcional y espaciado) y fin (estado, CPU, problema y
   resultados: `result.json` de `solve`, `rom.json` de un ROM, la carpeta del conjunto).
-- Sigue los eventos de sus trabajos (`femjob.Group_<uid>.*`). Los trabajos en curso de cada nodo van al KV de NATS, para
+- Sigue los eventos de sus trabajos (`femjob.Group_<uid>.>`). Los trabajos en curso de cada nodo van al KV de NATS, para
   que una réplica de pipelines que cae o un reparto nuevo no los pierda.
 - Un estudio enorme que no quepa en un mensaje entre nodos: el Function lo deja en el bucket y pasa la referencia
   (por comprobar al implementarlo).
@@ -430,7 +430,7 @@ envía el nodo FEM Runner, 9.1) y se prevé el autoescalado (6.6).
 | `femgo job <carpeta>`: `viewer` y `solve`, eventos en JSON por la salida estándar | fem_go_lib `cmd/femgo/job.go`, v0.12.0; la imagen la compila con su propio `go.mod` (`FEM_GO_LIB_VERSION` del Dockerfile) |
 | El servicio: cola, proceso hijo, latidos, CPU por `/proc` y `rusage`, reintentos, cancelación, tiempo máximo, pools | `images/fem_runner` |
 | Envío, límites, cuota, tabla de trabajos, consumo, eventos, guardado en la diapositiva, rutas | admin_api `components/femJob` |
-| Identidad `fem_runner` en NATS y `femjob.Group_<uid>.*` para los miembros del grupo | auth_callout `infra.go`, `group.go` |
+| Identidad `fem_runner` en NATS y `femjob.Group_<uid>.>` para los miembros del grupo (gemelo a gemelo, con un rol por carpetas) | auth_callout `infra.go`, `group.go` |
 | `osi4iot service fem_runner on\|off [--max-seconds N]`, nkey, secreto de configuración, servicio | CLI |
 
 Cómo se ha concretado lo que el diseño dejaba abierto:

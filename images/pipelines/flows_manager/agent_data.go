@@ -57,13 +57,12 @@ func (fm *FlowsManager) AssetGraph(ctx context.Context, groupId string) (*grapht
 	return fm.Admin.GetAssetGraph(ctx, groupId)
 }
 
-// AgentDataAccess returns the endpoint and the digital twin's token for its
-// sensor_history and asset_state MCP servers.
-func (fm *FlowsManager) AgentDataAccess(groupId, digitalTwinId string) (url string, token string, ok bool) {
+// AgentDataAccess: see common.Manager.
+func (fm *FlowsManager) AgentDataAccess(groupId, digitalTwinId, nodeUid string, reach func(context.Context) (*common.Reach, error)) (url string, token string, ok bool) {
 	if fm.AgentData == nil {
 		return "", "", false
 	}
-	return fm.AgentData.BaseURL(), fm.AgentData.DigitalTwinToken(groupId, digitalTwinId), true
+	return fm.AgentData.BaseURL(), fm.AgentData.AgentToken(groupId, digitalTwinId, nodeUid, reach), true
 }
 
 // PeekAgentChart is a chart drawn for the digital twin, which stays to be

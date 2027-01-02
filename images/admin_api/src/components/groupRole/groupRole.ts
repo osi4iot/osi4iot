@@ -7,6 +7,10 @@ import type { Id } from "../../types/id";
 export const TAB_LEVELS = ["hidden", "see", "run", "edit"] as const;
 export type TabLevel = (typeof TAB_LEVELS)[number];
 
+// What it has in the assets of a folder of the asset graph (folderAccess.ts; docs/roles_por_carpetas.md)
+export const FOLDER_LEVELS = ["hidden", "see", "edit"] as const;
+export type FolderLevel = (typeof FOLDER_LEVELS)[number];
+
 export interface IRolePermissions {
 	slideTags: string[] | null; // the slides that it sees, by their tag (null: all, as one that starts from Editor)
 	simulators: boolean;
@@ -17,6 +21,9 @@ export interface IRolePermissions {
 	viewTabs: TabLevel;
 	operateTabs: TabLevel;
 	femModelsEdit: boolean;
+	// only in some folders of the asset graph (platform.group_role_folder), and what it has in the rest of the group
+	byFolders: boolean;
+	restOfGroup: FolderLevel;
 }
 
 export const ROLE_BASES = ["Viewer", "Editor"] as const;
@@ -29,6 +36,13 @@ export interface IGroupRole {
 	description: string;
 	base: RoleBase;
 	permissions: IRolePermissions;
+	folders: IRoleFolder[];
+}
+
+// A folder of the group with a level of its own
+export interface IRoleFolder {
+	nodeUid: string;
+	level: FolderLevel;
 }
 
 // What a user has in a group: its role and, when it is one of the group's, what this allows
@@ -53,6 +67,8 @@ export const readPermissions = (value: unknown): IRolePermissions => {
 		viewTabs: level(p.viewTabs),
 		operateTabs: level(p.operateTabs),
 		femModelsEdit: p.femModels === true && p.femModelsEdit === true,
+		byFolders: p.byFolders === true,
+		restOfGroup: FOLDER_LEVELS.find((one) => one === p.restOfGroup) ?? "hidden",
 	};
 };
 
@@ -62,10 +78,13 @@ const STANDARD_NAMES = ["viewer", "editor", "admin"];
 const TAG = /^[\p{L}\p{N}_. -]{1,40}$/u;
 const ACTION = /^[A-Za-z0-9_]{1,48}$/;
 const MAX_LISTED = 200;
+const MAX_FOLDERS = 1000;
+const NODE_UID = /^[A-Za-z0-9_-]{1,40}$/;
 const FLAGS = ["simulators", "chat", "femModels"] as const;
 
 // A role as it comes in a request, clean, or why it is not valid
-export const readRole = (body: unknown): Pick<IGroupRole, "name" | "description" | "base" | "permissions"> | string => {
+export type RoleData = Pick<IGroupRole, "name" | "description" | "base" | "permissions" | "folders">;
+export const readRole = (body: unknown): RoleData | string => {
 	if (typeof body !== "object" || body === null) return "The role is missing";
 	const { name, description = "", base: asked = "Viewer", permissions } = body as Record<string, unknown>;
 	if (typeof name !== "string" || name.trim() === "" || !ROLE_NAME.test(name.trim()))
@@ -105,7 +124,25 @@ export const readRole = (body: unknown): Pick<IGroupRole, "name" | "description"
 		if (p.femModelsEdit && !p.femModels) return "Who does not see the FEM models cannot edit them";
 		ofEditor.femModelsEdit = p.femModelsEdit;
 	}
+	const byFolders = p.byFolders ?? false;
+	if (typeof byFolders !== "boolean") return "byFolders must be true or false";
+	const levels = base === "Editor" ? FOLDER_LEVELS : FOLDER_LEVELS.filter((one) => one !== "edit");
+	const restOfGroup = byFolders ? levels.find((one) => one === p.restOfGroup) : "hidden";
+	if (!restOfGroup) return `restOfGroup must be ${levels.join(", ")}`;
+	const folders: IRoleFolder[] = [];
+	if (byFolders) {
+		const given: unknown = (body as Record<string, unknown>).folders ?? [];
+		if (!Array.isArray(given) || given.length > MAX_FOLDERS) return `folders must be a list of at most ${MAX_FOLDERS}`;
+		for (const one of given as unknown[]) {
+			const { nodeUid, level: wanted } = (typeof one === "object" && one !== null ? one : {}) as Record<string, unknown>;
+			const level = levels.find((l) => l === wanted);
+			if (typeof nodeUid !== "string" || !NODE_UID.test(nodeUid) || !level) return `Each folder needs its nodeUid and its level: ${levels.join(", ")}`;
+			if (folders.some((f) => f.nodeUid === nodeUid)) return "A folder is twice in the role";
+			folders.push({ nodeUid, level });
+		}
+	}
 	return {
+		folders,
 		name: name.trim(),
 		description: description.trim(),
 		base,
@@ -116,6 +153,8 @@ export const readRole = (body: unknown): Pick<IGroupRole, "name" | "description"
 			actions,
 			femModels: p.femModels as boolean,
 			...ofEditor,
+			byFolders,
+			restOfGroup,
 		},
 	};
 };

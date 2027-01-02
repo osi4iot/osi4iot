@@ -158,7 +158,7 @@ func (n *AiAgentNode) syncLinkedScene(ctx context.Context, user string, run blen
 		return "", nil
 	}
 	p := n.Pipeline
-	if why := viewerActionRefusal(ctx, n.Fm, p.GetGroupId(), user); why != "" {
+	if why := viewerActionRefusal(ctx, n.Fm, p, user); why != "" {
 		return "", fmt.Errorf("the scene of the slide %s was not changed: %s", link.Slide, why)
 	}
 	did := ""
@@ -251,7 +251,7 @@ func (n *AiAgentNode) openSlideModel(ctx context.Context, replace bool) (map[str
 		return nil, errors.New("the user is not viewing a 3D Model panel of the digital twin's Viewer: ask them to open the slide (or the frame of its canvas) whose model is to be changed")
 	}
 	p := n.Pipeline
-	if why := viewerActionRefusal(ctx, n.Fm, p.GetGroupId(), t.user); why != "" {
+	if why := viewerActionRefusal(ctx, n.Fm, p, t.user); why != "" {
 		return nil, fmt.Errorf("the model of a slide cannot be changed: %s", why)
 	}
 	ctx, cancel := context.WithTimeout(ctx, blenderSaveTimeout)

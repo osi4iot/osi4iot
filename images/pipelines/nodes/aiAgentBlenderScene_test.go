@@ -34,7 +34,7 @@ func (m *sceneManager) RemoveSlideScene(_ context.Context, _, _ string, slide st
 	return true, nil
 }
 
-func (m *sceneManager) CanOperateGroup(_ context.Context, _ string, login string) (bool, error) {
+func (m *sceneManager) CanOperateGroup(_ context.Context, _, _, login string) (bool, error) {
 	return m.editors[login], nil
 }
 

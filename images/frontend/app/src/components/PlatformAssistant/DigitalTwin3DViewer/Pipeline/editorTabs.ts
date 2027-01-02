@@ -16,6 +16,8 @@ export interface EditorTab {
     enabled: boolean;
     // the one it was read with; none: it was never deployed
     revision?: number;
+    // it only reaches the asset of its digital twin, by the role of who saved it
+    limited?: boolean;
     nodes: any[];
     edges: any[];
     // changes made since it was read or deployed (0: as it is stored)
@@ -301,6 +303,10 @@ export interface Deployment {
     sent: Map<string, number>;
 }
 
+// The stored tabs that deploying would limit to the asset of the digital twin, when who deploys has a role by folders
+export const tabsToLimit = (p: EditorPipeline, only?: string): EditorTab[] =>
+    p.tabs.filter((tab) => tab.changes > 0 && tab.revision !== undefined && !tab.limited && (!only || tab.tabUid === only));
+
 // What is sent to deploy the changes of the pipeline, or of one tab; null: there are none (the nodes only start again)
 export const deploymentOf = (p: EditorPipeline, toStored: (tab: EditorTab) => any[], only?: string): Deployment | null => {
     const tabs = p.tabs.filter((tab) => tab.changes > 0 && (!only || tab.tabUid === only));
@@ -322,13 +328,13 @@ export const deploymentOf = (p: EditorPipeline, toStored: (tab: EditorTab) => an
 };
 
 // Once deployed: the revisions that admin_api gave. A tab changed while it was being sent goes on having changes.
-export const deployed = (p: EditorPipeline, { body, sent }: Deployment, saved: { tabUid: string; revision?: number }[]): EditorPipeline => {
-    const revisions = new Map(saved.map((tab) => [tab.tabUid, tab.revision]));
+export const deployed = (p: EditorPipeline, { body, sent }: Deployment, saved: { tabUid: string; revision?: number; limited?: boolean }[]): EditorPipeline => {
+    const now = new Map(saved.map((tab) => [tab.tabUid, tab]));
     return {
         ...p,
         tabs: p.tabs.map((tab) =>
             sent.has(tab.tabUid)
-                ? { ...tab, revision: revisions.get(tab.tabUid), changes: tab.changes - sent.get(tab.tabUid)! }
+                ? { ...tab, revision: now.get(tab.tabUid)?.revision, limited: now.get(tab.tabUid)?.limited, changes: tab.changes - sent.get(tab.tabUid)! }
                 : tab,
         ),
         deleted: p.deleted.filter((uid) => !body.deletedTabs?.includes(uid)),

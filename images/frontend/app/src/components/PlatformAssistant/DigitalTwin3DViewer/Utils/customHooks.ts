@@ -297,7 +297,15 @@ export const useNatsConnection = () => {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [connectNats]);
 
-    return { connectionStatus, natsClient };
+    // Connects again: NATS gives the permissions when one connects, and those of the user have changed
+    const reconnect = useCallback(async () => {
+        const client = natsClientRef.current;
+        if (!client) return; // (it is connecting, or will)
+        await client.close().catch(() => undefined);
+        connectNats();
+    }, [connectNats]);
+
+    return { connectionStatus, natsClient, reconnect };
 };
 
 export const useChatMessages = (

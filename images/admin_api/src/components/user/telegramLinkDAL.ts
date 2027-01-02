@@ -1,5 +1,6 @@
 import { IMemberRole, readPermissions } from "../groupRole/groupRole";
 import type { Id } from "../../types/id";
+import { folderAccessOfRole, levelOf, roleWhereItSees } from "../groupRole/folderAccess";
 import crypto from "crypto";
 import pool, { readQuery } from "../../config/dbconfig";
 
@@ -107,7 +108,8 @@ export const getTelegramLink = async (userId: Id): Promise<ITelegramLink> => {
 // The login of the enabled user linked to the Telegram account when it may use the chat of the group's
 // digital twins: member of the group (any role, as for its NATS chat subjects), administrator of
 // the group's organization, or platform administrator. null otherwise (not linked, or no access).
-export const getTelegramGroupMember = async (groupId: Id, telegramUserId: number): Promise<string | null> => {
+// digitalTwinId: that of the chat, which a role by folders may not see
+export const getTelegramGroupMember = async (groupId: Id, telegramUserId: number, digitalTwinId: Id | null): Promise<string | null> => {
 	const result = await readQuery<{ login: string }>(
 		`SELECT u.login FROM platform.user u, platform.group g
 		WHERE u.telegram_user_id = $1 AND g.id = $2 AND NOT u.is_disabled AND (
@@ -118,11 +120,13 @@ export const getTelegramGroupMember = async (groupId: Id, telegramUserId: number
 		)`,
 		[telegramUserId, groupId]
 	);
-	return result.rows.length !== 0 ? result.rows[0].login : null;
+	if (result.rows.length === 0) return null;
+	const { role } = await groupRoleOfLogin(groupId, result.rows[0].login, digitalTwinId);
+	return role !== null ? result.rows[0].login : null;
 };
 
 // The same for the approvals: an editor or an administrator of the group
-export const getTelegramApprover = async (groupId: Id, telegramUserId: number): Promise<string | null> => {
+export const getTelegramApprover = async (groupId: Id, telegramUserId: number, digitalTwinId: Id | null): Promise<string | null> => {
 	const result = await readQuery<{ login: string }>(
 		`SELECT u.login FROM platform.user u, platform.group g
 		WHERE u.telegram_user_id = $1 AND g.id = $2 AND NOT u.is_disabled AND (
@@ -133,12 +137,53 @@ export const getTelegramApprover = async (groupId: Id, telegramUserId: number): 
 		)`,
 		[telegramUserId, groupId]
 	);
-	return result.rows.length !== 0 ? result.rows[0].login : null;
+	if (result.rows.length === 0) return null;
+	const { role } = await groupRoleOfLogin(groupId, result.rows[0].login, digitalTwinId);
+	return role === "Editor" || role === "Admin" ? result.rows[0].login : null;
 };
 // The role of a platform user (by login) in a group, for pipelines (who may act on the alarms and requests of the
 // viewer): "Admin" (platform, organization or group administrator), "Editor", "Viewer", or null when not a member
-// and, of who has a role of the group (groupRole.ts), what this allows
+// and, of who has a role of the group (groupRole.ts), what this allows. With one by folders (groupRole/folderAccess.ts) it is
+// its role in the digital twin: null in one that it does not see, and Viewer in one that it only sees
 export const groupRoleOfLogin = async (
+	groupId: Id,
+	login: string,
+	digitalTwinId: Id | null
+): Promise<{ role: "Admin" | "Editor" | "Viewer" | null; groupRole: IMemberRole | null }> => {
+	const member = await roleOfLogin(groupId, login);
+	const access = await folderAccessOfRole(member.groupRole);
+	if (!access) return member;
+	const level = levelOf(access, "twin", digitalTwinId);
+	if (level === "hidden") return { role: null, groupRole: null };
+	return level === "see" ? { role: "Viewer", groupRole: roleWhereItSees(member.groupRole) } : member;
+};
+
+export interface IReach {
+	all: boolean; // the whole group
+	assetIds: string[];
+	assetUids: string[];
+	topicUids: string[];
+	digitalTwinIds: string[];
+}
+
+// What a user reaches of a group, for what the agents of pipelines look for in its name
+export const reachOfLogin = async (groupId: Id, login: string): Promise<IReach> => {
+	const { role, groupRole } = await roleOfLogin(groupId, login);
+	const nothing = { assetIds: [], assetUids: [], topicUids: [], digitalTwinIds: [] } as Omit<IReach, "all">;
+	if (role === null) return { all: false, ...nothing };
+	const access = await folderAccessOfRole(groupRole);
+	if (!access) return { all: true, ...nothing };
+	const ids = (kind: "asset" | "topic" | "twin"): string[] => [...access.levels[kind].keys()];
+	const uids = await pool.query<{ kind: string; uid: string }>(
+		`SELECT 'asset' AS kind, asset_uid AS uid FROM platform.asset WHERE id = ANY($1::uuid[])
+		UNION ALL SELECT 'topic', topic_uid FROM platform.topic WHERE id = ANY($2::uuid[])`,
+		[ids("asset"), ids("topic")]
+	);
+	const uidsOf = (kind: string): string[] => uids.rows.filter((row) => row.kind === kind).map((row) => row.uid);
+	return { all: false, assetIds: ids("asset"), assetUids: uidsOf("asset"), topicUids: uidsOf("topic"), digitalTwinIds: ids("twin") };
+};
+
+const roleOfLogin = async (
 	groupId: Id,
 	login: string
 ): Promise<{ role: "Admin" | "Editor" | "Viewer" | null; groupRole: IMemberRole | null }> => {

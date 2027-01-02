@@ -1,3 +1,5 @@
+import { seen } from "../groupRole/folderAccess";
+import { seenByUser } from "../groupRole/userFolders";
 import { type Id, isId, newRouter } from "../../types/id";
 import { createDefaultTwin, removeTwin, rootAssetsWithoutTwin } from "../digitalTwin/defaultTwin";
 import { getSystemMetrics, isSystemMetricsView, SYSTEM_METRICS_VIEWS, SYSTEM_MONITORING_ASSET, systemMetricsQueryOf } from "./systemMetrics";
@@ -370,7 +372,7 @@ class AssetController implements IController {
 		try {
 			const groupIds = await groupIdsOfUser(req);
 			const assets = groupIds === null ? await getAllAssets() : await getAssetsByGroupsIdArray(groupIds);
-			res.status(200).send(assets);
+			res.status(200).send(await seenByUser(req, "asset", assets, (asset) => asset.id));
 		} catch (error) {
 			next(error);
 		}
@@ -389,10 +391,10 @@ class AssetController implements IController {
 		}
 	};
 
-	private getAssetsInGroup = async (req: IRequestWithGroup, res: Response, next: NextFunction): Promise<void> => {
+	private getAssetsInGroup = async (req: IRequestWithGroupRole, res: Response, next: NextFunction): Promise<void> => {
 		try {
-			const assets = await getAssetsByOrgId(req.group.id);
-			res.status(200).send(assets);
+			const assets = await getAssetsByGroupsIdArray([req.group.id]);
+			res.status(200).send(seen(req.folderAccess, "asset", assets, (asset) => asset.id));
 		} catch (error) {
 			next(error);
 		}
@@ -751,7 +753,7 @@ class AssetController implements IController {
 		try {
 			const groupIds = await groupIdsOfUser(req);
 			const assetTopics = groupIds === null ? await getAllAssetTopics() : await getAssetTopicsByGroupsIdArray(groupIds);
-			res.status(200).send(assetTopics);
+			res.status(200).send(await seenByUser(req, "asset", assetTopics, (topic) => topic.assetId));
 		} catch (error) {
 			next(error);
 		}

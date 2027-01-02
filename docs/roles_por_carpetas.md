@@ -1,6 +1,6 @@
 # Roles por carpetas del grafo de assets (P5d)
 
-Diseño, 2027-01-02, **aprobado el mismo día** con las propuestas de §10. Amplía los roles de un grupo (`pestanas_pipeline.md` §9) con las carpetas de
+Diseño, 2027-01-02, **aprobado el mismo día** con las propuestas de §10. D0 y D1 programadas ese día (§11), sin probar en una plataforma del usuario. Amplía los roles de un grupo (`pestanas_pipeline.md` §9) con las carpetas de
 su grafo de assets (`grafo_assets.md`).
 
 ## 1. Qué se consigue
@@ -129,6 +129,10 @@ CREATE TABLE platform.group_role_folder (
 
 - Los avisos del chat de Telegram del grupo, los modelos ML, los documentos y las skills (§3).
 - Lo que alguien con acceso a todo el grupo enseñe en un gemelo visible: una pestaña sin limitar puede traer datos de otra carpeta.
+- Una pestaña limitada llega, por nodos *Link* o por los topics de su propio asset, a una sin limitar del mismo gemelo. Si esa pestaña, que hizo un administrador, toma
+  consultas o valores de los mensajes y los usa sin comprobarlos, quien tiene carpetas puede aprovecharla.
+- Un nodo *Listen* comprueba su subject al arrancar: si después se mueve un asset, sigue como estaba hasta que se reinicia.
+- *View as…* enseña lo que el rol permite, pero con la conexión y los datos del administrador: no es una prueba de que lo demás esté cerrado.
 - Para separar clientes sigue siendo mejor otro grupo u otra cuenta: las carpetas ordenan el trabajo **dentro** de un equipo.
 
 ## 9. Entregas
@@ -147,3 +151,19 @@ D1 va entera: con una parte sin hacer, una carpeta oculta se vería por otro cam
 3. **Salas de control** solo para quien ve todo el grupo (§3).
 4. **Pestañas limitadas a su asset** cuando las guarda alguien con carpetas (§5.2).
 5. **D0 primero**, con su propia versión.
+
+## 11. D1, cómo quedó programada (2027-01-02)
+
+- **Esquema**: cambio 9, `group_role_folder` y `pipeline_tab.limited`. Las funciones `role_nodes`, `role_assets` y `role_topics` dan los niveles; las usan admin_api y auth_callout.
+- **admin_api**: `groupRole/folderAccess.ts` (reglas) y `userFolders.ts` (de quién pregunta). `groupOwnership.ts` comprueba el nivel de lo que nombra la ruta. `GET group_access` añade
+  `reach` a quien tiene carpetas, y `GET group_role_reach/:groupId/:roleId` lo da de un rol, para *View as…*. Mover o borrar una carpeta contesta 409 con `roles` cuando cambia el nivel de algún
+  asset; con `changeRoles` se hace. `natsSize.ts` calcula el tamaño de los permisos y avisa al guardar el rol o al darlo.
+- **auth_callout**: `folders.go` hace la lista. Los topics de cada nivel están en `docs/role_folder_subjects.json`, que se compara con las dos partes.
+- **fem_runner**: los eventos van a `femjob.Group_x.Twin_y.Job_z`. Su versión, la de pipelines y la de auth_callout tienen que subir juntas.
+- **pipelines**: `flows_manager/reach.go` y `nodes/limitedTab.go` para las pestañas limitadas, con su espacio libre `test.Group_<uid>.Asset_<asset>`; `nodes/aiAgentReach.go` para el agente,
+  que solo encuentra lo que ve quien pregunta. *IoT DB* lee en ellas una tabla que solo tiene los topics del asset.
+- **frontend**: *Where* en el formulario de roles (`RolesContainer.tsx`, `roleFolders.ts`), con cuántos assets edita, ve o ignora. En el visor, un gemelo que solo se ve se abre como a un Viewer
+  (`viewerRole.ts`). Una pestaña limitada lleva un candado, y antes de limitar una se avisa (`LimitTabsDialog.tsx`). Cuando cambian el grafo o los roles, el visor pregunta otra vez qué
+  puede hacer el usuario y, si es otra cosa, se vuelve a conectar a NATS. Las demás páginas lo hacen al recargarse.
+- **Comprobado**: `testAccounts.ts` recorre todas las rutas con una persona de una carpeta y un asset de otra; los permisos de NATS, con la base de datos de verdad; y las pruebas de cada parte.
+  Sin ver en un navegador.

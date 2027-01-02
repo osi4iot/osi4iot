@@ -81,6 +81,7 @@ func (p *Pipeline) addTabs(ctx context.Context, tabs []common.PipelineTab) []str
 				TabUid:     tab.TabUid,
 				TabClass:   tab.Class,
 				TabName:    tab.Name,
+				Limited:    tab.Limited,
 			}
 			p.NodesData[node.NodeUid] = nodeData
 			added = append(added, nodeData)

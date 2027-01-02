@@ -34,6 +34,7 @@ export const ACCOUNT_PARENTS: Record<string, Reference[]> = {
 		["sensor", "sensor_id"],
 	],
 	asset_graph_edge: [["group", "group_id"], ["asset_graph_node", "parent_id"], ["asset_graph_node", "child_id"]],
+	group_role_folder: [["group_role", "role_id"], ["asset_graph_node", "node_id"]],
 	ml_model: [["group", "group_id"]],
 	digital_twin: [["group", "group_id"], ["asset", "asset_id"]],
 	digital_twin_topic: [["digital_twin", "digital_twin_id"], ["topic", "topic_id"]],
@@ -104,6 +105,71 @@ const accountTriggers = (): string =>
 	FOR EACH ROW EXECUTE FUNCTION platform.set_account_id(${references.flat().map((name) => `'${name}'`).join(", ")});`;
 		})
 		.join("\n");
+
+// What a role of a group reaches when it is by folders (docs/roles_por_carpetas.md): admin_api and auth_callout ask here,
+// so that they cannot differ. Also in the change 9 of the schema
+export const ROLE_FOLDER_FUNCTIONS = `
+CREATE OR REPLACE FUNCTION platform.role_folder_of_group() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+	IF NOT EXISTS (SELECT 1 FROM platform.group_role r JOIN platform.asset_graph_node n ON n.group_id = r.group_id
+		WHERE r.id = NEW.role_id AND n.id = NEW.node_id AND n.kind = 'folder') THEN
+		RAISE EXCEPTION 'platform.group_role_folder: the node is not a folder of the group of the role'
+			USING ERRCODE = 'integrity_constraint_violation';
+	END IF;
+	RETURN NEW;
+END $$;
+CREATE TRIGGER trg_b_role_folder_of_group BEFORE INSERT OR UPDATE ON platform.group_role_folder
+	FOR EACH ROW EXECUTE FUNCTION platform.role_folder_of_group();
+
+-- the folders and assets of its group with its level in them (hidden, see, edit): that of the nearest folder above that
+-- has one, and that of the rest of the group where none has it. What is inside a root asset goes with it
+CREATE OR REPLACE FUNCTION platform.role_nodes(p_role_id uuid) RETURNS TABLE (node_id uuid, asset_id uuid, level text)
+LANGUAGE sql STABLE AS $$
+	WITH RECURSIVE this_role AS (
+		SELECT r.id, r.group_id, r.base, COALESCE(r.permissions->>'byFolders', '') = 'true' AS by_folders,
+			CASE WHEN COALESCE(r.permissions->>'byFolders', '') <> 'true' THEN 'edit'
+				WHEN r.permissions->>'restOfGroup' IN ('see', 'edit') THEN r.permissions->>'restOfGroup' ELSE 'hidden' END AS rest
+		FROM platform.group_role r WHERE r.id = p_role_id
+	), own AS (
+		SELECT f.node_id, f.level::text AS level FROM platform.group_role_folder f JOIN this_role r ON r.id = f.role_id AND r.by_folders
+	), down (id, asset_id, inside, level, depth) AS (
+		SELECT n.id, n.asset_id, n.kind = 'asset', COALESCE(own.level, r.rest), 1
+		FROM this_role r JOIN platform.asset_graph_node n ON n.group_id = r.group_id AND n.kind IN ('folder', 'asset')
+		LEFT JOIN own ON own.node_id = n.id
+		WHERE NOT EXISTS (SELECT 1 FROM platform.asset_graph_edge e WHERE e.child_id = n.id AND e.relation = 'contains')
+		UNION ALL
+		SELECT n.id, n.asset_id, down.inside OR n.kind = 'asset',
+			CASE WHEN down.inside THEN down.level ELSE COALESCE(own.level, down.level) END, down.depth + 1
+		FROM down JOIN platform.asset_graph_edge e ON e.parent_id = down.id AND e.relation = 'contains'
+		JOIN platform.asset_graph_node n ON n.id = e.child_id AND n.kind IN ('folder', 'asset')
+		LEFT JOIN own ON own.node_id = n.id
+		WHERE down.depth < 128
+	)
+	SELECT down.id, down.asset_id,
+		CASE WHEN r.by_folders AND a.context <> 'asset' THEN 'hidden' -- a control room is of the whole group
+			WHEN r.base = 'Viewer' AND down.level = 'edit' THEN 'see' ELSE down.level END
+	FROM down CROSS JOIN this_role r LEFT JOIN platform.asset a ON a.id = down.asset_id
+$$;
+
+CREATE OR REPLACE FUNCTION platform.role_assets(p_role_id uuid) RETURNS TABLE (asset_id uuid, level text)
+LANGUAGE sql STABLE AS $$
+	SELECT n.asset_id, n.level FROM platform.role_nodes(p_role_id) n WHERE n.asset_id IS NOT NULL
+$$;
+
+-- the topics of the assets that it reaches and of their digital twins. One that only a sensor of them uses is of another
+-- asset: seen, not written
+CREATE OR REPLACE FUNCTION platform.role_topics(p_role_id uuid) RETURNS TABLE (topic_id uuid, level text)
+LANGUAGE sql STABLE AS $$
+	WITH mine AS MATERIALIZED (SELECT r.asset_id, r.level FROM platform.role_assets(p_role_id) r WHERE r.level <> 'hidden')
+	SELECT t.topic_id, CASE WHEN bool_or(t.level = 'edit') THEN 'edit' ELSE 'see' END FROM (
+		SELECT at.topic_id, mine.level FROM mine JOIN platform.asset_topic at ON at.asset_id = mine.asset_id
+		UNION ALL
+		SELECT dtt.topic_id, mine.level FROM mine JOIN platform.digital_twin dt ON dt.asset_id = mine.asset_id
+			JOIN platform.digital_twin_topic dtt ON dtt.digital_twin_id = dt.id
+		UNION ALL
+		SELECT s.topic_id, 'see' FROM mine JOIN platform.sensor s ON s.asset_id = mine.asset_id WHERE s.topic_id IS NOT NULL
+	) t GROUP BY t.topic_id
+$$;`;
 
 const S3_FOLDER_FUNCTIONS = `
 -- another schema of the parquet files closes the row and opens a new one, with its counters at zero
@@ -192,11 +258,11 @@ CREATE TRIGGER trg_topic_message_schema_history AFTER INSERT OR UPDATE OF messag
 	FOR EACH ROW EXECUTE FUNCTION platform.topic_message_schema_history();`;
 
 // The whole pipeline of a digital twin as a JSON text (components/digitalTwin/pipelineTabs.ts), "" without nodes
-const PIPELINE_FUNCTIONS = `
-CREATE FUNCTION platform.pipeline_data(p_digital_twin_id uuid) RETURNS text LANGUAGE sql STABLE AS $$
+export const PIPELINE_FUNCTIONS = `
+CREATE OR REPLACE FUNCTION platform.pipeline_data(p_digital_twin_id uuid) RETURNS text LANGUAGE sql STABLE AS $$
 	SELECT CASE WHEN count(*) FILTER (WHERE json_array_length(nodes) > 0) = 0 THEN ''
 		ELSE json_build_object('version', 2, 'tabs', json_agg(json_build_object('tabUid', tab_uid, 'name', name, 'class', class,
-			'enabled', enabled, 'revision', revision, 'nodes', nodes) ORDER BY position, name))::text END
+			'enabled', enabled, 'revision', revision, 'limited', limited, 'nodes', nodes) ORDER BY position, name))::text END
 	FROM platform.pipeline_tab WHERE digital_twin_id = p_digital_twin_id
 $$;`;
 
@@ -213,6 +279,7 @@ END $$;`;
 export const PLATFORM_FUNCTIONS_SQL = [
 	ACCOUNT_FUNCTIONS,
 	accountTriggers(),
+	ROLE_FOLDER_FUNCTIONS,
 	S3_FOLDER_FUNCTIONS,
 	TOPIC_FUNCTIONS,
 	PIPELINE_FUNCTIONS,

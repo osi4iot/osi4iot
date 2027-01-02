@@ -295,7 +295,7 @@ func newTestBedWith(t *testing.T, runner *server.Permissions) *testBed {
 		if err := json.Unmarshal(m.Data, &e); err != nil {
 			t.Errorf("an event that is not JSON: %s", m.Data)
 		}
-		if want := eventSubject("g1", e.JobId); m.Subject != want {
+		if want := "femjob.Group_g1.Twin_none.Job_" + e.JobId; m.Subject != want {
 			t.Errorf("an event in %s, not %s", m.Subject, want)
 		}
 		b.mu.Lock()

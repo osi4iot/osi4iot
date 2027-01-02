@@ -1,3 +1,5 @@
+import { seen } from "../groupRole/folderAccess";
+import { seenByUser } from "../groupRole/userFolders";
 import { newRouter } from "../../types/id";
 import { announceAssetGraph } from "../assetGraph/assetGraphDAL";
 import { NextFunction, Response } from "express";
@@ -131,7 +133,7 @@ class TopicController implements IController {
 		try {
 			const groupIds = await groupIdsOfUser(req);
 			const topics = groupIds === null ? await getAllTopics() : await getTopicsByGroupsIdArray(groupIds);
-			res.status(200).send(topics);
+			res.status(200).send(await seenByUser(req, "topic", topics, (topic) => topic.id));
 		} catch (error) {
 			next(error);
 		}
@@ -147,7 +149,7 @@ class TopicController implements IController {
 			// Viewer may not (README, "Permissions"; video and audio are a heavy load)
 			const groupIds = await groupIdsOfUser(req, true);
 			const topics = groupIds === null ? await getAllMobileTopics() : await getMobileTopicsByGroupsIdArray(groupIds);
-			res.status(200).send(topics);
+			res.status(200).send(await seenByUser(req, "topic", topics, (topic) => topic.id, "edit"));
 		} catch (error) {
 			next(error);
 		}
@@ -167,13 +169,13 @@ class TopicController implements IController {
 	};
 
 	private getTopicsInGroup = async (
-		req: IRequestWithGroup,
+		req: IRequestWithGroupRole,
 		res: Response,
 		next: NextFunction
 	): Promise<void> => {
 		try {
 			const topics = await getTopicsByGroupId(req.group.id);
-			res.status(200).send(topics);
+			res.status(200).send(seen(req.folderAccess, "topic", topics, (topic) => topic.id));
 		} catch (error) {
 			next(error);
 		}

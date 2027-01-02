@@ -517,25 +517,25 @@ type groupRoleEntry struct {
 	at   time.Time
 }
 
-var groupRoles sync.Map // "<groupId>/<login>" -> groupRoleEntry
+var groupRoles sync.Map // "<groupId>/<digitalTwinId>/<login>" -> groupRoleEntry
 
 const groupRoleTTL = time.Minute
 
-func (fm *FlowsManager) CanOperateGroup(ctx context.Context, groupId string, login string) (bool, error) {
-	role, err := fm.GetGroupRole(ctx, groupId, login)
+func (fm *FlowsManager) CanOperateGroup(ctx context.Context, groupId, digitalTwinId, login string) (bool, error) {
+	role, err := fm.GetGroupRole(ctx, groupId, digitalTwinId, login)
 	return role.IsEditor(), err
 }
 
 // GetGroupRole: see common.Manager.
-func (fm *FlowsManager) GetGroupRole(ctx context.Context, groupId string, login string) (common.MemberRole, error) {
-	key := groupId + "/" + login
+func (fm *FlowsManager) GetGroupRole(ctx context.Context, groupId, digitalTwinId, login string) (common.MemberRole, error) {
+	key := groupId + "/" + digitalTwinId + "/" + login
 	if e, ok := groupRoles.Load(key); ok && time.Since(e.(groupRoleEntry).at) < groupRoleTTL {
 		return e.(groupRoleEntry).role, nil
 	}
 	if fm.Admin == nil {
 		return common.MemberRole{}, fmt.Errorf("the platform administration is not available")
 	}
-	role, err := fm.Admin.GetGroupRole(ctx, groupId, login)
+	role, err := fm.Admin.GetGroupRole(ctx, groupId, digitalTwinId, login)
 	if err != nil {
 		return common.MemberRole{}, err
 	}
@@ -611,11 +611,11 @@ func (fm *FlowsManager) SlideFemModels(ctx context.Context, groupId, digitalTwin
 	return names, nil
 }
 
-func (fm *FlowsManager) GetTelegramApprover(ctx context.Context, groupId string, telegramUserId int64) (string, error) {
+func (fm *FlowsManager) GetTelegramApprover(ctx context.Context, groupId, digitalTwinId string, telegramUserId int64) (string, error) {
 	if fm.Admin == nil {
 		return "", fmt.Errorf("the platform administration is not available")
 	}
-	return fm.Admin.GetTelegramApprover(ctx, groupId, telegramUserId)
+	return fm.Admin.GetTelegramApprover(ctx, groupId, digitalTwinId, telegramUserId)
 }
 
 func (fm *FlowsManager) GetS3Client() *s3.Client {

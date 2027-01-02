@@ -778,6 +778,135 @@ const testEditorRole = async (a: Account, twin: any, give: (roleId: unknown, rol
 	await must("the role from Editor is deleted", call(a.token, "DELETE", `${roles}/${made.id}`));
 };
 
+// The roles by folders of the asset graph (docs/roles_por_carpetas.md): a member with the folder North against all the routes
+// with what is in South
+const testFolders = async (a: Account, give: (roleId: unknown, roleInGroup?: string) => Promise<IAnswer>): Promise<void> => {
+	const { id: groupId } = a.group;
+	const graph = `/asset_graph/${groupId}`;
+	const icon = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="#555"/></svg>';
+	const folder = async (name: string, parentNodeUid: unknown = null): Promise<string> =>
+		JSON.parse((await must(`the folder ${name}`, call(a.token, "POST", `${graph}/folder`, { name, parentNodeUid }))).text).nodeUid;
+	const move = (nodeUid: string, parentNodeUid: unknown, more = {}) => call(a.token, "POST", `${graph}/move`, { nodeUid, parentNodeUid, ...more });
+	const assetIn = async (description: string, parent: string | null): Promise<Account> => {
+		const made = await must(`the asset ${description}`, call(a.token, "POST", `/asset/${groupId}`, {
+			description, iconRadio: 1, iconSizeFactor: 1, longitude: 2.113, latitude: 41.383, nature: "physical", iconSvgFileName: "x.svg", iconSvgString: icon,
+			topicsRef: [{ topicRef: "dev2pdb_1", topicType: "dev2pdb", description: `${description} data`, natsAccessControl: "Pub & Sub" }],
+			sensorsRef: [{ sensorRef: "sensor_1", topicRef: "dev2pdb_1", sensorType: "Temperature", description: `${description} sensor` }],
+		}));
+		const asset = await one("SELECT * FROM platform.asset WHERE id = $1", [JSON.parse(made.text).assetId]);
+		const of = (table: string) => one(`SELECT * FROM platform."${table}" WHERE asset_id = $1 LIMIT 1`, [asset.id]);
+		const [node, twin] = [await of("asset_graph_node"), await of("digital_twin")];
+		if (parent) await must(`${description} in its folder`, move(node.node_uid, parent));
+		const topic = await one("SELECT t.* FROM platform.topic t JOIN platform.asset_topic x ON x.topic_id = t.id WHERE x.asset_id = $1 LIMIT 1", [asset.id]);
+		const femModel = await one(`INSERT INTO platform.fem_model (digital_twin_id, name, title) VALUES ($1, 'beam', $2) RETURNING *`, [twin.id, description]);
+		const femRun = `fj_${description}${run}`;
+		await db.query(
+			`INSERT INTO platform.fem_job (id, org_id, group_id, digital_twin_id, kind, source, state, dispatch) VALUES ($1, $2, $3, $4, 'viewer', 'frontend', 'done', 'sent')`,
+			[femRun, a.org.id, groupId, twin.id]
+		);
+		return { ...a, asset, node, twin, topic, sensor: await of("sensor"), folder: { foldername: "x" }, femModel, femRun } as unknown as Account;
+	};
+	const [north, south] = [await folder("North side"), await folder("South side")];
+	const inner = await folder("Inner side", south);
+	const mine = await assetIn("Northern", north);
+	const other = await assetIn("Southern", south);
+	const shown = await assetIn("Shown", inner);
+	const loose = await assetIn("Loose", null);
+	check("each asset has its topic, sensor and twin", [mine, other, shown, loose].every((x) => x.topic && x.sensor && x.twin && x.node), other);
+
+	const roles = `/group_role/${groupId}`;
+	const permissions = { slideTags: null as unknown, simulators: true, chat: true, actions: null as unknown, femModels: true, viewTabs: "edit", operateTabs: "edit", femModelsEdit: true, byFolders: true, restOfGroup: "hidden" };
+	const body = { name: "North", description: "", base: "Editor", permissions, folders: [{ nodeUid: north, level: "edit" }, { nodeUid: inner, level: "see" }] };
+	await refused("a role that edits a folder starts from Viewer", call(a.token, "POST", roles, { ...body, base: "Viewer" }));
+	await refused("a level of a folder that does not exist", call(a.token, "POST", roles, { ...body, folders: [{ nodeUid: "nothing", level: "see" }] }));
+	await refused("a level of an asset", call(a.token, "POST", roles, { ...body, folders: [{ nodeUid: mine.node.node_uid, level: "see" }] }));
+	await refused("a level that does not exist", call(a.token, "POST", roles, { ...body, folders: [{ nodeUid: north, level: "all" }] }));
+	const made = JSON.parse((await must("a role by folders", call(a.token, "POST", roles, body))).text);
+	await must("it is given", give(made.id, "Editor"));
+	const member = await login(a.logins.viewer);
+	const access = await json(member, `/group_access/${groupId}`);
+	check("it knows what it reaches", access.reach?.all === false && access.reach.digitalTwins[mine.twin.id] === "edit" && access.reach.digitalTwins[shown.twin.id] === "see"
+		&& Object.keys(access.reach.assets).length === 2, access);
+
+	// the graph: its folder, and of the others only the path to what it sees
+	const own = await json(member, graph);
+	const names = JSON.stringify(own);
+	check("the graph has its assets", names.includes("Northern") && names.includes("Shown") && !names.includes("Southern") && !names.includes("Loose"), names.slice(0, 600));
+	check("and the name of the folder above", own.nodes.some((n: any) => n.nodeUid === south && n.path === true), own.nodes);
+	// the lists
+	for (const list of ["assets_in_group", "sensors_in_group", "topics_in_group", "digital_twins_in_group", "assets/user_managed", "sensors/user_managed", "topics/user_managed", "digital_twins/user_managed"]) {
+		const url = list.endsWith("_group") ? `/${list}/${groupId}` : `/${list}/`;
+		const text = (await must(`the list ${list}`, call(member, "GET", url))).text;
+		const has = (x: Account) => [x.asset.id, x.twin.id, x.topic.topic_uid, x.sensor.id].some((id) => text.includes(id));
+		check(`${list}: what it sees and nothing else`, has(mine) && !has(other) && !has(loose), text.slice(0, 400));
+	}
+	// it edits its own, looks at the one that it sees, and does not find the other
+	const pipeline = (x: Account) => `/digital_twin_pipeline/${groupId}/${x.twin.id}`;
+	const tab = (more: object = {}) => ({ pipelineFileName: "-", pipelineFileLastModifDate: "-", tabs: [{ tabUid: "folders", name: "folders", class: "Operate", enabled: true, ...more, nodes: [
+		{ nodeUid: "fo1", name: "fo1", type: "Comment", x: 0, y: 0, numOutputs: 0, settings: "{}", wires: [] as unknown[] }] }] });
+	const limitedOf = async (): Promise<unknown> => (await json(a.token, pipeline(mine))).tabs.find((t: any) => t.tabUid === "folders")?.limited ?? false;
+	await must("it saves a tab of its asset", call(member, "PATCH", pipeline(mine), tab()));
+	check("which is limited to it", (await limitedOf()) === true);
+	const revision = (await json(a.token, pipeline(mine))).tabs.find((t: any) => t.tabUid === "folders").revision;
+	await must("an administrator saves it again", call(a.token, "PATCH", pipeline(mine), tab({ revision })));
+	check("and it is not limited", (await limitedOf()) === false);
+	check("who sees an asset has not its pipeline", (await call(member, "GET", pipeline(shown))).status === 403);
+	check("nor saves it", (await call(member, "PATCH", pipeline(shown), tab())).status === 403);
+	check("and what is hidden is not there", (await call(member, "PATCH", pipeline(other), tab())).status === 404);
+	await must("it reads what it sees", call(member, "GET", `/digital_twin/${groupId}/id/${shown.twin.id}`));
+	await must("and its viewer", call(member, "GET", `/viewer_layout/${groupId}/${shown.twin.id}`));
+	await refused("it makes an asset outside its folders", call(member, "POST", `/asset/${groupId}`, { description: "Else", iconRadio: 1, iconSizeFactor: 1, longitude: 2.113, latitude: 41.383, nature: "physical", iconSvgFileName: "x.svg", iconSvgString: icon }));
+
+	// the pipelines ask for the role in each twin, and for what the person reaches
+	const root = await login(ADMIN_LOGIN, ADMIN_PASSWORD);
+	const roleIn = async (x?: Account) => (await json(root, `/application/group_role/${groupId}/${a.logins.viewer}${x ? `?digitalTwinId=${x.twin.id}` : ""}`)).role;
+	check("its role in each twin", (await roleIn(mine)) === "Editor" && (await roleIn(shown)) === "Viewer" && !(await roleIn(other)) && !(await roleIn()), [await roleIn(mine), await roleIn(shown), await roleIn(other), await roleIn()]);
+	const reach = await json(root, `/application/group_reach/${groupId}/${a.logins.viewer}`);
+	check("and its reach", reach.all === false && reach.assetIds.length === 2 && reach.topicUids.includes(mine.topic.topic_uid) && !reach.topicUids.includes(other.topic.topic_uid), reach);
+
+	// moving what changes the roles is told before
+	const moved = await move(other.node.node_uid, north);
+	check("moving an asset to its folder tells the role", moved.status === 409 && JSON.parse(moved.text).roles?.join() === "North", moved);
+	const gone = await call(a.token, "DELETE", `${graph}/node/${north}?liftChildren=true`);
+	check("and so does deleting the folder", gone.status === 409 && JSON.parse(gone.text).roles?.join() === "North", gone);
+
+	// every route with what is hidden: it is never in an answer, and nothing of it changes
+	const hidden = [other.asset.id, other.asset.asset_uid, other.twin.id, other.twin.digital_twin_uid, other.topic.topic_uid, other.topic.id, other.sensor.id, "Southern"];
+	const state = async (): Promise<string> => {
+		const rows: unknown[] = [];
+		for (const [table, column, id] of [["asset", "id", other.asset.id], ["digital_twin", "id", other.twin.id], ["topic", "id", other.topic.id], ["sensor", "id", other.sensor.id], ["asset_graph_node", "asset_id", other.asset.id], ["pipeline_tab", "digital_twin_id", other.twin.id], ["fem_model", "digital_twin_id", other.twin.id], ["fem_job", "digital_twin_id", other.twin.id]])
+			rows.push([table, (await db.query(`SELECT * FROM platform."${table}" WHERE ${column} = $1`, [id])).rows.map((row) => JSON.stringify(row)).sort()]);
+		return JSON.stringify(rows);
+	};
+	const before = await state();
+	const all = routes().filter((route) => !(route.method !== "GET" && /^\/auth\//.test(route.path)));
+	const reached: string[] = [];
+	const attempt = async (route: { method: string; path: string }): Promise<void> => {
+		const url = fill(route.path, other);
+		const answer = await call(member, route.method, url, { ...anyBody(other), digitalTwinId: other.twin.id, assetId: other.asset.id, topicId: other.topic.id });
+		const leaked = answer.status < 400 ? hidden.filter((text) => answer.text.includes(text)) : [];
+		if (leaked.length) check(`folders: ${route.method} ${route.path}`, false, `answers with ${leaked.join(", ")}: ${answer.text.slice(0, 200)}`);
+		// (a route that names something hidden does not go on)
+		if (answer.status < 400 && /:groupId/.test(route.path) && /:(assetId|digitalTwinId|topicId|femModelId|nodeUid)/.test(route.path)) reached.push(`${route.method} ${route.path}: ${answer.status} ${answer.text.slice(0, 120)}`);
+		if (answer.status === 0 || answer.status >= 500) console.log(`     folders: ${route.method} ${route.path}: ${answer.status} ${answer.text.slice(0, 160)}`);
+	};
+	await inParallel(all.filter((route) => route.method === "GET"), attempt);
+	await inParallel(all.filter((route) => route.method !== "GET"), attempt);
+	check("no route gives what is hidden", reached.length === 0, reached);
+	check(`nothing of it changed after ${all.length} routes`, (await state()) === before);
+	const still = await one("SELECT role_id FROM platform.group_member WHERE group_id = $1 AND user_id = $2", [groupId, a.userId]);
+	check("the member still had its role", still?.role_id === made.id, still);
+
+	// and without the folders of its role it sees nothing
+	await must("the role without folders", call(a.token, "PUT", `${roles}/${made.id}`, { ...body, folders: [] }));
+	check("sees no asset", (await json(member, `/assets_in_group/${groupId}`)).length === 0);
+	await must("with the rest of the group to see", call(a.token, "PUT", `${roles}/${made.id}`, { ...body, permissions: { ...permissions, restOfGroup: "see" }, folders: [{ nodeUid: south, level: "hidden" }] }));
+	const rest = JSON.stringify(await json(member, `/assets_in_group/${groupId}`));
+	check("all but the hidden folder", rest.includes("Loose") && rest.includes("Northern") && !rest.includes("Southern") && !rest.includes("Shown"), rest);
+	await must("the member is a Viewer again", give(null));
+	await must("the role by folders is deleted", call(a.token, "DELETE", `${roles}/${made.id}`));
+};
+
 // The roles that a group makes (docs/pestanas_pipeline.md §9): who may make them, and what a member with one receives
 const testRoles = async (a: Account, b: Account): Promise<void> => {
 	const { id: groupId } = a.group;
@@ -836,6 +965,7 @@ const testRoles = async (a: Account, b: Account): Promise<void> => {
 	check("and it sees everything", (await slidesOf(viewer)) === "Operation,Design");
 	await must("the role is deleted", call(a.token, "DELETE", `${roles}/${made.id}`));
 	await testEditorRole(a, twin, give);
+	await testFolders(a, give);
 	// (the sweep of the routes finds one of each account, and a group with a role in use is deleted whole)
 	const left = JSON.parse((await must("another role", call(a.token, "POST", roles, { ...operator, permissions: { ...permissions, slideTags: null, chat: true, actions: null, femModels: true } }))).text);
 	await must("which a member has", give(left.id));

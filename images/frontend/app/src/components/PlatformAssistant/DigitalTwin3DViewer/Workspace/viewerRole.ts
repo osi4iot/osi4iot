@@ -2,7 +2,7 @@
 // that it has, or the one that an administrator looks through ("View as…"). The servers check each thing by themselves:
 // this is what is shown.
 import type { PipelineTabClass } from "../Pipeline/pipelineFile";
-import type { GroupAccess, GroupRole, RolePermissions, TabLevel } from "../../GroupAdminOptions/groupRolesApi";
+import { twinLevel, type GroupAccess, type GroupRole, type Reach, type RolePermissions, type TabLevel } from "../../GroupAdminOptions/groupRolesApi";
 
 // A role looked through: one of the group, or a plain Viewer (without an id)
 export interface ViewAsRole {
@@ -13,6 +13,16 @@ export interface ViewAsRole {
 }
 export const VIEW_AS_VIEWER: ViewAsRole = { id: null, name: "Viewer", base: "Viewer", permissions: null };
 export const viewAsOf = ({ id, name, base, permissions }: GroupRole): ViewAsRole => ({ id, name, base, permissions });
+
+// The role as it is in a digital twin: one by folders may only see it, as a Viewer. null: it does not know of it
+export const roleInTwin = (role: ViewAsRole, reach: Reach, digitalTwinId: Id): ViewAsRole | null => {
+    const level = twinLevel(reach, digitalTwinId);
+    if (level === "hidden") return null;
+    return level === "edit" || role.base === "Viewer" ? role : { ...role, base: "Viewer" };
+};
+
+// Whether who has this access edits the digital twin, when its role starts from Editor
+export const editsTwin = (access: GroupAccess | null | undefined, digitalTwinId: Id): boolean => twinLevel(access?.reach, digitalTwinId) === "edit";
 
 export interface ViewerRole {
     name: string | null; // the role of the group, when there is one

@@ -1,10 +1,11 @@
 // Group admin → Roles: the roles that a group makes, besides Viewer, Editor and Admin (docs/pestanas_pipeline.md §9). Each
 // one starts from Viewer (which slides it sees) or from Editor (what it has of the tabs of the pipelines): whether it has
-// the simulators, the chat and the FEM models, and which actions it may launch. They are given in Group members.
+// the simulators, the chat and the FEM models, and which actions it may launch; and, if it is not for the whole group, in
+// which folders of the asset graph (docs/roles_por_carpetas.md). They are given in Group members.
 import { FC, ReactNode, useCallback, useEffect, useId, useMemo, useState } from "react";
 import styled from "styled-components";
 import { toast } from "react-toastify";
-import { Box, Copy, GalleryHorizontalEnd, MessageSquare, Pencil, Play, ShieldCheck, SlidersHorizontal, Trash2, Users, Workflow } from "lucide-react";
+import { Box, Copy, Folder, FolderTree, GalleryHorizontalEnd, MessageSquare, Pencil, Play, ShieldCheck, SlidersHorizontal, Trash2, Users, Workflow } from "lucide-react";
 import { useAuthDispatch, useAuthState } from "../../../contexts/authContext";
 import { focusRing, panelColors as c, PrimaryButton, SecondaryButton, Switch } from "../DigitalTwin3DViewer/AssistantPanel/controls";
 import { femJobError as errorText } from "../DigitalTwin3DViewer/Workspace/femJobsApi";
@@ -12,7 +13,22 @@ import { IGroupManaged } from "../TableColumns/groupsManagedColumns";
 import CardList, { CardView } from "../Utils/CardList";
 import { CardButton } from "../Utils/cardActions";
 import { byText, CARD_COLORS } from "../Utils/cardModel";
-import { copyGroupRole, deleteGroupRole, GroupRole, listGroupRoles, readRoleOptions, RoleBody, RoleOptions, saveGroupRole, TabLevel } from "./groupRolesApi";
+import type { AssetGraph } from "./assetGraphModel";
+import {
+    copyGroupRole,
+    deleteGroupRole,
+    Done,
+    FolderLevel,
+    GroupRole,
+    listGroupRoles,
+    readRoleGraph,
+    readRoleOptions,
+    RoleBody,
+    RoleOptions,
+    saveGroupRole,
+    TabLevel,
+} from "./groupRolesApi";
+import { assetCounts, folderRows, withFolder } from "./roleFolders";
 
 const NEW_ROLE: RoleBody = {
     name: "",
@@ -27,17 +43,22 @@ const NEW_ROLE: RoleBody = {
         viewTabs: "hidden",
         operateTabs: "hidden",
         femModelsEdit: false,
+        byFolders: false,
+        restOfGroup: "hidden",
     },
+    folders: [],
 };
 // what it keeps of the other base: an Editor saves the layout whole, so it sees all the slides
+const ofViewer = (level: FolderLevel): FolderLevel => (level === "edit" ? "see" : level);
 const withBase = (role: RoleBody, base: RoleBody["base"]): RoleBody => ({
     ...role,
     base,
+    folders: base === "Editor" ? role.folders : role.folders.map((f) => ({ ...f, level: ofViewer(f.level) })),
     permissions: {
         ...role.permissions,
         ...(base === "Editor"
             ? { slideTags: null, viewTabs: "edit", operateTabs: "see", femModelsEdit: role.permissions.femModels }
-            : { viewTabs: "hidden", operateTabs: "hidden", femModelsEdit: false }),
+            : { viewTabs: "hidden", operateTabs: "hidden", femModelsEdit: false, restOfGroup: ofViewer(role.permissions.restOfGroup) }),
     },
 });
 const LEVELS: { value: TabLevel; label: string; hint: string }[] = [
@@ -47,6 +68,12 @@ const LEVELS: { value: TabLevel; label: string; hint: string }[] = [
     { value: "edit", label: "Edit", hint: "As an Editor" },
 ];
 const levelText = (level: TabLevel) => LEVELS.find((one) => one.value === level)!.label.toLowerCase();
+const FOLDER_LEVELS: { value: FolderLevel; label: string; hint: string }[] = [
+    { value: "hidden", label: "Hidden", hint: "As if it did not exist" },
+    { value: "see", label: "See", hint: "As a Viewer, with what this role has" },
+    { value: "edit", label: "Edit", hint: "As an Editor, with what this role has" },
+];
+const folderLevelText = (level: FolderLevel) => FOLDER_LEVELS.find((one) => one.value === level)!.label;
 const NO_OPTIONS: RoleOptions = { tags: [], actions: [] };
 // as admin_api checks them (components/groupRole/groupRole.ts)
 const VALID_NAME = /^[\p{L}\p{N}_. -]{1,40}$/u;
@@ -151,6 +178,40 @@ const Form = styled.form`
     .level select {
         ${field}
     }
+    .folders {
+        max-height: 340px;
+        overflow-y: auto;
+        border: 1px solid ${c.border};
+        border-radius: 8px;
+    }
+    .folder {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 190px);
+        align-items: center;
+        gap: 12px;
+        padding: 5px 9px;
+        cursor: default;
+    }
+    .folder + .folder {
+        border-top: 1px solid ${c.border};
+    }
+    .folder .name {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+    .folder .name svg {
+        flex: none;
+    }
+    .folder[data-level="hidden"] .name {
+        color: ${c.textMuted};
+    }
+    .folder select {
+        width: 100%;
+        ${field}
+    }
     .switch {
         display: flex;
         align-items: center;
@@ -242,11 +303,12 @@ export const choicesOf = (options: RoleOptions, permissions: RoleBody["permissio
     };
 };
 
-const RoleForm: FC<{ title: string; initial: RoleBody; inUse: boolean; options: RoleOptions; onSave: (role: RoleBody) => Promise<void>; onCancel: () => void }> = ({
+const RoleForm: FC<{ title: string; initial: RoleBody; inUse: boolean; options: RoleOptions; graph: AssetGraph | null; onSave: (role: RoleBody) => Promise<void>; onCancel: () => void }> = ({
     title,
     initial,
     inUse,
     options,
+    graph,
     onSave,
     onCancel,
 }) => {
@@ -265,6 +327,9 @@ const RoleForm: FC<{ title: string; initial: RoleBody; inUse: boolean; options: 
         setNewTag("");
     };
     const isEditor = role.base === "Editor";
+    const folderLevels = FOLDER_LEVELS.filter((one) => isEditor || one.value !== "edit");
+    const rows = useMemo(() => (graph ? folderRows(graph, role.folders, p.restOfGroup) : []), [graph, role.folders, p.restOfGroup]);
+    const assets = useMemo(() => (graph ? assetCounts(graph, rows, p.restOfGroup) : null), [graph, rows, p.restOfGroup]);
     const level = (key: "viewTabs" | "operateTabs", label: string, hint: string) => (
         <label className="level">
             <span>
@@ -297,9 +362,9 @@ const RoleForm: FC<{ title: string; initial: RoleBody; inUse: boolean; options: 
             aria-label={title}
             onSubmit={(e) => {
                 e.preventDefault();
-                if (!validName || saving) return;
+                if (!validName || saving || (p.byFolders && !graph)) return;
                 setSaving(true);
-                void onSave({ ...role, name: role.name.trim() }).finally(() => setSaving(false));
+                void onSave({ ...role, name: role.name.trim(), folders: p.byFolders ? role.folders : [] }).finally(() => setSaving(false));
             }}
         >
             <h1>{title}</h1>
@@ -331,13 +396,83 @@ const RoleForm: FC<{ title: string; initial: RoleBody; inUse: boolean; options: 
                 {inUse && <small>Some member has the role: it goes on starting from the same one.</small>}
             </fieldset>
 
+            <fieldset>
+                <legend>Where</legend>
+                <label>
+                    <input type="radio" name={`${id}where`} checked={!p.byFolders} onChange={() => set({ byFolders: false })} />
+                    In the whole group
+                </label>
+                <label>
+                    <input type="radio" name={`${id}where`} checked={p.byFolders} onChange={() => set({ byFolders: true })} />
+                    Only in some folders of its assets
+                </label>
+                {p.byFolders && !graph && <small role="alert">The folders of the group could not be read: close the form and open it again.</small>}
+                {p.byFolders && graph && (
+                    <>
+                        <div className="folders">
+                            <label className="folder" data-level={p.restOfGroup}>
+                                <span>
+                                    The rest of the group
+                                    <small>The folders without a level of their own, and the assets that are in none</small>
+                                </span>
+                                <select aria-label="The rest of the group" value={p.restOfGroup} onChange={(e) => set({ restOfGroup: e.target.value as FolderLevel })}>
+                                    {folderLevels.map((one) => (
+                                        <option key={one.value} value={one.value}>
+                                            {one.label}
+                                        </option>
+                                    ))}
+                                </select>
+                            </label>
+                            {rows.map((row) => (
+                                <label className="folder" key={row.nodeUid} data-level={row.level}>
+                                    <span className="name" style={{ paddingLeft: row.depth * 18 }}>
+                                        <Folder size={14} aria-hidden="true" />
+                                        <span>
+                                            {row.name}
+                                            {row.assets > 0 && <small>{count(row.assets, "asset")}</small>}
+                                        </span>
+                                    </span>
+                                    <select
+                                        aria-label={`Folder ${row.name}`}
+                                        value={row.own ?? ""}
+                                        onChange={(e) => setRole((r) => ({ ...r, folders: withFolder(r.folders, row.nodeUid, (e.target.value || null) as FolderLevel | null) }))}
+                                    >
+                                        <option value="">As above ({folderLevelText(row.inherited)})</option>
+                                        {folderLevels.map((one) => (
+                                            <option key={one.value} value={one.value}>
+                                                {one.label}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </label>
+                            ))}
+                        </div>
+                        {rows.length === 0 && <small>The group has no folders: make them in Asset graph.</small>}
+                        {assets && (
+                            <small role="status">
+                                {`Of the ${count(assets.all, "asset")} of the group, it ${isEditor ? `edits ${assets.edit}, only sees ${assets.see}` : `sees ${assets.see}`} and does not know of ${assets.all - assets.see - assets.edit}.`}
+                            </small>
+                        )}
+                        <small>
+                            {folderLevels.map((one) => `${one.label}: ${one.hint.charAt(0).toLowerCase()}${one.hint.slice(1)}`).join(". ")}. An asset goes whole, with
+                            its subassets, its digital twin and its data. A folder is seen by its name when something in it is seen.
+                        </small>
+                        <small>
+                            The control room is only for who sees the whole group, and making, moving or deleting folders is of an administrator. The
+                            documents of the assistant, the maps and the trained models are of the whole group; and the Telegram chat of the group receives the
+                            notices of all its assets: do not add to it who must not know of some.
+                        </small>
+                    </>
+                )}
+            </fieldset>
+
             {isEditor && (
                 <fieldset>
                     <legend>Tabs of the pipelines</legend>
                     {level("viewTabs", "View tabs", "Those that show, compute and simulate")}
                     {level("operateTabs", "Operate tabs", "Those that change the state: save, alarm, notify, launch")}
                     <small>
-                        In all the digital twins of the group. Who only sees or runs a tab does not see the keys of its nodes, but it does see their
+                        In all the digital twins {p.byFolders ? "that it edits" : "of the group"}. Who only sees or runs a tab does not see the keys of its nodes, but it does see their
                         scripts: a key written inside a script would be seen. Only who edits both classes may load or save the whole pipeline, use the
                         file of an asset, or delete a digital twin; and only who sees both reads the logs.
                     </small>
@@ -438,7 +573,7 @@ const RoleForm: FC<{ title: string; initial: RoleBody; inUse: boolean; options: 
                 <SecondaryButton type="button" onClick={onCancel}>
                     Cancel
                 </SecondaryButton>
-                <PrimaryButton type="submit" disabled={!validName || saving}>
+                <PrimaryButton type="submit" disabled={!validName || saving || (p.byFolders && !graph)}>
                     {saving ? "Saving…" : "Save"}
                 </PrimaryButton>
             </footer>
@@ -485,6 +620,7 @@ const RolesContainer: FC<{ groupsManaged: IGroupManaged[] }> = ({ groupsManaged 
     const groupId = groups.some((g) => g.id === chosen) ? chosen : groups[0]?.id ?? null;
     const [roles, setRoles] = useState<GroupRole[]>([]);
     const [options, setOptions] = useState<RoleOptions>(NO_OPTIONS);
+    const [graph, setGraph] = useState<AssetGraph | null>(null);
     const [editing, setEditing] = useState<GroupRole | "new" | null>(null);
     const [asked, setAsked] = useState<{ what: "delete" | "copy"; role: GroupRole } | null>(null);
     const [toGroup, setToGroup] = useState("");
@@ -493,8 +629,12 @@ const RolesContainer: FC<{ groupsManaged: IGroupManaged[] }> = ({ groupsManaged 
     const read = useCallback(async () => {
         if (!groupId) return;
         try {
-            const [list, named] = await Promise.all([listGroupRoles(groupId, auth), readRoleOptions(groupId, auth)]);
-            return { list, named };
+            const [list, named, tree] = await Promise.all([
+                listGroupRoles(groupId, auth),
+                readRoleOptions(groupId, auth),
+                readRoleGraph(groupId, auth).catch(() => null), // (the other roles do not need it)
+            ]);
+            return { list, named, tree };
         } catch (error) {
             toast.error(`The roles could not be read: ${errorText(error)}`);
         }
@@ -503,10 +643,12 @@ const RolesContainer: FC<{ groupsManaged: IGroupManaged[] }> = ({ groupsManaged 
         let gone = false;
         setRoles([]);
         setOptions(NO_OPTIONS);
+        setGraph(null);
         void read().then((got) => {
             if (gone || !got) return;
             setRoles(got.list);
             setOptions(got.named);
+            setGraph(got.tree);
         });
         return () => {
             gone = true;
@@ -517,11 +659,14 @@ const RolesContainer: FC<{ groupsManaged: IGroupManaged[] }> = ({ groupsManaged 
         if (!got) return;
         setRoles(got.list);
         setOptions(got.named);
+        setGraph(got.tree);
     };
     // says what was done, or why not; true when it was
-    const act = async (work: Promise<string>): Promise<boolean> => {
+    const act = async (work: Promise<Done>): Promise<boolean> => {
         try {
-            toast.success(await work);
+            const { message, warning } = await work;
+            toast.success(message);
+            if (warning) toast.warning(warning);
             await reload();
             return true;
         } catch (error) {
@@ -544,6 +689,15 @@ const RolesContainer: FC<{ groupsManaged: IGroupManaged[] }> = ({ groupsManaged 
     const card = (role: GroupRole): CardView => {
         const { slideTags, simulators, chat, actions, femModels, femModelsEdit, viewTabs, operateTabs } = role.permissions;
         const isEditor = role.base === "Editor";
+        const where = (wanted: FolderLevel) => [
+            ...(graph ? folderRows(graph, role.folders, "hidden").filter((f) => f.own === wanted).map((f) => f.name) : []),
+            ...(role.permissions.restOfGroup === wanted ? ["the rest of the group"] : []),
+        ];
+        const folders = (["edit", "see", "hidden"] as const)
+            .map((one) => ({ one, names: where(one) }))
+            .filter(({ names }) => names.length > 0)
+            .map(({ one, names }) => `${folderLevelText(one)}: ${names.join(", ")}`)
+            .join(" · ");
         const has = [simulators && "simulators", chat && "chat", femModels && (isEditor && !femModelsEdit ? "FEM models (only to see)" : "FEM models")].filter(Boolean).join(", ");
         return {
             title: role.name,
@@ -552,6 +706,7 @@ const RolesContainer: FC<{ groupsManaged: IGroupManaged[] }> = ({ groupsManaged 
             color: CARD_COLORS.violet,
             description: role.description,
             lines: [
+                ...(role.permissions.byFolders ? [{ icon: <FolderTree size={14} />, text: folders }] : []),
                 isEditor
                     ? { icon: <Workflow size={14} />, text: `View tabs: ${levelText(viewTabs)} · Operate tabs: ${levelText(operateTabs)}` }
                     : { icon: <GalleryHorizontalEnd size={14} />, text: slideTags === null ? "All the slides" : slideTags.length ? `Slides: ${slideTags.join(", ")}` : "No slides" },
@@ -588,9 +743,10 @@ const RolesContainer: FC<{ groupsManaged: IGroupManaged[] }> = ({ groupsManaged 
         return (
             <RoleForm
                 title={editing === "new" ? "New role" : `Edit the role ${editing.name}`}
-                initial={editing === "new" ? NEW_ROLE : { name: editing.name, description: editing.description, base: editing.base, permissions: editing.permissions }}
+                initial={editing === "new" ? NEW_ROLE : { name: editing.name, description: editing.description, base: editing.base, permissions: editing.permissions, folders: editing.folders }}
                 inUse={editing !== "new" && editing.members.length > 0}
                 options={options}
+                graph={graph}
                 onCancel={() => setEditing(null)}
                 onSave={async (role) => {
                     if (await act(saveGroupRole(groupId, editing === "new" ? null : editing.id, role, auth))) setEditing(null);
@@ -635,6 +791,8 @@ const RolesContainer: FC<{ groupsManaged: IGroupManaged[] }> = ({ groupsManaged 
                     {asked.what === "delete" ? (
                         <p>Nobody has it. It cannot be recovered.</p>
                     ) : (
+                        <>
+                        {asked.role.permissions.byFolders && <p>Its folders are of this group: the copy sees nothing until you give it some there.</p>}
                         <label>
                             To the group
                             <select value={toGroup} onChange={(e) => setToGroup(e.target.value)}>
@@ -648,6 +806,7 @@ const RolesContainer: FC<{ groupsManaged: IGroupManaged[] }> = ({ groupsManaged 
                                     ))}
                             </select>
                         </label>
+                        </>
                     )}
                 </Ask>
             )}

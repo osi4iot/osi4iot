@@ -3,9 +3,12 @@ import pool from "../../config/dbconfig";
 import { readQuery } from "../../config/dbconfig";
 import { RoleInGroupOption } from "../group/interfaces/RoleInGroupOptions";
 import { nodesOfPipeline } from "../digitalTwin/pipelineTabs";
-import { IGroupRole, IMemberRole, readPermissions } from "./groupRole";
+import type { PoolClient } from "pg";
+import { IGroupRole, IMemberRole, IRoleFolder, readPermissions, RoleData } from "./groupRole";
 
-const COLUMNS = `r.id, r.group_id AS "groupId", r.name, r.description, r.base, r.permissions`;
+const COLUMNS = `r.id, r.group_id AS "groupId", r.name, r.description, r.base, r.permissions,
+	COALESCE((SELECT json_agg(json_build_object('nodeUid', n.node_uid, 'level', f.level) ORDER BY n.node_uid)
+		FROM platform.group_role_folder f INNER JOIN platform.asset_graph_node n ON n.id = f.node_id WHERE f.role_id = r.id), '[]'::json) AS folders`;
 
 const toRole = <T extends IGroupRole>(row: T): T => ({ ...row, permissions: readPermissions(row.permissions) });
 
@@ -31,16 +34,49 @@ export const getGroupRole = async (groupId: Id, roleId: Id): Promise<IGroupRole 
 	return result.rows[0] ? toRole(result.rows[0]) : null;
 };
 
-type RoleData = Pick<IGroupRole, "name" | "description" | "base" | "permissions">;
+// A folder that the role names is not in its group
+export class UnknownFolder extends Error {}
+
+const inTransaction = async <T>(work: (client: PoolClient) => Promise<T>): Promise<T> => {
+	const client = await pool.connect();
+	try {
+		await client.query("BEGIN");
+		const result = await work(client);
+		await client.query("COMMIT");
+		return result;
+	} catch (error) {
+		await client.query("ROLLBACK").catch((): void => undefined);
+		throw error;
+	} finally {
+		client.release();
+	}
+};
+
+const writeFolders = async (client: PoolClient, groupId: Id, roleId: Id, folders: IRoleFolder[]): Promise<void> => {
+	await client.query("DELETE FROM platform.group_role_folder WHERE role_id = $1", [roleId]);
+	const written = await client.query(
+		`INSERT INTO platform.group_role_folder (role_id, node_id, level)
+		SELECT $1, n.id, f.level FROM unnest($3::text[], $4::text[]) AS f(node_uid, level)
+		INNER JOIN platform.asset_graph_node n ON n.node_uid = f.node_uid AND n.group_id = $2 AND n.kind = 'folder'`,
+		[roleId, groupId, folders.map((f) => f.nodeUid), folders.map((f) => f.level)]
+	);
+	if (written.rowCount !== folders.length)
+		throw new UnknownFolder("Some folder of the role is not in the asset graph of the group any more: read the role again");
+};
 
 // null: the group already has one with this name
 export const createGroupRole = async (groupId: Id, role: RoleData): Promise<IGroupRole | null> => {
-	const result = await pool.query<IGroupRole>(
-		`INSERT INTO platform.group_role AS r (group_id, name, description, base, permissions) VALUES ($1, $2, $3, $4, $5)
-		ON CONFLICT (group_id, lower(name)) DO NOTHING RETURNING ${COLUMNS}`,
-		[groupId, role.name, role.description, role.base, JSON.stringify(role.permissions)]
-	);
-	return result.rows[0] ? toRole(result.rows[0]) : null;
+	const id = await inTransaction(async (client) => {
+		const result = await client.query<{ id: Id }>(
+			`INSERT INTO platform.group_role (group_id, name, description, base, permissions) VALUES ($1, $2, $3, $4, $5)
+			ON CONFLICT (group_id, lower(name)) DO NOTHING RETURNING id`,
+			[groupId, role.name, role.description, role.base, JSON.stringify(role.permissions)]
+		);
+		const made = result.rows[0]?.id ?? null;
+		if (made) await writeFolders(client, groupId, made, role.folders);
+		return made;
+	});
+	return id ? getGroupRole(groupId, id) : null;
 };
 
 const UNIQUE_VIOLATION = "23505";
@@ -51,13 +87,18 @@ const codeOf = (error: unknown): string => String((error as { code?: unknown }).
 // the group, so it does not change while somebody has it
 export const updateGroupRole = async (groupId: Id, roleId: Id, role: RoleData): Promise<IGroupRole | "base" | null> => {
 	try {
-		const result = await pool.query<IGroupRole>(
-			`UPDATE platform.group_role AS r SET name = $3, description = $4, base = $5, permissions = $6, updated = NOW()
-			WHERE r.group_id = $1 AND r.id = $2
-				AND (r.base = $5 OR NOT EXISTS (SELECT 1 FROM platform.group_member gm WHERE gm.role_id = r.id)) RETURNING ${COLUMNS}`,
-			[groupId, roleId, role.name, role.description, role.base, JSON.stringify(role.permissions)]
-		);
-		return result.rows[0] ? toRole(result.rows[0]) : "base";
+		const done = await inTransaction(async (client) => {
+			const result = await client.query(
+				`UPDATE platform.group_role AS r SET name = $3, description = $4, base = $5, permissions = $6, updated = NOW()
+				WHERE r.group_id = $1 AND r.id = $2
+					AND (r.base = $5 OR NOT EXISTS (SELECT 1 FROM platform.group_member gm WHERE gm.role_id = r.id))`,
+				[groupId, roleId, role.name, role.description, role.base, JSON.stringify(role.permissions)]
+			);
+			if (!result.rowCount) return false;
+			await writeFolders(client, groupId, roleId, role.folders);
+			return true;
+		});
+		return done ? await getGroupRole(groupId, roleId) : "base";
 	} catch (error) {
 		if (codeOf(error) === UNIQUE_VIOLATION) return null;
 		throw error;

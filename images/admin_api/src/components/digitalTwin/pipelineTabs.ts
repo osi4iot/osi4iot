@@ -21,6 +21,8 @@ export interface IPipelineTab {
 	revision?: number;
 	updatedBy?: string;
 	updated?: string;
+	// saved by somebody with a role by folders: pipelines only lets it reach the asset of its digital twin (docs/roles_por_carpetas.md §5.2)
+	limited?: boolean;
 }
 
 // A tab as it is sent to be saved: without nodes, those saved are kept; revision is the one it was made from
@@ -71,6 +73,7 @@ export const parsePipelineTabs = (data: unknown): IPipelineTab[] | null => {
 			enabled: tab.enabled !== false,
 			nodes: tab.nodes as PipelineNodeDto[],
 			...(typeof tab.revision === "number" ? { revision: tab.revision } : {}),
+			...(tab.limited === true ? { limited: true } : {}),
 		});
 	}
 	return tabs;
@@ -214,7 +217,7 @@ export interface IMergedTabs {
 export const mergePipelineTabs = (
 	current: IPipelineTab[],
 	changes: IPipelineTabChange[],
-	{ deleted = [], order = [], replace = false }: { deleted?: string[]; order?: string[]; replace?: boolean }
+	{ deleted = [], order = [], replace = false, limited = false }: { deleted?: string[]; order?: string[]; replace?: boolean; limited?: boolean }
 ): IMergedTabs => {
 	const before = new Map(current.map((tab) => [tab.tabUid, tab]));
 	const next = new Map<string, IPipelineTab>(replace ? [] : before);
@@ -234,12 +237,15 @@ export const mergePipelineTabs = (
 			enabled: change.enabled !== false,
 			nodes: change.nodes ?? was?.nodes ?? [],
 			revision: was?.revision,
+			// (who sends only its name or its place has not seen its nodes: it goes on as it was)
+			limited: change.nodes ? limited : (was?.limited ?? limited),
 		};
 		if (
 			replace ||
 			!was ||
 			was.class !== tab.class ||
 			was.enabled !== tab.enabled ||
+			(was.limited ?? false) !== tab.limited ||
 			(change.nodes && JSON.stringify(was.nodes) !== JSON.stringify(tab.nodes))
 		) {
 			changed.add(tab.tabUid);

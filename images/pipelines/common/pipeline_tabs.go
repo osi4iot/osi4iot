@@ -23,6 +23,7 @@ type PipelineTab struct {
 	Name    string         `json:"name"`
 	Class   string         `json:"class"` // View or Operate
 	Enabled bool           `json:"enabled"`
+	Limited bool           `json:"limited"` // it only reaches the asset of its digital twin (Reach)
 	Nodes   []PipelineNode `json:"nodes"`
 }
 

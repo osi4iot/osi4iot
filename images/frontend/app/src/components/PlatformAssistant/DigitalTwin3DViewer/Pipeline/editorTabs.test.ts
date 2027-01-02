@@ -16,6 +16,7 @@ import {
     newTab,
     removeTab,
     tabNameProblem,
+    tabsToLimit,
     updateTab,
     viewProblems,
     withStored,
@@ -56,6 +57,16 @@ describe("tabs of the pipeline in the editor", () => {
         expect(body.tabs.map((t) => [t.tabUid, t.revision, t.nodes])).toEqual([["b", 1, ["b-n"]]]);
         expect(body.tabOrder).toEqual(["a", "b", "c"]);
         expect(deploymentOf(p, toStored, "a")).toBeNull();
+    });
+
+    it("names the stored tabs that somebody with a role by folders would limit", () => {
+        const p = addTab(touch(touch(start, "a"), "b"), newTab("New", "Operate"));
+        const limited = updateTab(p, "a", (tab) => ({ ...tab, limited: true }));
+        expect(tabsToLimit(limited).map((tab) => tab.tabUid)).toEqual(["b"]);
+        expect(tabsToLimit(limited, "a")).toEqual([]);
+        // and it is known once deployed
+        const after = deployed(p, deploymentOf(p, toStored)!, [{ ...stored("a", 2), limited: true }, stored("b", 2), stored("c", 1)]);
+        expect(after.tabs.slice(0, 2).map((tab) => !!tab.limited)).toEqual([true, false]);
     });
 
     it("keeps the changes made while a tab was being deployed", () => {

@@ -98,7 +98,7 @@ func post(t *testing.T, s *Service, path string, body map[string]any) (int, map[
 }
 
 func auth(s *Service, extra map[string]any) map[string]any {
-	body := map[string]any{"group_id": "7", "digital_twin_id": "70", "token": s.DigitalTwinToken("7", "70")}
+	body := map[string]any{"group_id": "7", "digital_twin_id": "70", "token": s.AgentToken("7", "70", "n1", nil)}
 	for k, v := range extra {
 		body[k] = v
 	}
@@ -111,11 +111,11 @@ func TestTokens(t *testing.T) {
 		t.Fatalf("bad token: %d", code)
 	}
 	// A valid token of another group's digital twin does not open this one.
-	if code, _ := post(t, s, "sensors", map[string]any{"group_id": "8", "digital_twin_id": "70", "token": s.DigitalTwinToken("8", "70")}); code != http.StatusNotFound {
+	if code, _ := post(t, s, "sensors", map[string]any{"group_id": "8", "digital_twin_id": "70", "token": s.AgentToken("8", "70", "n1", nil)}); code != http.StatusNotFound {
 		t.Fatalf("digital twin of another group: %d", code)
 	}
 	other, _ := newTestService(t, nil)
-	if s.DigitalTwinToken("7", "70") == other.DigitalTwinToken("7", "70") {
+	if s.AgentToken("7", "70", "n1", nil) == other.AgentToken("7", "70", "n1", nil) {
 		t.Fatal("tokens must change with each process")
 	}
 }

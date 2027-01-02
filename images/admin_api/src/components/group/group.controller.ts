@@ -1,3 +1,5 @@
+import { announceAssetGraph } from "../assetGraph/assetGraphDAL";
+import { natsSizeWarning } from "../groupRole/natsSize";
 import type { Id } from "../../types/id";
 import { newRouter } from "../../types/id";
 import { NextFunction, Request, Response } from "express";
@@ -446,10 +448,8 @@ class GroupController implements IController {
 					groupMembersArray[index].surname = user.surname;
 				});
 			}
-			await this.checkGroupRoles(req, res, groupMembersArray);
-			const message = await addMembersToGroup(req.group, groupMembersArray);
-			infoLogger(req, res, 200, message.message);
-			res.status(200).send(message);
+			const warning = await this.checkGroupRoles(req, res, groupMembersArray);
+			await this.membersChanged(req, res, await addMembersToGroup(req.group, groupMembersArray), warning);
 		} catch (error) {
 			next(error);
 		}
@@ -460,14 +460,25 @@ class GroupController implements IController {
 		req: IRequestWithUserAndGroup,
 		res: Response,
 		members: { roleInGroup: string; roleId?: Id | null }[]
-	): Promise<void> => {
+	): Promise<string> => {
+		const warnings = new Set<string>();
 		for (const member of members) {
 			if (!member.roleId) continue;
 			const role = await getGroupRole(req.group.id, member.roleId);
 			if (!role) throw new HttpException(req, res, 404, "The role does not exist in this group");
 			if (role.base !== member.roleInGroup)
 				throw new HttpException(req, res, 400, `The role "${role.name}" starts from ${role.base}, not from ${member.roleInGroup}`);
+			const warning = await natsSizeWarning(role);
+			if (warning) warnings.add(`${role.name}: ${warning}`);
 		}
+		return [...warnings].join(" ");
+	};
+
+	// What the change of some members answers. Who got another role connects to NATS again, with its new permissions
+	private membersChanged = async (req: IRequestWithUserAndGroup, res: Response, message: { message: string }, warning: string): Promise<void> => {
+		await announceAssetGraph(req.group.id);
+		infoLogger(req, res, 200, message.message);
+		res.status(200).send(warning ? { ...message, warning } : message);
 	};
 
 	private updateGroupMembers = async (
@@ -516,10 +527,8 @@ class GroupController implements IController {
 					}
 				});
 			}
-			await this.checkGroupRoles(req, res, groupMembersArray);
-			const message = await udpateRoleMemberInGroup(req.group, groupMembersArray, existentGroupMemberArray);
-			infoLogger(req, res, 200, message.message);
-			res.status(200).send(message);
+			const warning = await this.checkGroupRoles(req, res, groupMembersArray);
+			await this.membersChanged(req, res, await udpateRoleMemberInGroup(req.group, groupMembersArray, existentGroupMemberArray), warning);
 		} catch (error) {
 			next(error);
 		}
@@ -557,10 +566,8 @@ class GroupController implements IController {
 					}
 				}
 			}
-			await this.checkGroupRoles(req, res, [groupMember]);
-			const message = await udpateRoleMemberInGroup(req.group, [groupMember], [existentGroupMember]);
-			infoLogger(req, res, 200, message.message);
-			res.status(200).send(message);
+			const warning = await this.checkGroupRoles(req, res, [groupMember]);
+			await this.membersChanged(req, res, await udpateRoleMemberInGroup(req.group, [groupMember], [existentGroupMember]), warning);
 		} catch (error) {
 			next(error);
 		}
@@ -598,10 +605,8 @@ class GroupController implements IController {
 				groupMember.firstName = user.firstName;
 				groupMember.surname = user.surname;
 			}
-			await this.checkGroupRoles(req, res, [groupMember]);
-			const message = await addMembersToGroup(req.group, [groupMember]);
-			infoLogger(req, res, 200, message.message);
-			res.status(200).send(message);
+			const warning = await this.checkGroupRoles(req, res, [groupMember]);
+			await this.membersChanged(req, res, await addMembersToGroup(req.group, [groupMember]), warning);
 		} catch (error) {
 			next(error);
 		}

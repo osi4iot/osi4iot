@@ -1,5 +1,5 @@
 // The events of the FEM jobs (docs/fem_runner.md): the replicas of fem_runner publish them in the stream FEM_JOB_EVENTS,
-// subject femjob.Group_<groupUid>.Job_<jobId>, and every replica of admin_api takes them from one durable consumer, so
+// subject femjob.Group_<groupUid>.Twin_<digitalTwinId>.Job_<jobId>, and every replica of admin_api takes them from one durable consumer, so
 // that each one is handled once. An event changes the job's row (femJobDAL.applyFemJobEvent); the one that ends a job
 // also writes its usage, removes its input and, when it was asked to, saves its results in the slide and tells the
 // viewers that show it. A parametric model shown in a slide sends the points done so far as partial sets, which go to

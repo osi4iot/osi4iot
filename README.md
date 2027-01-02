@@ -649,11 +649,24 @@ One that starts from **Editor** sees all the slides (it saves the layout, which 
 -	What takes the whole pipeline needs *Edit* in both classes: its YAML file, the file of an asset, and deleting the pipeline, the digital twin or its asset.
 -	The logs of the pipelines need *See* in both. The buttons of the *Inject* nodes need *Run* in the Operate tabs, as all those of a digital twin share a topic.
 
+Either kind may be **only for some folders** of the asset graph (*Where* in its form). Each folder above the assets has a level, which what is inside takes unless it has its own; *The rest of the group* is for the folders without one and the assets in none:
+
+| | |
+|---|---|
+| **Hidden** | As if it did not exist: not in the lists, nor in the data, nor in the live topics, nor for the agent of the chat. A hidden folder with something visible inside only shows its name. |
+| **See** | As a Viewer, with what the role has of chat, simulators, actions and FEM models. No pipeline. |
+| **Edit** | As an Editor, with the limits of the role. Only in the roles that start from Editor. |
+
+-	An asset goes whole, with its subassets, its digital twin and its measurements. Control rooms are only for who sees the whole group, and folders are made, moved and deleted by an administrator, who is told before a move or a deletion changes what some role sees.
+-	What somebody with such a role deploys in a pipeline is **limited to the asset** of that digital twin (a padlock in its tab), until an administrator deploys that tab with some change.
+-	The ML models, the documents and skills of the assistant and the base maps are of the whole group, and the **Telegram chat of the group receives the notices of all its assets**. To separate customers, use another group or account.
+-	A role copied to another group goes without its folders, and sees nothing there until it is given some. The form warns when a role reaches so many topics that NATS would refuse its connection.
+
 The roles are given in *Group members*, one role to each person in each group, and may be copied to another group that the user administers. A role that somebody has is not deleted, nor changes what it starts from. An administrator sees a digital twin as each role does with **View as…**, in the top bar of the viewer; what it launches or saves meanwhile is launched or saved by the administrator. The agent of the chat follows the role of who asks it.
 
-A change of a role counts at once in admin_api, in a minute in the pipelines, and when the page is loaded again for the permissions of NATS.
+A change of a role counts at once in admin_api, in a minute in the pipelines, and for the permissions of NATS at once in the viewer and when the page is loaded again in the others.
 
-**Hiding a slide does not protect its data.** The topics and the measurements are authorized by group, and every member of it may read them by other means: for confidential data, use another group.
+**Hiding a slide does not protect its data.** The topics and the measurements are authorized by group (and by folder, with a role by folders), not by slide: who sees the digital twin may read them by other means.
 
 The organization administrator sets, besides, the **monthly token limit** of each group, and the administrator of the account that of the organization, with its models and data providers (below).
 

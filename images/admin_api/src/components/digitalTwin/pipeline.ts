@@ -34,7 +34,7 @@ export class PipelineProblem extends Error {
 	}
 }
 
-const TAB_COLUMNS = `tab_uid AS "tabUid", name, class, enabled, nodes, revision, updated_by AS "updatedBy", updated`;
+const TAB_COLUMNS = `tab_uid AS "tabUid", name, class, enabled, limited, nodes, revision, updated_by AS "updatedBy", updated`;
 
 const readTabs = async (digitalTwinId: Id, client: Pick<PoolClient, "query"> = pool): Promise<IPipelineTab[]> => {
 	const result = await client.query(
@@ -78,12 +78,12 @@ const writeTabs = async (client: PoolClient, digitalTwinId: Id, before: IPipelin
 	for (const [position, tab] of tabs.entries()) {
 		if (sent.has(tab.tabUid)) {
 			await client.query(
-				`INSERT INTO platform.pipeline_tab (digital_twin_id, tab_uid, name, class, position, enabled, nodes, updated_by)
-				VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+				`INSERT INTO platform.pipeline_tab (digital_twin_id, tab_uid, name, class, position, enabled, nodes, updated_by, limited)
+				VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 				ON CONFLICT (digital_twin_id, tab_uid) DO UPDATE SET name = EXCLUDED.name, class = EXCLUDED.class,
 					position = EXCLUDED.position, enabled = EXCLUDED.enabled, nodes = EXCLUDED.nodes,
-					updated_by = EXCLUDED.updated_by, updated = now(), revision = platform.pipeline_tab.revision + 1`,
-				[digitalTwinId, tab.tabUid, tab.name, tab.class, position, tab.enabled, JSON.stringify(tab.nodes), user]
+					updated_by = EXCLUDED.updated_by, limited = EXCLUDED.limited, updated = now(), revision = platform.pipeline_tab.revision + 1`,
+				[digitalTwinId, tab.tabUid, tab.name, tab.class, position, tab.enabled, JSON.stringify(tab.nodes), user, tab.limited === true]
 			);
 		} else if (places.get(tab.tabUid) !== position) {
 			await client.query(`UPDATE platform.pipeline_tab SET position = $3 WHERE digital_twin_id = $1 AND tab_uid = $2`, [
@@ -128,7 +128,7 @@ export const savePipeline = async (
 		const before = await readTabs(digitalTwinId, client);
 		const refused = savingProblem(role, before, data);
 		if (refused) throw new PipelineProblem(refused, 403);
-		const merged = mergePipelineTabs(before, changes, { deleted: data.deletedTabs, order: changesOfRole(role, data).tabOrder, replace });
+		const merged = mergePipelineTabs(before, changes, { deleted: data.deletedTabs, order: changesOfRole(role, data).tabOrder, replace, limited: role?.permissions.byFolders });
 		if (merged.conflicts.length > 0) throw new PipelineProblem(conflictText(merged.conflicts), 409);
 		// without nodes there is no pipeline
 		if (merged.tabs.every((tab) => tab.nodes.length === 0)) merged.tabs = [];

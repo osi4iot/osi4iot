@@ -4,6 +4,7 @@ import fs from "fs";
 import path from "path";
 import { isDeepStrictEqual } from "util";
 import { nodeViewProblem, VIEW_NODES } from "../src/components/digitalTwin/pipelineNodeClasses";
+import { FOLDER_TOPICS } from "../src/components/groupRole/folderTopics";
 import { groupSubjectProblem } from "../src/components/digitalTwin/pipelineSubjects";
 
 interface ICase {
@@ -36,6 +37,9 @@ for (const { subject, adminGroup, ...may } of subjects) {
 		if ((problem === null) !== may[how]) problems.push(`a pipeline should ${may[how] ? "" : "not "}${how} to "${subject}"`);
 	}
 }
+// and the topics of a role by folders, as in docs/role_folder_subjects.json
+const { see, edit } = JSON.parse(fs.readFileSync(path.join(__dirname, "../../../docs/role_folder_subjects.json"), "utf8")) as Record<string, unknown>;
+if (!isDeepStrictEqual(FOLDER_TOPICS, { see, edit })) problems.push("the topics of a role by folders are not those of docs/role_folder_subjects.json");
 if (problems.length > 0) {
 	console.error(problems.join("\n"));
 	process.exit(1);

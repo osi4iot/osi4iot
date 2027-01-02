@@ -208,7 +208,7 @@ func TestSimulatedActionFemJob(t *testing.T) {
 	launch := map[string]any{"name": "calculate"}
 	event := func(jobState string) {
 		state.Store(jobState)
-		_ = nc.Publish("femjob.Group_"+simGroup+".Job_"+jobId, []byte(fmt.Sprintf(`{"jobId":%q,"state":%q}`, jobId, jobState)))
+		_ = nc.Publish("femjob.Group_"+simGroup+".Twin_none.Job_"+jobId, []byte(fmt.Sprintf(`{"jobId":%q,"state":%q}`, jobId, jobState)))
 	}
 	for _, end := range []struct{ job, action string }{{"done", "done"}, {"failed", "failed"}} {
 		state.Store("running")

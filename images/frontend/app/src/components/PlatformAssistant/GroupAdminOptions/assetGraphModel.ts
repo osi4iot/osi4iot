@@ -44,6 +44,9 @@ export interface GraphNode {
     latitude?: number;
     digitalTwinIds?: Id[];
     isSubasset?: boolean;
+    // for who has a role by folders: what it has in it. path: a folder that is hidden, with something in it that is not
+    level?: "see" | "edit";
+    path?: boolean;
     // a device, topic or sensor (stage G2: made from the topics and sensors of each asset; they go with it)
     deviceUid?: string;
     deviceDescription?: string;

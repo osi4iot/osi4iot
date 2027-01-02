@@ -130,8 +130,8 @@ import Flow from "../Pipeline/Flow";
 import ActionRunsDialog, { loadActionRuns } from "../Pipeline/ActionRunsDialog";
 import { pipelineActions as actionsOfPipeline } from "../Pipeline/actionNode";
 import ViewAsMenu, { NoSlidesNotice, NoTabsNotice } from "../Workspace/ViewAsMenu";
-import { actionRefusal, reaches, reachesAll, seesSomeTab, viewerRoleOf, type ViewAsRole } from "../Workspace/viewerRole";
-import { readGroupAccess, type GroupAccess } from "../../GroupAdminOptions/groupRolesApi";
+import { actionRefusal, editsTwin, reaches, reachesAll, roleInTwin, seesSomeTab, viewerRoleOf, type ViewAsRole } from "../Workspace/viewerRole";
+import { readGroupAccess, readRoleReach, type GroupAccess } from "../../GroupAdminOptions/groupRolesApi";
 import { ActionContext, type ActionContextValue } from "../Workspace/ActionButton";
 import { createConfirmationService } from "../ChatAssitant/confirmationRequests";
 import type { ChatConfirmation, ConfirmationService } from "../ChatAssitant/ChatConfirmations";
@@ -142,7 +142,8 @@ import { queryClient } from "../../../../state/queryClient";
 import { ACTION_TOPIC_REF, type ActionClient, createActionClient } from "../Workspace/actionRequests";
 import PipelineTabBar, { TAB_BAR_HEIGHT, TabAction } from "../Pipeline/PipelineTabBar";
 import { usePipelineTabs } from "../Pipeline/usePipelineTabs";
-import { addTab, discardChanges, changeToView, duplicateTab, editTab, freeTabName, moveTab, newTab, removeTab, tabNameProblem, viewProblems } from "../Pipeline/editorTabs";
+import { addTab, discardChanges, changeToView, duplicateTab, editTab, freeTabName, moveTab, newTab, removeTab, tabNameProblem, tabsToLimit, viewProblems } from "../Pipeline/editorTabs";
+import LimitTabsDialog from "../Pipeline/LimitTabsDialog";
 import ViewTabDialog from "../Pipeline/ViewTabDialog";
 import { seenTabs, simulatorHasViewTab } from "../Pipeline/pipelineFile";
 import { PALETTE_WIDTH, PALETTE_WIDTH_KEY } from "../Pipeline/usePipelineLayout";
@@ -482,7 +483,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
     const groupsManagedForViewer = useTable("groupsManaged");
     const [groupAccess, setGroupAccess] = useState<GroupAccess | null | undefined>(undefined);
     const [viewAs, setViewAs] = useState<ViewAsRole | null>(null);
-    const managesTwin = !!digitalTwinSelected && groupsManagedForViewer.some((group) => group.id === digitalTwinSelected.groupId);
+    const managesTwin = !!digitalTwinSelected && groupsManagedForViewer.some((group) => group.id === digitalTwinSelected.groupId) && editsTwin(groupAccess, digitalTwinSelected.id);
     const isTwinEditor = managesTwin && (!viewAs || viewAs.base === "Editor");
     const viewerRole = viewerRoleOf(groupAccess, viewAs, managesTwin);
     const chatEnabled = !!digitalTwinSelected?.chatAssistantEnabled && viewerRole.chat;
@@ -575,9 +576,6 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
         close3DViewer();
     }, [dtUid, close3DViewer]);
 
-    // Grupo y organización del gemelo digital: si no hay ninguno seleccionado en el mapa (o es otro),
-    // se buscan en las tablas a partir del groupId del gemelo digital.
-    const groupsManagedTable = useTable("groupsManaged");
     // the user's default time zone (profile); "": the browser's
     const userProfile = useTable("userProfile");
     const userTimeZone = userProfile?.timezone || browserTimeZone();
@@ -596,7 +594,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
         }
         return info;
     }, [sensorsTable, digitalTwinSelected?.assetId]);
-    // the group and organization of the twin: among all those the user is a member of (a Viewer manages none)
+    // the group and organization of the twin (that selected in the map, or by its groupId): among all those the user is a member of (a Viewer manages none)
     const groupsViewableTable = useTable("groupsViewable");
     const orgsOfGroupsManagedTable = useTable("orgsOfGroupsViewable");
     const dtGroup = useMemo(() => {
@@ -610,7 +608,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
         return orgsOfGroupsManagedTable.find((org) => org.id === orgId) ?? orgSelected ?? null;
     }, [orgSelected, orgsOfGroupsManagedTable, dtGroup]);
     const legendRenderer = useLegendRenderer();
-    const { connectionStatus, natsClient } = useNatsConnection();
+    const { connectionStatus, natsClient, reconnect: reconnectNats } = useNatsConnection();
     const { frameStore, handleImageUrlChange } = useImageFrame();
 
     const {
@@ -1543,7 +1541,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
     const canSeePipelineLogs =
         !!digitalTwinSelected &&
         groupAccess !== undefined && // (a role may not have them, and NATS would refuse the subscription)
-        groupsManagedTable.some((group) => group.id === digitalTwinSelected.groupId) &&
+        managesTwin &&
         reachesAll(viewerRole, "see");
     // the slide of the model shown: the messages of other slides do not move it
     const modelSlideRef = useRef<string | undefined>(undefined);
@@ -1764,6 +1762,37 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
         };
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [accessGroupId]);
+    // An administrator changed the roles or the folders: what the user may do here changes at once, and NATS gives its new
+    // permissions in another connection. (The message says that something of the graph changed, not what.)
+    const accessGroupUid = dtGroup?.groupUid;
+    useEffect(() => {
+        if (!natsClient || !accessGroupUid || accessGroupId === undefined || !groupAccess || groupAccess.role === "Admin") return;
+        let stopped = false;
+        let timer: ReturnType<typeof setTimeout> | null = null;
+        const readAgain = () => {
+            timer = null;
+            readGroupAccess(accessGroupId, layoutAuth).then(
+                (access) => {
+                    if (stopped || JSON.stringify(access) === JSON.stringify(groupAccess)) return;
+                    setGroupAccess(access);
+                    refreshDigitalTwins();
+                    void reconnectNats();
+                },
+                () => undefined,
+            );
+        };
+        const sub = natsClient.subscribe(`assetgraph.Group_${accessGroupUid}`);
+        (async () => {
+            // (not all the browsers at once)
+            for await (const _msg of sub) timer ??= setTimeout(readAgain, 1000 + Math.random() * 2000);
+        })().catch(() => undefined);
+        return () => {
+            stopped = true;
+            if (timer !== null) clearTimeout(timer);
+            sub.unsubscribe();
+        };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [natsClient, accessGroupUid, accessGroupId, groupAccess]);
     // Looking through another role, and back (null). The layout of the role comes first, and both change at once: the one
     // of a role lacks slides, and must never be the one that is edited and saved
     const localLayoutBefore = useRef<WorkspaceLayout | null>(null);
@@ -1772,6 +1801,19 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
     const changeViewAs = async (role: ViewAsRole | null) => {
         if (!digitalTwinSelected || editingLayout) return;
         const { groupId, id } = digitalTwinSelected;
+        if (role?.id && role.permissions?.byFolders) {
+            const { name } = role;
+            try {
+                role = roleInTwin(role, await readRoleReach(groupId, role.id, layoutAuth), id);
+            } catch {
+                toast.error("The folders of the role could not be read: try again");
+                return;
+            }
+            if (!role) {
+                toast.info(`The role ${name} does not see this digital twin: its folder is hidden for it`);
+                return;
+            }
+        }
         const layout = await fetchViewerLayout(groupId, id, layoutAuth, role?.id);
         if (shownTwinRef.current !== id) return;
         if (!layout) {
@@ -3383,6 +3425,13 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
             handlers.handleSetActiveViewer("fem");
         }
     };
+    // what somebody with a role by folders deploys is limited to the asset: said before, for the tabs that were not
+    const [limiting, setLimiting] = useState<{ tabs: string[]; only?: string } | null>(null);
+    const deploy = (only?: string) => {
+        const tabs = groupAccess?.reach && !groupAccess.reach.all ? tabsToLimit(pipeline, only).map((tab) => tab.name) : [];
+        if (tabs.length > 0) setLimiting({ tabs, only });
+        else handleDeployPipeline(only);
+    };
     const handlePipelineTab = (action: Exclude<TabAction, "rename">, tabUid: string) => {
         const tab = pipeline.tabs.find((t) => t.tabUid === tabUid);
         if (!tab) return;
@@ -3402,7 +3451,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
             case "stop":
                 return handleTabAction(action, tabUid);
             case "deploy":
-                return handleDeployPipeline(tabUid);
+                return deploy(tabUid);
             case "download":
                 return handleDownloadYamlFile(tabUid);
             case "changes":
@@ -4221,6 +4270,16 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                             onClose={() => setTabCompared(null)}
                         />
                     )}
+                    {limiting && (
+                        <LimitTabsDialog
+                            tabs={limiting.tabs}
+                            onClose={() => setLimiting(null)}
+                            onDeploy={() => {
+                                setLimiting(null);
+                                handleDeployPipeline(limiting.only);
+                            }}
+                        />
+                    )}
                     {tabToView && (
                         <ViewTabDialog
                             pipeline={pipeline}
@@ -4311,7 +4370,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                     handleSetActiveViewer={handlers.handleSetActiveViewer}
                     handlePipelineLogsOpen={handlers.handlePipelineLogsOpen}
                     handleDigitalTwinStateShield={handlers.handleDigitalTwinStateShield}
-                    handleDeployPipeline={handleDeployPipeline}
+                    handleDeployPipeline={() => deploy()}
                     handleStopPipeline={handleStopPipeline}
                     handleFileUpload={handleFileUpload}
                     handleDownloadYamlFile={handleDownloadYamlFile}

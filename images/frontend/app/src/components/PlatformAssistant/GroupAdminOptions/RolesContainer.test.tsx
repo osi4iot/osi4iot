@@ -1,9 +1,9 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const api = vi.hoisted(() => ({ listGroupRoles: vi.fn(), readRoleOptions: vi.fn(), saveGroupRole: vi.fn(), deleteGroupRole: vi.fn(), copyGroupRole: vi.fn() }));
+const api = vi.hoisted(() => ({ listGroupRoles: vi.fn(), readRoleOptions: vi.fn(), saveGroupRole: vi.fn(), deleteGroupRole: vi.fn(), copyGroupRole: vi.fn(), readRoleGraph: vi.fn() }));
 vi.mock("./groupRolesApi", () => api);
-vi.mock("react-toastify", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock("react-toastify", () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() } }));
 const auth = vi.hoisted(() => ({ state: { accessToken: "t", refreshToken: "r" }, dispatch: () => {} }));
 vi.mock("../../../contexts/authContext", () => ({ useAuthState: () => auth.state, useAuthDispatch: () => auth.dispatch }));
 
@@ -24,7 +24,8 @@ const role = (over: Partial<GroupRole>): GroupRole => ({
     name: "Operator",
     description: "Looks after the yard",
     base: "Viewer",
-    permissions: { slideTags: ["Operation"], simulators: true, chat: false, actions: ["wind"], femModels: false, viewTabs: "hidden", operateTabs: "hidden", femModelsEdit: false },
+    permissions: { slideTags: ["Operation"], simulators: true, chat: false, actions: ["wind"], femModels: false, viewTabs: "hidden", operateTabs: "hidden", femModelsEdit: false, byFolders: false, restOfGroup: "hidden" },
+    folders: [],
     members: ["eva"],
     ...over,
 });
@@ -40,7 +41,21 @@ describe("The roles of a group", () => {
                 { name: "wipe", description: "", minRole: "Admin", digitalTwin: "Yard" },
             ],
         });
-        for (const change of [api.saveGroupRole, api.deleteGroupRole, api.copyGroupRole]) change.mockResolvedValue("done");
+        api.readRoleGraph.mockResolvedValue({
+            groupId: "g1",
+            edges: [],
+            nodes: [
+                { nodeUid: "north", kind: "folder", name: "North", parentUid: null, position: 0, props: {} },
+                { nodeUid: "inner", kind: "folder", name: "Inner", parentUid: "north", position: 0, props: {} },
+                { nodeUid: "south", kind: "folder", name: "South", parentUid: null, position: 1, props: {} },
+                { nodeUid: "a1", kind: "asset", name: "Crane", parentUid: "north", position: 1, props: {} },
+                { nodeUid: "a2", kind: "asset", name: "Pump", parentUid: "inner", position: 0, props: {} },
+                { nodeUid: "a3", kind: "asset", name: "Tank", parentUid: "south", position: 0, props: {} },
+                { nodeUid: "sub", kind: "folder", name: "Parts of the crane", parentUid: "a1", position: 0, props: {} },
+                { nodeUid: "a4", kind: "asset", name: "Loose", parentUid: null, position: 2, props: {} },
+            ],
+        });
+        for (const change of [api.saveGroupRole, api.deleteGroupRole, api.copyGroupRole]) change.mockResolvedValue({ message: "done" });
     });
     const cardOf = async (name: string) => (await screen.findByRole("heading", { name })).closest("li")!;
 
@@ -76,7 +91,7 @@ describe("The roles of a group", () => {
         expect(api.saveGroupRole.mock.calls[0].slice(0, 3)).toEqual([
             "g1",
             null,
-            { name: "Guard", description: "", base: "Viewer", permissions: { slideTags: ["Design", "Night"], simulators: true, chat: false, actions: ["wind"], femModels: true, viewTabs: "hidden", operateTabs: "hidden", femModelsEdit: false } },
+            { name: "Guard", description: "", base: "Viewer", permissions: { slideTags: ["Design", "Night"], simulators: true, chat: false, actions: ["wind"], femModels: true, viewTabs: "hidden", operateTabs: "hidden", femModelsEdit: false, byFolders: false, restOfGroup: "hidden" }, folders: [] },
         ]);
         await cardOf("Operator");
     });
@@ -113,9 +128,48 @@ describe("The roles of a group", () => {
             name: "Builder",
             description: "",
             base: "Editor",
-            permissions: { slideTags: null, simulators: true, chat: true, actions: null, femModels: false, viewTabs: "edit", operateTabs: "run", femModelsEdit: false },
+            permissions: { slideTags: null, simulators: true, chat: true, actions: null, femModels: false, viewTabs: "edit", operateTabs: "run", femModelsEdit: false, byFolders: false, restOfGroup: "hidden" },
+            folders: [],
         });
         await cardOf("Operator");
+    });
+
+    it("gives a level to the folders of the group, which those inside take", async () => {
+        api.saveGroupRole.mockResolvedValue({ message: "done", warning: "It is near the limit" });
+        render(<RolesContainer groupsManaged={groups} />);
+        await cardOf("Operator");
+        fireEvent.click(screen.getByRole("button", { name: /(New|Create).*role/i }));
+        fireEvent.change(screen.getByLabelText("Name"), { target: { value: "North team" } });
+        fireEvent.click(screen.getByLabelText(/^Editor/));
+        fireEvent.click(screen.getByLabelText("Only in some folders of its assets"));
+        expect(screen.queryByLabelText("Folder Parts of the crane")).toBeNull();
+        fireEvent.change(screen.getByLabelText("Folder North"), { target: { value: "edit" } });
+        expect(within(screen.getByLabelText("Folder Inner")).getByRole("option", { name: "As above (Edit)" })).toBeInTheDocument();
+        expect(screen.getByRole("status")).toHaveTextContent("Of the 4 assets of the group, it edits 2, only sees 0 and does not know of 2.");
+        fireEvent.change(screen.getByLabelText("Folder Inner"), { target: { value: "hidden" } });
+        fireEvent.change(screen.getByLabelText("The rest of the group"), { target: { value: "see" } });
+        expect(screen.getByRole("status")).toHaveTextContent("it edits 1, only sees 2 and does not know of 1.");
+        fireEvent.click(screen.getByRole("button", { name: "Save" }));
+        await waitFor(() => expect(toast.warning).toHaveBeenCalledWith("It is near the limit"));
+        expect(api.saveGroupRole.mock.calls[0][2]).toMatchObject({
+            permissions: { byFolders: true, restOfGroup: "see" },
+            folders: [{ nodeUid: "north", level: "edit" }, { nodeUid: "inner", level: "hidden" }],
+        });
+    });
+
+    it("says the folders of a role, and that a copy goes without them", async () => {
+        const byFolders = role({ base: "Editor", folders: [{ nodeUid: "north", level: "edit" }, { nodeUid: "inner", level: "see" }] });
+        api.listGroupRoles.mockResolvedValue([{ ...byFolders, permissions: { ...byFolders.permissions, byFolders: true } }]);
+        render(<RolesContainer groupsManaged={groups} />);
+        const operator = await cardOf("Operator");
+        expect(operator).toHaveTextContent("Edit: North · See: Inner · Hidden: the rest of the group");
+        fireEvent.click(within(operator).getByRole("button", { name: /Copy/ }));
+        expect(screen.getByRole("alertdialog")).toHaveTextContent("the copy sees nothing until you give it some there");
+        fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+        fireEvent.click(within(operator).getByRole("button", { name: /Edit/ }));
+        // (nobody edits with a role that starts from Viewer)
+        fireEvent.click(screen.getByLabelText("Only in some folders of its assets"));
+        expect(within(screen.getByLabelText("Folder Inner")).getAllByRole("option")).toHaveLength(4);
     });
 
     it("does not change what a role with members starts from", async () => {

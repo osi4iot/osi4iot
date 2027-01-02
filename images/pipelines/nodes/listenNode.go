@@ -63,7 +63,7 @@ func CreateListenNode(node common.NodeData, fm common.Manager, p common.Pipeline
 		if listenTo == "Generic mqtt" {
 			singleTopic = strings.ReplaceAll(singleTopic, "/", ".")
 		}
-		if err := genericSubjectProblem(fm, p, singleTopic, false); err != nil {
+		if err := genericSubjectProblem(fm, p, node.Limited, singleTopic, false); err != nil {
 			fm.Log().Errorf("ListenNode %s: %v", node.NodeUid, err)
 			return nil, err
 		}
@@ -209,7 +209,7 @@ const roleRetry = 30 * time.Second
 func (n *ListenNode) roleOfSender(sender *common.Sender) (common.MemberRole, bool) {
 	ctx, cancel := context.WithTimeout(n.Ctx, 10*time.Second)
 	defer cancel()
-	role, err := n.Fm.GetGroupRole(ctx, n.GetGroupId(), sender.User)
+	role, err := n.Fm.GetGroupRole(ctx, n.GetGroupId(), n.Pipeline.GetDigitalTwinId(), sender.User)
 	if err != nil {
 		n.warn.warn(&n.BaseNode, fmt.Sprintf("The role of a user could not be read: %v", err))
 		return role, false

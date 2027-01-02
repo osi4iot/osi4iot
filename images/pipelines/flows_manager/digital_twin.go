@@ -186,7 +186,7 @@ func (fm *FlowsManager) SetPipelineStatusSubscription(ctx context.Context, digit
 		}
 		roleCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 		defer cancel()
-		role, err := fm.GetGroupRole(roleCtx, digitalTwin.GroupId, userName)
+		role, err := fm.GetGroupRole(roleCtx, digitalTwin.GroupId, digitalTwin.Id, userName)
 		if err != nil {
 			fm.log.Warnf("Digital twin %s: the role of %s could not be checked, its chat is not answered: %v", digitalTwin.Id, userName, err)
 			return true

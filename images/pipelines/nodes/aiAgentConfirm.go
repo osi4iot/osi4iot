@@ -429,7 +429,7 @@ func (n *AiAgentNode) launchAction(ctx context.Context, p *agentProposal, user, 
 func (n *AiAgentNode) roleOf(ctx context.Context, user string) (common.MemberRole, error) {
 	ctx, cancel := context.WithTimeout(ctx, viewerActionCheckTimeout)
 	defer cancel()
-	role, err := n.Fm.GetGroupRole(ctx, n.GetGroupId(), user)
+	role, err := n.Fm.GetGroupRole(ctx, n.GetGroupId(), n.Pipeline.GetDigitalTwinId(), user)
 	if err != nil {
 		return role, errors.New("the permissions of the user could not be checked now: try again later")
 	}
@@ -446,7 +446,7 @@ func (n *AiAgentNode) sendConfirmedJob(p *agentProposal, user string) (string, e
 			return "", errors.New("the model is not in memory any more: ask the assistant again")
 		}
 	}
-	if refusal := viewerActionRefusal(n.Ctx, n.Fm, n.GetGroupId(), user); refusal != "" {
+	if refusal := viewerActionRefusal(n.Ctx, n.Fm, n.Pipeline, user); refusal != "" {
 		return "", errors.New(refusal)
 	}
 	if role, err := n.roleOf(n.Ctx, user); err != nil {

@@ -1,3 +1,5 @@
+import { IRequestWithGroupRole } from "../../middleware/auth.middleware";
+import { seen } from "../groupRole/folderAccess";
 import { newRouter } from "../../types/id";
 import { toMeasurements } from "../../utils/measurements/measurements";
 // Aggregated time series of sensor fields and of the states of assets (the chart panels of the Viewer page):
@@ -23,7 +25,6 @@ import { NextFunction, Response } from "express";
 import IController from "../../interfaces/controller.interface";
 import groupExists from "../../middleware/groupExists.middleware";
 import { groupViewerAuth } from "../../middleware/auth.middleware";
-import IRequestWithGroup from "../group/interfaces/requestWithGroup.interface";
 import HttpException from "../../exceptions/HttpException";
 import {
 	bucketSeconds,
@@ -50,7 +51,7 @@ class TimeSeriesController implements IController {
 		this.router.get(`${this.path}/:groupId`, groupExists, groupViewerAuth, this.getTimeSeries);
 	}
 
-	private getTimeSeries = async (req: IRequestWithGroup, res: Response, next: NextFunction): Promise<void> => {
+	private getTimeSeries = async (req: IRequestWithGroupRole, res: Response, next: NextFunction): Promise<void> => {
 		try {
 			const series = parseSeries(req.query.series);
 			if (typeof series === "string") throw new HttpException(req, res, 400, series);
@@ -63,14 +64,15 @@ class TimeSeriesController implements IController {
 			const bucket = bucketSeconds(range, parsePoints(req.query.points), interval);
 			const group = req.group;
 			const ids = Array.from(new Set(series.filter((s) => s.sensorId !== undefined).map((s) => s.sensorId)));
-			const sensors = ids.length ? await getSeriesSensors(group.id, ids) : [];
+			const sensors = ids.length ? seen(req.folderAccess, "asset", await getSeriesSensors(group.id, ids), (sensor) => sensor.assetId) : [];
 			const byId = new Map(sensors.map((s) => [s.id, s]));
 			const missing = ids.filter((id) => !byId.has(id));
 			if (missing.length) {
 				throw new HttpException(req, res, 404, `Sensors not found in the group: ${missing.join(", ")}`);
 			}
 			const assetIds = Array.from(new Set(series.filter((s) => s.assetId !== undefined).map((s) => s.assetId)));
-			const assets = assetIds.length ? await getSeriesAssets(group.id, group.groupUid, assetIds) : [];
+			const allAssets = assetIds.length ? await getSeriesAssets(group.id, group.groupUid, assetIds) : [];
+			const assets = seen(req.folderAccess, "asset", allAssets, (asset) => asset.id);
 			const assetById = new Map(assets.map((a) => [a.id, a]));
 			const missingAssets = assetIds.filter((id) => !assetById.has(id));
 			if (missingAssets.length) {

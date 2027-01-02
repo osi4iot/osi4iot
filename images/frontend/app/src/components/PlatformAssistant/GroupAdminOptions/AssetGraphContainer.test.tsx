@@ -538,6 +538,42 @@ describe("Group admin → Assets management", () => {
         );
     });
 
+    it("asks before deleting a folder that changes what some roles see", async () => {
+        del.mockRejectedValueOnce({ response: { data: { message: "other levels", roles: ["North team"] } } }).mockResolvedValueOnce({ data: graph });
+        openTree();
+        await expandAll();
+        fireEvent.click(await screen.findByText("North"));
+        fireEvent.click(screen.getByRole("button", { name: /Delete…/ }));
+        fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+        const form = await screen.findByRole("form", { name: "Delete North and change who sees what it holds?" });
+        expect(form).toHaveTextContent("North team");
+        fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+        await waitFor(() => expect(del).toHaveBeenLastCalledWith(expect.stringMatching(/node\/nd_north0001\?liftChildren=true&changeRoles=true$/), expect.anything()));
+    });
+
+    it("asks before a move that changes what some roles see", async () => {
+        post.mockRejectedValueOnce({ response: { data: { message: "other levels", roles: ["North team"] } } }).mockResolvedValueOnce({ data: graph });
+        openTree();
+        await expandAll();
+        await screen.findByText("Taxi 0123");
+        const row = screen.getByText("Taxi 0123").closest('[role="treeitem"]') as HTMLElement;
+        const target = screen.getByText("Taxi company").closest('[role="treeitem"]') as HTMLElement;
+        fireEvent.dragStart(row, { dataTransfer: { effectAllowed: "" } });
+        fireEvent.dragOver(target);
+        fireEvent.drop(target);
+        const form = await screen.findByRole("form", { name: "Move Taxi 0123 and change who sees it?" });
+        expect(form).toHaveTextContent("North team");
+        fireEvent.click(screen.getByRole("button", { name: "Move" }));
+        await waitFor(() =>
+            expect(post).toHaveBeenLastCalledWith(
+                expect.stringMatching(/asset_graph\/7\/move$/),
+                { nodeUid: "nd_taxi00001", parentNodeUid: "nd_company01", changeRoles: true },
+                expect.anything(),
+            ),
+        );
+        await waitFor(() => expect(screen.queryByRole("form", { name: /^Move Taxi/ })).toBeNull());
+    });
+
     it("opens the digital twin of an asset in the viewer", async () => {
         const withIds = { ...graph, nodes: graph.nodes.map((n) => (n.nodeUid === "nd_company01" ? { ...n, assetId: "42" } : n)) };
         get.mockResolvedValue({ data: withIds });

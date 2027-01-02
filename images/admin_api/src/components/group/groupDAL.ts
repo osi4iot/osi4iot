@@ -533,10 +533,6 @@ export const userRoleInGroup = async (userId: Id, groupId: Id): Promise<RoleInGr
 export const haveThisUserGroupAdminPermissions = async (userId: Id, groupId: Id, orgId: Id): Promise<boolean> =>
 	(await userRoleInGroup(userId, groupId)) === "Admin" || (await isThisUserOrgAdmin(userId, orgId));
 
-// A member of the group, with any role (viewer, editor or administrator)
-export const isThisUserGroupMember = async (userId: Id, groupId: Id): Promise<boolean> =>
-	(await userRoleInGroup(userId, groupId)) !== null;
-
 export const isThisUserGroupAdmin = async (userId: Id, groupId: Id): Promise<boolean> =>
 	(await userRoleInGroup(userId, groupId)) === "Admin";
 

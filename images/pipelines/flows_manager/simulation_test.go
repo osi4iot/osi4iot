@@ -92,8 +92,8 @@ func simulationPipeline(t *testing.T, tabs string) (*Pipeline, *nats.Conn, *nats
 	for _, ref := range []string{"sim2dtm", "dtm2sim", "inject", "action"} {
 		p.Fm.DigitalTwinTopicsRef.Store(makeDigitalTwinTopicRefKey(testTwin, ref), &common.Topic{TopicType: ref, GroupUid: simGroup, TopicUid: ref})
 	}
-	groupRoles.Store("g1/viewer", groupRoleEntry{role: common.MemberRole{Role: "Viewer"}, at: time.Now()})
-	groupRoles.Store("g1/editor", groupRoleEntry{role: common.MemberRole{Role: "Editor"}, at: time.Now()})
+	groupRoles.Store("g1/"+testTwin+"/viewer", groupRoleEntry{role: common.MemberRole{Role: "Viewer"}, at: time.Now()})
+	groupRoles.Store("g1/"+testTwin+"/editor", groupRoleEntry{role: common.MemberRole{Role: "Editor"}, at: time.Now()})
 	if problems := p.addTabs(ctx, testTabs(t, "["+tabs+"]")); len(problems) > 0 {
 		t.Fatal(problems)
 	}
@@ -186,8 +186,8 @@ func TestSimulationOfEachPerson(t *testing.T) {
 	}
 
 	// a role of the group without the simulators does not move them, and one with them does
-	groupRoles.Store("g1/visitor", groupRoleEntry{role: common.MemberRole{Role: "Viewer", Group: &common.GroupRole{Name: "Visitor"}}, at: time.Now()})
-	groupRoles.Store("g1/operator", groupRoleEntry{role: common.MemberRole{Role: "Viewer",
+	groupRoles.Store("g1/"+testTwin+"/visitor", groupRoleEntry{role: common.MemberRole{Role: "Viewer", Group: &common.GroupRole{Name: "Visitor"}}, at: time.Now()})
+	groupRoles.Store("g1/"+testTwin+"/operator", groupRoleEntry{role: common.MemberRole{Role: "Viewer",
 		Group: &common.GroupRole{Name: "Operator", Permissions: common.RolePermissions{Simulators: true}}}, at: time.Now()})
 	visitor, operator := inbox("visitor"), inbox("operator")
 	_ = nc.Flush()

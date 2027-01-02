@@ -24,7 +24,7 @@ import (
 // FemRunnerNode sends the FEM jobs of its messages to fem_runner and tells how they go (femRunnerLogic.go). The jobs
 // that have not ended are in the digital twin's KV, one entry each, so that any replica of pipelines follows them and
 // only one tells their end (the entry is taken atomically). The events come from fem_runner on
-// femjob.Group_<uid>.Job_<id>, to one replica (a queue subscription); the leader also asks admin_api, every minute,
+// femjob.Group_<uid>.Twin_<id>.Job_<id>, to one replica (a queue subscription); the leader also asks admin_api, every minute,
 // for jobs whose end was not heard (a replica that stopped meanwhile).
 type FemRunnerNode struct {
 	BaseNode

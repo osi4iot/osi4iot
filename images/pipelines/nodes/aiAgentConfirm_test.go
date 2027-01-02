@@ -106,10 +106,10 @@ type twinManager struct {
 func (m *twinManager) Log() *logger.Logger                            { return m.log }
 func (m *twinManager) GetDigitalTwinKvStore(string) *nats_pkg.KVStore { return m.kv }
 func (m *twinManager) NatsPublish(string, []byte) error               { return nil }
-func (m *twinManager) GetGroupRole(_ context.Context, _ string, login string) (common.MemberRole, error) {
+func (m *twinManager) GetGroupRole(_ context.Context, _, _, login string) (common.MemberRole, error) {
 	return common.MemberRole{Role: m.roles[login], Group: m.groupRoles[login]}, nil
 }
-func (m *twinManager) CanOperateGroup(_ context.Context, _ string, login string) (bool, error) {
+func (m *twinManager) CanOperateGroup(_ context.Context, _, _, login string) (bool, error) {
 	return common.MemberRole{Role: m.roles[login]}.IsEditor(), nil
 }
 func (m *twinManager) FemJobRequest(_ context.Context, method, path string, body any) (int, []byte, error) {

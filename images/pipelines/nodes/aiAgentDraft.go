@@ -486,7 +486,7 @@ func (n *AiAgentNode) nodeProblem(x common.PipelineNode, tab *common.PipelineTab
 		return ""
 	}
 	_, err := CreateNode(n.Ctx, common.NodeData{NodeUid: x.NodeUid, Name: x.Name, Type: x.Type, Settings: settings, NumOutputs: x.NumOutputs,
-		TabUid: tab.TabUid, TabClass: tab.Class, TabName: tab.Name}, n.Fm.Log(), n.Fm, n.Pipeline)
+		TabUid: tab.TabUid, TabClass: tab.Class, TabName: tab.Name, Limited: tab.Limited}, n.Fm.Log(), n.Fm, n.Pipeline)
 	if err != nil {
 		return err.Error()
 	}

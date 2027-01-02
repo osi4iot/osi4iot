@@ -276,7 +276,7 @@ func (n *ApprovalNode) processViewerMessage(msg *nats.Msg, log *logger.Logger) e
 		}
 		reply(map[string]any{"ok": true, "requests": list})
 	case "approve", "reject":
-		if why := viewerActionRefusal(n.Ctx, n.Fm, n.GetGroupId(), user); why != "" {
+		if why := viewerActionRefusal(n.Ctx, n.Fm, n.Pipeline, user); why != "" {
 			reply(map[string]any{"ok": false, "error": why})
 			return nil
 		}
@@ -328,7 +328,7 @@ func (n *ApprovalNode) processTelegram(log *logger.Logger) {
 func (n *ApprovalNode) telegramDecision(id string, approve bool, msg *telegram.TelegramMessage, log *logger.Logger) string {
 	ctx, cancel := context.WithTimeout(n.Ctx, 15*time.Second)
 	defer cancel()
-	user, err := n.Fm.GetTelegramApprover(ctx, n.GetGroupId(), msg.UserID)
+	user, err := n.Fm.GetTelegramApprover(ctx, n.GetGroupId(), n.Pipeline.GetDigitalTwinId(), msg.UserID)
 	if err != nil {
 		log.Warnf("ApprovalNode %s: checking the Telegram user %d: %v", n.NodeUid, msg.UserID, err)
 		return "The decision could not be checked now: try again later"
