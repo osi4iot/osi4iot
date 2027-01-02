@@ -23,6 +23,7 @@ vi.mock("@xyflow/react", () => ({
 }));
 
 import { useUiStore } from "../../../state/uiStore";
+import { fittedViewport } from "../GroupAdminOptions/assetGraphView";
 import HomeAssetsGraph from "./HomeAssetsGraph";
 
 const node = (nodeUid: string, kind: string, name: string, more: object = {}) => ({ nodeUid, kind, name, props: {}, parentUid: null, position: 0, ...more });
@@ -82,20 +83,20 @@ describe("Home → Assets graph", () => {
     it("shows groups, folders, places, assets and subassets, and nothing else", async () => {
         show(both);
         await screen.findByText("Building");
-        fireEvent.click(screen.getByRole("button", { name: "Expand all" }));
+        // all open from the start
         for (const name of ["Classes", "Course topic", "Cooling", "Building C1", "Floor 0", "Space 29", "Chiller", "Pump"]) expect(screen.getByText(name)).toBeInTheDocument();
         for (const name of ["PLC", "dev2pdb_1", "Flow rate", "Empty folder"]) expect(screen.queryByText(name)).not.toBeInTheDocument();
     });
 
     it("opens the digital twin of an asset, and that of its root asset from a subasset", async () => {
         show(both);
-        fireEvent.click(await screen.findByText("Building"));
-        // a folder or a place opens with a click
-        for (const name of ["Cooling", "Building C1", "Floor 0", "Space 29"]) fireEvent.click(screen.getByText(name));
+        // a folder or a place closes and opens with a click
+        fireEvent.click(await screen.findByText("Cooling"));
+        expect(screen.queryByText("Chiller")).not.toBeInTheDocument();
+        fireEvent.click(screen.getByText("Cooling"));
         expect(onOpen).not.toHaveBeenCalled();
         fireEvent.click(screen.getByText("Chiller"));
         expect(onOpen).toHaveBeenLastCalledWith(assets[0]);
-        fireEvent.click(screen.getByRole("button", { name: "Open Chiller" }));
         fireEvent.click(screen.getByText("Pump"));
         expect(onOpen).toHaveBeenCalledTimes(2);
         expect(onOpen).toHaveBeenLastCalledWith(assets[0]);
@@ -111,12 +112,39 @@ describe("Home → Assets graph", () => {
     it("without the level of the group when there is only one; the tree tells an alarm in a closed node", async () => {
         show([both[0]]);
         fireEvent.click(await screen.findByRole("button", { name: "Tree" }));
+        expect(screen.getAllByRole("treeitem")).toHaveLength(6);
+        fireEvent.click(screen.getByText("Cooling"));
         expect(screen.getAllByRole("treeitem")).toHaveLength(1);
         expect(screen.getByRole("treeitem")).toHaveTextContent("Cooling");
         // (and how many assets it holds)
         expect(screen.getByRole("treeitem")).toHaveTextContent("CoolingAlerting2");
         fireEvent.change(screen.getByLabelText("Search the assets"), { target: { value: "space 29" } });
         expect(screen.getAllByRole("treeitem").map((r) => r.querySelector(".name")?.textContent)).toEqual(["Cooling", "Building C1", "Floor 0", "Space 29", "Chiller", "Pump"]);
+    });
+
+    it("keeps what was closed when it is opened again, and Collapse all and Expand all change it all", async () => {
+        const first = show(both);
+        fireEvent.click(await screen.findByText("Cooling"));
+        first.unmount();
+        show(both);
+        await screen.findByText("Cooling");
+        expect(screen.queryByText("Chiller")).not.toBeInTheDocument();
+        expect(screen.getByText("Course topic")).toBeInTheDocument();
+        fireEvent.click(screen.getByRole("button", { name: "Expand all" }));
+        expect(screen.getByText("Pump")).toBeInTheDocument();
+        fireEvent.click(screen.getByRole("button", { name: "Collapse all" }));
+        expect(screen.queryByText("Cooling")).not.toBeInTheDocument();
+        expect(screen.getByText("Building")).toBeInTheDocument();
+    });
+
+    it("fits the graph in its place, and a large one is seen from its first nodes at a size that is read", () => {
+        const small = fittedViewport([{ x: 0, y: 0 }], 1000, 600);
+        expect(small.zoom).toBe(1);
+        expect(small.y).toBeGreaterThan(200);
+        const large = fittedViewport([{ x: 0, y: -100 }, { x: 300, y: 9000 }], 1000, 600);
+        expect(large.zoom).toBe(0.5);
+        // the top of the first node, just under the edge
+        expect(-100 * large.zoom + large.y).toBe(24);
     });
 
     it("shows the other groups when one cannot be read", async () => {

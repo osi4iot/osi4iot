@@ -1152,6 +1152,8 @@ hace la plantilla. Los SVG subidos se limpian (pueden llevar código).
   dispositivos, topics ni sensores. En grafo o en árbol, con buscador. Un clic en un asset abre su Viewer; en un subasset,
   el de su asset raíz; en lo demás, lo abre o lo cierra. Al cerrar el Viewer se vuelve al grafo como estaba. Cada asset
   lleva el color de su estado, y lo que lo contiene, el peor de lo que tiene si no está bien. Solo se mira.
+  Empieza todo desplegado (2027-01-02): solo se recuerda lo que el usuario cierra. Un grafo que no cabe a un tamaño
+  legible se ve desde sus primeros nodos (`fittedViewport`, también en Assets management).
 - *Site*, *Floor* y *Space* tienen cada uno su color (`PLACE_COLORS`), también en la leyenda.
 - Las dos páginas comparten el dibujo y el plegado (`assetGraphView.tsx`).
 - **Un asset raíz siempre tiene gemelo**: además de al crearlo y al arrancar (§22.3), admin_api revisa cada 5 minutos

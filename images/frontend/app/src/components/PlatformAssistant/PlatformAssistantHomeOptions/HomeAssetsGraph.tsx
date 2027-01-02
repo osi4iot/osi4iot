@@ -59,7 +59,8 @@ const HomeAssetsGraph: FC<HomeAssetsGraphProps> = ({ groups, assets, sites, floo
     const authDispatch = useAuthDispatch();
     // as it was left, when the digital twin opened from here is closed
     const [view, setView] = usePersistentState<GraphViewKind>("home.assetsGraphView", "graph");
-    const [opened, setOpened] = usePersistentState<ReadonlySet<string>>("home.assetsGraphOpened", NONE);
+    // all is open at first: only the nodes that the user closes are kept
+    const [folded, setFolded] = usePersistentState<ReadonlySet<string>>("home.assetsGraphFolded", NONE);
     const [query, setQuery] = usePersistentState<string>("home.assetsGraphQuery", "");
     const [graphs, setGraphs] = usePersistentState<ReadonlyMap<Id, AssetGraph> | null>("home.assetsGraphs", null);
     const [failed, setFailed] = useState<string[]>([]);
@@ -95,6 +96,18 @@ const HomeAssetsGraph: FC<HomeAssetsGraphProps> = ({ groups, assets, sites, floo
 
     const places = useMemo(() => placesOfAssets({ assets, sites, floors, spaces }), [assets, sites, floors, spaces]);
     const whole = useMemo(() => (graphs ? homeGraph(groups, graphs, places) : null), [groups, graphs, places]);
+    const opened = useMemo<ReadonlySet<string>>(
+        () => new Set((whole?.nodes ?? []).map((n) => n.nodeUid).filter((uid) => !folded.has(uid))),
+        [whole, folded],
+    );
+    const setOpened = (change: (now: ReadonlySet<string>) => ReadonlySet<string>) =>
+        setFolded((before) => {
+            const uids = (whole?.nodes ?? []).map((n) => n.nodeUid);
+            const next = change(new Set(uids.filter((uid) => !before.has(uid))));
+            const here = new Set(uids);
+            // (those of a group that could not be read now stay as they were)
+            return new Set([...[...before].filter((uid) => !here.has(uid)), ...uids.filter((uid) => !next.has(uid))]);
+        });
     const shown = useMemo(() => (whole ? filteredGraph(whole, query, ALL_KINDS) : null), [whole, query]);
     const searching = query.trim() !== "";
     const status = useMemo(

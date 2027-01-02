@@ -1,6 +1,6 @@
 // What the two pages of the asset graph share (docs/grafo_assets.md): Group admin → Assets management
 // (AssetGraphContainer.tsx) and Home → Assets graph (HomeAssetsGraph.tsx): the look of the nodes, the opening and
-// closing of what each one holds (closed at first, in the tree and in the graph) and the drawing of the graph.
+// closing of what each one holds and the drawing of the graph.
 import { FC, MouseEvent as ReactMouseEvent, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import styled from "styled-components";
 import {
@@ -313,6 +313,26 @@ export interface GraphViewInput {
     look?: (n: GraphNode) => { color?: string; title?: string } | undefined;
 }
 
+const FIT_MARGIN = 24;
+// below it the names are not read
+const FIT_MIN_ZOOM = 0.5;
+
+// Where the graph is seen whole and centred; one too large to be read so, from its first nodes (left and top)
+export const fittedViewport = (places: { x: number; y: number }[], width: number, height: number) => {
+    const xs = places.map((p) => p.x);
+    const ys = places.map((p) => p.y);
+    const [left, top] = [Math.min(...xs), Math.min(...ys)];
+    const [w, h] = [Math.max(...xs) + NODE_WIDTH - left, Math.max(...ys) + NODE_HEIGHT - top];
+    const zoom = Math.max(FIT_MIN_ZOOM, Math.min(1, (width - 2 * FIT_MARGIN) / w, (height - 2 * FIT_MARGIN) / h));
+    const start = (room: number, size: number, from: number) => Math.max(FIT_MARGIN, (room - size * zoom) / 2) - from * zoom;
+    return { x: start(width, w, left), y: start(height, h, top), zoom };
+};
+
+const fitFlow = (instance: ReactFlowInstance | null, box: HTMLDivElement | null, nodes: Node[], duration = 0) => {
+    if (!instance || !box || nodes.length === 0) return;
+    void instance.setViewport(fittedViewport(nodes.map((n) => n.position), box.clientWidth, box.clientHeight), { duration });
+};
+
 // The nodes opened and closed, the rows of the tree and what React Flow draws
 export const useGraphView = ({ whole, shown, graph = null, view, searching, opened, setOpened, icons, marked, look, counted }: GraphViewInput) => {
     // a search opens what it finds
@@ -444,6 +464,7 @@ export const useGraphView = ({ whole, shown, graph = null, view, searching, open
         [shown, view],
     );
     const flowRef = useRef<ReactFlowInstance | null>(null);
+    const boxRef = useRef<HTMLDivElement | null>(null);
     useEffect(() => {
         arrowRef.current = clickArrow;
     });
@@ -458,9 +479,10 @@ export const useGraphView = ({ whole, shown, graph = null, view, searching, open
     }, [flow]);
     const fittedKey = useRef("");
     useEffect(() => {
-        // the first time, or back from the tree, the graph fits by itself
+        // the first time, or back from the tree: here, or when React Flow is ready (onInit)
         if (!shownKey || !fittedKey.current) {
             fittedKey.current = shownKey;
+            fitFlow(flowRef.current, boxRef.current, flow.nodes);
             return;
         }
         const before = new Set(fittedKey.current.split(" "));
@@ -471,18 +493,10 @@ export const useGraphView = ({ whole, shown, graph = null, view, searching, open
         const asked = fitNext.current;
         fitNext.current = false;
         if (changes <= 1 && !asked) return;
-        // by its places: the fitView of React Flow waits for a change of the nodes that does not come here
-        const xs = flow.nodes.map((n) => n.position.x);
-        const ys = flow.nodes.map((n) => n.position.y);
-        if (xs.length === 0) return;
-        const [left, top] = [Math.min(...xs), Math.min(...ys)];
-        const [w, h] = [Math.max(...xs) + NODE_WIDTH - left, Math.max(...ys) + NODE_HEIGHT - top];
-        // a few nodes are not drawn huge
-        const [width, height] = [Math.max(w, 900), Math.max(h, 500)];
-        void flowRef.current?.fitBounds({ x: left - (width - w) / 2, y: top - (height - h) / 2, width, height }, { padding: 0.1, duration: 200 });
+        fitFlow(flowRef.current, boxRef.current, flow.nodes, 200);
     }, [shownKey, flow]);
 
-    return { closed, rows, held, toggle, openNodes, allOpen, toggleAll, clickArrow, foldActions, flow, flowRef };
+    return { closed, rows, held, toggle, openNodes, allOpen, toggleAll, clickArrow, foldActions, flow, flowRef, boxRef };
 };
 
 export type GraphView = ReturnType<typeof useGraphView>;
@@ -491,13 +505,13 @@ export const GraphFlow: FC<{
     view: GraphView;
     onNodeClick: (e: ReactMouseEvent, uid: string) => void;
     onNodeContextMenu?: (e: ReactMouseEvent, uid: string) => void;
-}> = ({ view: { flow, flowRef }, onNodeClick, onNodeContextMenu }) => (
+}> = ({ view: { flow, flowRef, boxRef }, onNodeClick, onNodeContextMenu }) => (
     <ReactFlow
         style={{ flex: 1, minHeight: 0 }}
         nodes={flow.nodes}
         edges={flow.edges}
-        fitView
-        fitViewOptions={{ maxZoom: 1 }}
+        ref={boxRef}
+        minZoom={0.1}
         nodesDraggable={false}
         nodesConnectable={false}
         // Shift is for choosing nodes and for the arrows, not for a selection box
@@ -506,6 +520,7 @@ export const GraphFlow: FC<{
         onNodeContextMenu={(e, node) => onNodeContextMenu?.(e as unknown as ReactMouseEvent, node.id)}
         onInit={(instance) => {
             flowRef.current = instance;
+            fitFlow(instance, boxRef.current, flow.nodes);
         }}
         colorMode="dark"
     >
