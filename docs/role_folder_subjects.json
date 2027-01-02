@@ -1,12 +1,12 @@
 {
 	"description": "The topics that a role by folders has in each topic of the assets that it reaches (docs/roles_por_carpetas.md §4). sub: it subscribes to them; pub: it publishes on them; own: it publishes on its own copy, user.<login>.<subject>. auth_callout/folders.go and admin_api groupRole/natsSize.ts are compared with it",
 	"see": {
-		"sub": ["dev2pdb", "dev2pdb_wt", "dev2pdb_ma", "dev2dtm", "dev2sim", "dtm2pdb", "dtm2sim", "sim2dtm", "llm2sim", "state2sim"],
+		"sub": ["dev2pdb", "dev2pdb_wt", "dev2pdb_ma", "dev2dtm", "dev2sim", "dtm2pdb", "dtm2sim", "sim2dtm", "llm2sim", "state2sim", "action"],
 		"pub": [],
 		"own": ["sim2llm", "sim2state", "approval", "sim2dtm", "action"]
 	},
 	"edit": {
-		"sub": ["dev2pdb", "dev2pdb_wt", "dev2pdb_ma", "dev2dtm", "dev2sim", "dtm2pdb", "dtm2sim", "sim2dtm", "llm2sim", "state2sim", "dtm2dev", "dtmlog"],
+		"sub": ["dev2pdb", "dev2pdb_wt", "dev2pdb_ma", "dev2dtm", "dev2sim", "dtm2pdb", "dtm2sim", "sim2dtm", "llm2sim", "state2sim", "action", "dtm2dev", "dtmlog"],
 		"pub": ["dev2pdb", "dev2pdb_wt", "dev2pdb_ma", "dev2dtm", "dev2sim", "dtm2dev", "sim2dtm", "inject"],
 		"own": ["sim2llm", "sim2state", "approval", "sim2dtm", "action"]
 	}

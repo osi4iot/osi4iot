@@ -20,12 +20,12 @@ type folderLevelTopics struct {
 
 var folderTopics = map[string]folderLevelTopics{
 	"see": {
-		Sub: []string{"dev2pdb", "dev2pdb_wt", "dev2pdb_ma", "dev2dtm", "dev2sim", "dtm2pdb", "dtm2sim", "sim2dtm", "llm2sim", "state2sim"},
+		Sub: []string{"dev2pdb", "dev2pdb_wt", "dev2pdb_ma", "dev2dtm", "dev2sim", "dtm2pdb", "dtm2sim", "sim2dtm", "llm2sim", "state2sim", "action"},
 		Pub: []string{},
 		Own: []string{"sim2llm", "sim2state", "approval", "sim2dtm", "action"},
 	},
 	"edit": {
-		Sub: []string{"dev2pdb", "dev2pdb_wt", "dev2pdb_ma", "dev2dtm", "dev2sim", "dtm2pdb", "dtm2sim", "sim2dtm", "llm2sim", "state2sim", "dtm2dev", "dtmlog"},
+		Sub: []string{"dev2pdb", "dev2pdb_wt", "dev2pdb_ma", "dev2dtm", "dev2sim", "dtm2pdb", "dtm2sim", "sim2dtm", "llm2sim", "state2sim", "action", "dtm2dev", "dtmlog"},
 		Pub: []string{"dev2pdb", "dev2pdb_wt", "dev2pdb_ma", "dev2dtm", "dev2sim", "dtm2dev", "sim2dtm", "inject"},
 		Own: []string{"sim2llm", "sim2state", "approval", "sim2dtm", "action"},
 	},

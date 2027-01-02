@@ -159,6 +159,7 @@ D1 va entera: con una parte sin hacer, una carpeta oculta se vería por otro cam
   `reach` a quien tiene carpetas, y `GET group_role_reach/:groupId/:roleId` lo da de un rol, para *View as…*. Mover o borrar una carpeta contesta 409 con `roles` cuando cambia el nivel de algún
   asset; con `changeRoles` se hace. `natsSize.ts` calcula el tamaño de los permisos y avisa al guardar el rol o al darlo.
 - **auth_callout**: `folders.go` hace la lista. Los topics de cada nivel están en `docs/role_folder_subjects.json`, que se compara con las dos partes.
+  Faltaba suscribirse a `action` (por donde se dice cómo van las acciones): el visor avisaba de un topic sin permiso (corregido el 2027-01-02).
 - **fem_runner**: los eventos van a `femjob.Group_x.Twin_y.Job_z`. Su versión, la de pipelines y la de auth_callout tienen que subir juntas.
 - **pipelines**: `flows_manager/reach.go` y `nodes/limitedTab.go` para las pestañas limitadas, con su espacio libre `test.Group_<uid>.Asset_<asset>`; `nodes/aiAgentReach.go` para el agente,
   que solo encuentra lo que ve quien pregunta. *IoT DB* lee en ellas una tabla que solo tiene los topics del asset.

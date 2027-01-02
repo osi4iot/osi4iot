@@ -41,17 +41,19 @@ func TestFolderPermissions(t *testing.T) {
 	g := Group{GroupUID: "g1", NATSAccessControl: "Pub & Sub", OrgNATSAccessControl: "Pub & Sub"}
 	reach := &FolderReach{AssetUIDs: []string{"a1"}, TwinIDs: []string{"7"}, Topics: []FolderTopic{
 		{"s1", "dev2pdb", "see", "Pub & Sub"}, {"s2", "inject", "see", "Pub & Sub"}, {"s3", "sim2llm", "see", "Pub & Sub"}, {"s4", "dtmlog", "see", "Pub & Sub"},
+		// how the actions go is told on the topic itself, and the viewer listens to it
+		{"s5", "action", "see", "Pub & Sub"},
 		{"e1", "dev2pdb", "edit", "Pub & Sub"}, {"e2", "inject", "edit", "Pub & Sub"}, {"e3", "dtmlog", "edit", "Pub & Sub"},
 		{"e4", "dev2pdb", "edit", "None"}, {"e5", "dev2pdb", "edit", "Sub"},
 	}}
 	pub, sub := g.FolderPermissions("ann", reach, nil)
-	wantPub := []string{"user.ann.sim2llm.Group_g1.Topic_s3", "dev2pdb.Group_g1.Topic_e1", "inject.Group_g1.Topic_e2"}
-	wantSub := []string{"dev2pdb.Group_g1.Topic_s1", "dev2pdb.Group_g1.Topic_e1", "dtmlog.Group_g1.Topic_e3", "dev2pdb.Group_g1.Topic_e5",
+	wantPub := []string{"user.ann.sim2llm.Group_g1.Topic_s3", "user.ann.action.Group_g1.Topic_s5", "dev2pdb.Group_g1.Topic_e1", "inject.Group_g1.Topic_e2"}
+	wantSub := []string{"dev2pdb.Group_g1.Topic_s1", "action.Group_g1.Topic_s5", "dev2pdb.Group_g1.Topic_e1", "dtmlog.Group_g1.Topic_e3", "dev2pdb.Group_g1.Topic_e5",
 		"assetstate.Group_g1.Asset_a1", "femjob.Group_g1.Twin_7.*", "assetgraph.Group_g1"}
 	if !slices.Equal(pub, wantPub) || !slices.Equal(sub, wantSub) {
 		t.Errorf("pub %v\nsub %v", pub, sub)
 	}
-	if pub, sub := g.FolderPermissions("ann", reach, []string{"sim2llm", "inject", "dtmlog"}); len(pub) != 1 || slices.Contains(sub, "dtmlog.Group_g1.Topic_e3") {
+	if pub, sub := g.FolderPermissions("ann", reach, []string{"sim2llm", "inject", "dtmlog", "action"}); len(pub) != 1 || slices.Contains(sub, "dtmlog.Group_g1.Topic_e3") {
 		t.Errorf("what the role takes: %v %v", pub, sub)
 	}
 	g.OrgNATSAccessControl = "Sub"
