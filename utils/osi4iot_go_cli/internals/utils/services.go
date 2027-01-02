@@ -775,7 +775,7 @@ func GetDefaultServicesDataMap(pd *osi_types.PlatformData) map[string]osi_types.
 	defaultServicesDataMap := map[string]osi_types.ServiceData{
 		"admin_api": {
 			ServiceName: "admin_api",
-			Image:       "ghcr.io/osi4iot/admin_api_nats:2.0.74",
+			Image:       "ghcr.io/osi4iot/admin_api_nats:2.0.75",
 			Replicas:    1,
 			Cpu:         uiSvcCpus,
 			Memory:      uiSvcMem,
@@ -796,7 +796,7 @@ func GetDefaultServicesDataMap(pd *osi_types.PlatformData) map[string]osi_types.
 		},
 		"auth_callout": {
 			ServiceName: "auth_callout",
-			Image:       "ghcr.io/osi4iot/auth_callout:2.0.11",
+			Image:       "ghcr.io/osi4iot/auth_callout:2.0.12",
 			Replicas:    1,
 			Cpu:         messagingSvcCpus_025,
 			Memory:      messagingSvcMem_025,
