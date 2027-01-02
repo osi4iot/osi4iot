@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { AssetGraph, GraphNode, NODE_KINDS, filteredGraph, treeRows } from "./assetGraphModel";
-import { NO_PLACE_NAME, PlaceTables, placeText, placesOfAssets, siblingPosition, withPlaces } from "./assetGraphPlaces";
+import { NO_PLACE_NAME, PlaceTables, assetsOfPlace, placeDropProblem, placeText, placesOfAssets, siblingPosition, withPlaces } from "./assetGraphPlaces";
 
 const square = (x: number, y: number, size: number) => ({
     type: "Polygon",
@@ -36,6 +36,33 @@ const graphOf = (nodes: GraphNode[]): AssetGraph => ({
     edges: nodes.flatMap((n) => (n.parentUid ? [{ parentUid: n.parentUid, childUid: n.nodeUid, relation: "contains" as const, position: n.position }] : [])),
 });
 const drawn = (g: AssetGraph) => treeRows(g, new Set()).map((r) => `${"  ".repeat(r.depth)}${r.node.name}`);
+
+describe("a place that is dragged", () => {
+    const g = graphOf([
+        node("a", { assetId: "1" }),
+        node("sub", { assetId: "4", parentUid: "a", isSubasset: true }),
+        node("b", { assetId: "2" }),
+        node("c", { assetId: "3" }),
+        node("group", { kind: "folder" }),
+        node("inner", { kind: "folder", parentUid: "a" }),
+    ]);
+    const places = placesOfAssets(tables([asset("1", { floorId: "10", spaceId: "100" }), asset("2", { floorId: "12" }), asset("3", { floorId: "20" })]));
+    const assets = (...uids: string[]) => g.nodes.filter((n) => uids.includes(n.nodeUid));
+
+    it("takes the root assets in it, at any level, without their subassets nor those of other sites", () => {
+        const whole = withPlaces(g, places);
+        expect(assetsOfPlace(whole, "place:top:site-1").sort()).toEqual(["a", "b"]);
+        expect(assetsOfPlace(whole, "place:top:site-1:floor-12")).toEqual(["b"]);
+    });
+
+    it("goes to a folder of the group or to the top, not into an asset", () => {
+        expect(placeDropProblem(g, assets("a", "b"), "group")).toBeNull();
+        expect(placeDropProblem(g, assets("a", "b"), null)).toBeNull();
+        expect(placeDropProblem(g, assets("b"), "c")).toMatch(/folder of the group/);
+        expect(placeDropProblem(g, assets("b"), "inner")).toMatch(/folder of the group/);
+        expect(placeDropProblem(g, [], "group")).toMatch(/No asset/);
+    });
+});
 
 describe("the place of each asset", () => {
     it("is the floor and space it was put in, without the floor in a land", () => {

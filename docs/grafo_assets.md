@@ -1140,8 +1140,9 @@ hace la plantilla. Los SVG subidos se limpian (pueden llevar código).
   carpeta dice de qué parte del grupo es el asset y el lugar, dónde está: un grupo grande se subdivide con carpetas sin
   perder los lugares. Solo salen los lugares con algún asset, en cada carpeta los de los suyos, así que un edificio puede
   salir en varias; buscar un lugar (o una carpeta) lo enseña en todas, con los assets que tiene.
-  - No son nodos del grafo de admin_api: ni se editan ni se arrastran, y no aceptan nada (el lugar de un asset se cambia
-    en su formulario). Un asset arrastrado a otra carpeta se dibuja allí en su lugar.
+  - No son nodos del grafo de admin_api: ni se editan ni aceptan nada (el lugar de un asset se cambia en su formulario).
+    Arrastrar un lugar a una carpeta del grupo (o arriba del todo) mueve allí todos los assets raíz que se ven en él
+    (2027-01-02, `assetsOfPlace`, `placeDropProblem`); no a un asset, que los haría subassets. Un asset arrastrado a otra carpeta se dibuja allí en su lugar.
   - El lugar es la planta y el espacio del asset; sin ellos y si no se mueve, los de su posición. En un pasillo cuelga de
     su planta. Los que no están en ningún lugar, en *Outside the sites*, solo en las carpetas donde otros sí lo tienen.
     Los subassets van con su asset raíz, y los conceptuales, directamente en su carpeta.

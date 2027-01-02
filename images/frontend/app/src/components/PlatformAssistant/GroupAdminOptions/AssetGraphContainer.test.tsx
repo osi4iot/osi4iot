@@ -232,6 +232,30 @@ describe("Group admin → Assets management", () => {
             fireEvent.drop(row("Workshop"), { dataTransfer });
             await waitFor(() => expect(names()).toEqual(["Labs", "Workshop", "Building C1", "Floor 0", "Space 29", "Shaking table"]));
         });
+
+        it("moves all the assets of a place dragged onto a folder", async () => {
+            const { data } = await get();
+            const two = { ...data, nodes: [...data.nodes, { ...data.nodes[1], nodeUid: "nd_table0002", name: "Press", position: 1 }] };
+            get.mockResolvedValue({ data: two });
+            post.mockResolvedValue({ data: two });
+            openTree();
+            await screen.findByText("Labs");
+            fireEvent.click(screen.getByRole("button", { name: "Expand all" }));
+            const row = (name: string) => screen.getByText(name).closest('[role="treeitem"]') as HTMLElement;
+            const dataTransfer = { effectAllowed: "" };
+            expect(row("Building C1")).toHaveAttribute("draggable", "true");
+            // where they are already: nothing
+            fireEvent.dragStart(row("Building C1"), { dataTransfer });
+            fireEvent.drop(row("Labs"), { dataTransfer });
+            expect(post).not.toHaveBeenCalled();
+            fireEvent.dragStart(row("Building C1"), { dataTransfer });
+            fireEvent.drop(row("Workshop"), { dataTransfer });
+            await waitFor(() => expect(post).toHaveBeenCalledTimes(2));
+            expect(post.mock.calls.map((call) => call[1])).toEqual([
+                { nodeUid: "nd_table0001", parentNodeUid: "nd_other0001" },
+                { nodeUid: "nd_table0002", parentNodeUid: "nd_other0001" },
+            ]);
+        });
     });
 
     it("does the same with Shift in the graph view", async () => {

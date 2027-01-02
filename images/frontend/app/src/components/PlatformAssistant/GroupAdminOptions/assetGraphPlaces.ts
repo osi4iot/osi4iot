@@ -8,7 +8,7 @@ import type { IAsset } from "../TableColumns/assetsColumns";
 import type { IBuilding } from "../TableColumns/buildingsColumns";
 import type { IFloor } from "../TableColumns/floorsColumns";
 import type { ISpace } from "../TableColumns/spaces";
-import { AssetGraph, GraphEdge, GraphNode, byPosition, isConceptualNode, isControlRoomNode } from "./assetGraphModel";
+import { AssetGraph, GraphEdge, GraphNode, ancestors, byPosition, dropProblem, isConceptualNode, isControlRoomNode, isPlaceNode, treeOf } from "./assetGraphModel";
 
 // one level of the place of an asset, from the site down
 export interface PlaceLevel {
@@ -120,6 +120,29 @@ export const withPlaces = (graph: AssetGraph, places: AssetPlaces): AssetGraph =
             ...[...nodes.filter((n) => moved.has(n.nodeUid)), ...drawn.values()].filter((n) => n.parentUid !== null).map(contains),
         ],
     };
+};
+
+export const PLACE_HELP = "Where the assets in it are. Drag it onto a folder to put there all its assets";
+
+// The root assets drawn in a place, at any level of it
+export const assetsOfPlace = (drawn: AssetGraph, placeUid: string): string[] => {
+    const byUid = new Map(drawn.nodes.map((n) => [n.nodeUid, n]));
+    return treeOf(drawn, placeUid)
+        .nodes.filter((n) => n.kind === "asset" && isPlaceNode(byUid.get(n.parentUid ?? "")))
+        .map((n) => n.nodeUid);
+};
+
+// Why the assets of a place may not go to a node of the graph (null: the top): only to the folders of the group, since in
+// an asset, or in a folder of it, all of them would become subassets
+export const placeDropProblem = (graph: AssetGraph, assets: GraphNode[], parentUid: string | null): string | null => {
+    if (assets.length === 0) return "No asset of this place is shown";
+    const above = ancestors(graph, parentUid);
+    if (parentUid !== null && (above[0]?.kind !== "folder" || above.some((n) => n.kind !== "folder"))) return "The assets of a place go to a folder of the group or to the top";
+    for (const a of assets) {
+        const why = dropProblem(graph, a.nodeUid, parentUid);
+        if (why) return `${a.name}: ${why}`;
+    }
+    return null;
 };
 
 // The place in the graph of admin_api (move) of the sibling before or after a node, of those seen beside it: its real

@@ -94,7 +94,7 @@ import {
     Toolbar,
     useGraphView,
 } from "./assetGraphView";
-import { placeText, placesOfAssets, siblingPosition, withPlaces } from "./assetGraphPlaces";
+import { PLACE_HELP, assetsOfPlace, placeDropProblem, placeText, placesOfAssets, siblingPosition, withPlaces } from "./assetGraphPlaces";
 import { requestOpenTwin } from "./openTwinRequest";
 import { useNavigate } from "react-router";
 
@@ -663,11 +663,13 @@ const AssetGraphContainer: FC = () => {
         }
     };
 
-    // dragging a node onto another (or onto the top: a root asset)
-    const whyNot = (g: AssetGraph, nodeUid: string, uid: string | null): string | null =>
-        uid !== null && isPlaceNode(whole?.nodes.find((n) => n.nodeUid === uid))
-            ? "The place of an asset is changed in its form (Edit), not by dragging it"
-            : dropProblem(g, nodeUid, uid);
+    // dragging a node onto another (or onto the top: a root asset); a place takes to a folder the assets seen in it
+    const isPlace = (uid: string | null) => uid !== null && isPlaceNode(whole?.nodes.find((n) => n.nodeUid === uid));
+    const assetsIn = (placeUid: string) => (shown ? assetsOfPlace(shown, placeUid) : []).flatMap((uid) => byUid.get(uid) ?? []);
+    const whyNot = (g: AssetGraph, nodeUid: string, uid: string | null): string | null => {
+        if (isPlace(uid)) return "The place of an asset is changed in its form (Edit), not by dragging it";
+        return isPlace(nodeUid) ? placeDropProblem(g, assetsIn(nodeUid), uid) : dropProblem(g, nodeUid, uid);
+    };
     const problem = dragUid && graph && targetUid !== undefined ? whyNot(graph, dragUid, targetUid) : null;
     const onDragOver = (e: DragEvent, uid: string | null) => {
         if (!dragUid || !graph) return;
@@ -679,7 +681,17 @@ const AssetGraphContainer: FC = () => {
         const nodeUid = dragUid;
         setDragUid(null);
         setTargetUid(undefined);
-        if (!groupId || !graph || !nodeUid) return;
+        if (!groupId || !graph || !nodeUid || nodeUid === uid) return;
+        if (isPlace(nodeUid)) {
+            const why = whyNot(graph, nodeUid, uid);
+            if (why) {
+                setNotice(why);
+                return;
+            }
+            const [first, ...rest] = assetsIn(nodeUid).filter((n) => n.parentUid !== uid);
+            if (first) void moveNode(first, uid, undefined, {}, rest).then((problem) => problem && setNotice(problem));
+            return;
+        }
         const node = byUid.get(nodeUid);
         if (!node || node.parentUid === uid) return;
         const why = whyNot(graph, nodeUid, uid);
@@ -698,7 +710,7 @@ const AssetGraphContainer: FC = () => {
         }
         void moveNode(node, uid).then((problem) => problem && setNotice(problem));
     };
-    const draggable = (n: GraphNode) => isAdmin && !isDrawnNode(n) && (n.kind === "folder" || n.kind === "asset" || isDeviceTopic(n));
+    const draggable = (n: GraphNode) => isAdmin && (isPlaceNode(n) || (!isDrawnNode(n) && (n.kind === "folder" || n.kind === "asset" || isDeviceTopic(n))));
 
     // the nodes chosen: the selected one and those added with Ctrl or Shift
     const chosenNodes = useMemo(() => {
@@ -962,7 +974,7 @@ const AssetGraphContainer: FC = () => {
                                             onClick={(e) => clickRow(e, node.nodeUid)}
                                             onDoubleClick={() => hasChildren && !isDrawnNode(node) && toggle(node.nodeUid)}
                                             onContextMenu={(e) => openMenu(e, node.nodeUid)}
-                                            title={dragUid && targetUid === node.nodeUid && problem ? problem : isTwinTopics(node) ? TWIN_TOPICS_HELP : undefined}
+                                            title={dragUid && targetUid === node.nodeUid && problem ? problem : isTwinTopics(node) ? TWIN_TOPICS_HELP : isAdmin && isPlaceNode(node) ? PLACE_HELP : undefined}
                                         >
                                             <span
                                                 className="toggle"
