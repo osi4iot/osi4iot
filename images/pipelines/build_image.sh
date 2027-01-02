@@ -1,4 +1,4 @@
-VERSION=2.0.78
+VERSION=2.0.79
 
 # CPU image (as before)
 docker buildx build --platform linux/amd64,linux/arm64 \
