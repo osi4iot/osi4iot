@@ -36,7 +36,7 @@ import {
 import { Handle, NodeResizeControl, Position } from "@xyflow/react";
 import styled from "styled-components";
 import { toast } from "react-toastify";
-import { useCallback, useState, useEffect, useSyncExternalStore } from "react";
+import { createContext, useCallback, useContext, useState, useEffect, useSyncExternalStore } from "react";
 import { getInjectFile, getInjectStatus, injectFile, stopInjecting, subscribeInject } from "./injectFile";
 import {
     TelegramIcon,
@@ -462,7 +462,11 @@ const InjectProgress = styled.div`
     white-space: nowrap;
 `;
 
+// whether who looks may press their buttons: a role of the group may not run the tab
+export const MayInject = createContext(true);
+
 export function InjectNode({ data, selected }) {
+    const mayInject = useContext(MayInject);
     const numOutputs = data?.numOutputs ?? 0;
     const status = useSyncExternalStore(
         useCallback((listener) => subscribeInject(data.nodeUid, listener), [data.nodeUid]),
@@ -472,6 +476,10 @@ export function InjectNode({ data, selected }) {
     const handleButtonClick = useCallback(
         (e) => {
             e.stopPropagation();
+            if (!mayInject) {
+                toast.info("Your role does not run the tabs that change the state, whose Inject nodes share their topic");
+                return;
+            }
             const natClient = data.natsClient;
             const natsSubjectsData = data.natsSubjectsData || [];
             if (natClient) {
@@ -531,7 +539,7 @@ export function InjectNode({ data, selected }) {
                 data.onInject(data);
             }
         },
-        [data],
+        [data, mayInject],
     );
 
     return (

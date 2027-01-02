@@ -47,15 +47,17 @@ const UNIQUE_VIOLATION = "23505";
 const FOREIGN_KEY_VIOLATION = "23503";
 const codeOf = (error: unknown): string => String((error as { code?: unknown }).code ?? "");
 
-// null: the group already has another one with this name
-export const updateGroupRole = async (groupId: Id, roleId: Id, role: RoleData): Promise<IGroupRole | null> => {
+// null: the group already has another one with this name. "base": its members have the other base, which is their role in
+// the group, so it does not change while somebody has it
+export const updateGroupRole = async (groupId: Id, roleId: Id, role: RoleData): Promise<IGroupRole | "base" | null> => {
 	try {
 		const result = await pool.query<IGroupRole>(
 			`UPDATE platform.group_role AS r SET name = $3, description = $4, base = $5, permissions = $6, updated = NOW()
-			WHERE r.group_id = $1 AND r.id = $2 RETURNING ${COLUMNS}`,
+			WHERE r.group_id = $1 AND r.id = $2
+				AND (r.base = $5 OR NOT EXISTS (SELECT 1 FROM platform.group_member gm WHERE gm.role_id = r.id)) RETURNING ${COLUMNS}`,
 			[groupId, roleId, role.name, role.description, role.base, JSON.stringify(role.permissions)]
 		);
-		return result.rows[0] ? toRole(result.rows[0]) : null;
+		return result.rows[0] ? toRole(result.rows[0]) : "base";
 	} catch (error) {
 		if (codeOf(error) === UNIQUE_VIOLATION) return null;
 		throw error;
@@ -103,6 +105,16 @@ export const membershipOf = async (userId: Id, groupId: Id): Promise<IMembership
 		[groupId, userId]
 	);
 	return toMembership(result.rows[0]);
+};
+
+// The roles made by the groups that a user has, by group
+export const groupRolesOfUser = async (userId: Id): Promise<Map<Id, IMemberRole>> => {
+	const result = await readQuery<{ groupId: Id; id: Id; name: string; permissions: unknown }>(
+		`SELECT gm.group_id AS "groupId", r.id, r.name, r.permissions FROM platform.group_member gm
+		INNER JOIN platform.group_role r ON r.id = gm.role_id WHERE gm.user_id = $1`,
+		[userId]
+	);
+	return new Map(result.rows.map(({ groupId, id, name, permissions }) => [groupId, { id, name, permissions: readPermissions(permissions) }]));
 };
 
 export interface IRoleOptions {

@@ -1,16 +1,23 @@
-// The roles that a group makes (admin_api's components/groupRole, docs/pestanas_pipeline.md §9): each one starts from Viewer,
-// narrows it, and may launch some of the actions of an Editor.
+// The roles that a group makes (admin_api's components/groupRole, docs/pestanas_pipeline.md §9): each one starts from Viewer
+// or from Editor and narrows it; one of Viewer may launch some of the actions of an Editor.
 import { axiosAuth } from "../../../tools/tools";
 import { getAxiosInstance } from "../../../tools/axiosIntance";
 import { DOMAIN_NAME, PROTOCOL } from "../DigitalTwin3DViewer/Utils/constants";
 import type { ApiAuth } from "../DigitalTwin3DViewer/Workspace/viewerLayoutApi";
 
+// What it has of the tabs of a class of the pipelines (admin_api's digitalTwin/pipelineForRole.ts)
+export type TabLevel = "hidden" | "see" | "run" | "edit";
+
 export interface RolePermissions {
     slideTags: string[] | null; // the tags of the slides that it sees (null: all the slides)
     simulators: boolean;
     chat: boolean;
-    actions: string[] | null; // the actions that it launches (null: those of a Viewer)
+    actions: string[] | null; // the actions that it launches (null: those of its base)
     femModels: boolean;
+    // only those that start from Editor (the others: hidden and false)
+    viewTabs: TabLevel;
+    operateTabs: TabLevel;
+    femModelsEdit: boolean;
 }
 
 export interface GroupRole {
@@ -18,7 +25,7 @@ export interface GroupRole {
     groupId: Id;
     name: string;
     description: string;
-    base: "Viewer";
+    base: "Viewer" | "Editor";
     permissions: RolePermissions;
     members: string[]; // the logins of who has it
 }

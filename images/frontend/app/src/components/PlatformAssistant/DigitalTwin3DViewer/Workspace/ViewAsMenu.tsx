@@ -121,6 +121,14 @@ export const NoSlidesNotice: FC<{ role: string | null }> = ({ role }) => (
     </Nothing>
 );
 
+// In place of the canvas, when the pipeline has no tab that the role sees
+export const NoTabsNotice: FC<{ role: string | null }> = ({ role }) => (
+    <Nothing role="status">
+        <strong>There are no tabs for your role here</strong>
+        <span>{role ? `The pipeline of this digital twin has no tab that the role ${role} sees.` : ""}</span>
+    </Nothing>
+);
+
 interface ViewAsMenuProps {
     groupId: Id;
     auth: ApiAuth;
@@ -188,7 +196,7 @@ const ViewAsMenu: FC<ViewAsMenuProps> = ({ groupId, auth, viewAs, onChange }) =>
                 <Menu role="menu" aria-label="View as">
                     {item(VIEW_AS_VIEWER, "Every slide, without editing")}
                     {Array.isArray(roles) ? (
-                        roles.map((role) => item(role, "A role of the group"))
+                        roles.map((role) => item(role, `A role of the group, from ${role.base}`))
                     ) : (
                         <p>{roles ?? "Reading the roles…"}</p>
                     )}

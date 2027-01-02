@@ -129,8 +129,8 @@ import {
 import Flow from "../Pipeline/Flow";
 import ActionRunsDialog, { loadActionRuns } from "../Pipeline/ActionRunsDialog";
 import { pipelineActions as actionsOfPipeline } from "../Pipeline/actionNode";
-import ViewAsMenu, { NoSlidesNotice } from "../Workspace/ViewAsMenu";
-import { actionRefusal, viewerRoleOf, type ViewAsRole } from "../Workspace/viewerRole";
+import ViewAsMenu, { NoSlidesNotice, NoTabsNotice } from "../Workspace/ViewAsMenu";
+import { actionRefusal, reaches, reachesAll, seesSomeTab, viewerRoleOf, type ViewAsRole } from "../Workspace/viewerRole";
 import { readGroupAccess, type GroupAccess } from "../../GroupAdminOptions/groupRolesApi";
 import { ActionContext, type ActionContextValue } from "../Workspace/ActionButton";
 import { createConfirmationService } from "../ChatAssitant/confirmationRequests";
@@ -144,7 +144,7 @@ import PipelineTabBar, { TAB_BAR_HEIGHT, TabAction } from "../Pipeline/PipelineT
 import { usePipelineTabs } from "../Pipeline/usePipelineTabs";
 import { addTab, discardChanges, changeToView, duplicateTab, editTab, freeTabName, moveTab, newTab, removeTab, tabNameProblem, viewProblems } from "../Pipeline/editorTabs";
 import ViewTabDialog from "../Pipeline/ViewTabDialog";
-import { simulatorHasViewTab, storedTabs } from "../Pipeline/pipelineFile";
+import { seenTabs, simulatorHasViewTab } from "../Pipeline/pipelineFile";
 import { PALETTE_WIDTH, PALETTE_WIDTH_KEY } from "../Pipeline/usePipelineLayout";
 import { ReactFlowProvider } from "@xyflow/react";
 import { toast } from "react-toastify";
@@ -483,7 +483,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
     const [groupAccess, setGroupAccess] = useState<GroupAccess | null | undefined>(undefined);
     const [viewAs, setViewAs] = useState<ViewAsRole | null>(null);
     const managesTwin = !!digitalTwinSelected && groupsManagedForViewer.some((group) => group.id === digitalTwinSelected.groupId);
-    const isTwinEditor = managesTwin && !viewAs;
+    const isTwinEditor = managesTwin && (!viewAs || viewAs.base === "Editor");
     const viewerRole = viewerRoleOf(groupAccess, viewAs, managesTwin);
     const chatEnabled = !!digitalTwinSelected?.chatAssistantEnabled && viewerRole.chat;
     // The Viewer page ("3D"): its slides of panels (Workspace/). Each slide has its own 3D model (at most one, in its
@@ -1541,7 +1541,10 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
     // the pipeline logs (dtmlog) only for the editors and administrators of the group (README, "Permissions";
     // auth_callout denies them to a Viewer)
     const canSeePipelineLogs =
-        !!digitalTwinSelected && groupsManagedTable.some((group) => group.id === digitalTwinSelected.groupId);
+        !!digitalTwinSelected &&
+        groupAccess !== undefined && // (a role may not have them, and NATS would refuse the subscription)
+        groupsManagedTable.some((group) => group.id === digitalTwinSelected.groupId) &&
+        reachesAll(viewerRole, "see");
     // the slide of the model shown: the messages of other slides do not move it
     const modelSlideRef = useRef<string | undefined>(undefined);
     modelSlideRef.current = digitalTwinGltfData.gltfFile ? digitalTwinGltfData.slideId : undefined;
@@ -1785,6 +1788,22 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
         if (state.activeViewer === "fem" && !viewerRole.femModels) handlers.handleSetActiveViewer("3D");
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [state.activeViewer, viewerRole.femModels]);
+    // the tabs of the pipeline that the role of who looks sees, and the one of them that is shown
+    const seenPipeline = useMemo(() => {
+        const tabs = pipeline.tabs.filter((tab) => viewerRole.tabs[tab.class] !== "hidden");
+        return { ...pipeline, tabs, active: tabs.some((tab) => tab.tabUid === pipeline.active) ? pipeline.active : tabs[0]?.tabUid ?? "" };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [pipeline, viewerRole.tabs.View, viewerRole.tabs.Operate]);
+    const noTabShown = seenPipeline.active !== activeTab.tabUid;
+    useEffect(() => {
+        if (noTabShown && seenPipeline.active) showPipelineTab(seenPipeline.active);
+    }, [noTabShown, seenPipeline.active, showPipelineTab]);
+    const seesPipeline = canSaveLayout && seesSomeTab(viewerRole);
+    useEffect(() => {
+        if (state.activeViewer === "pipeline" && managesTwin && viewerAvailable && !seesPipeline) handlers.handleSetActiveViewer("3D");
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [state.activeViewer, managesTwin, viewerAvailable, seesPipeline]);
+    const runsPipeline = reaches(viewerRole, "View", "run") || reaches(viewerRole, "Operate", "run");
     const workspaceContext = useMemo(
         () => ({
             // the automatic layout shows a 3D model only when the twin has one; a 3D Model panel can be added to any
@@ -1836,7 +1855,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
     // reaches only the View tabs of the pipeline
     const [simulationShared, setSimulationShared] = useState(false);
     const isShared = simulationShared && canSaveLayout;
-    const canSimulate = canSaveLayout || (viewerRole.simulators && simulatorHasViewTab(digitalTwinSelected?.pipelineFileData));
+    const canSimulate = viewerRole.simulators && (canSaveLayout || simulatorHasViewTab(digitalTwinSelected?.pipelineFileData));
     const simulatesForItself = state.digitalTwinSimulatorSendData && !isShared;
     // (before useSimulatorValues, which sends the first message)
     useLayoutEffect(() => {
@@ -2204,6 +2223,10 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
             return;
         }
         if (!twinRef) return;
+        if (!viewerRole.femModelsEdit) {
+            toast.warning(`The role ${viewerRole.name} does not calculate the FEM models`);
+            return;
+        }
         setViewerDataBusy("Sending to the server…");
         try {
             const job = await submitFemJob({ ...twinRef, slideId: scope, fem: DEFAULT_FEM_MODEL }, input, 0, layoutAuth);
@@ -2425,7 +2448,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                     // the twin's own format (those of the slides are in the layout of the configuration)
                     simulator: (digitalTwinGltfData.twinSimulationFormat ?? digitalTwinGltfData.digitalTwinSimulationFormat) as unknown as Record<string, unknown>,
                     // (a Viewer does not have it)
-                    pipelineYaml: canSaveLayout ? pipelineYamlOf(digitalTwinSelected.pipelineFileData) : null,
+                    pipelineYaml: canSaveLayout && reachesAll(viewerRole, "edit") ? pipelineYamlOf(digitalTwinSelected.pipelineFileData) : null,
                 },
                 { digitalTwinUid: digitalTwinSelected.digitalTwinUid, description: digitalTwinSelected.description, now },
                 (f) => setViewerDataBusy(`Preparing the zip… ${percent(f)}`),
@@ -2790,7 +2813,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                             onLoadFemResults={(name, files) => void loadViewerFemResults(name, files)}
                             onDownloadFemResults={(name) => void downloadViewerFemResults(name)}
                             onSeparateFem={sceneHasFem ? () => void separateSceneFem() : undefined}
-                            serverJobs={slideRef ? <FemJobsBlock slide={slideRef} auth={layoutAuth} /> : undefined}
+                            serverJobs={slideRef && viewerRole.femModelsEdit ? <FemJobsBlock slide={slideRef} auth={layoutAuth} /> : undefined}
                         />
                     ) : undefined
                 }
@@ -3342,14 +3365,14 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
     const [tabCompared, setTabCompared] = useState<string | null>(null);
     const [openedFemModel, setOpenedFemModel] = useState<{ id: string } | null>(null);
     proposedChangesRef.current = (proposal) => {
-        const stored = storedTabs(digitalTwinSelected?.pipelineFileData);
+        const stored = seenTabs(digitalTwinSelected?.pipelineFileData);
         const tab = proposedTab(proposal, stored);
         return typeof tab === "string" ? tab : tabChanges(stored.find((t) => t.tabUid === tab.tabUid) ?? null, tab);
     };
     openDraftRef.current = async (card) => {
         if (!digitalTwinSelected) return;
         if (card.tab) {
-            const next = openProposal(pipeline, card.tab, storedTabs(digitalTwinSelected.pipelineFileData), pipelineTabs.toEditor);
+            const next = openProposal(pipeline, card.tab, seenTabs(digitalTwinSelected.pipelineFileData), pipelineTabs.toEditor);
             if (typeof next === "string") throw new Error(next);
             setPipeline(() => next);
             handlers.handleSetActiveViewer("pipeline");
@@ -3386,7 +3409,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                 return setTabCompared(tabUid);
             case "discard":
                 return setPipeline((p) =>
-                    discardChanges(p, tabUid, storedTabs(digitalTwinSelected?.pipelineFileData), pipelineTabs.toEditor),
+                    discardChanges(p, tabUid, seenTabs(digitalTwinSelected?.pipelineFileData), pipelineTabs.toEditor),
                 );
             case "delete":
                 return setPipeline((p) => removeTab(p, tabUid));
@@ -3395,7 +3418,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
     const comparedTab = useMemo(() => {
         const tab = tabCompared ? pipeline.tabs.find((t) => t.tabUid === tabCompared) : undefined;
         if (!tab) return null;
-        const before = storedTabs(digitalTwinSelected?.pipelineFileData).find((t) => t.tabUid === tab.tabUid) ?? null;
+        const before = seenTabs(digitalTwinSelected?.pipelineFileData).find((t) => t.tabUid === tab.tabUid) ?? null;
         return { name: tab.name, before, after: { ...tab, nodes: toStored(tab) } };
     }, [tabCompared, pipeline, digitalTwinSelected?.pipelineFileData]);
     const handleRenamePipelineTab = (tabUid: string, name: string): string | null => {
@@ -4042,7 +4065,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                                     groupId={digitalTwinSelected.groupId}
                                     digitalTwinId={digitalTwinSelected.id}
                                     auth={layoutAuth}
-                                    canCancel={canSaveLayout}
+                                    canCancel={canSaveLayout && viewerRole.femModelsEdit}
                                     paused={!inViewer}
                                 />
                             ) : null
@@ -4172,7 +4195,8 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                 {state.activeViewer === "pipeline" && (
                     <PipelineErrorBoundary resetKey={dtUid}>
                     <PipelineTabBar
-                        pipeline={pipeline}
+                        pipeline={seenPipeline}
+                        levels={viewerRole.tabs}
                         status={pipelineTabStatus}
                         top={panelsTop}
                         left={paletteWidth}
@@ -4208,7 +4232,10 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                             }}
                         />
                     )}
-                    <ReactFlowProvider key={activeTab.tabUid}>
+                    {noTabShown ? (
+                        <NoTabsNotice role={viewerRole.name} />
+                    ) : (
+                    <ReactFlowProvider key={`${activeTab.tabUid} ${viewerRole.tabs[activeTab.class]}`}>
                         <Flow
                             natsClient={natsClient}
                             natsConnectionStatus={connectionStatus}
@@ -4229,8 +4256,11 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                             isViewTab={activeTab.class === "View"}
                             importPipelineRef={pipelineImportRef}
                             focusNodeRef={flowFocusRef}
+                            readOnly={!reaches(viewerRole, activeTab.class, "edit")}
+                            mayInject={reaches(viewerRole, activeTab.class, "run") && reaches(viewerRole, "Operate", "run")}
                         />
                     </ReactFlowProvider>
+                    )}
                     </PipelineErrorBoundary>
                 )}
 
@@ -4241,7 +4271,7 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                             key={digitalTwinSelected.id}
                             groupId={digitalTwinSelected.groupId}
                             digitalTwinId={digitalTwinSelected.id}
-                            canEdit={canSaveLayout}
+                            canEdit={canSaveLayout && viewerRole.femModelsEdit}
                             auth={layoutAuth}
                             top={panelsTop}
                             slides={modelSlides}
@@ -4341,7 +4371,9 @@ const DigitalTwin3DViewerScene: FC<Viewer3DProps & SceneProps> = ({
                     viewerAvailable={viewerAvailable}
                     viewerHasModel={viewerHasModel}
                     onHeightChange={setTopBarHeight}
-                    canEditPipeline={canSaveLayout || !viewerAvailable}
+                    canEditPipeline={seesPipeline || !viewerAvailable}
+                    canRunPipeline={runsPipeline}
+                    canUsePipelineFile={reachesAll(viewerRole, "edit")}
                     canSeeFemModels={viewerRole.femModels}
                 />
 

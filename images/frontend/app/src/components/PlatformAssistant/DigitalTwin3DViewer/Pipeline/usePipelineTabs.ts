@@ -12,7 +12,7 @@ import {
     updateTab,
     withStored,
 } from "./editorTabs";
-import { StoredTab, storedTabs } from "./pipelineFile";
+import { StoredTab, seenTabs } from "./pipelineFile";
 import type { EditHistory } from "./usePipelineEditing";
 
 const LIVE_NODES = ["Inject", "Approval", "Alarm"]; // (those that talk to the pipeline from the editor)
@@ -50,7 +50,7 @@ export const usePipelineTabs = (digitalTwinSelected: any, natsClient: any, natsS
         setState((was) => {
             const next = withStored(
                 isOther ? (kept ?? null) : was.pipeline,
-                storedTabs(digitalTwinSelected.pipelineFileData),
+                seenTabs(digitalTwinSelected.pipelineFileData),
                 toEditor,
                 isOther || reconnected,
             );

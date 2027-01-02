@@ -156,8 +156,8 @@ func (n *AiAgentNode) proposeJob(ctx context.Context, card proposalCard, body ma
 	if err != nil {
 		return err
 	}
-	if editor, err := n.Fm.CanOperateGroup(ctx, n.GetGroupId(), sender.User); err != nil || !editor {
-		return errors.New("only an Editor of the group can send calculations to the server: tell the user")
+	if role, err := n.roleOf(ctx, sender.User); err != nil || !role.EditsFemModels() {
+		return errors.New("only an Editor of the group, if its role does not take it away, can send calculations to the server: tell the user")
 	}
 	body["digitalTwinId"], body["source"], body["nodeUid"], body["nodeName"] = n.GetDigitalTwinId(), "agent", n.NodeUid, n.Name
 	body["userName"], body["byEditor"] = sender.User, true

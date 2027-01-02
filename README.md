@@ -627,7 +627,7 @@ Each member of a group has a role in it (`roleInGroup`):
 
 ### Roles of a group
 
-Besides these three, a group may have **roles of its own** (*Group admin → Roles*, for its administrators): *Operator*, *Visitor*… Each one starts from **Viewer** and says:
+Besides these three, a group may have **roles of its own** (*Group admin → Roles*, for its administrators): *Operator*, *Visitor*, *Analyst*… Each one starts from **Viewer** or from **Editor** and narrows it. One that starts from Viewer says:
 
 | | |
 |---|---|
@@ -635,7 +635,20 @@ Besides these three, a group may have **roles of its own** (*Group admin → Rol
 | **Actions** | Those of a Viewer, or only those of a list, also if they are of an Editor. Never those whose *Who* is Admin. |
 | **Simulators**, **Chat**, **FEM models** | Whether it has them, in all the digital twins of the group. |
 
-They are given in *Group members*, one role to each person in each group, and may be copied to another group that the user administers. A role that somebody has is not deleted. An administrator sees a digital twin as each role does with **View as…**, in the top bar of the viewer; what it launches meanwhile is launched by the administrator. The agent of the chat follows the role of who asks it.
+One that starts from **Editor** sees all the slides (it saves the layout, which is written whole) and does the rest of the work of an Editor, with these limits, in all the digital twins of the group:
+
+| | |
+|---|---|
+| **View tabs**, **Operate tabs** of the pipelines | One level for each class: *Hidden* (it does not know that they are there), *See* (nodes and wires, without the keys of their settings), *Run* (also starts and stops them) or *Edit* (as an Editor). |
+| **Actions** | Those of an Editor, or only those of a list. |
+| **FEM models** | None, only to see them, or also to change and calculate them. |
+| **Simulators**, **Chat** | Whether it has them. |
+
+-	*See* and *Run* show the scripts of the nodes: **a key written inside a script is seen**. Keep the keys in the settings of the nodes.
+-	What takes the whole pipeline needs *Edit* in both classes: its YAML file, the file of an asset, and deleting the pipeline, the digital twin or its asset.
+-	The logs of the pipelines need *See* in both. The buttons of the *Inject* nodes need *Run* in the Operate tabs, as all those of a digital twin share a topic.
+
+The roles are given in *Group members*, one role to each person in each group, and may be copied to another group that the user administers. A role that somebody has is not deleted, nor changes what it starts from. An administrator sees a digital twin as each role does with **View as…**, in the top bar of the viewer; what it launches or saves meanwhile is launched or saved by the administrator. The agent of the chat follows the role of who asks it.
 
 A change of a role counts at once in admin_api, in a minute in the pipelines, and when the page is loaded again for the permissions of NATS.
 

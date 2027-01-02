@@ -9,7 +9,7 @@ import s3Client from "../../config/s3Config";
 import HttpException from "../../exceptions/HttpException";
 import ItemNotFoundException from "../../exceptions/ItemNotFoundException";
 import IController from "../../interfaces/controller.interface";
-import { groupEditorAuth } from "../../middleware/auth.middleware";
+import { groupEditorAuth, wholePipeline } from "../../middleware/auth.middleware";
 import groupExists from "../../middleware/groupExists.middleware";
 import infoLogger from "../../utils/logger/infoLogger";
 import { getAssetByPropName } from "../asset/assetDAL";
@@ -72,10 +72,10 @@ class AssetFileController implements IController {
 	constructor() {
 		const route = "/:groupId/:assetId";
 		this.router
-			.get(`${this.path}${route}`, groupExists, groupEditorAuth, twinOfRoute, this.getAssetFile)
-			.get(`${this.path}_part${route}`, groupExists, groupEditorAuth, twinOfRoute, this.getPart)
-			.post(`${this.path}_part${route}`, groupExists, groupEditorAuth, twinOfRoute, uploadTwinFile.single("file"), this.postPart)
-			.post(`${this.path}_done${route}`, groupExists, groupEditorAuth, twinOfRoute, this.postDone);
+			.get(`${this.path}${route}`, groupExists, groupEditorAuth, wholePipeline, twinOfRoute, this.getAssetFile)
+			.get(`${this.path}_part${route}`, groupExists, groupEditorAuth, wholePipeline, twinOfRoute, this.getPart)
+			.post(`${this.path}_part${route}`, groupExists, groupEditorAuth, wholePipeline, twinOfRoute, uploadTwinFile.single("file"), this.postPart)
+			.post(`${this.path}_done${route}`, groupExists, groupEditorAuth, wholePipeline, twinOfRoute, this.postDone);
 	}
 
 	// asset.json: the asset without the files of its digital twin, which it lists

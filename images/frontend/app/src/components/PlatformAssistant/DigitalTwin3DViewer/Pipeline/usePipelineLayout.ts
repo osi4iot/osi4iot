@@ -20,7 +20,7 @@ const findViewerBar = (root: HTMLElement) => {
     return null;
 };
 
-export const usePipelineLayout = (rootRef: RefObject<HTMLElement | null>) => {
+export const usePipelineLayout = (rootRef: RefObject<HTMLElement | null>, withPalette = true) => {
     const [collapsedPreference, setCollapsedPreference] = usePersistentState<boolean | null>("pipeline.paletteCollapsed", null);
     const [isNarrow, setIsNarrow] = useState(false);
     const [barOffset, setBarOffset] = useState(0);
@@ -43,7 +43,7 @@ export const usePipelineLayout = (rootRef: RefObject<HTMLElement | null>) => {
     }, [rootRef]);
 
     const collapsed = collapsedPreference ?? isNarrow;
-    const paletteWidth = collapsed ? PALETTE_COLLAPSED_WIDTH : PALETTE_WIDTH;
+    const paletteWidth = !withPalette ? 0 : collapsed ? PALETTE_COLLAPSED_WIDTH : PALETTE_WIDTH;
 
     // la barra del visor empieza a la derecha de la paleta
     useEffect(() => {

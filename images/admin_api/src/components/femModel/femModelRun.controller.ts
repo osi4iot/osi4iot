@@ -20,7 +20,7 @@ import { type Id, newRouter } from "../../types/id";
 import IController from "../../interfaces/controller.interface";
 import HttpException from "../../exceptions/HttpException";
 import groupExists from "../../middleware/groupExists.middleware";
-import { femModelsAllowed, groupEditorAuth, groupViewerAuth } from "../../middleware/auth.middleware";
+import { femModelsAllowed, femModelsEditable, groupEditorAuth, groupViewerAuth } from "../../middleware/auth.middleware";
 import type IRequestWithUserAndGroup from "../group/interfaces/requestWithUserAndGroup.interface";
 import { getDigitalTwinByProp } from "../digitalTwin/digitalTwinDAL";
 import { pipelineModelProblem } from "../digitalTwin/slideFemModel";
@@ -46,13 +46,13 @@ class FemModelRunController implements IController {
 
 	private initializeRoutes(): void {
 		this.router
-			.post(`${this.path}/:groupId/:femModelId`, groupExists, groupEditorAuth, femModelExists, this.calculate)
+			.post(`${this.path}/:groupId/:femModelId`, groupExists, groupEditorAuth, femModelsEditable, femModelExists, this.calculate)
 			.get(`${this.path}s/:groupId/:femModelId`, groupExists, groupViewerAuth, femModelsAllowed, femModelExists, this.list)
 			.get("/fem_model_shown/:groupId/:digitalTwinId", groupExists, groupViewerAuth, this.shown)
 			.get("/fem_model_last_run/:groupId/:digitalTwinId", groupExists, groupViewerAuth, this.last)
-			.post(`${this.path}_show/:groupId/:jobId`, groupExists, groupEditorAuth, this.show)
-			.patch(`${this.path}/:groupId/:jobId`, groupExists, groupEditorAuth, this.pin)
-			.delete(`${this.path}/:groupId/:jobId`, groupExists, groupEditorAuth, this.remove);
+			.post(`${this.path}_show/:groupId/:jobId`, groupExists, groupEditorAuth, femModelsEditable, this.show)
+			.patch(`${this.path}/:groupId/:jobId`, groupExists, groupEditorAuth, femModelsEditable, this.pin)
+			.delete(`${this.path}/:groupId/:jobId`, groupExists, groupEditorAuth, femModelsEditable, this.remove);
 	}
 
 	// refuses a slide that has no place for the results

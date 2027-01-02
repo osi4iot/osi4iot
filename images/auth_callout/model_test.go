@@ -157,6 +157,37 @@ func TestPermissionsByAccount(t *testing.T) {
 		t.Errorf("a role without the simulators: %s", got)
 	}
 
+	// one that starts from Editor: the logs only who sees all the tabs, the Inject buttons only who runs the Operate ones
+	editor, _ := m.GetUserByUsernameOrEmail("group.editor")
+	withLevels := func(permissions string) string {
+		role := idOf(`INSERT INTO platform.group_role (group_id, name, base, permissions) VALUES ($1, $2, 'Editor', $3::text::jsonb)`, ga1, fmt.Sprintf("editor %d", len(permissions)), permissions)
+		exec(`UPDATE platform.group_member SET role_id = $1 WHERE user_id = $2`, role, editor.ID)
+		p := editor.GetPermissions(m, nil, nil)
+		var out []string
+		for _, topic := range []string{"dev2pdb", "sim2llm", "sim2dtm", "inject"} {
+			if contains(p.Pub.Allow, topic+".Group_ga1.*") {
+				out = append(out, topic)
+			}
+			if own := contains(p.Pub.Allow, "user.group_2eeditor."+topic+".Group_ga1.*"); own != (strings.HasPrefix(topic, "sim2") && contains(out, topic)) {
+				t.Errorf("with %s its copy of %s: %v", permissions, topic, own)
+			}
+		}
+		if !contains(p.Sub.Deny, PipelineLogSubjects("ga1")) {
+			out = append(out, "logs")
+		}
+		return strings.Join(out, " ")
+	}
+	for permissions, want := range map[string]string{
+		`{"chat":true,"simulators":true,"viewTabs":"edit","operateTabs":"edit"}`: "dev2pdb sim2llm sim2dtm inject logs",
+		`{"chat":true,"simulators":true,"viewTabs":"edit","operateTabs":"see"}`:  "dev2pdb sim2llm sim2dtm logs",
+		`{"chat":false,"viewTabs":"hidden","operateTabs":"run"}`:                 "dev2pdb inject",
+		`{}`: "dev2pdb",
+	} {
+		if got := withLevels(permissions); got != want {
+			t.Errorf("an Editor with %s: %q, want %q", permissions, got, want)
+		}
+	}
+
 	// a device: its own topic, and nothing else
 	device := idOf(`INSERT INTO platform.device (group_id, device_uid, name, secret_hash, secret_salt) VALUES ($1, 'd1', 'd1', 'x', 'y')`, ga1)
 	dn := idOf(`INSERT INTO platform.asset_graph_node (group_id, node_uid, kind, device_id) VALUES ($1, 'n1', 'device', $2)`, ga1, device)

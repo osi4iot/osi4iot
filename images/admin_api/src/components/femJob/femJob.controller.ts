@@ -39,6 +39,7 @@ import HttpException from "../../exceptions/HttpException";
 import groupExists from "../../middleware/groupExists.middleware";
 import organizationExists from "../../middleware/organizationExists.middleware";
 import {
+	femModelsEditable,
 	groupEditorAuth,
 	groupViewerAuth,
 	organizationAdminAuth,
@@ -82,12 +83,12 @@ class FemJobController implements IController {
 
 	private initializeRoutes(): void {
 		this.router
-			.post(`${this.path}/:groupId`, groupExists, groupEditorAuth, this.submit)
+			.post(`${this.path}/:groupId`, groupExists, groupEditorAuth, femModelsEditable, this.submit)
 			.get(`${this.path}s/:groupId`, groupExists, groupViewerAuth, this.list)
 			.get(`${this.path}/:groupId/:jobId`, groupExists, groupViewerAuth, this.getOne)
 			.get(`${this.path}_log/:groupId/:jobId`, groupExists, groupViewerAuth, this.getLog)
-			.post(`${this.path}_cancel/:groupId/:jobId`, groupExists, groupEditorAuth, this.cancel)
-			.post(`${this.path}s_cancel/:groupId/:digitalTwinId`, groupExists, groupEditorAuth, this.cancelOfTwin)
+			.post(`${this.path}_cancel/:groupId/:jobId`, groupExists, groupEditorAuth, femModelsEditable, this.cancel)
+			.post(`${this.path}s_cancel/:groupId/:digitalTwinId`, groupExists, groupEditorAuth, femModelsEditable, this.cancelOfTwin)
 			.get("/fem_runner_settings/:orgId", organizationAdminAuth, organizationExists, this.getSettings)
 			.put("/fem_runner_settings/:orgId", superAdminAuth, organizationExists, this.putSettings)
 			.get("/fem_runner_usage/:orgId", organizationAdminAuth, organizationExists, this.getUsage);

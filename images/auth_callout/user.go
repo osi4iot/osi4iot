@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"log/slog"
+	"slices"
 	"time"
 
 	"github.com/nats-io/jwt/v2"
@@ -118,13 +119,20 @@ func (u *User) GetPermissions(authModel *AuthModel, group *Group, svc *Service) 
 			slog.Error("Error getting the roles of the user in its groups: no permissions", "username", u.Username, "error", err)
 			return defaultPermissions
 		}
+		// (the role of an administrator does not limit it)
+		for _, g := range groupsManaged {
+			delete(withheld, g.ID)
+		}
 		full := uniqueGroups(append(append([]Group{}, groupsManaged...), editors...))
 		fullIDs := make(map[string]bool, len(full))
 		for _, g := range full {
 			fullIDs[g.ID] = true
 			groupPermissions := g.GroupPermissions(authModel)
-			pubSubjetArray = append(pubSubjetArray, groupPermissions.Pub.Allow...)
+			pubSubjetArray = append(pubSubjetArray, withoutTopicTypes(groupPermissions.Pub.Allow, withheld[g.ID])...)
 			subSubjectArray = append(subSubjectArray, groupPermissions.Sub.Allow...)
+			if slices.Contains(withheld[g.ID], "dtmlog") {
+				denySub = append(denySub, PipelineLogSubjects(g.GroupUID))
+			}
 			denyPub = append(denyPub, groupPermissions.Pub.Deny...)
 			denySub = append(denySub, groupPermissions.Sub.Deny...)
 		}

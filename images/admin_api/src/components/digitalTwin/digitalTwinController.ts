@@ -6,7 +6,7 @@ import multerS3 from "multer-s3";
 import { ReadStream } from "fs";
 import IController from "../../interfaces/controller.interface";
 import validationMiddleware from "../../middleware/validation.middleware";
-import { organizationAdminAuth, userAuth, groupViewerAuth, groupEditorAuth, superAdminAuth } from "../../middleware/auth.middleware";
+import { organizationAdminAuth, userAuth, groupViewerAuth, groupEditorAuth, superAdminAuth, wholePipeline } from "../../middleware/auth.middleware";
 import ItemNotFoundException from "../../exceptions/ItemNotFoundException";
 import InvalidPropNameExeception from "../../exceptions/InvalidPropNameExeception";
 import groupExists from "../../middleware/groupExists.middleware";
@@ -46,7 +46,10 @@ import {
 } from "./digitalTwinDAL";
 import IDigitalTwin from "./digitalTwin.interface";
 import { pipelineForViewer } from "./pipelineTabs";
-import { seesSlide } from "../groupRole/groupRole";
+import { IMemberRole, seesSlide } from "../groupRole/groupRole";
+import { groupRolesOfUser } from "../groupRole/groupRoleDAL";
+import { getOrganizationsManagedByUserId } from "../organization/organizationDAL";
+import { pipelineForRole, tabsForRole, tabsToRun } from "./pipelineForRole";
 import HttpException from "../../exceptions/HttpException";
 import { GroupRole, groupRoleRank, IRequestWithGroupRole } from "../../middleware/auth.middleware";
 import { checkDeletion, expensiveResourcesOfDigitalTwin, topicsOfDigitalTwin } from "../../utils/permissions/deletePolicy";
@@ -146,10 +149,14 @@ export const viewerImageContentType = (fileName: string): string => {
 	return `image/${ext}`;
 };
 
+type IRequestOfPipeline = IRequestWithDigitalTwinAndGroup & Pick<IRequestWithGroupRole, "memberRole">;
+
 // A Viewer does not receive the pipeline of a digital twin, but what its pages need of it
 const twinForViewer = (twin: IDigitalTwin): IDigitalTwin => ({ ...twin, pipelineFileData: pipelineForViewer(twin.pipelineFileData) });
-const twinForRole = (twin: IDigitalTwin, role: GroupRole | null | undefined): IDigitalTwin =>
-	groupRoleRank(role) >= groupRoleRank("Editor") ? twin : twinForViewer(twin);
+const twinForRole = (twin: IDigitalTwin, role: GroupRole | null | undefined, memberRole: IMemberRole | null | undefined): IDigitalTwin =>
+	groupRoleRank(role) < groupRoleRank("Editor")
+		? twinForViewer(twin)
+		: { ...twin, pipelineFileData: pipelineForRole(twin.pipelineFileData, memberRole) };
 
 // the folders of a slide's 3D model (slideModels.ts); the others are the twin's. femGltfFile and femResJson take the FEM
 // model (?fem=<name>; femResJson without it: the results of the FEM objects of the scene)
@@ -226,7 +233,7 @@ class DigitalTwinController implements IController {
 				groupViewerAuth,
 				this.getDigitalTwinGltfFile
 			)
-			.delete(`${this.path}/:groupId/:digitalTwinId`, groupExists, groupEditorAuth, this.deleteDigitalTwinById)
+			.delete(`${this.path}/:groupId/:digitalTwinId`, groupExists, groupEditorAuth, wholePipeline, this.deleteDigitalTwinById)
 			.patch(
 				`${this.path}/:groupId/:digitalTwinId`,
 				groupExists,
@@ -301,6 +308,7 @@ class DigitalTwinController implements IController {
 				`${this.path}_pipeline/:groupId/:digitalTwinId`,
 				digitalTwinAndGroupExist,
 				groupEditorAuth,
+				wholePipeline,
 				validationMiddleware<PipelineDto>(PipelineDto, true),
 				this.deletePipeline
 			)
@@ -701,7 +709,16 @@ class DigitalTwinController implements IController {
 			const digitalTwins = groupIds === null ? await getAllDigitalTwins() : await getDigitalTwinsByGroupsIdArray(groupIds);
 			// (null: all of them, a platform administrator)
 			const edited = await groupIdsOfUser(req, true);
-			res.status(200).send(digitalTwins.map((twin) => (edited === null || edited.includes(twin.groupId) ? twin : twinForViewer(twin))));
+			// (an administrator of an organization may be a member of its groups too, with a role that does not limit it)
+			const [roles, orgs] = edited === null ? [null, []] : await Promise.all([groupRolesOfUser(req.user.id), getOrganizationsManagedByUserId(req.user.id)]);
+			const administered = new Set(orgs.map((org) => org.id));
+			res.status(200).send(
+				digitalTwins.map((twin) =>
+					edited !== null && !edited.includes(twin.groupId)
+						? twinForViewer(twin)
+						: twinForRole(twin, "Editor", administered.has(twin.orgId) ? null : roles?.get(twin.groupId))
+				)
+			);
 		} catch (error) {
 			next(error);
 		}
@@ -741,7 +758,7 @@ class DigitalTwinController implements IController {
 	): Promise<void> => {
 		try {
 			const digitalTwins = await getDigitalTwinsByGroupId(req.group.id);
-			res.status(200).send(digitalTwins.map((twin) => twinForRole(twin, req.groupRole)));
+			res.status(200).send(digitalTwins.map((twin) => twinForRole(twin, req.groupRole, req.memberRole)));
 		} catch (error) {
 			next(error);
 		}
@@ -771,7 +788,7 @@ class DigitalTwinController implements IController {
 			if (!this.isValidTopicPropName(propName)) throw new InvalidPropNameExeception(req, res, propName);
 			const digitalTwin = await getDigitalTwinByProp(propName, propValue);
 			if (!digitalTwin) throw new ItemNotFoundException(req, res, "The digital twin", propName, propValue);
-			res.status(200).json(twinForRole(digitalTwin, req.groupRole));
+			res.status(200).json(twinForRole(digitalTwin, req.groupRole, req.memberRole));
 		} catch (error) {
 			next(error);
 		}
@@ -1150,29 +1167,29 @@ class DigitalTwinController implements IController {
 	};
 
 	// the tabs of the pipeline, as they are now
-	private getPipeline = async (req: IRequestWithDigitalTwinAndGroup, res: Response, next: NextFunction): Promise<void> => {
+	private getPipeline = async (req: IRequestOfPipeline, res: Response, next: NextFunction): Promise<void> => {
 		try {
-			res.status(200).send({ tabs: await getPipelineTabs(req.digitalTwin.id) });
+			res.status(200).send({ tabs: tabsForRole(await getPipelineTabs(req.digitalTwin.id), req.memberRole) });
 		} catch (error) {
 			next(error);
 		}
 	};
 
 	// (POST and PATCH) the tabs sent are saved and started, the others are kept
-	private savePipeline = async (req: IRequestWithDigitalTwinAndGroup, res: Response, next: NextFunction): Promise<void> => {
+	private savePipeline = async (req: IRequestOfPipeline, res: Response, next: NextFunction): Promise<void> => {
 		try {
 			const user = (req as unknown as IRequestWithUser).user?.login ?? "";
-			const tabs = await savePipeline(req.digitalTwin.id, req.body as PipelineDto, req.group.id, { user });
-			res.status(200).send({ message: "The pipeline has been saved", tabs });
+			const tabs = await savePipeline(req.digitalTwin.id, req.body as PipelineDto, req.group.id, { user, role: req.memberRole });
+			res.status(200).send({ message: "The pipeline has been saved", tabs: tabsForRole(tabs, req.memberRole) });
 		} catch (error) {
 			next(error);
 		}
 	};
 
 	// { problem }: why the tabs could not be saved, or null. Nothing is saved
-	private checkPipeline = async (req: IRequestWithDigitalTwinAndGroup, res: Response, next: NextFunction): Promise<void> => {
+	private checkPipeline = async (req: IRequestOfPipeline, res: Response, next: NextFunction): Promise<void> => {
 		try {
-			res.status(200).send({ problem: await checkPipeline(req.digitalTwin, req.body as PipelineDto, req.group.id) });
+			res.status(200).send({ problem: await checkPipeline(req.digitalTwin, req.body as PipelineDto, req.group.id, req.memberRole) });
 		} catch (error) {
 			next(error);
 		}
@@ -1198,7 +1215,7 @@ class DigitalTwinController implements IController {
 	};
 
 	private setPipelineAction = async (
-		req: IRequestWithDigitalTwinAndGroup,
+		req: IRequestOfPipeline,
 		res: Response,
 		next: NextFunction
 	): Promise<void> => {
@@ -1207,7 +1224,9 @@ class DigitalTwinController implements IController {
 			const pipelineActionData: CreatePipelineActionDto = req.body;
 			const { action, reinitialize, tabs } = pipelineActionData;
 
-			await applyPipelineAction(digitalTwin, action, reinitialize, req.group.id, tabs);
+			const allowed = req.memberRole ? tabsToRun(req.memberRole, await getPipelineTabs(digitalTwin.id), tabs) : tabs;
+			if (typeof allowed === "string") throw new HttpException(req, res, 403, allowed);
+			await applyPipelineAction(digitalTwin, action, reinitialize, req.group.id, allowed);
 			const response = {
 				message: `The action '${action}' has been executed for pipeline of digital twin with id ${digitalTwin.id}`,
 			};

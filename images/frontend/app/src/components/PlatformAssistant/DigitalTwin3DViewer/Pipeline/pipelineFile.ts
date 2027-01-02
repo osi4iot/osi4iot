@@ -13,6 +13,9 @@ export interface StoredTab {
     enabled: boolean;
     revision?: number;
     nodes: any[];
+    // the role of who looks does not see it (admin_api's pipelineForRole.ts): without name, and only with the nodes that the
+    // pages need
+    hidden?: boolean;
 }
 
 const tabsOf = (value: any): StoredTab[] | null => {
@@ -28,6 +31,7 @@ const tabsOf = (value: any): StoredTab[] | null => {
         class: tab.class === "View" ? "View" : "Operate",
         enabled: tab.enabled !== false,
         ...(typeof tab.revision === "number" ? { revision: tab.revision } : {}),
+        ...(tab.hidden === true ? { hidden: true } : {}),
         nodes: tab.nodes,
     }));
 };
@@ -41,6 +45,9 @@ export const storedTabs = (pipelineFileData: string | null | undefined): StoredT
         return [];
     }
 };
+
+// Those that the editor shows
+export const seenTabs = (pipelineFileData: string | null | undefined): StoredTab[] => storedTabs(pipelineFileData).filter((tab) => !tab.hidden);
 
 // The nodes of all the tabs of a stored pipeline that run
 export const storedNodes = (pipelineFileData: string | null | undefined): any[] =>

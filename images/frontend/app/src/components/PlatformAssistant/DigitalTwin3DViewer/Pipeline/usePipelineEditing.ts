@@ -61,6 +61,8 @@ interface UsePipelineEditingParams {
     validateNodes?: (nodes: any[]) => string | null;
     onHistoryChange?: () => void;
     history?: EditHistory;
+    // the role of who looks does not change the tab: its nodes are only copied
+    readOnly?: boolean;
 }
 
 export const usePipelineEditing = ({
@@ -76,6 +78,7 @@ export const usePipelineEditing = ({
     validateNodes,
     onHistoryChange,
     history,
+    readOnly = false,
 }: UsePipelineEditingParams) => {
     const nodesRef = useRef(nodes);
     const edgesRef = useRef(edges);
@@ -124,18 +127,18 @@ export const usePipelineEditing = ({
     );
 
     const undo = useCallback(() => {
-        const snapshot = past.current.pop();
+        const snapshot = readOnly ? undefined : past.current.pop();
         if (!snapshot) return;
         future.current.push({ nodes: nodesRef.current, edges: edgesRef.current });
         restore(snapshot);
-    }, [restore]);
+    }, [readOnly, restore]);
 
     const redo = useCallback(() => {
-        const snapshot = future.current.pop();
+        const snapshot = readOnly ? undefined : future.current.pop();
         if (!snapshot) return;
         past.current.push({ nodes: nodesRef.current, edges: edgesRef.current });
         restore(snapshot);
-    }, [restore]);
+    }, [readOnly, restore]);
 
     // Posición (en coordenadas del flujo) donde colocar el grupo: el ratón si está sobre el lienzo, si no el centro
     const anchorFlowPosition = useCallback(() => {
@@ -171,6 +174,10 @@ export const usePipelineEditing = ({
     // Añade el grupo seleccionado y pegado al ratón; queda fijo con el siguiente clic
     const startPlacement = useCallback(
         (groupNodes: any[], groupEdges: any[], regenerateIds: boolean) => {
+            if (readOnly) {
+                toast.info("Your role does not change this tab");
+                return false;
+            }
             if (placementRef.current) finishPlacement();
             const prepared = prepareNodesForInsertion(groupNodes, groupEdges, nodesRef.current, { regenerateIds });
             if (prepared.error !== undefined) {
@@ -201,7 +208,7 @@ export const usePipelineEditing = ({
             setIsPlacing(true);
             return true;
         },
-        [anchorFlowPosition, finishPlacement, setEdges, setNodes, takeSnapshot],
+        [anchorFlowPosition, finishPlacement, readOnly, setEdges, setNodes, takeSnapshot],
     );
 
     const importPipeline = useCallback(
@@ -321,7 +328,7 @@ export const usePipelineEditing = ({
         const cut = (event?: ClipboardEvent) => {
             const { ids } = selectedGroup();
             const count = copySelection(event);
-            if (!count) return;
+            if (!count || readOnly) return;
             takeSnapshot();
             setNodes((nds: any[]) => nds.filter((node) => !ids.has(node.id)));
             setEdges((eds: any[]) => eds.filter((edge) => !ids.has(edge.source) && !ids.has(edge.target)));
@@ -429,7 +436,7 @@ export const usePipelineEditing = ({
             document.removeEventListener("paste", onPaste);
             document.removeEventListener("keydown", onKeyDown);
         };
-    }, [cancelPlacement, redo, setEdges, setNodes, startPlacement, takeSnapshot, undo, wrapperRef]);
+    }, [cancelPlacement, readOnly, redo, setEdges, setNodes, startPlacement, takeSnapshot, undo, wrapperRef]);
 
     return {
         takeSnapshot,

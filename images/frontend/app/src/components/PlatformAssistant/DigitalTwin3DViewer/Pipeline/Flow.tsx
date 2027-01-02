@@ -18,6 +18,7 @@ import {
 import "@xyflow/react/dist/style.css";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+    MayInject,
     FunctionNode,
     ListenNode,
     PublishNode,
@@ -122,6 +123,8 @@ const PlacementHint = styled.div`
     white-space: nowrap;
 `;
 
+const noChange = () => undefined;
+
 const clearTextSelection = () => {
     const selection = window.getSelection?.();
     if (selection && !selection.isCollapsed) selection.removeAllRanges();
@@ -139,7 +142,7 @@ export default function Flow({
     edges,
     setNodes,
     setEdges,
-    handlePipelineUiChanged,
+    handlePipelineUiChanged: onPipelineUiChanged,
     importPipelineRef,
     focusNodeRef,
     // nodes and edges are those of the tab shown; allNodes, those of all the tabs
@@ -151,11 +154,15 @@ export default function Flow({
     topInset = 0,
     // what a View tab may have is limited (pipelineNodeClasses.ts)
     isViewTab = false,
+    // the role of who looks does not change the tab, and may not press the buttons of its Inject nodes
+    readOnly = false,
+    mayInject = true,
 }) {
+    const handlePipelineUiChanged = readOnly ? noChange : onPipelineUiChanged;
     const reactFlowWrapper = useRef(null);
     const rootRef = useRef(null);
     const { screenToFlowPosition, getNode, setCenter, getZoom, setViewport } = useReactFlow();
-    const { paletteCollapsed, togglePalette, paletteWidth, barOffset } = usePipelineLayout(rootRef);
+    const { paletteCollapsed, togglePalette, paletteWidth, barOffset } = usePipelineLayout(rootRef, !readOnly);
 
     // Lo que el usuario tenía en el editor al salir de él (pestaña 3D, otra capa): el desplazamiento y el
     // zoom del lienzo y el nodo abierto en el panel de propiedades (el panel recupera lo escrito sin aplicar)
@@ -237,6 +244,7 @@ export default function Flow({
         validateNodes,
         onHistoryChange: closePanelNow,
         history,
+        readOnly,
     });
 
     // "Show in flow" (pipeline logs): centres the canvas on a node and highlights it for a few seconds.
@@ -411,6 +419,7 @@ export default function Flow({
 
     const onUpdateNode = useCallback(
         (nodeId, newData) => {
+            if (readOnly) return;
             takeSnapshot();
             setNodes((nds) =>
                 nds.map((node) => {
@@ -427,13 +436,14 @@ export default function Flow({
                 }),
             );
         },
-        [setNodes, takeSnapshot],
+        [readOnly, setNodes, takeSnapshot],
     );
 
     const onBeforeDelete = useCallback(async () => {
+        if (readOnly) return false;
         takeSnapshot();
         return true;
-    }, [takeSnapshot]);
+    }, [readOnly, takeSnapshot]);
 
     const onDragStartSnapshot = useCallback(() => {
         clearTextSelection();
@@ -455,6 +465,7 @@ export default function Flow({
     const onDrop = useCallback(
         (event) => {
             event.preventDefault();
+            if (readOnly) return;
 
             const data = event.dataTransfer.getData("application/reactflow");
             if (!data) return;
@@ -613,7 +624,7 @@ export default function Flow({
                 "--viewer-bar-offset": `${barOffset + topInset}px`,
             }}
         >
-            <NodePalette collapsed={paletteCollapsed} onToggle={togglePalette} isViewTab={isViewTab} />
+            {!readOnly && <NodePalette collapsed={paletteCollapsed} onToggle={togglePalette} isViewTab={isViewTab} />}
 
             <NodePropertiesPanel
                 isOpen={isPanelOpen}
@@ -628,6 +639,7 @@ export default function Flow({
                 pipelineNodes={allNodes}
                 isViewTab={isViewTab}
                 memoryKey={memoryKey}
+                readOnly={readOnly}
             />
 
             <ReactFlowWrapper ref={reactFlowWrapper} className={isPlacing ? "placing" : undefined} {...wrapperHandlers}>
@@ -636,7 +648,9 @@ export default function Flow({
                         focused.tone === "error" ? "#ff6b6b" : "#3d82f0"
                     }, 0 0 24px ${focused.tone === "error" ? "rgba(255, 107, 107, 0.55)" : "rgba(61, 130, 240, 0.6)"}; transition: box-shadow 0.2s; }`}</style>
                 )}
+                {readOnly && <PlacementHint>Your role does not change this tab</PlacementHint>}
                 {isPlacing && <PlacementHint>Click to place the nodes · Esc to cancel</PlacementHint>}
+                <MayInject.Provider value={mayInject}>
                 <ReactFlow
                     nodes={nodes}
                     edges={edges}
@@ -653,7 +667,7 @@ export default function Flow({
                     onSelectionDragStart={onDragStartSnapshot}
                     onSelectionStart={clearTextSelection}
                     nodeTypes={nodeTypes}
-                    deleteKeyCode={["Backspace", "Delete"]}
+                    deleteKeyCode={readOnly ? null : ["Backspace", "Delete"]}
                     multiSelectionKeyCode={["Control", "Meta"]}
                     selectionKeyCode="Shift"
                     // as Node-RED: a node is dragged with the mouse, the empty canvas draws a selection box,
@@ -675,8 +689,8 @@ export default function Flow({
                     fitView={false}
                     snapToGrid={true}
                     snapGrid={[10, 10]}
-                    nodesDraggable={true}
-                    nodesConnectable={true}
+                    nodesDraggable={!readOnly}
+                    nodesConnectable={!readOnly}
                     elementsSelectable={true}
                 >
                     {/* without the lock: locked, the nodes could not be dragged and dragging one moved everything */}
@@ -684,6 +698,7 @@ export default function Flow({
                     <FlowScrollbars />
                     <Background variant="dots" gap={12} size={1} />
                 </ReactFlow>
+                </MayInject.Provider>
             </ReactFlowWrapper>
         </div>
     );

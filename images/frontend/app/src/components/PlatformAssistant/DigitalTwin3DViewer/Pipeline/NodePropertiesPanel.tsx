@@ -136,6 +136,8 @@ interface NodePropertiesPanelProps {
     isViewTab?: boolean;
     // where what is written and not applied is kept (viewerMemoryStore.ts): of the tab shown
     memoryKey: string;
+    // the role of who looks does not change the tab: it only reads the settings
+    readOnly?: boolean;
 }
 
 interface SysMonitoringTopic {
@@ -155,6 +157,7 @@ const NodePropertiesPanel: React.FC<NodePropertiesPanelProps> = ({
     assetS3Folders,
     pipelineNodes = [],
     isViewTab = false,
+    readOnly = false,
     memoryKey,
 }) => {
     const [isClosing, setIsClosing] = useState(false);
@@ -2430,7 +2433,7 @@ const NodePropertiesPanel: React.FC<NodePropertiesPanelProps> = ({
                             Node Uid: {selectedNode.data.nodeUid}
                         </PanelTitle>
                         <HeaderControls>
-                            <DebugToggle isActive={isDebugEnabled} onClick={handleDebugToggle}>
+                            <DebugToggle isActive={isDebugEnabled} onClick={readOnly ? undefined : handleDebugToggle}>
                                 <Bug size={14} />
                                 {isDebugEnabled ? "Debug ON" : "Debug OFF"}
                             </DebugToggle>
@@ -2442,7 +2445,7 @@ const NodePropertiesPanel: React.FC<NodePropertiesPanelProps> = ({
 
                     {renderNodeContent()}
 
-                    <ButtonGroup>
+                    {readOnly ? <p style={{ color: "#9ca3af" }}>Your role does not change this node: what is written here is not kept.</p> : <ButtonGroup>
                         <Button variant="secondary" onClick={handleReset}>
                             <RotateCcw size={16} />
                             Reset
@@ -2451,7 +2454,7 @@ const NodePropertiesPanel: React.FC<NodePropertiesPanelProps> = ({
                             <Save size={16} />
                             Save
                         </Button>
-                    </ButtonGroup>
+                    </ButtonGroup>}
                 </>
             )}
         </PanelContainer>

@@ -1,10 +1,10 @@
 // Group admin → Roles: the roles that a group makes, besides Viewer, Editor and Admin (docs/pestanas_pipeline.md §9). Each
-// one starts from Viewer: which slides it sees, whether it has the simulators, the chat and the FEM models, and which
-// actions it may launch. They are given to the members in Group members.
+// one starts from Viewer (which slides it sees) or from Editor (what it has of the tabs of the pipelines): whether it has
+// the simulators, the chat and the FEM models, and which actions it may launch. They are given in Group members.
 import { FC, ReactNode, useCallback, useEffect, useId, useMemo, useState } from "react";
 import styled from "styled-components";
 import { toast } from "react-toastify";
-import { Box, Copy, GalleryHorizontalEnd, MessageSquare, Pencil, Play, ShieldCheck, SlidersHorizontal, Trash2, Users } from "lucide-react";
+import { Box, Copy, GalleryHorizontalEnd, MessageSquare, Pencil, Play, ShieldCheck, SlidersHorizontal, Trash2, Users, Workflow } from "lucide-react";
 import { useAuthDispatch, useAuthState } from "../../../contexts/authContext";
 import { focusRing, panelColors as c, PrimaryButton, SecondaryButton, Switch } from "../DigitalTwin3DViewer/AssistantPanel/controls";
 import { femJobError as errorText } from "../DigitalTwin3DViewer/Workspace/femJobsApi";
@@ -12,14 +12,41 @@ import { IGroupManaged } from "../TableColumns/groupsManagedColumns";
 import CardList, { CardView } from "../Utils/CardList";
 import { CardButton } from "../Utils/cardActions";
 import { byText, CARD_COLORS } from "../Utils/cardModel";
-import { copyGroupRole, deleteGroupRole, GroupRole, listGroupRoles, readRoleOptions, RoleBody, RoleOptions, saveGroupRole } from "./groupRolesApi";
+import { copyGroupRole, deleteGroupRole, GroupRole, listGroupRoles, readRoleOptions, RoleBody, RoleOptions, saveGroupRole, TabLevel } from "./groupRolesApi";
 
 const NEW_ROLE: RoleBody = {
     name: "",
     description: "",
     base: "Viewer",
-    permissions: { slideTags: null, simulators: true, chat: true, actions: null, femModels: true },
+    permissions: {
+        slideTags: null,
+        simulators: true,
+        chat: true,
+        actions: null,
+        femModels: true,
+        viewTabs: "hidden",
+        operateTabs: "hidden",
+        femModelsEdit: false,
+    },
 };
+// what it keeps of the other base: an Editor saves the layout whole, so it sees all the slides
+const withBase = (role: RoleBody, base: RoleBody["base"]): RoleBody => ({
+    ...role,
+    base,
+    permissions: {
+        ...role.permissions,
+        ...(base === "Editor"
+            ? { slideTags: null, viewTabs: "edit", operateTabs: "see", femModelsEdit: role.permissions.femModels }
+            : { viewTabs: "hidden", operateTabs: "hidden", femModelsEdit: false }),
+    },
+});
+const LEVELS: { value: TabLevel; label: string; hint: string }[] = [
+    { value: "hidden", label: "Hidden", hint: "It does not know that they are there" },
+    { value: "see", label: "See", hint: "Their nodes, without the keys" },
+    { value: "run", label: "Run", hint: "Also starts and stops them" },
+    { value: "edit", label: "Edit", hint: "As an Editor" },
+];
+const levelText = (level: TabLevel) => LEVELS.find((one) => one.value === level)!.label.toLowerCase();
 const NO_OPTIONS: RoleOptions = { tags: [], actions: [] };
 // as admin_api checks them (components/groupRole/groupRole.ts)
 const VALID_NAME = /^[\p{L}\p{N}_. -]{1,40}$/u;
@@ -114,6 +141,16 @@ const Form = styled.form`
         gap: 8px 14px;
         padding-left: 22px;
     }
+    .level {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 220px);
+        align-items: center;
+        gap: 12px;
+        cursor: default;
+    }
+    .level select {
+        ${field}
+    }
     .switch {
         display: flex;
         align-items: center;
@@ -205,9 +242,10 @@ export const choicesOf = (options: RoleOptions, permissions: RoleBody["permissio
     };
 };
 
-const RoleForm: FC<{ title: string; initial: RoleBody; options: RoleOptions; onSave: (role: RoleBody) => Promise<void>; onCancel: () => void }> = ({
+const RoleForm: FC<{ title: string; initial: RoleBody; inUse: boolean; options: RoleOptions; onSave: (role: RoleBody) => Promise<void>; onCancel: () => void }> = ({
     title,
     initial,
+    inUse,
     options,
     onSave,
     onCancel,
@@ -226,13 +264,32 @@ const RoleForm: FC<{ title: string; initial: RoleBody; options: RoleOptions; onS
         set({ slideTags: [...new Set([...(p.slideTags ?? []), tag])] });
         setNewTag("");
     };
-    const flag = (key: "simulators" | "chat" | "femModels", label: string, hint: string) => (
+    const isEditor = role.base === "Editor";
+    const level = (key: "viewTabs" | "operateTabs", label: string, hint: string) => (
+        <label className="level">
+            <span>
+                {label}
+                <small>{hint}</small>
+            </span>
+            <span>
+                <select aria-label={label} value={p[key]} onChange={(e) => set({ [key]: e.target.value as TabLevel })} style={{ width: "100%" }}>
+                    {LEVELS.map((one) => (
+                        <option key={one.value} value={one.value}>
+                            {one.label}
+                        </option>
+                    ))}
+                </select>
+                <small>{LEVELS.find((one) => one.value === p[key])!.hint}</small>
+            </span>
+        </label>
+    );
+    const flag = (key: "simulators" | "chat" | "femModels" | "femModelsEdit", label: string, hint: string) => (
         <div className="switch">
             <span>
                 {label}
                 <small>{hint}</small>
             </span>
-            <Switch checked={p[key]} onChange={(on) => set({ [key]: on })} label={label} />
+            <Switch checked={p[key]} onChange={(on) => set({ [key]: on, ...(key === "femModels" && !on ? { femModelsEdit: false } : {}), ...(key === "femModelsEdit" && on ? { femModels: true } : {}) })} label={label} />
         </div>
     );
     return (
@@ -255,9 +312,39 @@ const RoleForm: FC<{ title: string; initial: RoleBody; options: RoleOptions; onS
                 Description
                 <input type="text" maxLength={190} value={role.description} onChange={(e) => setRole({ ...role, description: e.target.value })} />
             </label>
-            <p>Who has it is a Viewer of the group, with what follows.</p>
+            <fieldset disabled={inUse}>
+                <legend>It starts from</legend>
+                <label>
+                    <input type="radio" name={`${id}base`} checked={!isEditor} onChange={() => setRole(withBase(role, "Viewer"))} />
+                    <span>
+                        Viewer
+                        <small>It looks, and launches the actions that it is given</small>
+                    </span>
+                </label>
+                <label>
+                    <input type="radio" name={`${id}base`} checked={isEditor} onChange={() => setRole(withBase(role, "Editor"))} />
+                    <span>
+                        Editor
+                        <small>It builds what there is (slides, sensors, topics…), with less of the pipelines, the actions or the FEM models</small>
+                    </span>
+                </label>
+                {inUse && <small>Some member has the role: it goes on starting from the same one.</small>}
+            </fieldset>
 
-            <fieldset>
+            {isEditor && (
+                <fieldset>
+                    <legend>Tabs of the pipelines</legend>
+                    {level("viewTabs", "View tabs", "Those that show, compute and simulate")}
+                    {level("operateTabs", "Operate tabs", "Those that change the state: save, alarm, notify, launch")}
+                    <small>
+                        In all the digital twins of the group. Who only sees or runs a tab does not see the keys of its nodes, but it does see their
+                        scripts: a key written inside a script would be seen. Only who edits both classes may load or save the whole pipeline, use the
+                        file of an asset, or delete a digital twin; and only who sees both reads the logs.
+                    </small>
+                </fieldset>
+            )}
+
+            {!isEditor && <fieldset>
                 <legend>Slides</legend>
                 <label>
                     <input type="radio" name={`${id}slides`} checked={p.slideTags === null} onChange={() => set({ slideTags: null })} />
@@ -304,17 +391,17 @@ const RoleForm: FC<{ title: string; initial: RoleBody; options: RoleOptions; onS
                     The tag of a slide is set when its layout is edited. Hiding a slide does not protect its data: every member of the group may read its
                     measurements. For confidential data, use another group.
                 </small>
-            </fieldset>
+            </fieldset>}
 
             <fieldset>
                 <legend>Actions</legend>
                 <label>
                     <input type="radio" name={`${id}actions`} checked={p.actions === null} onChange={() => set({ actions: null })} />
-                    Those of a Viewer
+                    Those of {isEditor ? "an Editor" : "a Viewer"}
                 </label>
                 <label>
                     <input type="radio" name={`${id}actions`} checked={p.actions !== null} onChange={() => set({ actions: p.actions ?? [] })} />
-                    Only these, also if they are of an Editor
+                    {isEditor ? "Only these" : "Only these, also if they are of an Editor"}
                 </label>
                 {p.actions !== null &&
                     (choices.actions.length === 0 ? (
@@ -343,7 +430,8 @@ const RoleForm: FC<{ title: string; initial: RoleBody; options: RoleOptions; onS
                 <legend>What else it has</legend>
                 {flag("simulators", "Simulators", "It moves the simulators, and only it sees the results")}
                 {flag("chat", "Chat with the assistant", "Also from Telegram")}
-                {flag("femModels", "FEM models", "It reads them in their tab, without changing them")}
+                {flag("femModels", "FEM models", isEditor ? "It sees them in their tab" : "It reads them in their tab, without changing them")}
+                {isEditor && flag("femModelsEdit", "Edit the FEM models", "It changes them and calculates them")}
             </fieldset>
 
             <footer>
@@ -454,17 +542,20 @@ const RolesContainer: FC<{ groupsManaged: IGroupManaged[] }> = ({ groupsManaged 
     };
 
     const card = (role: GroupRole): CardView => {
-        const { slideTags, simulators, chat, actions, femModels } = role.permissions;
-        const has = [simulators && "simulators", chat && "chat", femModels && "FEM models"].filter(Boolean).join(", ");
+        const { slideTags, simulators, chat, actions, femModels, femModelsEdit, viewTabs, operateTabs } = role.permissions;
+        const isEditor = role.base === "Editor";
+        const has = [simulators && "simulators", chat && "chat", femModels && (isEditor && !femModelsEdit ? "FEM models (only to see)" : "FEM models")].filter(Boolean).join(", ");
         return {
             title: role.name,
-            subtitle: "From Viewer",
+            subtitle: `From ${role.base}`,
             icon: <ShieldCheck size={22} />,
             color: CARD_COLORS.violet,
             description: role.description,
             lines: [
-                { icon: <GalleryHorizontalEnd size={14} />, text: slideTags === null ? "All the slides" : slideTags.length ? `Slides: ${slideTags.join(", ")}` : "No slides" },
-                { icon: <Play size={14} />, text: actions === null ? "The actions of a Viewer" : actions.length ? `Launches ${actions.join(", ")}` : "No actions" },
+                isEditor
+                    ? { icon: <Workflow size={14} />, text: `View tabs: ${levelText(viewTabs)} · Operate tabs: ${levelText(operateTabs)}` }
+                    : { icon: <GalleryHorizontalEnd size={14} />, text: slideTags === null ? "All the slides" : slideTags.length ? `Slides: ${slideTags.join(", ")}` : "No slides" },
+                { icon: <Play size={14} />, text: actions === null ? `The actions of ${isEditor ? "an Editor" : "a Viewer"}` : actions.length ? `Launches ${actions.join(", ")}` : "No actions" },
                 { icon: chat ? <MessageSquare size={14} /> : simulators ? <SlidersHorizontal size={14} /> : <Box size={14} />, text: has ? `With ${has}` : "Without simulators, chat nor FEM models" },
                 { icon: <Users size={14} />, text: role.members.length ? `${count(role.members.length, "member")}: ${role.members.join(", ")}` : "No members" },
             ],
@@ -498,6 +589,7 @@ const RolesContainer: FC<{ groupsManaged: IGroupManaged[] }> = ({ groupsManaged 
             <RoleForm
                 title={editing === "new" ? "New role" : `Edit the role ${editing.name}`}
                 initial={editing === "new" ? NEW_ROLE : { name: editing.name, description: editing.description, base: editing.base, permissions: editing.permissions }}
+                inUse={editing !== "new" && editing.members.length > 0}
                 options={options}
                 onCancel={() => setEditing(null)}
                 onSave={async (role) => {

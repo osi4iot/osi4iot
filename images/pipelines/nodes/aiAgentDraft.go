@@ -73,20 +73,23 @@ func (n *AiAgentNode) showDraft(ctx context.Context, card proposalCard) error {
 	return nil
 }
 
-// promptEditor is an error when who asks is not an Editor of the group, in the chat.
-func (n *AiAgentNode) promptEditor(ctx context.Context, what string) error {
+// promptEditor is the role of who asks in the chat, when it is an Editor of the group and its role lets it change what.
+func (n *AiAgentNode) promptEditor(ctx context.Context, what string, may func(common.MemberRole) bool) (common.MemberRole, error) {
 	sender, err := n.promptPerson()
 	if err != nil {
-		return err
+		return common.MemberRole{}, err
 	}
 	role, err := n.roleOf(ctx, sender.User)
 	if err != nil {
-		return err
+		return role, err
 	}
 	if !role.IsEditor() {
-		return fmt.Errorf("only an Editor of the group can change %s: tell the user", what)
+		return role, fmt.Errorf("only an Editor of the group can change %s: tell the user", what)
 	}
-	return nil
+	if !may(role) {
+		return role, fmt.Errorf("the role %s of the user cannot change %s: tell the user", role.Group.Name, what)
+	}
+	return role, nil
 }
 
 func proposed(what, after string) map[string]any {
@@ -491,7 +494,10 @@ func (n *AiAgentNode) nodeProblem(x common.PipelineNode, tab *common.PipelineTab
 }
 
 func (n *AiAgentNode) twinProposeTab(ctx context.Context, args map[string]any) (any, error) {
-	if err := n.promptEditor(ctx, "the pipeline"); err != nil {
+	role, err := n.promptEditor(ctx, "the pipeline", func(r common.MemberRole) bool {
+		return r.EditsTabs(common.PipelineTabView) || r.EditsTabs(common.PipelineTabOperate)
+	})
+	if err != nil {
 		return nil, err
 	}
 	var asked []askedNode
@@ -508,6 +514,7 @@ func (n *AiAgentNode) twinProposeTab(ctx context.Context, args map[string]any) (
 	if err := n.twinGet(ctx, n.twinPath("digital_twin_pipeline"), &saved); err != nil {
 		return nil, err
 	}
+	saved.Tabs = tabsSeen(saved.Tabs, role)
 	var was *twinTab
 	if name, _ := args["tab"].(string); name != "" {
 		i := slices.IndexFunc(saved.Tabs, func(t twinTab) bool { return strings.EqualFold(t.Name, name) || t.TabUid == name })
@@ -521,6 +528,11 @@ func (n *AiAgentNode) twinProposeTab(ctx context.Context, args map[string]any) (
 	p, after, err := proposeTab(was, name, class, asked, remove)
 	if err != nil {
 		return nil, err
+	}
+	for _, class := range []string{p.Class, classOfTab(was, p.Class)} {
+		if !role.EditsTabs(class) {
+			return nil, fmt.Errorf("the role %s of the user cannot change the %s tabs: tell the user", role.Group.Name, class)
+		}
 	}
 	var problems []string
 	edited := map[string]bool{}
@@ -553,6 +565,13 @@ func (n *AiAgentNode) twinProposeTab(ctx context.Context, args map[string]any) (
 		return nil, err
 	}
 	return proposed("The tab", "deploy it in the editor if they agree"), nil
+}
+
+func classOfTab(t *twinTab, otherwise string) string {
+	if t == nil {
+		return otherwise
+	}
+	return t.Class
 }
 
 // checkTab asks admin_api what it would say of saving the tab, with the others as they are.
@@ -830,7 +849,7 @@ func partOfData(data map[string]any, path string) (any, error) {
 }
 
 func (n *AiAgentNode) twinProposeFemChange(ctx context.Context, args map[string]any) (any, error) {
-	if err := n.promptEditor(ctx, "a FEM model"); err != nil {
+	if _, err := n.promptEditor(ctx, "a FEM model", common.MemberRole.EditsFemModels); err != nil {
 		return nil, err
 	}
 	var changes []femChange

@@ -308,7 +308,8 @@ Viewer puede lanzar acciones de Editor de una lista, nunca las de Admin. Cambia 
   gemelo.
 - **Un rol basado en Editor ve todas las diapositivas**: la presentación se guarda entera, y al guardarla podría borrar las que no ve.
 
-Entregas: **P5a**, el pipeline deja de llegar al Viewer (programada); **P5b**, roles basados en Viewer y *View as…*; **P5c**, roles basados en Editor.
+Entregas: **P5a**, el pipeline deja de llegar al Viewer (programada); **P5b**, roles basados en Viewer y *View as…*; **P5c**, roles basados en Editor (programadas). Después, **P5d**: acceso por
+carpetas del grafo de assets.
 
 *P5a.* Hasta ahora admin_api enviaba a un Viewer el pipeline entero, con sus scripts y claves, aunque la pantalla no lo enseñara. Ahora, por las tres rutas que
 lo dan, solo recibe los nombres de las pestañas y, de las activas, los nodos *Listen*, *Alarm* y *Approval* con los ajustes que usan sus páginas
@@ -325,6 +326,27 @@ lo dan, solo recibe los nombres de las pestañas y, de las activas, los nodos *L
   comprueba otra vez, con el rol en memoria un minuto, y decide las acciones. El agente solo cuenta y lanza lo de ese rol; Telegram, igual.
 - **frontend**: *Group admin → Roles* y el rol de cada miembro; en el visor, *View as…*. Al mirar como un rol no se puede editar: la presentación recibida está
   incompleta, y guardarla borraría las demás diapositivas.
+
+*P5c, cómo quedó programado (2027-01-02).* Sin excepciones por pestaña: un rol vale para todos los gemelos del grupo, así que tiene **un nivel para todas las
+pestañas View y otro para todas las Operate**.
+
+- **Niveles** (`viewTabs`, `operateTabs`): *hidden* (no sabe que existen) · *see* (nodos y cables, sin las claves) · *run* (además, arrancarlas y pararlas) ·
+  *edit* (como un Editor). Con `femModelsEdit`, además de ver los modelos FEM los cambia y los calcula. `slideTags` es siempre `null`, y `actions: null` son las
+  acciones de un Editor. El rol no cambia de base mientras lo tenga alguien.
+- **admin_api** (`digitalTwin/pipelineForRole.ts`) entrega cada pestaña según su nivel, por todas las rutas que dan el pipeline, y rechaza guardar, borrar,
+  renombrar o cambiar de clase las que no edita (cuentan la clase que la pestaña tiene y la que se le da). Las claves de los ajustes (los que se llaman *token*, *password*,
+  *apiKey*…, también en listas de cabeceras) llegan como `(hidden)`; los **scripts se ven**, y una clave escrita dentro de uno también: el formulario lo avisa. De las
+  pestañas ocultas solo llega, sin su nombre, lo que usan las páginas de alarmas y los simuladores.
+- **El pipeline entero** es de quien edita las dos clases: el archivo YAML, el archivo del asset (exportar, importar y crear uno con él), borrar el pipeline, el
+  gemelo o su asset, y el orden de las pestañas. *Stop* y *Restart* sin pestaña actúan solo sobre las que puede arrancar.
+- **Los logs** son de quien ve las dos clases: auth_callout le niega `dtmlog` a los demás, y admin_api los de la sala de control.
+- **Los botones de los nodos *Inject*** comparten un topic en cada gemelo, y NATS no puede distinguir de qué pestaña son: auth_callout solo lo da a quien puede
+  arrancar las Operate. Quien solo arranca las View no los pulsa.
+- **pipelines**: el agente cuenta, lee y propone solo lo que el rol permite, y lo vuelve a comprobar al confirmar un cálculo.
+- ***View as…*** con un rol basado en Editor deja editar lo que ese rol edita; lo que se guarda lo guarda el administrador.
+- Un límite: el nombre de una pestaña oculta puede salir en el error al guardar otra con el mismo nombre, o con un enlace que ya existe.
+
+*El diseño de partida, antes de estas decisiones:*
 
 - Los tres roles de hoy (Viewer, Editor, Admin) **siguen existiendo** y son el punto de partida. Un grupo puede definir roles propios
   (*Operator*, *Structural engineer*, *Visitor*), cada uno **basado** en uno de los tres y que solo puede **restringirlo**, salvo el permiso de lanzar
@@ -471,7 +493,7 @@ De sus 92 Functions, **91 llamaban a `fem.Solve`**: cada movimiento de un slider
 | **P2. Clases y simulación por persona** (hecha) | Reglas de nodos y de funciones, `tabStore`, *Change class* y mover nodos; simuladores privados para cualquier rol (§6.1), *Only me / Everyone*; los ejemplos repartidos en pestañas, con los que calculan en Operate tal como están | Un nodo y cada función prohibidos se rechazan en las tres partes; la prueba común de §4.3. Dos Viewers en la misma diapositiva ven cada uno lo suyo; un Viewer no llega a una pestaña Operate, tampoco publicando a mano. Prueba con 50 personas |
 | **P3. Acciones** (hecha) | Nodo Action, botones, topic `action`, registro; `examples_fem` reconstruido (§11.1) | Un Viewer no lanza una acción de Editor, tampoco publicando a mano. Cada ejemplo cumple su tolerancia por su camino nuevo |
 | **P4. Agente** (hecha: P4a, leer y lanzar; P4b, proponer) | Herramientas de leer, lanzar con tarjeta de confirmación y proponer pestañas | Con un Viewer, ninguna herramienta cambia nada. Un documento con órdenes escondidas no lanza ninguna acción |
-| **P5. Roles** (hechas P5a y P5b; falta P5c) | Roles del grupo, permisos por tag, pestaña y acción | Cada nivel, en las cuatro partes que lo hacen cumplir |
+| **P5. Roles** (hechas P5a, P5b y P5c) | Roles del grupo, permisos por tag, pestaña y acción | Cada nivel, en las cuatro partes que lo hacen cumplir |
 
 Orden con los modelos FEM (`docs/modelos_fem.md`): **P1 y P2, entrega 2 de modelos (editar y calcular), P3, entrega 3 de modelos (pipeline)**, P4 y P5. Así
 el FEM Runner con un modelo del gemelo nace ya en una pestaña Operate y con su acción, y el agente llega cuando hay algo que lanzar con seguridad.

@@ -241,14 +241,18 @@ func (n *AiAgentNode) twinOverview(ctx context.Context, args map[string]any) (an
 		}
 		out["fem_models"] = list
 	}
-	if role.IsEditor() {
+	if seesPipeline(role) {
 		var tabs struct {
 			Tabs []twinTab `json:"tabs"`
 		}
 		if read("pipeline", n.twinPath("digital_twin_pipeline"), &tabs) {
 			list := []map[string]any{}
-			for _, t := range tabs.Tabs {
-				list = append(list, map[string]any{"name": t.Name, "class": t.Class, "enabled": t.Enabled, "nodes": len(t.Nodes)})
+			for _, t := range tabsSeen(tabs.Tabs, role) {
+				tab := map[string]any{"name": t.Name, "class": t.Class, "enabled": t.Enabled, "nodes": len(t.Nodes)}
+				if !role.EditsTabs(t.Class) {
+					tab["this_user_may_change_it"] = false
+				}
+				list = append(list, tab)
 			}
 			out["pipeline_tabs"] = list
 		}
@@ -431,8 +435,8 @@ func (n *AiAgentNode) twinReadTab(ctx context.Context, args map[string]any) (any
 	if err != nil {
 		return nil, err
 	}
-	if !role.IsEditor() {
-		return nil, errors.New("only an Editor of the group can see the pipeline: tell the user")
+	if !seesPipeline(role) {
+		return nil, errors.New("only an Editor of the group can see the pipeline, if its role does not take it away: tell the user")
 	}
 	var saved struct {
 		Tabs []twinTab `json:"tabs"`
@@ -442,7 +446,16 @@ func (n *AiAgentNode) twinReadTab(ctx context.Context, args map[string]any) (any
 	}
 	tabName, _ := args["tab"].(string)
 	node, _ := args["node"].(string)
-	return readTab(saved.Tabs, tabName, node)
+	return readTab(tabsSeen(saved.Tabs, role), tabName, node)
+}
+
+func seesPipeline(role common.MemberRole) bool {
+	return role.SeesTabs(common.PipelineTabView) || role.SeesTabs(common.PipelineTabOperate)
+}
+
+// tabsSeen are the tabs that a role knows: the others are for it as if they were not there.
+func tabsSeen(tabs []twinTab, role common.MemberRole) []twinTab {
+	return slices.DeleteFunc(slices.Clone(tabs), func(t twinTab) bool { return !role.SeesTabs(t.Class) })
 }
 
 func readTab(tabs []twinTab, name, node string) (any, error) {

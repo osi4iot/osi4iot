@@ -67,10 +67,13 @@ const roleInGroupOptions = [
     }
 ];
 
-// the value of the selector for a role of the group (those start from Viewer)
-const ROLE_PREFIX = "role:";
-export const memberRoleBody = (value: string): { roleInGroup: string; roleId: string | null } =>
-    value.startsWith(ROLE_PREFIX) ? { roleInGroup: "Viewer", roleId: value.slice(ROLE_PREFIX.length) } : { roleInGroup: value, roleId: null };
+// the value of the selector for a role of the group, with the role that it starts from: role:<base>:<id>
+const ROLE_VALUE = /^role:(Viewer|Editor):(.+)$/;
+const roleValue = (role: { id: Id; base: string }): string => `role:${role.base}:${role.id}`;
+export const memberRoleBody = (value: string): { roleInGroup: string; roleId: string | null } => {
+    const role = ROLE_VALUE.exec(value);
+    return role ? { roleInGroup: role[1], roleId: role[2] } : { roleInGroup: value, roleId: null };
+};
 
 const domainName = getDomainName();
 const protocol = getProtocol();
@@ -93,8 +96,8 @@ const EditGroupMember: FC<EditGroupMemberProps> = ({ groupMembers, refreshGroupM
 
     // the roles that the group made go with the standard ones, by their id
     const member = groupMembers[groupMemberRowIndex];
-    const [groupRoles, setGroupRoles] = useState<Pick<GroupRole, "id" | "name">[]>(
-        member.roleId ? [{ id: member.roleId, name: member.roleName ?? "" }] : []
+    const [groupRoles, setGroupRoles] = useState<Pick<GroupRole, "id" | "name" | "base">[]>(
+        member.roleId ? [{ id: member.roleId, name: member.roleName ?? "", base: member.roleInGroup as GroupRole["base"] }] : []
     );
     useEffect(() => {
         let gone = false;
@@ -106,12 +109,12 @@ const EditGroupMember: FC<EditGroupMemberProps> = ({ groupMembers, refreshGroupM
         };
     }, [groupId, accessToken, refreshToken, authDispatch]);
     const roleOptions = useMemo(
-        () => [...roleInGroupOptions, ...groupRoles.map((role) => ({ label: role.name, value: ROLE_PREFIX + role.id }))],
+        () => [...roleInGroupOptions, ...groupRoles.map((role) => ({ label: role.name, value: roleValue(role) }))],
         [groupRoles]
     );
 
     const initialGroupMemberData = {
-        roleInGroup: member.roleId ? ROLE_PREFIX + member.roleId : member.roleInGroup
+        roleInGroup: member.roleId ? roleValue({ id: member.roleId, base: member.roleInGroup }) : member.roleInGroup
     }
 
     const validationSchema = Yup.object().shape({

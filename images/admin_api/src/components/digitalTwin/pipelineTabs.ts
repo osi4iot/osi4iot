@@ -96,20 +96,19 @@ const VIEWER_SETTINGS = new Map<string, string[]>([
 	["Approval", ["channel", "title"]],
 ]);
 
-export const pipelineForViewer = (data: string): string => {
-	if (!data) return "";
-	const tabs = (parsePipelineTabs(data) ?? []).map((tab) => ({
-		...tab,
-		nodes: (tab.enabled ? tab.nodes : []).flatMap(({ nodeUid, name, type, settings, ...rest }) => {
-			const keys = VIEWER_SETTINGS.get(type);
-			if (!keys) return [];
-			const all = settingsOf({ nodeUid, name, type, settings, ...rest });
-			const shown = Object.fromEntries(keys.filter((key) => key in all).map((key) => [key, all[key]]));
-			return [{ nodeUid, name, type, x: 0, y: 0, numOutputs: 0, settings: JSON.stringify(shown), wires: [] as PipelineNodeDto["wires"] }];
-		}),
-	}));
-	return JSON.stringify({ version: 2, tabs });
-};
+export const tabForViewer = (tab: IPipelineTab): IPipelineTab => ({
+	...tab,
+	nodes: (tab.enabled ? tab.nodes : []).flatMap(({ nodeUid, name, type, settings, ...rest }) => {
+		const keys = VIEWER_SETTINGS.get(type);
+		if (!keys) return [];
+		const all = settingsOf({ nodeUid, name, type, settings, ...rest });
+		const shown = Object.fromEntries(keys.filter((key) => key in all).map((key) => [key, all[key]]));
+		return [{ nodeUid, name, type, x: 0, y: 0, numOutputs: 0, settings: JSON.stringify(shown), wires: [] as PipelineNodeDto["wires"] }];
+	}),
+});
+
+export const pipelineForViewer = (data: string): string =>
+	data ? JSON.stringify({ version: 2, tabs: (parsePipelineTabs(data) ?? []).map(tabForViewer) }) : "";
 
 export const linkNameOf = (node: PipelineNodeDto): string => {
 	const name = settingsOf(node).linkName;

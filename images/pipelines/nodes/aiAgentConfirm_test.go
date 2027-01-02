@@ -548,3 +548,62 @@ func TestGroupRoles(t *testing.T) {
 		t.Errorf("an Editor: %v", out)
 	}
 }
+
+// A role that starts from Editor: the agent reads and proposes only what it lets in the tabs of each class.
+func TestEditorRoles(t *testing.T) {
+	n, m, ask := tabAgent(t)
+	m.answers["/viewer_layout/g/d"] = `{"layout": {"slides": []}}`
+	m.answers["/fem_models/g/d"] = `[{"id": "m1", "name": "frame", "version": {"version": 1, "state": "ready"}}]`
+	set := func(view, operate string, fem bool) {
+		m.groupRoles = map[string]*common.GroupRole{"eva": {Name: "Builder", Permissions: common.RolePermissions{Chat: true, Simulators: true, FemModels: true,
+			ViewTabs: view, OperateTabs: operate, FemModelsEdit: fem}}}
+		ask("eva")
+	}
+	propose := func(args map[string]any) string {
+		args["nodes"] = `[{"name": "a", "type": "Comment"}]`
+		if _, err := callTwin(t, n, "propose-tab", args); err != nil {
+			return err.Error()
+		}
+		return ""
+	}
+	refused := func(what, got, why string) {
+		t.Helper()
+		if !strings.Contains(got, why) || why == "" && got != "" {
+			t.Errorf("%s: %q, want %q", what, got, why)
+		}
+	}
+
+	set("edit", "see", false)
+	if out, err := callTwin(t, n, "overview", nil); err != nil || !strings.Contains(fmt.Sprint(out["pipeline_tabs"]), "this_user_may_change_it:false") {
+		t.Errorf("%v %v", out, err)
+	}
+	if _, err := callTwin(t, n, "read-tab", map[string]any{"tab": "Motions"}); err != nil {
+		t.Errorf("it sees the Operate tab: %v", err)
+	}
+	refused("the Operate tab", propose(map[string]any{"tab": "Motions"}), "cannot change the Operate tabs")
+	refused("the Operate tab as a View one", propose(map[string]any{"tab": "Motions", "class": "View"}), "cannot change the Operate tabs")
+	refused("a new Operate tab", propose(map[string]any{"name": "X", "class": "Operate"}), "cannot change the Operate tabs")
+	refused("a new View tab", propose(map[string]any{"name": "X"}), "")
+	if _, err := callTwin(t, n, "propose-fem-change", map[string]any{"name": "frame", "changes": `[{"op": "remove", "path": "/a"}]`}); err == nil || !strings.Contains(err.Error(), "cannot change a FEM model") {
+		t.Errorf("a FEM model: %v", err)
+	}
+	if _, err := callTwin(t, n, "calculate-fem-model", map[string]any{"name": "frame"}); err == nil || !strings.Contains(err.Error(), "send calculations") {
+		t.Errorf("a calculation: %v", err)
+	}
+
+	set("see", "hidden", true)
+	if out, _ := callTwin(t, n, "overview", nil); strings.Contains(fmt.Sprint(out), "Motions") {
+		t.Errorf("the hidden tab: %v", out)
+	}
+	if _, err := callTwin(t, n, "read-tab", map[string]any{"tab": "Motions"}); err == nil || !strings.Contains(err.Error(), "there is no tab") {
+		t.Errorf("the hidden tab: %v", err)
+	}
+	refused("any tab", propose(map[string]any{"name": "X"}), "cannot change the pipeline")
+	if _, err := callTwin(t, n, "calculate-fem-model", map[string]any{"name": "frame"}); err != nil {
+		t.Errorf("a calculation: %v", err)
+	}
+	set("hidden", "hidden", false)
+	if _, err := callTwin(t, n, "read-tab", map[string]any{"tab": "Motions"}); err == nil || !strings.Contains(err.Error(), "only an Editor") {
+		t.Errorf("no tabs: %v", err)
+	}
+}

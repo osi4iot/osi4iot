@@ -449,6 +449,11 @@ func (n *AiAgentNode) sendConfirmedJob(p *agentProposal, user string) (string, e
 	if refusal := viewerActionRefusal(n.Ctx, n.Fm, n.GetGroupId(), user); refusal != "" {
 		return "", errors.New(refusal)
 	}
+	if role, err := n.roleOf(n.Ctx, user); err != nil {
+		return "", err
+	} else if !role.EditsFemModels() {
+		return "", errors.New("your role in the group does not calculate the FEM models")
+	}
 	body, err := unpackJob(data)
 	if err != nil {
 		return "", err

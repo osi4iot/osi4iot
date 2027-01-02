@@ -101,6 +101,8 @@ class GroupRoleController implements IController {
 		const { id } = await this.roleOf(req, res);
 		const role = this.bodyOf(req, res);
 		const updated = await updateGroupRole(req.group.id, id, role);
+		if (updated === "base")
+			throw new HttpException(req, res, 409, `Some member has the role "${role.name}": it goes on starting from the same one`);
 		if (!updated) throw new HttpException(req, res, 409, `The group already has another role "${role.name}"`);
 		res.status(200).send({ ...updated, message: `The role "${updated.name}" has been changed` });
 	};

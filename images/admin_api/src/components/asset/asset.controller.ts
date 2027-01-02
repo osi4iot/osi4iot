@@ -8,6 +8,7 @@ import { applyDevices, applySubtree, parseStructure, structureProblems } from ".
 import { readAssetFile } from "../assetFile/assetFile";
 import { twinFromFile } from "../assetFile/assetTwin";
 import { lookOfSensor, measuresPosition } from "../../utils/sensorLook";
+import { reachesAll, wholePipelineProblem } from "../digitalTwin/pipelineForRole";
 import { NextFunction, Request, Response } from "express";
 import IController from "../../interfaces/controller.interface";
 import validationMiddleware from "../../middleware/validation.middleware";
@@ -188,8 +189,10 @@ class AssetController implements IController {
 		}
 	};
 
-	private getControlRoomLogs = async (req: IRequestWithGroup, res: Response, next: NextFunction): Promise<void> => {
+	private getControlRoomLogs = async (req: IRequestWithGroupRole, res: Response, next: NextFunction): Promise<void> => {
 		try {
+			if (!reachesAll(req.memberRole, "see"))
+				throw new HttpException(req, res, 403, `The role "${req.memberRole.name}" does not see all the tabs of the pipelines, and their logs tell of them.`);
 			await this.checkControlRoomTwin(req, res);
 			const levels = pipelineLogLevelsOf(req.query.levels);
 			const limit = req.query.limit === undefined ? MAX_PIPELINE_LOGS : Number(req.query.limit);
@@ -418,6 +421,9 @@ class AssetController implements IController {
 			if (!asset || asset.groupId !== req.group.id) {
 				throw new ItemNotFoundException(req, res, "The asset", propName, propValue);
 			}
+			const digitalTwin = await getDigitalTwinByProp("asset_id", asset.id);
+			const refused = digitalTwin ? wholePipelineProblem(req.memberRole) : null;
+			if (refused) throw new HttpException(req, res, 403, refused);
 			// an Editor: only without expensive resources; anyone: confirming the loss of its stored measurements
 			await checkDeletion(
 				req,
@@ -427,7 +433,6 @@ class AssetController implements IController {
 				() => topicsOfAsset(asset.id)
 			);
 			// its digital twin goes with it, with its calculations, topics, dashboard and files (stage G4b)
-			const digitalTwin = await getDigitalTwinByProp("asset_id", asset.id);
 			if (digitalTwin) await removeTwin(digitalTwin);
 			await deleteAssetTopics(asset.id);
 			await deleteAssetByPropName(propName, propValue);
@@ -598,12 +603,14 @@ class AssetController implements IController {
 		}
 	};
 
-	private createAsset = async (req: IRequestWithGroup, res: Response, next: NextFunction): Promise<void> => {
+	private createAsset = async (req: IRequestWithGroupRole, res: Response, next: NextFunction): Promise<void> => {
 		try {
 			const assetData: CreateAssetDto = req.body;
 			assetData.description = (assetData.description || "").trim();
 			await this.checkAssetDescription(req, res, req.group.id, assetData.description);
 			// the file of an asset, checked whole before anything is made
+			const refused = assetData.file ? wholePipelineProblem(req.memberRole) : null;
+			if (refused) throw new HttpException(req, res, 403, refused);
 			const read = assetData.file ? readAssetFile(assetData.file) : null;
 			const fileAsset = assetData.file?.asset as { iconSvgString?: string } | undefined;
 			delete assetData.file;

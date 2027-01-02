@@ -40,6 +40,28 @@ describe("bar of the tabs of the pipeline", () => {
         expect(onAction).toHaveBeenCalledWith("class", "m");
     });
 
+    it("offers only what the role may do with the tabs of each class", () => {
+        const onAction = vi.fn();
+        const bar = (active: string, operate: "see" | "run") => (
+            <PipelineTabBar pipeline={{ ...pipeline, active }} status={{}} top={0} left={0} right={0} onShow={vi.fn()} onAdd={vi.fn()} onRename={vi.fn()} onAction={onAction} levels={{ View: "edit", Operate: operate }} />
+        );
+        const { rerender } = render(bar("f", "see"));
+        expect(screen.queryByLabelText("Options of the tab Forecast")).toBeNull();
+        fireEvent.doubleClick(screen.getAllByRole("tab")[1]);
+        expect(screen.queryByLabelText("Name of the tab")).toBeNull();
+        fireEvent.click(screen.getByLabelText("New tab"));
+        expect(screen.getAllByRole("menuitem").map((one) => one.textContent)).toEqual(["New View tab"]);
+        fireEvent.keyDown(document, { key: "Escape" });
+        rerender(bar("f", "run"));
+        fireEvent.click(screen.getByLabelText("Options of the tab Forecast"));
+        expect(screen.getAllByRole("menuitem").map((one) => one.textContent)).toEqual(["Start", "Stop"]);
+        fireEvent.keyDown(document, { key: "Escape" });
+        rerender(bar("m", "run"));
+        fireEvent.click(screen.getByLabelText("Options of the tab Motions"));
+        expect(screen.getByText("Change to Operate")).toBeDisabled();
+        expect(screen.getByText("Delete")).toBeEnabled();
+    });
+
     it("renames a tab", () => {
         const { onRename } = setup();
         fireEvent.doubleClick(screen.getAllByRole("tab")[0]);

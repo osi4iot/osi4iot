@@ -12,6 +12,8 @@ import IDigitalTwin from "./digitalTwin.interface";
 import { getGroupByProp } from "../group/groupDAL";
 import { getOrganizationByProp } from "../organization/organizationDAL";
 import { pipelineModelsProblem } from "../provider/llmProvider";
+import type { IMemberRole } from "../groupRole/groupRole";
+import { changesOfRole, savingProblem } from "./pipelineForRole";
 import {
 	IPipelineTab,
 	IPipelineTabChange,
@@ -102,7 +104,7 @@ export const savePipeline = async (
 	digitalTwinId: Id,
 	data: PipelineDto,
 	groupId: Id,
-	{ user = "", isDefault = false }: { user?: string; isDefault?: boolean } = {}
+	{ user = "", isDefault = false, role = null }: { user?: string; isDefault?: boolean; role?: IMemberRole | null } = {}
 ): Promise<IPipelineTab[]> => {
 	if (!data.tabs && !data.nodes) throw new PipelineProblem("The tabs of the pipeline are needed");
 	const digitalTwin = await getDigitalTwinByProp("id", digitalTwinId);
@@ -121,7 +123,9 @@ export const savePipeline = async (
 		// one at a time in each digital twin
 		await client.query(`SELECT id FROM platform.digital_twin WHERE id = $1 FOR UPDATE`, [digitalTwinId]);
 		const before = await readTabs(digitalTwinId, client);
-		const merged = mergePipelineTabs(before, changes, { deleted: data.deletedTabs, order: data.tabOrder, replace });
+		const refused = savingProblem(role, before, data);
+		if (refused) throw new PipelineProblem(refused, 403);
+		const merged = mergePipelineTabs(before, changes, { deleted: data.deletedTabs, order: changesOfRole(role, data).tabOrder, replace });
 		if (merged.conflicts.length > 0) throw new PipelineProblem(conflictText(merged.conflicts), 409);
 		// without nodes there is no pipeline
 		if (merged.tabs.every((tab) => tab.nodes.length === 0)) merged.tabs = [];
@@ -164,9 +168,12 @@ export const savePipeline = async (
 };
 
 // What savePipeline would say of some tabs, without saving them (null: they can be saved)
-export const checkPipeline = async (digitalTwin: IDigitalTwin, data: PipelineDto, groupId: Id): Promise<string | null> => {
+export const checkPipeline = async (digitalTwin: IDigitalTwin, data: PipelineDto, groupId: Id, role?: IMemberRole | null): Promise<string | null> => {
 	if (!data.tabs) return "The tabs of the pipeline are needed";
-	const merged = mergePipelineTabs(await readTabs(digitalTwin.id), data.tabs, { deleted: data.deletedTabs, order: data.tabOrder, replace: data.replace === true });
+	const before = await readTabs(digitalTwin.id);
+	const refused = savingProblem(role, before, data);
+	if (refused) return refused;
+	const merged = mergePipelineTabs(before, data.tabs, { deleted: data.deletedTabs, order: data.tabOrder, replace: data.replace === true });
 	if (merged.conflicts.length > 0) return conflictText(merged.conflicts);
 	return pipelineProblem(digitalTwin, merged.tabs, groupId);
 };

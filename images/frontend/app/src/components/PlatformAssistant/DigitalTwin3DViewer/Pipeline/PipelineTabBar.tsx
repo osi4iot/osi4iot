@@ -24,6 +24,7 @@ import {
 import { usePersistentState } from "../../../../state/uiStore";
 import { scrollbarStyle } from "../../../Tools/FormTools";
 import { EditorPipeline, MAX_TABS, MAX_TAB_NAME } from "./editorTabs";
+import type { TabLevel } from "../../GroupAdminOptions/groupRolesApi";
 import type { PipelineTabClass } from "./pipelineFile";
 
 export const TAB_BAR_HEIGHT = 38;
@@ -198,11 +199,18 @@ interface Props {
     // returns why the name is not valid, or null
     onRename: (tabUid: string, name: string) => string | null;
     onAction: (action: Exclude<TabAction, "rename">, tabUid: string) => void;
+    // what the role of who looks lets it do with the tabs of each class (Workspace/viewerRole.ts); all of them by default
+    levels?: Record<PipelineTabClass, TabLevel>;
     // shows what was launched in the pipeline
     onActionRuns?: () => void;
 }
 
-const PipelineTabBar: FC<Props> = ({ pipeline, status, top, left, right, onShow, onAdd, onRename, onAction, onActionRuns }) => {
+const EDITS_ALL: Record<PipelineTabClass, TabLevel> = { View: "edit", Operate: "edit" };
+const CLASSES = ["View", "Operate"] as const;
+
+const PipelineTabBar: FC<Props> = ({ pipeline, status, top, left, right, onShow, onAdd, onRename, onAction, levels = EDITS_ALL, onActionRuns }) => {
+    const edits = (tabClass: PipelineTabClass) => levels[tabClass] === "edit";
+    const editsAll = CLASSES.every(edits);
     const { tabs, active } = pipeline;
     const [menu, setMenu] = useState<{ tabUid: string; x: number; y: number } | null>(null); // tabUid "": that of "+"
     const [renaming, setRenaming] = useState<string | null>(null);
@@ -279,6 +287,7 @@ const PipelineTabBar: FC<Props> = ({ pipeline, status, top, left, right, onShow,
                         CLASS_HELP[tab.class],
                         tab.enabled ? state && `Status: ${state}` : "Disabled: it does not run",
                         tab.changes > 0 && "Changes not deployed",
+                        !edits(tab.class) && "Your role does not change it",
                     ];
                     return (
                         <div className="tab" key={tab.tabUid} data-active={isActive} data-off={!tab.enabled}>
@@ -304,10 +313,10 @@ const PipelineTabBar: FC<Props> = ({ pipeline, status, top, left, right, onShow,
                                     aria-selected={isActive}
                                     title={title.filter(Boolean).join("\n")}
                                     onClick={() => onShow(tab.tabUid)}
-                                    onDoubleClick={() => startRenaming(tab.tabUid)}
+                                    onDoubleClick={() => edits(tab.class) && startRenaming(tab.tabUid)}
                                     onContextMenu={(e) => {
                                         e.preventDefault();
-                                        openMenu(tab.tabUid, e.currentTarget);
+                                        if (levels[tab.class] !== "see") openMenu(tab.tabUid, e.currentTarget);
                                     }}
                                 >
                                     <Icon color={CLASS_COLOR[tab.class]} aria-label={tab.class} />
@@ -320,7 +329,7 @@ const PipelineTabBar: FC<Props> = ({ pipeline, status, top, left, right, onShow,
                                     )}
                                 </button>
                             )}
-                            {isActive && renaming !== tab.tabUid && (
+                            {isActive && renaming !== tab.tabUid && levels[tab.class] !== "see" && (
                                 <button
                                     type="button"
                                     className="more"
@@ -335,7 +344,7 @@ const PipelineTabBar: FC<Props> = ({ pipeline, status, top, left, right, onShow,
                     );
                 })}
             </div>
-            <button
+            {CLASSES.some(edits) && <button
                 type="button"
                 aria-label="New tab"
                 aria-haspopup="menu"
@@ -344,7 +353,7 @@ const PipelineTabBar: FC<Props> = ({ pipeline, status, top, left, right, onShow,
                 onClick={(e) => openMenu("", e.currentTarget)}
             >
                 <Plus />
-            </button>
+            </button>}
             {onActionRuns && (
                 <button type="button" className="runs" title="What was launched in this pipeline, by whom and how it ended" onClick={onActionRuns}>
                     <Rocket />
@@ -361,7 +370,7 @@ const PipelineTabBar: FC<Props> = ({ pipeline, status, top, left, right, onShow,
             {menu && (
                 <Menu ref={menuRef} role="menu" style={{ left: menu.x, top: menu.y }}>
                     {!of &&
-                        (["View", "Operate"] as const).map((tabClass) => (
+                        CLASSES.filter(edits).map((tabClass) => (
                             <button
                                 type="button"
                                 role="menuitem"
@@ -378,18 +387,23 @@ const PipelineTabBar: FC<Props> = ({ pipeline, status, top, left, right, onShow,
                         ))}
                     {of && (
                         <>
-                            {item("deploy", <CloudUpload />, "Deploy this tab")}
+                            {edits(of.class) && item("deploy", <CloudUpload />, "Deploy this tab")}
                             {item("start", <Play />, "Start", !isStored || !of.enabled)}
                             {item("stop", <CircleStop />, "Stop", !isStored || !of.enabled)}
+                        </>
+                    )}
+                    {of && edits(of.class) && (
+                        <>
                             <hr />
                             {item("rename", <Pencil />, "Rename")}
                             {item("duplicate", <Copy />, "Duplicate", tabs.length >= MAX_TABS)}
-                            {item("left", <ArrowLeft />, "Move left", index === 0)}
-                            {item("right", <ArrowRight />, "Move right", index === tabs.length - 1)}
+                            {item("left", <ArrowLeft />, "Move left", index === 0 || !editsAll)}
+                            {item("right", <ArrowRight />, "Move right", index === tabs.length - 1 || !editsAll)}
                             {item(
                                 "class",
                                 of.class === "View" ? <Workflow /> : <Eye />,
                                 `Change to ${of.class === "View" ? "Operate" : "View"}`,
+                                !editsAll,
                             )}
                             {item("enabled", <Power />, of.enabled ? "Disable" : "Enable")}
                             <hr />

@@ -1,17 +1,26 @@
 // The roles that a group makes (docs/pestanas_pipeline.md §9): what they allow, and the decisions that follow from it,
-// without the database. A role starts from Viewer and narrows it; the only thing that it may add is to launch some actions
-// of an Editor, by their name. (Those that start from Editor are of the delivery P5c.)
+// without the database. A role starts from Viewer or from Editor and narrows it; the only thing that one of Viewer may add is
+// to launch some actions of an Editor, by their name.
 import type { Id } from "../../types/id";
 
+// What it has of the tabs of a class of the pipelines (digitalTwin/pipelineForRole.ts)
+export const TAB_LEVELS = ["hidden", "see", "run", "edit"] as const;
+export type TabLevel = (typeof TAB_LEVELS)[number];
+
 export interface IRolePermissions {
-	slideTags: string[] | null; // the slides that it sees, by their tag (null: all)
+	slideTags: string[] | null; // the slides that it sees, by their tag (null: all, as one that starts from Editor)
 	simulators: boolean;
 	chat: boolean;
-	actions: string[] | null; // the actions that it launches, by their name (null: those of a Viewer)
+	actions: string[] | null; // the actions that it launches, by their name (null: those of its base)
 	femModels: boolean; // the tab FEM Models, which a Viewer only reads
+	// only those that start from Editor (in the others: hidden, hidden and false)
+	viewTabs: TabLevel;
+	operateTabs: TabLevel;
+	femModelsEdit: boolean;
 }
 
-export type RoleBase = "Viewer";
+export const ROLE_BASES = ["Viewer", "Editor"] as const;
+export type RoleBase = (typeof ROLE_BASES)[number];
 
 export interface IGroupRole {
 	id: Id;
@@ -34,12 +43,16 @@ export const readPermissions = (value: unknown): IRolePermissions => {
 	const p = (typeof value === "object" && value !== null ? value : {}) as Record<string, unknown>;
 	const names = (v: unknown): string[] | null =>
 		v === null ? null : Array.isArray(v) ? v.filter((one): one is string => typeof one === "string") : [];
+	const level = (v: unknown): TabLevel => TAB_LEVELS.find((one) => one === v) ?? "hidden";
 	return {
 		slideTags: names(p.slideTags),
 		simulators: p.simulators === true,
 		chat: p.chat === true,
 		actions: names(p.actions),
 		femModels: p.femModels === true,
+		viewTabs: level(p.viewTabs),
+		operateTabs: level(p.operateTabs),
+		femModelsEdit: p.femModels === true && p.femModelsEdit === true,
 	};
 };
 
@@ -54,12 +67,13 @@ const FLAGS = ["simulators", "chat", "femModels"] as const;
 // A role as it comes in a request, clean, or why it is not valid
 export const readRole = (body: unknown): Pick<IGroupRole, "name" | "description" | "base" | "permissions"> | string => {
 	if (typeof body !== "object" || body === null) return "The role is missing";
-	const { name, description = "", base = "Viewer", permissions } = body as Record<string, unknown>;
+	const { name, description = "", base: asked = "Viewer", permissions } = body as Record<string, unknown>;
 	if (typeof name !== "string" || name.trim() === "" || !ROLE_NAME.test(name.trim()))
 		return "The name must have from 1 to 40 letters, digits, spaces, _ . or -";
 	if (STANDARD_NAMES.includes(name.trim().toLowerCase())) return `"${name.trim()}" is one of the roles that every group has`;
 	if (typeof description !== "string" || description.length > 190) return "The description must have at most 190 characters";
-	if (base !== "Viewer") return "A role can only start from Viewer";
+	const base = ROLE_BASES.find((one) => one === asked);
+	if (!base) return "A role starts from Viewer or from Editor";
 	if (typeof permissions !== "object" || permissions === null) return "The permissions of the role are missing";
 	const p = permissions as Record<string, unknown>;
 	const list = (key: "slideTags" | "actions", valid: RegExp): string[] | null | string => {
@@ -78,6 +92,19 @@ export const readRole = (body: unknown): Pick<IGroupRole, "name" | "description"
 	const actions = list("actions", ACTION);
 	if (typeof actions === "string") return actions;
 	for (const flag of FLAGS) if (typeof p[flag] !== "boolean") return `${flag} must be true or false`;
+	const ofEditor = { viewTabs: "hidden" as TabLevel, operateTabs: "hidden" as TabLevel, femModelsEdit: false };
+	if (base === "Editor") {
+		// (it saves the layout, which is written whole)
+		if (slideTags !== null) return "A role that starts from Editor sees all the slides: slideTags must be null";
+		for (const key of ["viewTabs", "operateTabs"] as const) {
+			const level = TAB_LEVELS.find((one) => one === p[key]);
+			if (!level) return `${key} must be ${TAB_LEVELS.join(", ")}`;
+			ofEditor[key] = level;
+		}
+		if (typeof p.femModelsEdit !== "boolean") return "femModelsEdit must be true or false";
+		if (p.femModelsEdit && !p.femModels) return "Who does not see the FEM models cannot edit them";
+		ofEditor.femModelsEdit = p.femModelsEdit;
+	}
 	return {
 		name: name.trim(),
 		description: description.trim(),
@@ -88,6 +115,7 @@ export const readRole = (body: unknown): Pick<IGroupRole, "name" | "description"
 			chat: p.chat as boolean,
 			actions,
 			femModels: p.femModels as boolean,
+			...ofEditor,
 		},
 	};
 };

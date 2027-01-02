@@ -6,6 +6,7 @@ import IRequestWithUser from "../interfaces/requestWithUser.interface";
 import HttpException from "../exceptions/HttpException";
 import { isThisUserAdminOfSomeOrg, isThisUserOrgAdmin } from "../components/user/userDAL";
 import { haveThisUserGroupAdminPermissions, isThisUserGroupMember } from "../components/group/groupDAL";
+import { wholePipelineProblem } from "../components/digitalTwin/pipelineForRole";
 import type { IMemberRole } from "../components/groupRole/groupRole";
 import { IMembership, membershipOf } from "../components/groupRole/groupRoleDAL";
 import IRequestWithUserAndGroup from "../components/group/interfaces/requestWithUserAndGroup.interface";
@@ -274,4 +275,17 @@ export const femModelsAllowed = (req: IRequestWithGroupRole, res: Response, next
 	if (req.memberRole && !req.memberRole.permissions.femModels)
 		return next(new HttpException(req, res, 403, `The role "${req.memberRole.name}" does not see the FEM models.`));
 	return next();
+};
+
+// After groupEditorAuth: nor change or calculate them
+export const femModelsEditable = (req: IRequestWithGroupRole, res: Response, next: NextFunction): void => {
+	if (req.memberRole && !req.memberRole.permissions.femModelsEdit)
+		return next(new HttpException(req, res, 403, `The role "${req.memberRole.name}" does not edit nor calculate the FEM models.`));
+	return next();
+};
+
+// After groupEditorAuth: what takes the whole pipeline of a digital twin (the file of an asset, deleting it)
+export const wholePipeline = (req: IRequestWithGroupRole, res: Response, next: NextFunction): void => {
+	const problem = wholePipelineProblem(req.memberRole);
+	return next(problem ? new HttpException(req, res, 403, problem) : undefined);
 };

@@ -308,12 +308,18 @@ func (m *AuthModel) GetSQLGroupsOfMemberWithRole(user *User, roles []string) ([]
 }
 
 // GetTopicsWithheldByRole are, for each group where the user has a role that
-// the group made (docs/pestanas_pipeline.md §9), the chat topics that this role
-// takes from a Viewer: the questions to the agent, and the simulators.
+// the group made (docs/pestanas_pipeline.md §9), the topics that this role
+// takes from a Viewer or an Editor: the questions to the agent, the simulators
+// and, as the level that it has in the tabs of the pipelines says
+// (admin_api, digitalTwin/pipelineForRole.ts), the buttons of the Inject nodes,
+// which share a topic (only who runs the Operate tabs), and the logs (only who
+// sees all the tabs). A Viewer never has the last two.
 // pipelines checks it too (this is of when the user connects), and the actions.
 func (m *AuthModel) GetTopicsWithheldByRole(user *User) (map[string][]string, error) {
 	rows, err := m.db.Query(context.Background(), `SELECT gm.group_id::text, COALESCE((r.permissions->>'chat')::boolean, false),
-		COALESCE((r.permissions->>'simulators')::boolean, false)
+		COALESCE((r.permissions->>'simulators')::boolean, false),
+		COALESCE(r.permissions->>'operateTabs', '') IN ('run', 'edit'),
+		COALESCE(r.permissions->>'viewTabs', '') IN ('see', 'run', 'edit') AND COALESCE(r.permissions->>'operateTabs', '') IN ('see', 'run', 'edit')
 	FROM platform.group_member gm INNER JOIN platform.group_role r ON r.id = gm.role_id WHERE gm.user_id = $1`, user.ID)
 	if err != nil {
 		return nil, err
@@ -322,8 +328,8 @@ func (m *AuthModel) GetTopicsWithheldByRole(user *User) (map[string][]string, er
 	withheld := map[string][]string{}
 	for rows.Next() {
 		var group string
-		var chat, simulators bool
-		if err := rows.Scan(&group, &chat, &simulators); err != nil {
+		var chat, simulators, inject, logs bool
+		if err := rows.Scan(&group, &chat, &simulators, &inject, &logs); err != nil {
 			return nil, err
 		}
 		if !chat {
@@ -331,6 +337,12 @@ func (m *AuthModel) GetTopicsWithheldByRole(user *User) (map[string][]string, er
 		}
 		if !simulators {
 			withheld[group] = append(withheld[group], "sim2dtm")
+		}
+		if !inject {
+			withheld[group] = append(withheld[group], "inject")
+		}
+		if !logs {
+			withheld[group] = append(withheld[group], "dtmlog")
 		}
 	}
 	return withheld, rows.Err()

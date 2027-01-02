@@ -669,6 +669,104 @@ const inParallel = async <T>(items: T[], action: (item: T) => Promise<void>, wid
 	await Promise.all(Array.from({ length: width }, async () => { while (queue.length) await action(queue.shift()); }));
 };
 
+// A role that starts from Editor: what it has of the tabs of each class of the pipelines, by every way to them
+const testEditorRole = async (a: Account, twin: any, give: (roleId: unknown, roleInGroup?: string) => Promise<IAnswer>): Promise<void> => {
+	const { id: groupId } = a.group;
+	const of = `${groupId}/${twin.id}`;
+	const names = { pipelineFileName: "-", pipelineFileLastModifDate: "-" };
+	const node = (nodeUid: string, type: string, settings: object) => ({ nodeUid, name: nodeUid, type, x: 0, y: 0, numOutputs: 0, settings: JSON.stringify(settings), wires: [] as unknown[] });
+	const tab = (tabUid: string, tabClass: string, nodes: unknown[], more = {}) => ({ tabUid, name: tabUid, class: tabClass, enabled: true, nodes, ...more });
+	const save = (token: string, body: object) => call(token, "PATCH", `/digital_twin_pipeline/${of}`, { ...names, ...body });
+	const script = "function process(msg) { return msg; }";
+	const secret = node("rw1", "Comment", { comment: "x", apiKey: "k3y", headers: [{ key: "Authorization", value: "k3y" }, { key: "Accept", value: "json" }] });
+	await must("a tab of each class", save(a.token, { replace: true, tabs: [
+		tab("roleview", "View", [node("rv1", "Comment", { comment: "x" })]),
+		tab("roleoperate", "Operate", [secret, node("rw2", "Function", { onMessageScript: script }), node("rw3", "Alarm", { description: "Too hot", secretNote: "k3y" })]),
+	] }));
+
+	const roles = `/group_role/${groupId}`;
+	const permissions = { slideTags: null as unknown, simulators: true, chat: true, actions: null as unknown, femModels: true, viewTabs: "edit", operateTabs: "see", femModelsEdit: false };
+	const builder = { name: "Builder", description: "", base: "Editor", permissions };
+	for (const [name, more] of Object.entries({ "one from Editor without some slides": { slideTags: ["Operation"] }, "a level that there is not": { viewTabs: "all" },
+		"who edits the FEM models that it does not see": { femModels: false, femModelsEdit: true } }))
+		await refused(name, call(a.token, "POST", roles, { ...builder, permissions: { ...permissions, ...more } }));
+	const made = JSON.parse((await must("a role from Editor", call(a.token, "POST", roles, builder))).text);
+	await refused("it is given to a Viewer", give(made.id));
+	await must("it is given to an Editor", give(made.id, "Editor"));
+	const level = async (more: object): Promise<void> => { await must(`the role has ${JSON.stringify(more)}`, call(a.token, "PUT", `${roles}/${made.id}`, { ...builder, permissions: { ...permissions, ...more } })); };
+	const member = await login(a.logins.viewer);
+	const tabsOf = async (token = member): Promise<any[]> => (await json(token, `/digital_twin_pipeline/${of}`)).tabs.filter((t: any) => t.tabUid.startsWith("role"));
+	// the same pipeline in the lists of the digital twins
+	const listed = async (url: string): Promise<any[]> => {
+		const got = await json(member, url);
+		const found = Array.isArray(got) ? got.find((t: any) => t.id === twin.id) : got;
+		return JSON.parse(found.pipelineFileData).tabs.filter((t: any) => t.tabUid.startsWith("role"));
+	};
+	const ways = ["/digital_twins/user_managed/", `/digital_twins_in_group/${groupId}`, `/digital_twin/${groupId}/id/${twin.id}`];
+
+	let seen = await tabsOf();
+	check("it sees the tabs", seen.length === 2, seen);
+	check("without the keys, and with the scripts", !JSON.stringify(seen).includes("k3y") && JSON.stringify(seen).includes("return msg") && JSON.stringify(seen).includes("json"), seen);
+	for (const way of ways) check(`nor by ${way.split("/")[1]}`, !JSON.stringify(await listed(way)).includes("k3y") && (await listed(way)).length === 2);
+	check("an administrator has them", JSON.stringify(await tabsOf(a.token)).includes("k3y"));
+	const view = seen.find((t) => t.class === "View");
+	const operate = seen.find((t) => t.class === "Operate");
+	await must("it changes the View tab", save(member, { tabs: [tab("roleview", "View", [node("rv1", "Comment", { comment: "y" })], { revision: view.revision })] }));
+	const again = (await tabsOf()).find((t) => t.class === "View");
+	for (const [name, body] of Object.entries({
+		"it saves the Operate tab": { tabs: [tab("roleoperate", "Operate", operate.nodes, { revision: operate.revision })] },
+		"it makes it a View tab": { tabs: [tab("roleoperate", "View", [], { revision: operate.revision })] },
+		"it makes an Operate tab of the View one": { tabs: [tab("roleview", "Operate", again.nodes, { revision: again.revision })] },
+		"it makes an Operate tab": { tabs: [tab("rolenew", "Operate", [])] },
+		"it deletes the Operate tab": { tabs: [], deletedTabs: ["roleoperate"] },
+		"it replaces the pipeline": { tabs: [again], replace: true },
+		"it saves a list of nodes": { nodes: [node("x", "Comment", {})] },
+	})) await refused(name, save(member, body));
+	const problem = JSON.parse((await call(member, "POST", `/digital_twin_pipeline_check/${of}`, { ...names, tabs: [tab("rolenew", "Operate", [])] })).text).problem;
+	check("the check says why not", /does not edit the Operate tabs/.test(problem), problem);
+	const act = (body: object) => call(member, "POST", `/digital_twin_pipeline_action/${of}`, { action: "restart", reinitialize: false, ...body });
+	await must("it starts its tab", act({ tabs: ["roleview"] }));
+	await refused("it starts one that it only sees", act({ tabs: ["roleoperate"] }));
+	await must("the whole pipeline is then its tabs", act({}));
+	await refused("it deletes the pipeline", call(member, "DELETE", `/digital_twin_pipeline/${of}`, names));
+	await refused("it deletes the digital twin", call(member, "DELETE", `/digital_twin/${of}?confirmDataLoss=true`));
+	await refused("it deletes its asset", call(member, "DELETE", `/asset/${groupId}/id/${twin.asset_id}?confirmDataLoss=true`));
+	const file = `${groupId}/${twin.asset_id}`;
+	await refused("it takes the file of the asset", call(member, "GET", `/asset_file/${file}`));
+	await refused("it finishes one", call(member, "POST", `/asset_file_done/${file}`, {}));
+	await must("it sees the FEM models", call(member, "GET", `/fem_models/${of}`));
+	await refused("it makes one", call(member, "POST", `/fem_model/${of}`, { name: "x", sourceName: "x.json" }));
+	await refused("it sends a calculation", call(member, "POST", `/fem_job/${groupId}`, {}));
+	const layout = (await json(member, `/viewer_layout/${of}`)).layout;
+	check("it sees all the slides", layout.slides.length === 2, layout);
+	await must("and saves them", call(member, "PUT", `/viewer_layout/${of}`, { layout }));
+	const ofPipelines = await json(await login(ADMIN_LOGIN, ADMIN_PASSWORD), `/application/group_role/${groupId}/${a.logins.viewer}`);
+	check("pipelines knows its levels", ofPipelines.role === "Editor" && ofPipelines.groupRole?.permissions.operateTabs === "see" && ofPipelines.groupRole.permissions.viewTabs === "edit", ofPipelines);
+
+	await level({ operateTabs: "run" });
+	await must("with Run it starts the Operate tab", act({ tabs: ["roleoperate"] }));
+	await refused("but does not change it", save(member, { tabs: [], deletedTabs: ["roleoperate"] }));
+	check("nor sees its keys", !JSON.stringify(await tabsOf()).includes("k3y"));
+	await level({ operateTabs: "hidden" });
+	seen = await tabsOf();
+	check("it does not know the hidden tab", seen.length === 1 && seen[0].tabUid === "roleview", seen);
+	for (const way of ways) {
+		const hidden = (await listed(way)).find((t) => t.class === "Operate");
+		check(`in ${way.split("/")[1]} it has no name, and only what the pages need`, hidden.hidden === true && hidden.name === "" && hidden.nodes.map((n: any) => n.type).join() === "Alarm" && !JSON.stringify(hidden).includes("k3y"), hidden);
+	}
+	await refused("it starts the hidden tab", act({ tabs: ["roleoperate"] }));
+	const answer = JSON.parse((await must("it saves its tab again", save(member, { tabs: [], tabOrder: ["roleview"] }))).text);
+	check("whose answer does not tell the hidden one", !JSON.stringify(answer).includes("roleoperate"), answer);
+	check("which is still there", (await tabsOf(a.token)).length === 2);
+	await refused("the role with a member starts from Viewer", call(a.token, "PUT", `${roles}/${made.id}`, { ...builder, base: "Viewer" }));
+	await level({ operateTabs: "edit", femModelsEdit: true });
+	check("with Edit in both it has the keys", JSON.stringify(await tabsOf()).includes("k3y"));
+	await must("and the file of the asset", call(member, "GET", `/asset_file/${file}`));
+
+	await must("the member is a Viewer again", give(null));
+	await must("the role from Editor is deleted", call(a.token, "DELETE", `${roles}/${made.id}`));
+};
+
 // The roles that a group makes (docs/pestanas_pipeline.md §9): who may make them, and what a member with one receives
 const testRoles = async (a: Account, b: Account): Promise<void> => {
 	const { id: groupId } = a.group;
@@ -726,6 +824,7 @@ const testRoles = async (a: Account, b: Account): Promise<void> => {
 	await must("the member is a Viewer again", give(null));
 	check("and it sees everything", (await slidesOf(viewer)) === "Operation,Design");
 	await must("the role is deleted", call(a.token, "DELETE", `${roles}/${made.id}`));
+	await testEditorRole(a, twin, give);
 	// (the sweep of the routes finds one of each account, and a group with a role in use is deleted whole)
 	const left = JSON.parse((await must("another role", call(a.token, "POST", roles, { ...operator, permissions: { ...permissions, slideTags: null, chat: true, actions: null, femModels: true } }))).text);
 	await must("which a member has", give(left.id));

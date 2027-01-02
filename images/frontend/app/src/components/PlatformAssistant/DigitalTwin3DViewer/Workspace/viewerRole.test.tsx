@@ -8,17 +8,23 @@ import type { RolePermissions } from "../../GroupAdminOptions/groupRolesApi";
 import ActionButton, { ActionContext } from "./ActionButton";
 import type { ActionClient, ActionState } from "./actionRequests";
 import ViewAsMenu from "./ViewAsMenu";
-import { actionRefusal, VIEW_AS_VIEWER, viewerRoleOf, type ViewAsRole } from "./viewerRole";
+import { actionRefusal, reaches, reachesAll, seesSomeTab, VIEW_AS_VIEWER, viewerRoleOf, type ViewAsRole } from "./viewerRole";
 
-const permissions: RolePermissions = { slideTags: ["Operation"], simulators: false, chat: false, actions: ["wind", "stop"], femModels: false };
-const operator: ViewAsRole = { id: "r1" as Id, name: "Operator", permissions };
+const permissions: RolePermissions = { slideTags: ["Operation"], simulators: false, chat: false, actions: ["wind", "stop"], femModels: false, viewTabs: "hidden", operateTabs: "hidden", femModelsEdit: false };
+const operator: ViewAsRole = { id: "r1" as Id, name: "Operator", base: "Viewer", permissions };
+const builder: ViewAsRole = {
+    id: "r2" as Id,
+    name: "Builder",
+    base: "Editor",
+    permissions: { slideTags: null, simulators: true, chat: true, actions: null, femModels: true, viewTabs: "edit", operateTabs: "see", femModelsEdit: false },
+};
 const auth = { accessToken: "", refreshToken: "", authDispatch: () => undefined };
 
 describe("The role in the viewer", () => {
     it("is that of the group, and a Viewer without one has everything of a Viewer", () => {
         const access = { role: "Viewer" as const, groupRole: { id: "r1" as Id, name: "Operator", permissions } };
-        expect(viewerRoleOf(access, null, false)).toEqual({ name: "Operator", chat: false, simulators: false, femModels: false });
-        expect(viewerRoleOf({ role: "Viewer", groupRole: null }, null, false)).toEqual({ name: null, chat: true, simulators: true, femModels: true });
+        expect(viewerRoleOf(access, null, false)).toMatchObject({ name: "Operator", chat: false, simulators: false, femModels: false });
+        expect(viewerRoleOf({ role: "Viewer", groupRole: null }, null, false)).toMatchObject({ name: null, chat: true, simulators: true, femModels: true });
         // the chat does not start until the role is known, except for an editor
         expect(viewerRoleOf(undefined, null, false).chat).toBe(false);
         expect(viewerRoleOf(undefined, null, true).chat).toBe(true);
@@ -31,6 +37,19 @@ describe("The role in the viewer", () => {
         expect(viewerRoleOf(admin, VIEW_AS_VIEWER, true)).toMatchObject({ name: "Viewer", chat: true });
         expect([["wind", "Editor"], ["stop", "Admin"], ["look", "Viewer"]].map(([a, min]) => actionRefusal(operator, a, min) === "")).toEqual([true, false, false]);
         expect([["wind", "Editor"], ["look", "Viewer"]].map(([a, min]) => actionRefusal(VIEW_AS_VIEWER, a, min) === "")).toEqual([false, true]);
+    });
+});
+
+describe("A role that starts from Editor", () => {
+    it("has a level in the tabs of each class, and without a role an Editor edits them all", () => {
+        const role = viewerRoleOf({ role: "Admin", groupRole: null }, builder, true);
+        expect(role.tabs).toEqual({ View: "edit", Operate: "see" });
+        expect([reaches(role, "View", "edit"), reaches(role, "Operate", "see"), reaches(role, "Operate", "run")]).toEqual([true, true, false]);
+        expect([reachesAll(role, "see"), reachesAll(role, "run"), seesSomeTab(role), role.femModelsEdit]).toEqual([true, false, true, false]);
+        expect(reachesAll(viewerRoleOf({ role: "Editor", groupRole: null }, null, true), "edit")).toBe(true);
+    });
+    it("launches the actions of an Editor when it does not name them", () => {
+        expect([["wind", "Editor"], ["stop", "Admin"]].map(([a, min]) => actionRefusal(builder, a, min) === "")).toEqual([true, false]);
     });
 });
 

@@ -416,6 +416,9 @@ interface HeaderProps {
     onHeightChange?: (height: number) => void;
     // the user edits the digital twin (an Editor or Admin of its group): else no Pipeline page (a Viewer)
     canEditPipeline?: boolean;
+    // what a role of the group lets do with the pipeline: to start and stop some tab, and its whole file
+    canRunPipeline?: boolean;
+    canUsePipelineFile?: boolean;
     // its role has the FEM models (docs/pestanas_pipeline.md §9)
     canSeeFemModels?: boolean;
 }
@@ -467,6 +470,8 @@ export const Header: FC<HeaderProps> = ({
     handlePipelineLogsOpen,
     canEditPipeline = true,
     canSeeFemModels = true,
+    canRunPipeline = true,
+    canUsePipelineFile = true,
     handleDigitalTwinStateShield,
     handleDeployPipeline,
     handleStopPipeline,
@@ -615,6 +620,7 @@ export const Header: FC<HeaderProps> = ({
 
             {activeViewer === "pipeline" && (
                 <Group>
+                    {canRunPipeline && <>
                     <ToolButton
                         type="button"
                         aria-label={isPipelineUiChanged ? "Deploy changes (there are undeployed changes)" : "Deploy changes"}
@@ -636,6 +642,8 @@ export const Header: FC<HeaderProps> = ({
                     >
                         <RefreshCw aria-hidden="true" />
                     </ToolButton>
+                    </>}
+                    {canUsePipelineFile && <>
                     <Divider />
                     <ToolButton
                         type="button"
@@ -657,6 +665,7 @@ export const Header: FC<HeaderProps> = ({
                     >
                         <Upload aria-hidden="true" />
                     </ToolButton>
+                    </>}
                     {canSeePipelineLogs && (
                         <>
                             <Divider />

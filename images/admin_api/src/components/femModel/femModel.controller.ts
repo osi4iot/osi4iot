@@ -52,7 +52,7 @@ import { type Id, newRouter } from "../../types/id";
 import IController from "../../interfaces/controller.interface";
 import HttpException from "../../exceptions/HttpException";
 import groupExists from "../../middleware/groupExists.middleware";
-import { groupEditorAuth, groupViewerAuth, femModelsAllowed } from "../../middleware/auth.middleware";
+import { femModelsAllowed, femModelsEditable, groupEditorAuth, groupViewerAuth } from "../../middleware/auth.middleware";
 import IRequestWithUserAndGroup from "../group/interfaces/requestWithUserAndGroup.interface";
 import process_env from "../../config/api_config";
 import s3Client from "../../config/s3Config";
@@ -176,17 +176,17 @@ class FemModelController implements IController {
 			.get(`${this.path}/:groupId/:femModelId`, groupExists, groupViewerAuth, femModelsAllowed, femModelExists, this.getOne)
 			.get(`${this.path}_data/:groupId/:femModelId/:version`, groupExists, groupViewerAuth, femModelsAllowed, femModelExists, this.getData)
 			.get(`${this.path}_versions/:groupId/:femModelId`, groupExists, groupViewerAuth, femModelsAllowed, femModelExists, this.versions)
-			.put(`${this.path}_draft/:groupId/:femModelId`, groupExists, groupEditorAuth, femModelExists, isEdited, this.changeDraft)
-			.delete(`${this.path}_draft/:groupId/:femModelId`, groupExists, groupEditorAuth, femModelExists, isEdited, this.discardDraft)
-			.post(`${this.path}_mesh/:groupId/:femModelId`, groupExists, groupEditorAuth, femModelExists, isEdited, this.meshAgain)
-			.post(`${this.path}_file/:groupId/:femModelId`, groupExists, groupEditorAuth, femModelExists, isEdited, this.takesFile, this.receiveWith(uploadOther), this.otherFile)
-			.post(`${this.path}_version/:groupId/:femModelId`, groupExists, groupEditorAuth, femModelExists, isEdited, this.save)
-			.get(`${this.path}_download/:groupId/:femModelId/:version`, groupExists, groupEditorAuth, femModelExists, this.getDownload)
-			.post(`${this.path}/:groupId/:digitalTwinId`, groupExists, groupEditorAuth, this.create)
-			.post(`${this.path}_source/:groupId/:femModelId`, groupExists, groupEditorAuth, femModelExists, isEdited, this.waitsForFile, this.receiveWith(upload), this.uploaded)
-			.patch(`${this.path}/:groupId/:femModelId`, groupExists, groupEditorAuth, femModelExists, this.update)
-			.post(`${this.path}_copy/:groupId/:femModelId`, groupExists, groupEditorAuth, femModelExists, this.copy)
-			.delete(`${this.path}/:groupId/:femModelId`, groupExists, groupEditorAuth, femModelExists, this.remove)
+			.put(`${this.path}_draft/:groupId/:femModelId`, groupExists, groupEditorAuth, femModelsEditable, femModelExists, isEdited, this.changeDraft)
+			.delete(`${this.path}_draft/:groupId/:femModelId`, groupExists, groupEditorAuth, femModelsEditable, femModelExists, isEdited, this.discardDraft)
+			.post(`${this.path}_mesh/:groupId/:femModelId`, groupExists, groupEditorAuth, femModelsEditable, femModelExists, isEdited, this.meshAgain)
+			.post(`${this.path}_file/:groupId/:femModelId`, groupExists, groupEditorAuth, femModelsEditable, femModelExists, isEdited, this.takesFile, this.receiveWith(uploadOther), this.otherFile)
+			.post(`${this.path}_version/:groupId/:femModelId`, groupExists, groupEditorAuth, femModelsEditable, femModelExists, isEdited, this.save)
+			.get(`${this.path}_download/:groupId/:femModelId/:version`, groupExists, groupEditorAuth, femModelsAllowed, femModelExists, this.getDownload)
+			.post(`${this.path}/:groupId/:digitalTwinId`, groupExists, groupEditorAuth, femModelsEditable, this.create)
+			.post(`${this.path}_source/:groupId/:femModelId`, groupExists, groupEditorAuth, femModelsEditable, femModelExists, isEdited, this.waitsForFile, this.receiveWith(upload), this.uploaded)
+			.patch(`${this.path}/:groupId/:femModelId`, groupExists, groupEditorAuth, femModelsEditable, femModelExists, this.update)
+			.post(`${this.path}_copy/:groupId/:femModelId`, groupExists, groupEditorAuth, femModelsEditable, femModelExists, this.copy)
+			.delete(`${this.path}/:groupId/:femModelId`, groupExists, groupEditorAuth, femModelsEditable, femModelExists, this.remove)
 			.post(`${this.path}_claim/:groupId/:femModelId/:version`, groupExists, groupEditorAuth, this.fromPipelines, this.claim)
 			.post(`${this.path}_prepared/:groupId/:femModelId/:version`, groupExists, groupEditorAuth, this.fromPipelines, this.prepared);
 	}
