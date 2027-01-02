@@ -353,8 +353,8 @@ def pipeline():
         wires=[[warehouse["nodeUid"]]] * 3, outputs=3)
     # the wind around the warehouse and the buildings of OpenStreetMap (OpenFOAM, in fem_runner). The jobs wait for
     # their turn (queue): one cancelled loses the directions it had not ended, and the first one takes a while. Cases of
-    # some 1.6 million cells (the most, 10 million, is only a limit) and 1000 iterations, the mean of the last 500: about two hours a direction, as many
-    # at once as the CPUs and the memory allow (3 with 16 GB)
+    # some 1.6 million cells (the most, 10 million, is only a limit) and 600 iterations, the mean of the last 300: over an hour a direction, as many
+    # at once as the CPUs and the memory allow (3 with 16 GB). With 1000 that mean moved 0.008 of Cp, and up to 0.05 is steady
     door_alarm = alarm("Wind at the door", 1200, 340, "payload.door", 8, 12, "m/s",
                        "The strongest mean wind at 1.75 m at the door of the warehouse (OpenFOAM)")
     cfd_report = node("Wind around the buildings", "Function", 980, 260,
@@ -366,7 +366,7 @@ def pipeline():
         "cfdGeojson": json.dumps(warehouse_geojson()), "cfdOsmRadius": 250, "cfdCatastro": True, "cfdModelSlide": GEOMETRY_SLIDE, "cfdSceneSlide": "", "cfdSceneLon": 0, "cfdSceneLat": 0,
         "cfdSceneBearing": 0, "cfdLon": WAREHOUSE[0], "cfdLat": WAREHOUSE[1], "cfdRadius": 150, "cfdResolution": 3,
         "cfdDirections": 12, "cfdHeights": "1.75, 10", "cfdRoughness": 0.3, "cfdCellSize": 1, "cfdMaxCells": 10000000,
-        "cfdIterations": 1000, "cfdSet": "cfd_wind", "cfdHours": 24, "cfdLoadBuildings": f"Warehouse, scene:{YARD_SLIDE}",
+        "cfdIterations": 600, "cfdSet": "cfd_wind", "cfdHours": 24, "cfdLoadBuildings": f"Warehouse, scene:{YARD_SLIDE}",
         # the relief of the IGN under the buildings, a paved estate, and the yard of the scene on it
         "cfdTerrainSet": "terrain", "cfdTerrainVariable": "elevation", "cfdGroundRoughness": 0.05,
         "cfdScenes": json.dumps([{"slide": YARD_SLIDE, "lon": YARD[0], "lat": YARD[1], "bearing": 0}])},
@@ -524,8 +524,8 @@ OpenStreetMap within 250 m of the warehouse (the warehouse itself with its gable
 the scene of the slide **Yard**, and the relief of the IGN (5 m) under them, and sends the wind asked for to
 `fem_runner`, which calculates the wind with OpenFOAM (steady RANS, k-ω SST, an atmospheric boundary layer with
 z₀ = 0.3 m coming in, a paved ground of z₀ = 0.05 m among the buildings) for 12 directions, once: the first job
-takes about two hours a direction (some 1.6 million cells, 1000 iterations: the result is the mean of the last 500, as the wakes never stay still), as many at once as the CPUs and the memory
-of the service allow: 3 with 16 GB, some five hours in all. A job may take four hours unless the platform allows more
+takes over an hour a direction (some 1.6 million cells, 600 iterations: the result is the mean of the last 300, as the wakes never stay still), as many at once as the CPUs and the memory
+of the service allow: 3 with 16 GB, some six hours in all. A job may take four hours unless the platform allows more
 (`osi4iot service fem_runner on --max-seconds-cfd 86400`); the directions done are kept. The next jobs only mix the two directions next to each hour's own,
 in seconds. Nothing is calculated by itself: the simulator sends a job when asked, a wind chosen or the last forecast
 of Open-Meteo. The jobs wait for their turn, so that the first one ends; the panel *FEM runner logs* shows

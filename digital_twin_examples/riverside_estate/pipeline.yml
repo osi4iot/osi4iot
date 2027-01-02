@@ -1033,7 +1033,7 @@ tabs:
       cfdRoughness: 0.3
       cfdCellSize: 1
       cfdMaxCells: 10000000
-      cfdIterations: 1000
+      cfdIterations: 600
       cfdSet: cfd_wind
       cfdHours: 24
       cfdLoadBuildings: Warehouse, scene:yard

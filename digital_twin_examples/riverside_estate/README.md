@@ -30,7 +30,7 @@ deep so that the cells of 1 m of OpenFOAM see its two sides.
 
 The wind around the buildings needs `fem_runner` (`osi4iot service fem_runner on`) and **Wind around buildings
 (OpenFOAM)** enabled in the settings of the group (an administrator of its organization does it): its first job
-calculates the 12 directions with OpenFOAM (about two hours each, one CPU each, as many at a time as the CPUs and the memory allow: some nine hours with
+calculates the 12 directions with OpenFOAM (over an hour each, one CPU each, as many at a time as the CPUs and the memory allow: some six hours with
 8 CPUs and 16 GB), the next ones only mix them. *Transient (LES), this wind* calculates one direction in time, some hours
 with all the CPUs; the slide **loads** plays its pressures after it. **Group admin → Tasks** shows how it goes.
 
